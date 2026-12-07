@@ -42,7 +42,7 @@ function readChanges(input: unknown) {
   };
 }
 
-function readBusinessType(value: unknown) {
+function readBusinessType(value: unknown): 'IP' | 'TOO' {
   if (value !== 'IP' && value !== 'TOO') {
     throw new BadRequestException('businessType must be IP or TOO');
   }
