@@ -27,7 +27,6 @@ jobs:
     env:
       MIGRATION_DATABASE_URL: postgresql://smpl:smpl@127.0.0.1:5432/smpl
       DATABASE_URL: postgresql://smpl_app:smpl_local_app@127.0.0.1:5432/smpl
-      AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-mail
       APP_ORIGIN: http://127.0.0.1:3001
     defaults:
       run:
@@ -44,6 +43,8 @@ jobs:
       - run: npm run migrate
       - run: npm run migrate
       - name: Check HTTP health, identity, and tenant isolation
+        env:
+          AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-mail
         run: |
           node dist/main.js &
           api_pid=$!
