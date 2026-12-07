@@ -1,32 +1,12 @@
 import 'reflect-metadata';
 import {
-  ConsoleLogger, Controller, Get, Injectable, Logger, Module,
-  OnApplicationShutdown, ServiceUnavailableException,
+  ConsoleLogger, Controller, Get, Logger, Module, ServiceUnavailableException,
 } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import { Pool } from 'pg';
-
-@Injectable()
-class Database implements OnApplicationShutdown {
-  readonly pool: Pool;
-
-  constructor() {
-    if (!process.env.DATABASE_URL) {
-      throw new Error('DATABASE_URL is required');
-    }
-
-    this.pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      connectionTimeoutMillis: 2000,
-      query_timeout: 2000,
-    });
-    this.pool.on('error', () => Logger.error('Idle PostgreSQL connection failed', 'Database'));
-  }
-
-  async onApplicationShutdown() {
-    await this.pool.end();
-  }
-}
+import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { AuthModule } from './auth/auth.module';
+import { CompaniesModule } from './companies/companies.module';
+import { Database, DatabaseModule } from './database';
+import { RequestOriginGuard } from './request-origin.guard';
 
 @Controller('health')
 class HealthController {
@@ -41,10 +21,10 @@ class HealthController {
   async ready() {
     try {
       const result = await this.database.pool.query(
-        'SELECT version FROM smpl_schema_migrations WHERE version = $1',
-        ['001_initial.sql'],
+        'SELECT version FROM smpl_schema_migrations WHERE version = ANY($1::text[])',
+        [['001_initial.sql', '002_identity.sql', '003_companies.sql']],
       );
-      if (result.rowCount === 1) {
+      if (result.rowCount === 3) {
         return { status: 'ready' };
       }
     } catch {
@@ -55,15 +35,26 @@ class HealthController {
   }
 }
 
-@Module({ controllers: [HealthController], providers: [Database] })
+@Module({
+  imports: [DatabaseModule, AuthModule, CompaniesModule],
+  controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
+})
 class AppModule {}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: new ConsoleLogger({ json: true }),
   });
-  app.enableShutdownHooks();
-  await app.listen(Number(process.env.PORT ?? 3001), process.env.HOST ?? '127.0.0.1');
+  try {
+    await app.get(Database).assertRuntimeRole();
+    app.enableShutdownHooks();
+    await app.listen(Number(process.env.PORT ?? 3001), process.env.HOST ?? '127.0.0.1');
+  } catch {
+    Logger.error('API startup failed: check the database role, connection, and listen address', 'Bootstrap');
+    await app.close();
+    process.exitCode = 1;
+  }
 }
 
 void bootstrap();

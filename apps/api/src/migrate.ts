@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { Client } from 'pg';
 
 async function migrate() {
-  if (!process.env.DATABASE_URL) {
-    throw new Error('DATABASE_URL is required');
+  if (!process.env.MIGRATION_DATABASE_URL) {
+    throw new Error('MIGRATION_DATABASE_URL is required');
   }
 
   const directory = join(__dirname, '../migrations');
@@ -15,7 +15,7 @@ async function migrate() {
     throw new Error('No SQL migrations found');
   }
 
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  const client = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
   await client.connect();
 
   try {
@@ -27,6 +27,7 @@ async function migrate() {
         applied_at timestamptz NOT NULL DEFAULT now()
       )
     `);
+    await client.query('GRANT SELECT ON TABLE smpl_schema_migrations TO smpl_app');
     const applied = await client.query<{ version: string }>(
       'SELECT version FROM smpl_schema_migrations',
     );

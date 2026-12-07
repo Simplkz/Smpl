@@ -25,7 +25,9 @@ jobs:
           --health-timeout 3s
           --health-retries 15
     env:
-      DATABASE_URL: postgresql://smpl:smpl@localhost:5432/smpl
+      MIGRATION_DATABASE_URL: postgresql://smpl:smpl@127.0.0.1:5432/smpl
+      DATABASE_URL: postgresql://smpl_app:smpl_local_app@127.0.0.1:5432/smpl
+      APP_ORIGIN: http://127.0.0.1:3001
     defaults:
       run:
         working-directory: apps/api
@@ -36,12 +38,17 @@ jobs:
           node-version: 24
       - run: npm install
       - run: npm run build
+      - name: Provision the local database role
+        run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U smpl -d smpl < ../../infra/dev/database-role.sql
       - run: npm run migrate
       - run: npm run migrate
-      - name: Check the HTTP endpoints
+      - name: Check HTTP health, identity, and tenant isolation
+        env:
+          AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-mail
         run: |
           node dist/main.js &
           api_pid=$!
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health/live
           curl --fail --show-error http://127.0.0.1:3001/health/ready
+          npm run test:smoke
