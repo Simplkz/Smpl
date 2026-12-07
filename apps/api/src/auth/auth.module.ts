@@ -11,6 +11,6 @@ import { VerificationMail } from './verification-mail';
   imports: [DatabaseModule],
   controllers: [AuthController],
   providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail],
-  exports: [AuthGuard],
+  exports: [AuthGuard, AuthService],
 })
 export class AuthModule {}
