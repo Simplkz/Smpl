@@ -561,6 +561,8 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   const firstOrder = firstList + '/' + first.id;
   const secondOrder = secondList + '/' + second.id;
   const laterOrder = firstList + '/' + later.orders[0].id;
+  const invoicePath = firstOrder + '/invoice';
+  const invoiceBuyerPath = '/v1/buyer/orders/' + first.id + '/invoice';
   const change = (buyer, path, status, code = 200) => request('PATCH', path, code, {
     ...buyer, body: { status },
   });
@@ -579,6 +581,9 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   await change(owner, firstList + '/' + second.id, 'cancelled', 404);
   await change(owner, secondOrder, 'confirmed', 404);
   await change(stranger, firstOrder, 'cancelled', 404);
+  await request('POST', invoicePath, 409, { ...owner, body: {} });
+  await request('GET', invoiceBuyerPath, 404, owner);
+  await request('GET', invoiceBuyerPath, 401);
 
   const reserved = await detail();
   assert.deepEqual(reserved.history.map(({ from, to, actor }) => [from, to, actor]), [[null, 'reserved', 'buyer']]);
@@ -591,12 +596,33 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
     [firstCompany.split('/').at(-1), member.userId, 'member']);
   await request('GET', firstOrder, 200, { cookie: member.cookie });
   await change({ cookie: member.cookie }, firstOrder, 'confirmed', 403);
+  await request('POST', invoicePath, 403, { cookie: member.cookie, body: {} });
 
   await change(owner, firstOrder, 'confirmed');
   const confirmed = (await change(owner, firstOrder, 'confirmed')).body;
   assert.equal(confirmed.status, 'confirmed');
   assert.deepEqual(confirmed.history.map(({ to }) => to), ['reserved', 'confirmed']);
   assert.deepEqual(await inventory(firstRef), { stock: 2, reserved_stock: 2 });
+
+  // The price in the invoice must come from the order, even after editing the live product.
+  await request('PATCH', firstProduct, 200, { ...owner, body: { priceMinor: '2000000', name: 'Новое имя товара' } });
+  const issued = await Promise.all([
+    request('POST', invoicePath, 200, { ...owner, body: {} }),
+    request('POST', invoicePath, 200, { ...owner, body: {} }),
+  ]);
+  assert.deepEqual(issued[0].body, issued[1].body);
+  assert.equal(issued[0].body.number, 'INV-000001');
+  const { rows: [frozen] } = await fixture.query('SELECT snapshot FROM order_invoices WHERE order_id = $1', [first.id]);
+  assert.deepEqual(frozen.snapshot.items, [{ sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', quantity: 1, priceMinor: '1600000' }]);
+  assert.equal(frozen.snapshot.totalMinor, '1600000');
+  assert.equal((await detail()).invoiceNumber, 'INV-000001');
+  await request('POST', firstList + '/' + second.id + '/invoice', 404, { ...owner, body: {} });
+  await request('GET', invoicePath, 404, stranger);
+  await request('GET', invoiceBuyerPath, 404, stranger);
+  await downloadInvoice(invoicePath, owner, 'INV-000001');
+  await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001');
+  await downloadInvoice(invoicePath, { cookie: member.cookie }, 'INV-000001');
+  const confirmedWithInvoice = await detail();
 
   await fixture.query(`
     CREATE FUNCTION smpl_test_abort_order_event() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -609,7 +635,7 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   `);
   try {
     await change(owner, firstOrder, 'cancelled', 500);
-    assert.deepEqual(await detail(), confirmed);
+    assert.deepEqual(await detail(), confirmedWithInvoice);
     assert.deepEqual(await inventory(firstRef), { stock: 2, reserved_stock: 2 });
   } finally {
     await fixture.query('DROP TRIGGER smpl_test_abort_order_event ON seller_order_events; DROP FUNCTION smpl_test_abort_order_event()');
@@ -633,8 +659,38 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   assert.deepEqual((await request('GET', firstList + '?status=cancelled', 200, owner)).body.items.map(({ id }) => id), [first.id]);
   const buyer = await request('GET', '/v1/cart/checkouts/' + receipt.id, 200, owner);
   assert.equal(buyer.body.orders.find(({ id }) => id === first.id).status, 'cancelled');
-  await request('PATCH', firstProduct, 200, { ...owner, body: { status: 'active' } });
+  assert.equal(buyer.body.orders.find(({ id }) => id === first.id).invoiceNumber, 'INV-000001');
+  await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001');
+  assert.deepEqual((await request('POST', invoicePath, 200, { ...owner, body: {} })).body, issued[0].body);
+
+  await change(owner, laterOrder, 'confirmed');
+  assert.equal((await request('POST', laterOrder + '/invoice', 200, { ...owner, body: {} })).body.number, 'INV-000002');
+  await change(stranger, secondOrder, 'confirmed');
+  assert.equal((await request('POST', secondOrder + '/invoice', 200, { ...stranger, body: {} })).body.number, 'INV-000001');
+  await downloadInvoice('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
+  await request('GET', secondOrder + '/invoice', 404, owner);
+  assert.equal((await fixture.query(
+    'SELECT count(*)::int AS invoices FROM order_invoices WHERE order_id = ANY($1::uuid[])',
+    [[first.id, second.id, later.orders[0].id]],
+  )).rows[0].invoices, 3);
+  await request('PATCH', firstProduct, 200, { ...owner, body: {
+    status: 'active', name: 'Опубликованный товар <Smpl>', priceMinor: '1600000',
+  } });
   await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
+}
+
+async function downloadInvoice(path, actor, number) {
+  const response = await fetch(new URL(path, api), {
+    headers: { Cookie: actor.cookie },
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /application\/pdf/);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="' + number + '.pdf"');
+  const pdf = Buffer.from(await response.arrayBuffer());
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(pdf.length > 3000);
 }
 
 async function verifyCatalog(owner, stranger, companyId) {
@@ -802,4 +858,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, catalog, checkout and seller order lifecycle');
+console.log('API smoke passed: identity, tenant isolation, checkout, seller order lifecycle and PDF invoices');

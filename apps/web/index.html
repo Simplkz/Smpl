@@ -436,6 +436,23 @@ function renderOrder(company, order) {
       event.from ? orderStatusLabel[event.from] + ' → ' + orderStatusLabel[event.to] : orderStatusLabel[event.to]].join(' · ')));
   }
   detail.append(orderElement('h4', 'Товары'), lines, orderElement('h4', 'Журнал изменений'), history);
+  const invoicePath = ordersPath(company, order.id) + '/invoice';
+  if (order.invoiceNumber) {
+    const invoice = orderElement('a', 'Скачать PDF-счёт ' + order.invoiceNumber);
+    invoice.href = invoicePath;
+    detail.append(invoice);
+  } else if (company.role === 'owner' && order.status === 'confirmed') {
+    const issue = orderElement('button', 'Сформировать PDF-счёт', 'ghost');
+    issue.type = 'button';
+    issue.addEventListener('click', () => action(issue, orderStatus, async () => {
+      const invoice = await request(invoicePath, 'POST', {});
+      const updated = await request(ordersPath(company, order.id));
+      if (orderCompany !== company || openOrderId !== order.id) return;
+      renderOrder(company, updated);
+      status(orderStatus, 'Счёт ' + invoice.number + ' сформирован.');
+    }));
+    detail.append(issue);
+  }
   if (company.role === 'owner' && order.status !== 'cancelled') {
     const buttons = orderElement('div', '', 'actions');
     const options = order.status === 'reserved' ? [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']]

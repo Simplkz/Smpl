@@ -16,8 +16,10 @@
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
+    "dejavu-fonts-ttf": "2.37.3",
     "fflate": "0.8.4",
     "nodemailer": "^10.6.4",
+    "pdfkit": "0.21.0",
     "pg": "^8.0.0",
     "read-excel-file": "9.3.20",
     "reflect-metadata": "^0.2.2",
@@ -26,6 +28,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/pdfkit": "0.17.7",
     "@types/pg": "^8.0.0",
     "@types/yauzl": "3.4.0",
     "typescript": "~5.9.3"
