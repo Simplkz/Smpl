@@ -34,7 +34,8 @@ class BuyerOrdersPageController {
     return renderPublicPage(id ? 'Заказ' : 'Мои заказы',
       '<section id="buyer-orders" aria-label="Заказы покупателя">' +
       '<p id="buyer-orders-status" role="status">Загружаем заказы…</p><div id="buyer-orders-content"></div>' +
-      '</section><script src="/assets/buyer-orders.js" defer></script>');
+      '</section><script src="/assets/buyer-orders.js" defer></script>',
+    { currentPage: id ? undefined : '/orders' });
   }
 
   @Get('assets/buyer-orders.js')

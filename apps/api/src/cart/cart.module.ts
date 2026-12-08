@@ -49,10 +49,11 @@ class CartPageController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+  @Header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   page() {
     return renderPublicPage('Корзина', '<section id="buyer-cart" aria-label="Товары в корзине">' +
-      '<p id="buyer-cart-status" role="status">Загружаем корзину…</p><div id="buyer-cart-content"></div></section>');
+      '<p id="buyer-cart-status" role="status">Загружаем корзину…</p><div id="buyer-cart-content"></div></section>',
+    { currentPage: '/cart' });
   }
 
   @Get('assets/cart-actions.js')
