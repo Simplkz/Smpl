@@ -2,7 +2,6 @@ import { BadRequestException, ServiceUnavailableException } from '@nestjs/common
 import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { zipSync } from 'fflate';
-import { readSheet } from 'read-excel-file/node';
 import { fromBuffer, type Entry, type ZipFile } from 'yauzl';
 import { readProduct } from './product-input';
 import type { ProductInput } from './products.service';
@@ -161,6 +160,7 @@ export async function parseImport(value: unknown) {
   activeParses++;
   let sheet: unknown[][];
   try {
+    const { readSheet } = await import('read-excel-file/node');
     const sanitized = await checkedZip(buffer);
     sheet = await readSheet(Buffer.from(sanitized), 1, { trim: false, parseNumber: (number) => number });
     if (sheet.length > maxRows + 1 || sheet.some((row) => row.length > maxColumns)) {
