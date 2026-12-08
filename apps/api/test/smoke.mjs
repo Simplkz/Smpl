@@ -548,10 +548,11 @@ async function verifyCheckout(fixture, owner, stranger, firstProduct, secondProd
   assert.equal(await orderCount(), initialOrders + 3);
   await request('PATCH', firstProduct, 409, { ...owner, body: { stock: 1 } });
   await request('DELETE', path + '/items/' + remaining.groups[0].items[0].id, 204, loser.candidate.buyer);
-  await verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, winner.payload);
+  await verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef,
+    receipt, winner.payload, winner.candidate.buyer);
 }
 
-async function verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, later) {
+async function verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, later, laterBuyer) {
   const firstCompany = firstProduct.split('/products/')[0];
   const secondCompany = secondProduct.split('/products/')[0];
   const firstList = firstCompany + '/orders';
@@ -709,11 +710,12 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
     status: 'active', name: 'Опубликованный товар <Smpl>', priceMinor: '1600000',
   } });
   await verifyPaymentRecording(fixture, owner, stranger, { cookie: member.cookie }, firstList, laterOrder,
-    secondOrder, later.orders[0], second, receipt.id, firstRef);
+    secondOrder, later.orders[0], second, receipt.id, firstRef, later.id, laterBuyer);
   await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
 }
 
-async function verifyPaymentRecording(fixture, owner, stranger, member, firstList, firstPath, secondPath, first, second, buyerReceipt, firstRef) {
+async function verifyPaymentRecording(fixture, owner, stranger, member, firstList, firstPath, secondPath,
+  first, second, buyerReceipt, firstRef, firstReceipt, firstBuyer) {
   const receivedOn = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Oral' });
   const transfer = { reference: 'TEST-TRANSFER-00001', receivedOn, amountMinor: first.totalMinor };
   const pay = (path, actor, body, code = 200) => request('POST', path + '/payment', code, { ...actor, body });
@@ -730,6 +732,8 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
   const waiting = await request('GET', firstPath, 200, owner);
   assert.equal(waiting.body.status, 'confirmed');
   assert.equal(waiting.body.payment, null);
+  const earlyShipment = await request('PATCH', firstPath, 409, { ...owner, body: { status: 'shipped' } });
+  assert.match(earlyShipment.body.message, /только оплаченный/);
 
   const payments = await Promise.all([
     pay(firstPath, owner, transfer), pay(firstPath, owner, { ...transfer, reference: transfer.reference.toLowerCase() }),
@@ -762,10 +766,64 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
   await request('POST', thirdPath + '/invoice', 200, { ...owner, body: {} });
   assert.match((await pay(thirdPath, owner, transfer, 409)).body.message, /другому заказу/);
   assert.equal((await request('GET', thirdPath, 200, owner)).body.payment, null);
+  await verifyShipment(fixture, owner, stranger, member, firstList, firstPath, thirdPath, first, second, firstReceipt, firstBuyer);
+  assert.equal((await pay(firstPath, owner, transfer)).body.status, 'shipped');
   await request('PATCH', thirdPath, 200, { ...owner, body: { status: 'cancelled' } });
-  assert.equal(await inventory(), 1);
+  assert.equal(await inventory(), 0);
   assert.equal((await fixture.query('SELECT count(*)::int AS count FROM verified_order_payments WHERE reference = $1',
     [transfer.reference])).rows[0].count, 2);
+}
+
+async function verifyShipment(fixture, owner, stranger, member, firstList, shipPath, anotherPath,
+  first, second, checkoutId, buyer) {
+  const ship = (actor, expected = 200, path = shipPath) =>
+    request('PATCH', path, expected, { ...actor, body: { status: 'shipped' } });
+  const item = first.items[0];
+  const inventory = async (ref = item.productRef) => (await fixture.query(
+    'SELECT stock, reserved_stock FROM products WHERE public_ref = $1', [ref],
+  )).rows[0];
+  const read = async (path = shipPath) => (await request('GET', path, 200, owner)).body;
+  const initial = await read();
+  assert.equal(initial.status, 'paid');
+  await ship({}, 401);
+  await ship(member, 403);
+  await ship(stranger, 404);
+  await ship(owner, 404, firstList + '/' + second.id);
+  assert.deepEqual(await inventory(), { stock: 2, reserved_stock: 2 });
+
+  await fixture.query(`
+    CREATE FUNCTION smpl_test_abort_shipment() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'Injected failure after shipment stock update';
+    END;
+    $$;
+    CREATE TRIGGER smpl_test_abort_shipment BEFORE INSERT ON seller_order_events
+      FOR EACH ROW WHEN (NEW.to_status = 'shipped') EXECUTE FUNCTION smpl_test_abort_shipment();
+  `);
+  try {
+    await ship(owner, 500);
+    assert.deepEqual(await read(), initial);
+    assert.deepEqual(await inventory(), { stock: 2, reserved_stock: 2 });
+  } finally {
+    await fixture.query('DROP TRIGGER smpl_test_abort_shipment ON seller_order_events; DROP FUNCTION smpl_test_abort_shipment()');
+  }
+
+  const pair = await Promise.all([ship(owner), ship(owner)]);
+  const shipped = pair[0].body;
+  assert.deepEqual(pair[1].body, shipped);
+  assert.equal(shipped.status, 'shipped');
+  assert.deepEqual(shipped.history.map((event) => event.to), ['reserved', 'confirmed', 'paid', 'shipped']);
+  assert.deepEqual(shipped.history.at(-1).from, 'paid');
+  assert.equal(shipped.history.at(-1).actor, 'seller');
+  assert.deepEqual(shipped.payment, initial.payment);
+  assert.deepEqual((await ship(owner)).body, shipped);
+  assert.deepEqual(await inventory(), { stock: 1, reserved_stock: 1 });
+  assert.deepEqual(await inventory(second.items[0].productRef), { stock: 1, reserved_stock: 1 });
+  assert.equal((await read(anotherPath)).status, 'confirmed');
+  assert.deepEqual((await request('GET', firstList + '?status=shipped', 200, owner)).body.items.map(({ id }) => id), [first.id]);
+  await request('PATCH', shipPath, 409, { ...owner, body: { status: 'cancelled' } });
+  const buyerReceipt = (await request('GET', '/v1/cart/checkouts/' + checkoutId, 200, buyer)).body;
+  assert.equal(buyerReceipt.orders.find(({ id }) => id === first.id).status, 'shipped');
 }
 
 function testIban(bban) {
@@ -954,4 +1012,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, checkout, PDF invoices and verified invoice payments');
+console.log('API smoke passed: identity, tenant isolation, checkout, invoice payments and atomic shipment');
