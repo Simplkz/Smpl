@@ -166,6 +166,11 @@ function renderReceipt(receipt) {
       lines.append(element('li', item.name + ' · ' + item.quantity + ' × ' + money(item.priceMinor)));
     }
     section.append(lines, element('p', 'Сумма заказа: ' + money(order.totalMinor), 'cart-total'));
+    if (order.invoiceNumber) {
+      const invoice = element('a', 'Скачать PDF-счёт ' + order.invoiceNumber);
+      invoice.href = '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice';
+      section.append(invoice);
+    }
     cartContent.append(section);
   }
   const link = element('a', 'Перейти в каталог');

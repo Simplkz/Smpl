@@ -36,7 +36,10 @@ class SellerOrdersService {
       'SELECT public.read_seller_order($1) AS data', [id],
     );
     if (!data) throw new NotFoundException('Заказ не найден.');
-    return data;
+    const invoice = await client.query<{ number: string | null }>(
+      "SELECT public.read_order_invoice($1)->>'number' AS number", [id],
+    );
+    return { ...data, invoiceNumber: invoice.rows[0].number };
   }
 
   private async inCompany<T>(userId: string, company: string, task: (client: PoolClient) => Promise<T>) {
