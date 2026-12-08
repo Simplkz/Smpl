@@ -63,7 +63,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 <main class="shell">
   <section class="intro" aria-labelledby="title">
     <h1 id="title">Кабинет компании</h1>
-    <p>Управляйте компаниями, отправляйте их на проверку и открывайте витрины.</p>
+    <p>Управляйте компаниями, витринами и товарами.</p>
   </section>
   <div class="workspace">
     <section class="panel" aria-labelledby="auth-title">
@@ -117,6 +117,29 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       </form>
       <div id="companies-status" class="status" role="status"></div>
     </section>
+    <section id="catalog" class="panel" aria-labelledby="catalog-title" hidden>
+      <div class="section-heading">
+        <h2 id="catalog-title">Товары</h2>
+        <button type="button" id="new-product">Добавить товар</button>
+      </div>
+      <p id="catalog-company" class="muted"></p>
+      <label>Статус товаров
+        <select id="catalog-filter"><option value="active">Активные</option><option value="archived">Архив</option></select>
+      </label>
+      <ul id="catalog-list" class="company-list"></ul>
+      <p id="catalog-empty" class="empty" hidden></p>
+      <button type="button" class="ghost" id="catalog-more" hidden>Показать ещё</button>
+      <form id="product-form" class="company-editor" hidden>
+        <h3 id="product-form-title">Новый товар</h3>
+        <label>Артикул<input name="sku" maxlength="64" required></label>
+        <label>Название<input name="name" maxlength="250" required></label>
+        <label>Описание<textarea name="description" maxlength="5000"></textarea></label>
+        <label>Цена, ₸<input name="price" inputmode="decimal" required></label>
+        <label>Остаток, шт.<input name="stock" type="number" min="0" max="2147483647" step="1" required></label>
+        <div class="actions"><button type="submit">Сохранить товар</button><button id="cancel-product" type="button" class="ghost">Отмена</button></div>
+      </form>
+      <div id="catalog-status" class="status" role="status"></div>
+    </section>
     <section id="moderation" class="panel" aria-labelledby="moderation-title" hidden>
       <div class="section-heading"><h2 id="moderation-title">Проверка компаний</h2><button type="button" id="refresh-moderation" class="ghost">Обновить очередь</button></div>
       <div id="review-queue" class="company-list"></div>
@@ -131,6 +154,9 @@ const authStatus = byId('auth-status');
 const companiesStatus = byId('companies-status');
 const authTabs = [...document.querySelectorAll('[data-panel]')];
 const companyForm = byId('company-form');
+const productForm = byId('product-form');
+const catalogStatus = byId('catalog-status');
+const currency = new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT' });
 const localMail = document.documentElement.dataset.localMail === 'true';
 const reviewStatus = byId('review-status');
 const statusLabels = { draft: 'Черновик', pending: 'На проверке', approved: 'Одобрено', rejected: 'Отклонено' };
@@ -138,6 +164,10 @@ const dateFormat = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeS
 let currentUser = null;
 let editing = null;
 let selectedCompany = null;
+let catalogCompany = null;
+let catalogCursor = null;
+let catalogRequest = 0;
+let editingProduct = null;
 
 byId('local-email').hidden = !localMail;
 byId('read-mail').hidden = !localMail;
@@ -228,6 +258,8 @@ function renderCompanies(companies) {
     subtitle.textContent = [company.businessType === 'IP' ? 'ИП' : 'ТОО', company.commercialName, company.role === 'owner' ? 'Владелец' : 'Участник'].filter(Boolean).join(' · ');
     text.append(title, subtitle);
     row.append(text);
+    const actions = document.createElement('div');
+    actions.className = 'actions';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'ghost';
@@ -238,10 +270,144 @@ function renderCompanies(companies) {
       byId('verification').hidden = true;
       await loadVerification();
     }));
-    row.append(button);
+    const catalogButton = document.createElement('button');
+    catalogButton.type = 'button';
+    catalogButton.className = 'ghost';
+    catalogButton.textContent = 'Товары';
+    catalogButton.addEventListener('click', () => action(catalogButton, catalogStatus, async () => {
+      catalogCompany = company;
+      byId('catalog').hidden = false;
+      byId('catalog-company').textContent = company.legalName;
+      byId('new-product').hidden = company.role !== 'owner';
+      byId('catalog-filter').value = 'active';
+      productForm.hidden = true;
+      await loadCatalog();
+    }));
+    actions.append(button, catalogButton);
+    row.append(actions);
     list.append(row);
   }
 }
+
+function catalogPath(company, productId) {
+  const path = '/v1/companies/' + encodeURIComponent(company.id) + '/products';
+  return productId ? path + '/' + encodeURIComponent(productId) : path;
+}
+
+function editProduct(product) {
+  editingProduct = product?.id ?? null;
+  productForm.reset();
+  if (product) {
+    productForm.elements.sku.value = product.sku;
+    productForm.elements.name.value = product.name;
+    productForm.elements.description.value = product.description;
+    const minor = BigInt(product.priceMinor);
+    productForm.elements.price.value = String(minor / 100n) + ',' + String(minor % 100n).padStart(2, '0');
+    productForm.elements.stock.value = product.stock;
+  }
+  byId('product-form-title').textContent = product ? 'Редактирование товара' : 'Новый товар';
+  productForm.hidden = false;
+  productForm.elements.sku.focus();
+}
+
+function productRow(company, product) {
+  const row = document.createElement('li');
+  row.className = 'company-row';
+  const info = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = product.name;
+  const details = document.createElement('small');
+  details.textContent = [product.sku, currency.format(Number(product.priceMinor) / 100),
+    'Остаток: ' + product.stock + ' шт.'].join(' · ');
+  info.append(title, details);
+  row.append(info);
+  if (company.role === 'owner') {
+    const controls = document.createElement('div');
+    controls.className = 'actions';
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'ghost';
+    edit.textContent = 'Изменить';
+    edit.addEventListener('click', () => editProduct(product));
+    const archive = document.createElement('button');
+    archive.type = 'button';
+    archive.className = 'ghost';
+    const active = product.status === 'active';
+    archive.textContent = active ? 'В архив' : 'Восстановить';
+    archive.addEventListener('click', () => action(archive, catalogStatus, async () => {
+      await request(catalogPath(company, product.id), 'PATCH', { status: active ? 'archived' : 'active' });
+      if (catalogCompany !== company) return;
+      if (editingProduct === product.id) productForm.hidden = true;
+      await loadCatalog();
+      status(catalogStatus, active ? 'Товар перенесён в архив.' : 'Товар восстановлен.');
+    }));
+    controls.append(edit, archive);
+    row.append(controls);
+  }
+  return row;
+}
+
+async function loadCatalog(append = false) {
+  const company = catalogCompany;
+  if (!company) return;
+  const revision = ++catalogRequest;
+  const filter = byId('catalog-filter').value;
+  const params = new URLSearchParams({ status: filter });
+  const list = byId('catalog-list');
+  const empty = byId('catalog-empty');
+  if (!append) {
+    list.replaceChildren();
+    empty.hidden = true;
+    byId('catalog-more').hidden = true;
+    catalogCursor = null;
+  } else if (catalogCursor) {
+    params.set('before', catalogCursor);
+  }
+  const { items, nextCursor } = await request(catalogPath(company) + '?' + params);
+  if (catalogCompany !== company || catalogRequest !== revision) return;
+  catalogCursor = nextCursor;
+  list.append(...items.map((item) => productRow(company, item)));
+  byId('catalog-more').hidden = !nextCursor;
+  empty.hidden = list.childElementCount > 0;
+  empty.textContent = filter === 'archived' ? 'В архиве пока нет товаров.' : 'Активных товаров пока нет.';
+}
+
+byId('new-product').addEventListener('click', () => editProduct());
+byId('cancel-product').addEventListener('click', () => {
+  editingProduct = null;
+  productForm.hidden = true;
+});
+byId('catalog-filter').addEventListener('change', () => {
+  productForm.hidden = true;
+  status(catalogStatus);
+  void loadCatalog().catch((error) => status(catalogStatus, error.message, true));
+});
+byId('catalog-more').addEventListener('click', (event) => action(event.currentTarget, catalogStatus, () => loadCatalog(true)));
+productForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const company = catalogCompany;
+  const id = editingProduct;
+  const fields = Object.fromEntries(new FormData(productForm));
+  if (!company) return;
+  void action(event.submitter, catalogStatus, async () => {
+    const price = /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(fields.price.trim());
+    if (!price) throw new Error('Введите цену в тенге с точностью до двух знаков после запятой.');
+    const priceMinor = String(BigInt(price[1]) * 100n + BigInt((price[2] ?? '').padEnd(2, '0')));
+    try {
+      await request(catalogPath(company, id), id ? 'PATCH' : 'POST', {
+        sku: fields.sku, name: fields.name, description: fields.description, priceMinor, stock: Number(fields.stock),
+      });
+    } catch (error) {
+      if (error.status === 409) throw new Error('Такой артикул уже есть в этой компании.');
+      throw error;
+    }
+    if (catalogCompany !== company) return;
+    productForm.hidden = true;
+    if (!id) byId('catalog-filter').value = 'active';
+    await loadCatalog();
+    status(catalogStatus, id ? 'Изменения сохранены.' : 'Товар добавлен.');
+  });
+});
 
 function verificationPath(company) {
   return '/v1/companies/' + encodeURIComponent(company.id);
@@ -359,6 +525,13 @@ function showUser(user) {
   email.textContent = user?.email ?? '';
   if (!user) {
     selectedCompany = null;
+    catalogCompany = null;
+    catalogCursor = null;
+    editingProduct = null;
+    byId('catalog').hidden = true;
+    byId('catalog-list').replaceChildren();
+    productForm.hidden = true;
+    status(catalogStatus);
     byId('verification').hidden = true;
     byId('moderation').hidden = true;
     byId('review-queue').replaceChildren();

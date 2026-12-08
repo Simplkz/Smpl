@@ -9,8 +9,13 @@ import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { CompaniesModule } from './companies/companies.module';
 import { Database, DatabaseModule } from './database';
+import { ProductsModule } from './products/products.module';
 import { RequestOriginGuard } from './request-origin.guard';
 import { VerificationModule } from './verification/verification.module';
+
+const requiredMigrations = [
+  '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
+];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
 const cabinetScripts = [...cabinet.matchAll(/<script>([\s\S]*?)<\/script>/g)]
@@ -44,9 +49,9 @@ class HealthController {
     try {
       const result = await this.database.pool.query(
         'SELECT version FROM smpl_schema_migrations WHERE version = ANY($1::text[])',
-        [['001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql']],
+        [requiredMigrations],
       );
-      if (result.rowCount === 4) {
+      if (result.rowCount === requiredMigrations.length) {
         return { status: 'ready' };
       }
     } catch {
@@ -58,7 +63,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [DatabaseModule, AuthModule, CompaniesModule, VerificationModule],
+  imports: [DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule],
   controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
 })

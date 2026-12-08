@@ -1,5 +1,5 @@
 import { Injectable, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 
 @Injectable()
 export class Database implements OnApplicationShutdown {
@@ -32,6 +32,32 @@ export class Database implements OnApplicationShutdown {
 
   async onApplicationShutdown() {
     await this.pool.end();
+  }
+
+  async withCompanyContext<T>(
+    userId: string, companyId: string, operation: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    const client = await this.pool.connect();
+    let discardClient = false;
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        "SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
+        [userId, companyId],
+      );
+      const result = await operation(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discardClient = true;
+      }
+      throw error;
+    } finally {
+      client.release(discardClient);
+    }
   }
 }
 

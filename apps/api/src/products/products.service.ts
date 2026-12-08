@@ -1,0 +1,98 @@
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { Database } from '../database';
+
+export interface ProductInput {
+  sku: string;
+  name: string;
+  description?: string;
+  priceMinor: string;
+  stock: number;
+}
+
+export type ProductStatus = 'active' | 'archived';
+export type ProductChanges = Partial<ProductInput> & { status?: ProductStatus };
+
+const fields = `id, sku, name, description, price_minor::text AS "priceMinor", stock, status,
+  created_at AS "createdAt", updated_at AS "updatedAt"`;
+
+@Injectable()
+export class ProductsService {
+  constructor(private readonly database: Database) {}
+
+  list(userId: string, companyId: string, status: ProductStatus, before: string | null) {
+    return this.inCatalog(userId, companyId, false, async (client) => {
+      const { rows } = await client.query<{ id: string }>(
+        `SELECT ${fields} FROM products WHERE company_id = $1 AND status = $2
+         AND ($3::uuid IS NULL OR (created_at, id) < (
+           SELECT created_at, id FROM products WHERE company_id = $1 AND id = $3
+         ))
+         ORDER BY created_at DESC, id DESC LIMIT 51`, [companyId, status, before],
+      );
+      const items = rows.slice(0, 50);
+      return { items, nextCursor: rows.length > 50 ? items[items.length - 1].id : null };
+    });
+  }
+
+  get(userId: string, companyId: string, id: string) {
+    return this.inCatalog(userId, companyId, false, async (client) => {
+      const result = await client.query(
+        `SELECT ${fields} FROM products WHERE company_id = $1 AND id = $2`, [companyId, id],
+      );
+      return this.product(result.rows);
+    });
+  }
+
+  create(userId: string, companyId: string, input: ProductInput) {
+    return this.inCatalog(userId, companyId, true, async (client) => {
+      const result = await client.query(
+        `INSERT INTO products (company_id, sku, name, description, price_minor, stock)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${fields}`,
+        [companyId, input.sku, input.name, input.description ?? '', input.priceMinor, input.stock],
+      );
+      return this.product(result.rows);
+    });
+  }
+
+  update(userId: string, companyId: string, id: string, changes: ProductChanges) {
+    return this.inCatalog(userId, companyId, true, async (client) => {
+      const result = await client.query(
+        `UPDATE products SET sku = COALESCE($3, sku), name = COALESCE($4, name),
+           description = COALESCE($5, description), price_minor = COALESCE($6, price_minor),
+           stock = COALESCE($7, stock), status = COALESCE($8, status), updated_at = now()
+         WHERE company_id = $1 AND id = $2 RETURNING ${fields}`,
+        [companyId, id, changes.sku, changes.name, changes.description, changes.priceMinor, changes.stock, changes.status],
+      );
+      return this.product(result.rows);
+    });
+  }
+
+  private product<T>(rows: T[]): T {
+    if (!rows.length) throw new NotFoundException('Product not found');
+    return rows[0];
+  }
+
+  private async inCatalog<T>(
+    userId: string, companyId: string, ownerOnly: boolean, operation: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.database.withCompanyContext(userId, companyId, async (client) => {
+        const { rows: [membership] } = await client.query<{ role: string }>(
+          'SELECT role FROM company_members WHERE company_id = $1 AND user_id = $2',
+          [companyId, userId],
+        );
+        if (!membership) throw new NotFoundException('Company not found');
+        if (ownerOnly && membership.role !== 'owner') {
+          throw new ForbiddenException('Only company owners may edit products');
+        }
+        return operation(client);
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === '23505' &&
+          'constraint' in error && error.constraint === 'products_company_sku_unique') {
+        throw new ConflictException('A product with this SKU already exists in the company');
+      }
+      throw error;
+    }
+  }
+}
