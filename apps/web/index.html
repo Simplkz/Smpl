@@ -159,6 +159,26 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       </form>
       <div id="catalog-status" class="status" role="status"></div>
     </section>
+    <section id="seller-orders" class="panel" aria-labelledby="seller-orders-title" hidden>
+      <div class="section-heading">
+        <h2 id="seller-orders-title">Заказы</h2>
+        <button id="refresh-orders" class="ghost" type="button">Обновить заказы</button>
+      </div>
+      <p id="order-company" class="muted"></p>
+      <label>Статус заказа
+        <select id="order-filter">
+          <option value="">Все заказы</option>
+          <option value="reserved">Зарезервированы</option>
+          <option value="confirmed">Подтверждены</option>
+          <option value="cancelled">Отменены</option>
+        </select>
+      </label>
+      <ul id="order-list" class="company-list"></ul>
+      <p id="orders-empty" class="empty" hidden>Заказов с выбранным статусом пока нет.</p>
+      <button id="more-orders" class="ghost" type="button" hidden>Показать ещё</button>
+      <section id="order-detail" class="company-editor" aria-label="Детали заказа" hidden></section>
+      <div id="orders-status" class="status" role="status"></div>
+    </section>
     <section id="moderation" class="panel" aria-labelledby="moderation-title" hidden>
       <div class="section-heading"><h2 id="moderation-title">Проверка компаний</h2><button type="button" id="refresh-moderation" class="ghost">Обновить очередь</button></div>
       <div id="review-queue" class="company-list"></div>
@@ -174,6 +194,9 @@ const companiesStatus = byId('companies-status');
 const authTabs = [...document.querySelectorAll('[data-panel]')];
 const companyForm = byId('company-form');
 const productForm = byId('product-form');
+const orderStatusLabel = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', cancelled: 'Отменён' };
+const orderNumberFormat = new Intl.NumberFormat('ru-KZ');
+const orderStatus = byId('orders-status');
 const importForm = byId('import-form');
 const importStatus = byId('import-status');
 let checkedImport = null;
@@ -187,6 +210,10 @@ let currentUser = null;
 let editing = null;
 let selectedCompany = null;
 let catalogCompany = null;
+let orderCompany = null;
+let openOrderId = null;
+let orderCursor = null;
+let orderVersion = 0;
 let catalogCursor = null;
 let catalogRequest = 0;
 let editingProduct = null;
@@ -317,11 +344,138 @@ function renderCompanies(companies) {
       productForm.hidden = true;
       await loadCatalog();
     }));
-    actions.append(button, catalogButton);
+    const ordersButton = document.createElement('button');
+    ordersButton.type = 'button';
+    ordersButton.className = 'ghost';
+    ordersButton.textContent = 'Заказы';
+    ordersButton.addEventListener('click', () => action(ordersButton, orderStatus, async () => {
+      orderCompany = company;
+      openOrderId = null;
+      byId('seller-orders').hidden = false;
+      byId('order-company').textContent = company.legalName;
+      byId('order-filter').value = '';
+      byId('order-detail').hidden = true;
+      await loadOrders();
+    }));
+    actions.append(button, catalogButton, ordersButton);
     row.append(actions);
     list.append(row);
   }
 }
+
+function orderElement(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function orderMoney(minor) {
+  const amount = BigInt(minor);
+  return orderNumberFormat.format(amount / 100n) + ',' + String(amount % 100n).padStart(2, '0') + ' ₸';
+}
+
+function orderDate(date) {
+  return new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
+}
+
+function ordersPath(company, id) {
+  return '/v1/companies/' + encodeURIComponent(company.id) + '/orders' + (id ? '/' + encodeURIComponent(id) : '');
+}
+
+async function loadOrders(append = false) {
+  const company = orderCompany;
+  if (!company) return;
+  const version = ++orderVersion;
+  const filter = byId('order-filter').value;
+  const params = new URLSearchParams();
+  if (filter) params.set('status', filter);
+  const list = byId('order-list');
+  if (!append) {
+    list.replaceChildren();
+    byId('orders-empty').hidden = true;
+    byId('more-orders').hidden = true;
+    orderCursor = null;
+  } else if (orderCursor) {
+    params.set('before', orderCursor);
+  }
+  const { items, nextCursor } = await request(ordersPath(company) + '?' + params);
+  if (orderCompany !== company || orderVersion !== version) return;
+  orderCursor = nextCursor;
+  for (const order of items) {
+    const row = orderElement('li', '', 'company-row');
+    const text = orderElement('div');
+    text.append(orderElement('strong', 'Заказ ' + order.id.slice(0, 8)),
+      orderElement('small', [orderStatusLabel[order.status], orderMoney(order.totalMinor), orderDate(order.createdAt)].join(' · ')));
+    const button = orderElement('button', 'Открыть', 'ghost');
+    button.type = 'button';
+    button.addEventListener('click', () => action(button, orderStatus, async () => {
+      openOrderId = order.id;
+      byId('order-detail').hidden = true;
+      const detail = await request(ordersPath(company, order.id));
+      if (orderCompany === company && openOrderId === order.id) renderOrder(company, detail);
+    }));
+    row.append(text, button);
+    list.append(row);
+  }
+  byId('more-orders').hidden = !nextCursor;
+  byId('orders-empty').hidden = list.childElementCount > 0;
+}
+
+function renderOrder(company, order) {
+  const detail = byId('order-detail');
+  detail.replaceChildren(orderElement('h3', 'Заказ ' + order.id),
+    orderElement('p', orderStatusLabel[order.status] + ' · ' + orderMoney(order.totalMinor), 'muted'));
+  const lines = orderElement('ul');
+  for (const item of order.items) {
+    lines.append(orderElement('li', item.name + ' · ' + item.sku + ' · ' + item.quantity + ' × ' + orderMoney(item.priceMinor)));
+  }
+  const history = orderElement('ol');
+  for (const event of order.history) {
+    history.append(orderElement('li', [orderDate(event.at), event.actor === 'buyer' ? 'Покупатель' : 'Продавец',
+      event.from ? orderStatusLabel[event.from] + ' → ' + orderStatusLabel[event.to] : orderStatusLabel[event.to]].join(' · ')));
+  }
+  detail.append(orderElement('h4', 'Товары'), lines, orderElement('h4', 'Журнал изменений'), history);
+  if (company.role === 'owner' && order.status !== 'cancelled') {
+    const buttons = orderElement('div', '', 'actions');
+    const options = order.status === 'reserved' ? [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']]
+      : [['cancelled', 'Отменить заказ']];
+    for (const [next, label] of options) {
+      const button = orderElement('button', label, next === 'cancelled' ? 'ghost' : '');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        if (next === 'cancelled' && !window.confirm('Отменить заказ и вернуть зарезервированные товары в доступный остаток?')) return;
+        for (const control of buttons.children) control.disabled = true;
+        void action(button, orderStatus, async () => {
+          const updated = await request(ordersPath(company, order.id), 'PATCH', { status: next });
+          if (orderCompany !== company) return;
+          if (openOrderId === order.id) renderOrder(company, updated);
+          await loadOrders();
+          status(orderStatus, next === 'confirmed' ? 'Заказ подтверждён.' : 'Заказ отменён. Резерв снят.');
+        }).finally(() => { for (const control of buttons.children) control.disabled = false; });
+      });
+      buttons.append(button);
+    }
+    detail.append(buttons);
+  }
+  detail.hidden = false;
+}
+
+byId('refresh-orders').addEventListener('click', (event) => action(event.currentTarget, orderStatus, async () => {
+  await loadOrders();
+  const company = orderCompany;
+  const id = openOrderId;
+  if (!company || !id) return;
+  const detail = await request(ordersPath(company, id));
+  if (orderCompany === company && openOrderId === id) renderOrder(company, detail);
+}));
+byId('order-filter').addEventListener('change', () => {
+  openOrderId = null;
+  byId('order-detail').hidden = true;
+  status(orderStatus);
+  void loadOrders().catch((error) => status(orderStatus, error.message, true));
+});
+byId('more-orders').addEventListener('click', (event) => action(event.currentTarget, orderStatus, () => loadOrders(true)));
 
 function catalogPath(company, productId) {
   const path = '/v1/companies/' + encodeURIComponent(company.id) + '/products';
@@ -640,6 +794,13 @@ function showUser(user) {
   if (!user) {
     selectedCompany = null;
     catalogCompany = null;
+    orderCompany = null;
+    openOrderId = null;
+    orderCursor = null;
+    byId('seller-orders').hidden = true;
+    byId('order-list').replaceChildren();
+    byId('order-detail').replaceChildren();
+    status(orderStatus);
     catalogCursor = null;
     editingProduct = null;
     byId('catalog').hidden = true;

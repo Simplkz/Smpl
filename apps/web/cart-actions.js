@@ -156,10 +156,11 @@ async function submitCheckout(button, attempt) {
 
 function renderReceipt(receipt) {
   cartContent.replaceChildren();
-  cartStatus.textContent = 'Товары зарезервированы. Заказы оформлены.';
+  cartStatus.textContent = 'Заказы оформлены.';
+  const statusLabels = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', cancelled: 'Отменён' };
   for (const order of receipt.orders) {
     const section = element('section', '', 'cart-group');
-    section.append(element('h2', order.seller.name), element('p', 'Заказ ' + order.id));
+    section.append(element('h2', order.seller.name), element('p', 'Заказ ' + order.id + ' · ' + statusLabels[order.status]));
     const lines = element('ul');
     for (const item of order.items) {
       lines.append(element('li', item.name + ' · ' + item.quantity + ' × ' + money(item.priceMinor)));
