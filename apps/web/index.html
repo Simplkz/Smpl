@@ -184,6 +184,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <option value="reserved">Зарезервированы</option>
           <option value="confirmed">Подтверждены</option>
           <option value="paid">Оплачены</option>
+          <option value="shipped">Отгружены</option>
           <option value="cancelled">Отменены</option>
         </select>
       </label>
@@ -210,7 +211,15 @@ const companyForm = byId('company-form');
 const bankForm = byId('bank-details-form');
 const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
-const orderStatusLabel = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', cancelled: 'Отменён' };
+const orderStatusLabel = {
+  reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен', cancelled: 'Отменён',
+};
+const sellerOrderActions = {
+  reserved: [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']],
+  confirmed: [['cancelled', 'Отменить заказ']],
+  paid: [['shipped', 'Отгрузить заказ']],
+};
+const sellerActionMessages = { confirmed: 'Заказ подтверждён.', cancelled: 'Заказ отменён. Резерв снят.', shipped: 'Заказ отгружен.' };
 const orderNumberFormat = new Intl.NumberFormat('ru-KZ');
 const orderStatus = byId('orders-status');
 const importForm = byId('import-form');
@@ -472,22 +481,22 @@ function renderOrder(company, order) {
     detail.append(issue);
   }
   renderOrderPayment(detail, company, order);
-  if (company.role === 'owner' && ['reserved', 'confirmed'].includes(order.status)) {
+  const options = sellerOrderActions[order.status];
+  if (company.role === 'owner' && options) {
     const buttons = orderElement('div', '', 'actions');
-    const options = order.status === 'reserved' ? [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']]
-      : [['cancelled', 'Отменить заказ']];
     for (const [next, label] of options) {
       const button = orderElement('button', label, next === 'cancelled' ? 'ghost' : '');
       button.type = 'button';
       button.addEventListener('click', () => {
         if (next === 'cancelled' && !window.confirm('Отменить заказ и вернуть зарезервированные товары в доступный остаток?')) return;
+        if (next === 'shipped' && !window.confirm('Отметить заказ отгруженным и списать зарезервированный товар со склада?')) return;
         for (const control of buttons.children) control.disabled = true;
         void action(button, orderStatus, async () => {
           const updated = await request(ordersPath(company, order.id), 'PATCH', { status: next });
           if (orderCompany !== company) return;
           if (openOrderId === order.id) renderOrder(company, updated);
           await loadOrders();
-          status(orderStatus, next === 'confirmed' ? 'Заказ подтверждён.' : 'Заказ отменён. Резерв снят.');
+          status(orderStatus, sellerActionMessages[next]);
         }).finally(() => { for (const control of buttons.children) control.disabled = false; });
       });
       buttons.append(button);

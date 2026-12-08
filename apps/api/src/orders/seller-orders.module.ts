@@ -7,9 +7,9 @@ import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 
-const orderStatuses = ['reserved', 'confirmed', 'cancelled', 'paid'] as const;
+const orderStatuses = ['reserved', 'confirmed', 'cancelled', 'paid', 'shipped'] as const;
 type OrderStatus = (typeof orderStatuses)[number];
-type OrderAction = 'confirmed' | 'cancelled';
+type OrderAction = 'confirmed' | 'cancelled' | 'shipped';
 
 function readPayment(body: unknown) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Укажите данные перевода.');
@@ -89,6 +89,8 @@ class SellerOrdersService {
           case 'SM033': throw new ConflictException('По заказу уже зарегистрирован другой перевод.');
           case 'SM034': throw new BadRequestException('Дата поступления не может быть в будущем.');
           case 'SM037': throw new ConflictException('Оплаченный заказ нельзя отменить без возврата.');
+          case 'SM040': throw new ConflictException('Отгрузить можно только оплаченный заказ.');
+          case 'SM041': throw new ConflictException('Заказ уже отгружен.');
           case '23505':
             if ('constraint' in error && error.constraint === 'verified_payment_company_reference_unique') {
               throw new ConflictException('Этот перевод уже учтён по другому заказу компании.');
@@ -134,7 +136,9 @@ class SellerOrdersController {
     @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
   ) {
     const status = body && typeof body === 'object' && 'status' in body ? body.status : null;
-    if (status !== 'confirmed' && status !== 'cancelled') throw new BadRequestException('Выберите подтверждение или отмену.');
+    if (status !== 'confirmed' && status !== 'cancelled' && status !== 'shipped') {
+      throw new BadRequestException('Выберите подтверждение, отмену или отгрузку.');
+    }
     return this.orders.change(request.auth.userId, company, id, status);
   }
 
