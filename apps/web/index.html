@@ -183,6 +183,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <option value="">Все заказы</option>
           <option value="reserved">Зарезервированы</option>
           <option value="confirmed">Подтверждены</option>
+          <option value="paid">Оплачены</option>
           <option value="cancelled">Отменены</option>
         </select>
       </label>
@@ -209,7 +210,7 @@ const companyForm = byId('company-form');
 const bankForm = byId('bank-details-form');
 const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
-const orderStatusLabel = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', cancelled: 'Отменён' };
+const orderStatusLabel = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', cancelled: 'Отменён' };
 const orderNumberFormat = new Intl.NumberFormat('ru-KZ');
 const orderStatus = byId('orders-status');
 const importForm = byId('import-form');
@@ -470,7 +471,8 @@ function renderOrder(company, order) {
     }));
     detail.append(issue);
   }
-  if (company.role === 'owner' && order.status !== 'cancelled') {
+  renderOrderPayment(detail, company, order);
+  if (company.role === 'owner' && ['reserved', 'confirmed'].includes(order.status)) {
     const buttons = orderElement('div', '', 'actions');
     const options = order.status === 'reserved' ? [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']]
       : [['cancelled', 'Отменить заказ']];
@@ -493,6 +495,49 @@ function renderOrder(company, order) {
     detail.append(buttons);
   }
   detail.hidden = false;
+}
+
+function renderOrderPayment(detail, company, order) {
+  if (order.payment) {
+    detail.append(orderElement('h4', 'Оплата подтверждена'),
+      orderElement('p', orderMoney(order.payment.amountMinor) + ' · ' + order.payment.receivedOn + ' · Перевод ' + order.payment.reference));
+    return;
+  }
+  if (company.role !== 'owner' || order.status !== 'confirmed' || !order.invoiceNumber || order.totalMinor === '0') return;
+
+  const form = orderElement('form', '', 'company-editor');
+  form.append(orderElement('h4', 'Подтвердить поступление по выписке'));
+  const fields = [
+    { name: 'reference', label: 'Идентификатор перевода', type: 'text', maxLength: 80 },
+    { name: 'amount', label: 'Фактически поступило, ₸', type: 'text', maxLength: 24, inputMode: 'decimal' },
+    { name: 'receivedOn', label: 'Дата поступления', type: 'date' },
+  ];
+  for (const { label, ...attributes } of fields) {
+    const input = orderElement('input');
+    Object.assign(input, attributes, { required: true });
+    const field = orderElement('label', label);
+    field.append(input);
+    form.append(field);
+  }
+  const save = orderElement('button', 'Подтвердить оплату');
+  save.type = 'submit';
+  form.append(save);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(form));
+    void action(save, orderStatus, async () => {
+      const money = /^(\d{1,18})(?:[.,](\d{1,2}))?$/.exec(fields.amount.trim());
+      if (!money) throw new Error('Введите поступившую сумму в тенге с точностью до двух знаков.');
+      const amountMinor = String(BigInt(money[1]) * 100n + BigInt((money[2] ?? '').padEnd(2, '0')));
+      const updated = await request(ordersPath(company, order.id) + '/payment', 'POST',
+        { reference: fields.reference, receivedOn: fields.receivedOn, amountMinor });
+      if (orderCompany !== company) return;
+      if (openOrderId === order.id) renderOrder(company, updated);
+      await loadOrders();
+      status(orderStatus, 'Оплата подтверждена.');
+    });
+  });
+  detail.append(form);
 }
 
 byId('refresh-orders').addEventListener('click', (event) => action(event.currentTarget, orderStatus, async () => {

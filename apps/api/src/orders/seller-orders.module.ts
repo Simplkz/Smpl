@@ -1,13 +1,35 @@
 import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header,
-  Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Query, Req, UseGuards,
+  HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 
-type OrderStatus = 'reserved' | 'confirmed' | 'cancelled';
+const orderStatuses = ['reserved', 'confirmed', 'cancelled', 'paid'] as const;
+type OrderStatus = (typeof orderStatuses)[number];
+type OrderAction = 'confirmed' | 'cancelled';
+
+function readPayment(body: unknown) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Укажите данные перевода.');
+  const { reference: raw, amountMinor, receivedOn } = body as Record<string, unknown>;
+  const reference = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9][A-Z0-9._/-]{0,79}$/.test(reference)) {
+    throw new BadRequestException('Введите идентификатор перевода из выписки.');
+  }
+  if (typeof amountMinor !== 'string' || !/^[1-9][0-9]{0,19}$/.test(amountMinor)) {
+    throw new BadRequestException('Укажите положительную сумму поступления в тиынах.');
+  }
+  if (typeof receivedOn !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(receivedOn) || receivedOn.startsWith('0000')) {
+    throw new BadRequestException('Укажите дату поступления.');
+  }
+  const date = new Date(receivedOn + 'T00:00:00Z');
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== receivedOn) {
+    throw new BadRequestException('Укажите действительную дату поступления.');
+  }
+  return { reference, amountMinor, receivedOn };
+}
 
 @Injectable()
 class SellerOrdersService {
@@ -24,9 +46,18 @@ class SellerOrdersService {
     return this.inCompany(userId, company, (client) => this.order(client, id));
   }
 
-  change(userId: string, company: string, id: string, status: Exclude<OrderStatus, 'reserved'>) {
+  change(userId: string, company: string, id: string, status: OrderAction) {
     return this.inCompany(userId, company, async (client) => {
       await client.query('SELECT public.change_seller_order($1, $2)', [id, status]);
+      return this.order(client, id);
+    });
+  }
+
+  verifyPayment(userId: string, company: string, id: string, payment: ReturnType<typeof readPayment>) {
+    return this.inCompany(userId, company, async (client) => {
+      await client.query('SELECT public.verify_seller_order_payment($1, $2, $3, $4)', [
+        id, payment.reference, payment.amountMinor, payment.receivedOn,
+      ]);
       return this.order(client, id);
     });
   }
@@ -36,10 +67,10 @@ class SellerOrdersService {
       'SELECT public.read_seller_order($1) AS data', [id],
     );
     if (!data) throw new NotFoundException('Заказ не найден.');
-    const invoice = await client.query<{ number: string | null }>(
-      "SELECT public.read_order_invoice($1)->>'number' AS number", [id],
+    const { rows: [{ invoice_number, payment }] } = await client.query<{ invoice_number: string | null; payment: object | null }>(
+      "SELECT public.read_order_invoice($1)->>'number' AS invoice_number, public.read_seller_order_payment($1) AS payment", [id],
     );
-    return { ...data, invoiceNumber: invoice.rows[0].number };
+    return { ...data, invoiceNumber: invoice_number, payment };
   }
 
   private async inCompany<T>(userId: string, company: string, task: (client: PoolClient) => Promise<T>) {
@@ -49,10 +80,20 @@ class SellerOrdersService {
       if (typeof error === 'object' && error && 'code' in error) {
         switch (error.code) {
           case 'SM020': throw new NotFoundException('Компания не найдена.');
-          case 'SM021': throw new ForbiddenException('Изменять статус заказа может владелец компании.');
+          case 'SM021': throw new ForbiddenException('Изменять заказ и подтверждать оплату может владелец компании.');
           case 'SM022': throw new NotFoundException('Заказ не найден.');
           case 'SM023': throw new ConflictException('Заказ уже отменён. Статус изменить нельзя.');
           case 'SM024': throw new ConflictException('Невозможно снять резерв. Проверьте товарные остатки.');
+          case 'SM031': throw new ConflictException('Для подтверждения оплаты нужен подтверждённый заказ и выставленный счёт.');
+          case 'SM032': throw new ConflictException('Поступившая сумма должна совпадать с полной суммой счёта.');
+          case 'SM033': throw new ConflictException('По заказу уже зарегистрирован другой перевод.');
+          case 'SM034': throw new BadRequestException('Дата поступления не может быть в будущем.');
+          case 'SM037': throw new ConflictException('Оплаченный заказ нельзя отменить без возврата.');
+          case '23505':
+            if ('constraint' in error && error.constraint === 'verified_payment_company_reference_unique') {
+              throw new ConflictException('Этот перевод уже учтён по другому заказу компании.');
+            }
+            break;
         }
       }
       throw error;
@@ -71,10 +112,10 @@ class SellerOrdersController {
     @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
     @Query('status') status: unknown, @Query('before', new ParseUUIDPipe({ optional: true })) before?: string,
   ) {
-    if (status !== undefined && status !== 'reserved' && status !== 'confirmed' && status !== 'cancelled') {
+    if (status !== undefined && (typeof status !== 'string' || !orderStatuses.some((entry) => entry === status))) {
       throw new BadRequestException('Недопустимый статус заказа.');
     }
-    return this.orders.list(request.auth.userId, company, status ?? null, before ?? null);
+    return this.orders.list(request.auth.userId, company, (status as OrderStatus | undefined) ?? null, before ?? null);
   }
 
   @Get(':id')
@@ -95,6 +136,16 @@ class SellerOrdersController {
     const status = body && typeof body === 'object' && 'status' in body ? body.status : null;
     if (status !== 'confirmed' && status !== 'cancelled') throw new BadRequestException('Выберите подтверждение или отмену.');
     return this.orders.change(request.auth.userId, company, id, status);
+  }
+
+  @Post(':id/payment')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  verifyPayment(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
+  ) {
+    return this.orders.verifyPayment(request.auth.userId, company, id, readPayment(body));
   }
 }
 

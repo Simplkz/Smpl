@@ -708,7 +708,64 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   await request('PATCH', firstProduct, 200, { ...owner, body: {
     status: 'active', name: 'Опубликованный товар <Smpl>', priceMinor: '1600000',
   } });
+  await verifyPaymentRecording(fixture, owner, stranger, { cookie: member.cookie }, firstList, laterOrder,
+    secondOrder, later.orders[0], second, receipt.id, firstRef);
   await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
+}
+
+async function verifyPaymentRecording(fixture, owner, stranger, member, firstList, firstPath, secondPath, first, second, buyerReceipt, firstRef) {
+  const receivedOn = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Oral' });
+  const transfer = { reference: 'TEST-TRANSFER-00001', receivedOn, amountMinor: first.totalMinor };
+  const pay = (path, actor, body, code = 200) => request('POST', path + '/payment', code, { ...actor, body });
+  const inventory = async () => (await fixture.query(
+    'SELECT reserved_stock FROM products WHERE public_ref = $1', [firstRef],
+  )).rows[0].reserved_stock;
+
+  await pay(firstPath, {}, transfer, 401);
+  await pay(firstPath, stranger, transfer, 404);
+  await pay(firstPath, member, transfer, 403);
+  await pay(firstPath, owner, { ...transfer, amountMinor: String(BigInt(transfer.amountMinor) - 1n) }, 409);
+  await pay(firstPath, owner, { ...transfer, receivedOn: '2026-02-30' }, 400);
+  await pay(firstPath, owner, { ...transfer, receivedOn: '9999-12-31' }, 400);
+  const waiting = await request('GET', firstPath, 200, owner);
+  assert.equal(waiting.body.status, 'confirmed');
+  assert.equal(waiting.body.payment, null);
+
+  const payments = await Promise.all([
+    pay(firstPath, owner, transfer), pay(firstPath, owner, { ...transfer, reference: transfer.reference.toLowerCase() }),
+  ]);
+  assert.deepEqual(payments[0].body, payments[1].body);
+  assert.equal(payments[0].body.status, 'paid');
+  assert.equal(payments[0].body.payment.reference, transfer.reference);
+  assert.equal(payments[0].body.payment.receivedOn, receivedOn);
+  assert.equal(payments[0].body.payment.amountMinor, first.totalMinor);
+  assert.deepEqual(payments[0].body.history.map((event) => event.to), ['reserved', 'confirmed', 'paid']);
+  await pay(firstPath, owner, { ...transfer, reference: 'DIFFERENT-TRANSFER' }, 409);
+  await request('PATCH', firstPath, 409, { ...owner, body: { status: 'cancelled' } });
+  assert.equal(await inventory(), 1);
+  assert.equal((await request('GET', firstList + '?status=paid', 200, owner)).body.items[0].id, first.id);
+
+  await pay(secondPath, stranger, { ...transfer, amountMinor: second.totalMinor });
+  const buyer = (await request('GET', '/v1/cart/checkouts/' + buyerReceipt, 200, owner)).body;
+  assert.equal(buyer.orders.find(({ id }) => id === second.id).status, 'paid');
+  assert.ok(!JSON.stringify(buyer).includes(transfer.reference));
+
+  await request('POST', '/v1/cart/items', 201, { ...owner, body: { productRef: firstRef, quantity: 1 } });
+  const cart = (await request('GET', '/v1/cart', 200, owner)).body;
+  const items = cart.groups.flatMap((group) => group.items.map(({ id, quantity, priceMinor }) => ({ id, quantity, priceMinor })));
+  const another = await request('POST', '/v1/cart/checkout', 200, {
+    ...owner, body: { items }, extraHeaders: { 'Idempotency-Key': randomUUID() },
+  });
+  const thirdPath = firstList + '/' + another.body.orders[0].id;
+  await request('PATCH', thirdPath, 200, { ...owner, body: { status: 'confirmed' } });
+  assert.match((await pay(thirdPath, owner, transfer, 409)).body.message, /выставленный счёт/);
+  await request('POST', thirdPath + '/invoice', 200, { ...owner, body: {} });
+  assert.match((await pay(thirdPath, owner, transfer, 409)).body.message, /другому заказу/);
+  assert.equal((await request('GET', thirdPath, 200, owner)).body.payment, null);
+  await request('PATCH', thirdPath, 200, { ...owner, body: { status: 'cancelled' } });
+  assert.equal(await inventory(), 1);
+  assert.equal((await fixture.query('SELECT count(*)::int AS count FROM verified_order_payments WHERE reference = $1',
+    [transfer.reference])).rows[0].count, 2);
 }
 
 function testIban(bban) {
@@ -897,4 +954,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, checkout, PDF invoices and frozen bank details');
+console.log('API smoke passed: identity, tenant isolation, checkout, PDF invoices and verified invoice payments');
