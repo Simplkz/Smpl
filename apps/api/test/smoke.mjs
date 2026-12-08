@@ -17,8 +17,8 @@ assert.ok(mailDirectory && isAbsolute(mailDirectory), 'AUTH_MAIL_DIRECTORY must 
 assert.ok(databaseUrl, 'DATABASE_URL must point to the API runtime connection');
 assert.ok(migrationUrl, 'MIGRATION_DATABASE_URL is required for test fixtures');
 
-async function request(method, path, expectedStatus, { body, cookie, requestOrigin = origin } = {}) {
-  const headers = { Origin: requestOrigin };
+async function request(method, path, expectedStatus, { body, cookie, requestOrigin = origin, extraHeaders = {} } = {}) {
+  const headers = { Origin: requestOrigin, ...extraHeaders };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -259,9 +259,10 @@ async function verifyPublication(owner, stranger, companyId) {
       nextCursor: null,
     });
     await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug, publicRef);
-    await verifyBuyerCart(ownerOptions, strangerOptions, companyPath + '/products/' + ownProduct.body.id,
-      secondPath + '/products/' + (await request('GET', secondPath + '/products', 200, strangerOptions)).body.items[0].id,
-      publicRef, secondPublic.items[0].ref);
+    const firstProductPath = companyPath + '/products/' + ownProduct.body.id;
+    const secondProductPath = secondPath + '/products/' + (await request('GET', secondPath + '/products', 200, strangerOptions)).body.items[0].id;
+    await verifyBuyerCart(ownerOptions, strangerOptions, firstProductPath, secondProductPath, publicRef, secondPublic.items[0].ref);
+    await verifyCheckout(fixture, ownerOptions, strangerOptions, firstProductPath, secondProductPath, publicRef, secondPublic.items[0].ref);
     const response = await fetch(new URL(pagePath, api));
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
@@ -447,6 +448,108 @@ async function verifyBuyerCart(owner, stranger, firstProduct, secondProduct, fir
   assert.match(asset.headers.get('content-type'), /javascript/);
 }
 
+async function verifyCheckout(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef) {
+  const path = '/v1/cart';
+  const checkout = path + '/checkout';
+  const add = (buyer, ref, code = 201) => request('POST', path + '/items', code,
+    { ...buyer, body: { productRef: ref, quantity: 1 } });
+  const editProduct = (seller, productPath, body) => request('PATCH', productPath, 200, { ...seller, body });
+  const cart = async (buyer) => (await request('GET', path, 200, buyer)).body;
+  const quote = (data) => data.groups.flatMap((group) => group.items.map(({ id, quantity, priceMinor }) => ({ id, quantity, priceMinor })));
+  const place = (buyer, key, items, code = 200) => request('POST', checkout, code, {
+    ...buyer, body: { items }, extraHeaders: { 'Idempotency-Key': key },
+  });
+  const inventory = async () => (await fixture.query(
+    'SELECT public_ref, stock, reserved_stock FROM products WHERE public_ref = ANY($1::uuid[])',
+    [[firstRef, secondRef]],
+  )).rows.sort((a, b) => a.public_ref.localeCompare(b.public_ref));
+  const checkoutCount = async () => (await fixture.query('SELECT count(*)::int AS value FROM cart_checkouts')).rows[0].value;
+  const orderCount = async () => (await fixture.query('SELECT count(*)::int AS value FROM buyer_orders')).rows[0].value;
+  const initialCheckouts = await checkoutCount();
+  const initialOrders = await orderCount();
+
+  await editProduct(owner, firstProduct, { stock: 2 });
+  await editProduct(stranger, secondProduct, { stock: 1 });
+  const before = await inventory();
+  await add(owner, firstRef);
+  await add(owner, secondRef);
+  const priceQuote = quote(await cart(owner));
+  await request('POST', checkout, 400, { ...owner, body: { items: priceQuote } });
+  await place({}, randomUUID(), priceQuote, 401);
+
+  await editProduct(owner, firstProduct, { status: 'archived' });
+  await place(owner, randomUUID(), priceQuote, 409);
+  assert.deepEqual(await inventory(), before);
+  await editProduct(owner, firstProduct, { status: 'active', priceMinor: '1600000' });
+  const stale = await place(owner, randomUUID(), priceQuote, 409);
+  assert.match(stale.body.message, /Цена или состав/);
+  assert.equal((await cart(owner)).groups.length, 2);
+
+  const fresh = quote(await cart(owner));
+  const key = randomUUID();
+  await fixture.query(`
+    CREATE FUNCTION smpl_test_abort_cart_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'Injected failure after reservations and orders';
+    END;
+    $$;
+    CREATE TRIGGER smpl_test_abort_cart_after_reserve BEFORE DELETE ON cart_items
+      FOR EACH ROW EXECUTE FUNCTION smpl_test_abort_cart_delete();
+  `);
+  try {
+    await place(owner, key, fresh, 500);
+    assert.deepEqual(await inventory(), before);
+    assert.deepEqual(quote(await cart(owner)), fresh);
+    assert.equal(await checkoutCount(), initialCheckouts);
+    assert.equal(await orderCount(), initialOrders);
+  } finally {
+    await fixture.query('DROP TRIGGER smpl_test_abort_cart_after_reserve ON cart_items; DROP FUNCTION smpl_test_abort_cart_delete()');
+  }
+
+  const { body: receipt } = await place(owner, key, fresh);
+  assert.equal(receipt.currency, 'KZT');
+  assert.equal(receipt.totalMinor, '3099901');
+  assert.equal(receipt.orders.length, 2);
+  assert.ok(receipt.orders.every((order) => order.status === 'reserved' && order.items.length === 1));
+  assert.deepEqual(await cart(owner), { currency: 'KZT', groups: [], totalMinor: '0', blockedItems: 0 });
+  assert.deepEqual((await place(owner, key, [...fresh].reverse())).body, receipt);
+  await place(owner, key, [{ ...fresh[0], quantity: 2 }, fresh[1]], 409);
+  assert.deepEqual((await request('GET', path + '/checkouts/' + receipt.id, 200, owner)).body, receipt);
+  await request('GET', path + '/checkouts/' + receipt.id, 404, stranger);
+  assert.equal(await checkoutCount(), initialCheckouts + 1);
+  assert.equal(await orderCount(), initialOrders + 2);
+  assert.ok((await inventory()).every((row) => row.reserved_stock === 1));
+
+  // Both buyers see the same last available unit before either request starts.
+  await Promise.all([add(owner, firstRef), add(stranger, firstRef)]);
+  const candidates = await Promise.all([owner, stranger].map(async (buyer) => ({
+    buyer, items: quote(await cart(buyer)), key: randomUUID(),
+  })));
+  const race = await Promise.all(candidates.map(async (candidate) => {
+    const response = await fetch(new URL(checkout, api), {
+      method: 'POST',
+      headers: { Cookie: candidate.buyer.cookie, Origin: origin, 'Content-Type': 'application/json', 'Idempotency-Key': candidate.key },
+      body: JSON.stringify({ items: candidate.items }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return { candidate, status: response.status, payload: await response.json() };
+  }));
+  assert.deepEqual(race.map((result) => result.status).sort(), [200, 409]);
+  const winner = race.find((result) => result.status === 200);
+  const loser = race.find((result) => result.status === 409);
+  assert.match(loser.payload.message, /свободного остатка/);
+  assert.deepEqual((await place(winner.candidate.buyer, winner.candidate.key, winner.candidate.items)).body, winner.payload);
+  const remaining = await cart(loser.candidate.buyer);
+  assert.equal(remaining.groups[0].items[0].status, 'insufficient_stock');
+  assert.equal(remaining.groups[0].items[0].quantity, 1);
+  assert.deepEqual((await inventory()).find((row) => row.public_ref === firstRef),
+    { public_ref: firstRef, stock: 2, reserved_stock: 2 });
+  assert.equal(await checkoutCount(), initialCheckouts + 2);
+  assert.equal(await orderCount(), initialOrders + 3);
+  await request('PATCH', firstProduct, 409, { ...owner, body: { stock: 1 } });
+  await request('DELETE', path + '/items/' + remaining.groups[0].items[0].id, 204, loser.candidate.buyer);
+}
+
 async function verifyCatalog(owner, stranger, companyId) {
   const ownerOptions = { cookie: owner.cookie };
   const strangerOptions = { cookie: stranger.cookie };
@@ -612,4 +715,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, public catalog, XLSX import and buyer cart');
+console.log('API smoke passed: identity, tenant isolation, catalog, XLSX import, buyer cart and atomic checkout');
