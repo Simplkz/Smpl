@@ -184,6 +184,7 @@ async function verifyPublication(owner, stranger, companyId) {
       ...ownerOptions, body: { status: 'archived' },
     });
     await request('GET', publicPath, 404);
+    assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     assert.equal((await fetch(new URL(pagePath, api))).status, 404);
     const publicationPath = companyPath + '/storefront/publish';
     const queuePath = '/v1/moderation/company-verifications';
@@ -203,6 +204,7 @@ async function verifyPublication(owner, stranger, companyId) {
 
     assert.equal((await submit()).body.status, 'pending');
     await request('GET', publicPath, 404);
+    assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     await request('POST', verificationPath, 409, { ...ownerOptions, body: {} });
     await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
     await request('PATCH', companyPath, 409, { ...ownerOptions, body: { legalName: 'Unreviewed change' } });
@@ -225,6 +227,7 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(approved.status, 'approved');
     assert.equal(approved.reason, null);
     await request('GET', publicPath, 404);
+    assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
     assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
     await request('POST', publicationPath, 201, { ...ownerOptions, body: {} });
@@ -245,6 +248,7 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(secondPublic.items[0].inStock, false);
     assert.equal(secondPublic.items[0].sku, 'PUBLIC-B');
     assert.ok(!JSON.stringify(secondPublic).includes('Private Second Seller'));
+    await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug);
 
     const { body: storefront } = await request('GET', publicPath, 200);
     assert.deepEqual(storefront, {
@@ -277,6 +281,7 @@ async function verifyPublication(owner, stranger, companyId) {
       ...ownerOptions, body: { status: 'archived' },
     });
     assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
+    assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
 
     const { rows } = await fixture.query(
       'SELECT action, actor_id FROM company_verification_events WHERE company_id = $1 ORDER BY id', [companyId],
@@ -287,6 +292,71 @@ async function verifyPublication(owner, stranger, companyId) {
   } finally {
     await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
     await fixture.end();
+  }
+}
+
+async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, secondSlug) {
+  const search = async (params, code = 200) => (await request(
+    'GET', '/v1/catalog?' + new URLSearchParams(params), code,
+  )).body;
+  const firstProduct = {
+    sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true,
+    seller: { name: 'Витрина Smpl Тест', slug: firstSlug },
+  };
+  assert.deepEqual((await search({ q: 'ОПУБЛИКОВАННЫЙ' })).items, [firstProduct]);
+  assert.deepEqual((await search({ q: 'ARCHIVE-A' })).items, []);
+  assert.deepEqual((await search({ q: 'PUBLIC-%' })).items, []);
+  assert.deepEqual((await search({ q: 'public-', minPrice: '14999,01', maxPrice: '14999.01',
+    availability: 'in-stock' })).items, [firstProduct]);
+  const out = (await search({ q: 'public-', availability: 'out-of-stock' })).items;
+  assert.equal(out.length, 1);
+  assert.equal(out[0].seller.slug, secondSlug);
+  assert.equal(out[0].inStock, false);
+  assert.deepEqual((await search({ q: 'public-', maxPrice: '14999.00' })).items, []);
+  await search({ minPrice: '2.00', maxPrice: '1.99' }, 400);
+  await search({ minPrice: '1.001' }, 400);
+
+  const fromA = Array.from({ length: 50 }, (_, index) => [
+    firstId, 'PAGE-' + String(index + 1).padStart(3, '0'), 'Позиция первой витрины',
+  ]);
+  const fromB = ['PAGE-050', 'PAGE-051', 'PAGE-052', 'AA-PUBLIC-A'].map((sku) => [
+    secondId, sku, 'Позиция второй витрины',
+  ]);
+  try {
+    const fixtures = [...fromA, ...fromB].map(([company_id, sku, name]) => ({ company_id, sku, name }));
+    await fixture.query(
+      `INSERT INTO products (company_id, sku, name, price_minor, stock)
+       SELECT company_id, sku, name, 100, 1 FROM jsonb_to_recordset($1::jsonb)
+       AS items(company_id uuid, sku text, name text)`, [JSON.stringify(fixtures)],
+    );
+    assert.deepEqual((await search({ q: 'public-a' })).items.map(({ sku }) => sku), ['PUBLIC-A', 'AA-PUBLIC-A']);
+    const params = { q: 'page-', minPrice: '1.00', availability: 'in-stock' };
+    const page1 = await search(params);
+    assert.equal(page1.items.length, 50);
+    assert.ok(page1.nextCursor);
+    const page2 = await search({ ...params, cursor: page1.nextCursor });
+    assert.equal(page2.items.length, 3);
+    assert.equal(page2.nextCursor, null);
+    assert.equal(page1.items.at(-1).sku, 'PAGE-050');
+    assert.equal(page2.items[0].sku, 'PAGE-050');
+    assert.notEqual(page1.items.at(-1).seller.slug, page2.items[0].seller.slug);
+    assert.equal(new Set([...page1.items, ...page2.items].map((item) => item.sku + '/' + item.seller.slug)).size, 53);
+    await search({ ...params, availability: 'out-of-stock', cursor: page1.nextCursor }, 400);
+
+    const htmlResponse = await fetch(new URL('/catalog?' + new URLSearchParams(params), api));
+    assert.equal(htmlResponse.status, 200);
+    const html = await htmlResponse.text();
+    assert.match(html, /href="\/stores\/shop-[a-f0-9]{32}"/);
+    assert.match(html, /href="\/catalog\?q=page-&amp;minPrice=1.00&amp;availability=in-stock&amp;cursor=/);
+    assert.match(html, /Следующая страница/);
+    const invalid = await fetch(new URL('/catalog?minPrice=5&maxPrice=2', api));
+    assert.equal(invalid.status, 400);
+    assert.match(await invalid.text(), /Минимальная цена не может превышать максимальную/);
+  } finally {
+    await fixture.query(
+      `DELETE FROM products WHERE company_id = ANY($1::uuid[]) AND (sku LIKE 'PAGE-%' OR sku = 'AA-PUBLIC-A')`,
+      [[firstId, secondId]],
+    );
   }
 }
 
@@ -455,4 +525,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, public storefront projection, product lifecycle and XLSX import');
+console.log('API smoke passed: identity, tenant isolation, public catalog filters and pagination, product lifecycle and XLSX import');

@@ -1,0 +1,63 @@
+import { BadRequestException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { readPriceInTiyn } from '../products/product-input';
+
+export interface CatalogKey {
+  rank: number;
+  sku: string;
+  slug: string;
+}
+
+function field(value: unknown, max: number) {
+  if (value === undefined) return '';
+  if (typeof value !== 'string' || value.length > max || /[\u0000-\u001f\u007f]/.test(value) ||
+      Buffer.from(value).toString() !== value) {
+    throw new BadRequestException('Проверьте параметры поиска.');
+  }
+  return value.trim();
+}
+
+export function readCatalogFilters(query: Record<string, unknown>) {
+  const q = field(query.q, 100);
+  const minPrice = field(query.minPrice, 16);
+  const maxPrice = field(query.maxPrice, 16);
+  const availability = field(query.availability, 12) || 'all';
+  if (!['all', 'in-stock', 'out-of-stock'].includes(availability)) {
+    throw new BadRequestException('Выберите поддерживаемый фильтр наличия.');
+  }
+  const min = minPrice ? readPriceInTiyn(minPrice) : null;
+  const max = maxPrice ? readPriceInTiyn(maxPrice) : null;
+  if (min !== null && max !== null && BigInt(min) > BigInt(max)) {
+    throw new BadRequestException('Минимальная цена не может превышать максимальную.');
+  }
+  const inStock = availability === 'all' ? null : availability === 'in-stock';
+  const hash = createHash('sha256').update(JSON.stringify([q.toLowerCase(), min, max, inStock])).digest('base64url');
+  return {
+    q, min, max, minPrice, maxPrice, availability, inStock, hash,
+    after: readCursor(field(query.cursor, 382), hash),
+  };
+}
+
+function readCursor(value: string, hash: string): CatalogKey | null {
+  if (!value) return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new BadRequestException('Курсор каталога повреждён.');
+  let parts: unknown;
+  try {
+    parts = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  } catch {
+    throw new BadRequestException('Курсор каталога повреждён.');
+  }
+  if (!Array.isArray(parts) || parts.length !== 4 || parts[3] !== hash) {
+    throw new BadRequestException('Откройте первую страницу с выбранными фильтрами.');
+  }
+  const [rank, sku, slug] = parts;
+  if ((rank !== 0 && rank !== 1) || typeof sku !== 'string' || !/^[A-Z0-9][A-Z0-9._/-]{0,63}$/.test(sku) ||
+      typeof slug !== 'string' || !/^shop-[0-9a-f]{32}$/.test(slug)) {
+    throw new BadRequestException('Курсор каталога повреждён.');
+  }
+  return { rank, sku, slug };
+}
+
+export function encodeCatalogCursor(key: CatalogKey, hash: string) {
+  return Buffer.from(JSON.stringify([key.rank, key.sku, key.slug, hash])).toString('base64url');
+}

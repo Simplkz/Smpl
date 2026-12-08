@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { zipSync } from 'fflate';
 import { fromBuffer, type Entry, type ZipFile } from 'yauzl';
-import { readProduct } from './product-input';
+import { readPriceInTiyn, readProduct } from './product-input';
 import type { ProductInput } from './products.service';
 
 const maxFileSize = 64 * 1024;
@@ -98,12 +98,6 @@ function checkWorksheet(xml: string) {
   }
 }
 
-function priceInTiyn(value: unknown) {
-  const decimal = typeof value === 'string' && /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(value.trim());
-  if (!decimal) throw new BadRequestException('Цена должна быть в тенге с точностью до двух знаков.');
-  return String(BigInt(decimal[1]) * 100n + BigInt((decimal[2] ?? '').padEnd(2, '0')));
-}
-
 function mapRows(sheet: unknown[][]): ImportRow[] {
   const [header = [], ...data] = sheet;
   const columns = new Map<string, number>();
@@ -132,7 +126,7 @@ function mapRows(sheet: unknown[][]): ImportRow[] {
         sku: value('sku'),
         name: value('name'),
         description: value('description') ?? '',
-        priceMinor: priceInTiyn(value('price')),
+        priceMinor: readPriceInTiyn(value('price')),
         stock: Number(stock),
       });
       if (seen.has(product.sku)) throw new BadRequestException('Артикул повторяется в этом файле.');
