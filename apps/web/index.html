@@ -107,7 +107,20 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <button id="submit-verification" type="button" hidden>Отправить на проверку</button>
           <button id="publish-storefront" type="button" hidden>Опубликовать витрину</button>
           <a id="open-storefront" hidden>Открыть публичную витрину</a>
+          <button id="open-bank-details" type="button" class="ghost" hidden>Банковские реквизиты</button>
         </div>
+        <form id="bank-details-form" class="company-editor" hidden>
+          <h4>Банковские реквизиты компании</h4>
+          <p class="muted">Smpl добавляет эти данные в новые счета при выставлении.</p>
+          <label>Название банка<input name="bankName" maxlength="160" required></label>
+          <label>ИИК (IBAN)<input name="iban" maxlength="30" autocapitalize="characters" spellcheck="false" required></label>
+          <label>БИК (BIC)<input name="bic" maxlength="11" autocapitalize="characters" spellcheck="false" required></label>
+          <div class="actions">
+            <button type="submit">Сохранить реквизиты</button>
+            <button id="close-bank-details" type="button" class="ghost">Закрыть</button>
+          </div>
+        </form>
+        <div id="bank-details-status" class="status" role="status"></div>
       </section>
       <form id="company-form" class="company-editor" hidden>
         <h3 id="company-form-title">Новая компания</h3>
@@ -193,6 +206,8 @@ const authStatus = byId('auth-status');
 const companiesStatus = byId('companies-status');
 const authTabs = [...document.querySelectorAll('[data-panel]')];
 const companyForm = byId('company-form');
+const bankForm = byId('bank-details-form');
+const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
 const orderStatusLabel = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', cancelled: 'Отменён' };
 const orderNumberFormat = new Intl.NumberFormat('ru-KZ');
@@ -286,6 +301,7 @@ async function action(button, target, run) {
 
 function edit(company = null) {
   selectedCompany = null;
+  closeBankDetails();
   byId('verification').hidden = true;
   editing = company?.id ?? null;
   companyForm.reset();
@@ -326,6 +342,7 @@ function renderCompanies(companies) {
     button.addEventListener('click', () => action(button, companiesStatus, async () => {
       companyForm.hidden = true;
       selectedCompany = company;
+      closeBankDetails();
       byId('verification').hidden = true;
       await loadVerification();
     }));
@@ -694,6 +711,40 @@ function verificationPath(company) {
   return '/v1/companies/' + encodeURIComponent(company.id);
 }
 
+function closeBankDetails() {
+  bankForm.reset();
+  bankForm.hidden = true;
+  status(bankStatus);
+}
+
+byId('open-bank-details').addEventListener('click', (event) => action(event.currentTarget, bankStatus, async () => {
+  const company = selectedCompany;
+  if (!company || company.role !== 'owner') return;
+  const { bankDetails } = await request(verificationPath(company) + '/bank-details');
+  if (selectedCompany !== company) return;
+  bankForm.reset();
+  if (bankDetails) {
+    bankForm.elements.bankName.value = bankDetails.bankName;
+    bankForm.elements.iban.value = bankDetails.iban;
+    bankForm.elements.bic.value = bankDetails.bic;
+  }
+  bankForm.hidden = false;
+  bankForm.elements.bankName.focus();
+}));
+byId('close-bank-details').addEventListener('click', closeBankDetails);
+bankForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const company = selectedCompany;
+  if (!company) return;
+  const values = Object.fromEntries(new FormData(bankForm));
+  void action(event.submitter, bankStatus, async () => {
+    await request(verificationPath(company) + '/bank-details', 'PUT', values);
+    if (selectedCompany !== company) return;
+    closeBankDetails();
+    status(bankStatus, 'Реквизиты сохранены.');
+  });
+});
+
 async function loadVerification() {
   const company = selectedCompany;
   if (!company) return;
@@ -711,6 +762,7 @@ async function loadVerification() {
   const canSubmit = company.role === 'owner' && ['draft', 'rejected'].includes(view.status);
   byId('submit-verification').hidden = !canSubmit;
   byId('edit-verified-profile').hidden = !canSubmit;
+  byId('open-bank-details').hidden = company.role !== 'owner';
   byId('publish-storefront').hidden = company.role !== 'owner' || view.status !== 'approved' ||
     view.storefrontStatus === 'published';
   const publicLink = byId('open-storefront');
@@ -810,6 +862,7 @@ function showUser(user) {
   email.textContent = user?.email ?? '';
   if (!user) {
     selectedCompany = null;
+    closeBankDetails();
     catalogCompany = null;
     orderCompany = null;
     openOrderId = null;

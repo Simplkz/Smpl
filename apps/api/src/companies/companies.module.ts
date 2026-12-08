@@ -17,6 +17,7 @@ import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database';
 import { CompaniesService } from './companies.service';
+import { CompanyBankDetailsController } from './company-bank-details';
 
 function readChanges(input: unknown) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -101,7 +102,7 @@ class CompaniesController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [CompaniesController],
+  controllers: [CompaniesController, CompanyBankDetailsController],
   providers: [CompaniesService],
 })
 export class CompaniesModule {}
