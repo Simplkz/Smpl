@@ -9,10 +9,12 @@ const api = new URL(process.env.SMPL_TEST_API_URL ?? 'http://127.0.0.1:3001');
 const origin = process.env.SMPL_TEST_ORIGIN ?? api.origin;
 const mailDirectory = process.env.AUTH_MAIL_DIRECTORY;
 const databaseUrl = process.env.DATABASE_URL;
+const migrationUrl = process.env.MIGRATION_DATABASE_URL;
 
 assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(api.hostname), 'Expected a local test API');
 assert.ok(mailDirectory && isAbsolute(mailDirectory), 'AUTH_MAIL_DIRECTORY must be absolute');
 assert.ok(databaseUrl, 'DATABASE_URL must point to the API runtime connection');
+assert.ok(migrationUrl, 'MIGRATION_DATABASE_URL is required for test fixtures');
 
 async function request(method, path, expectedStatus, { body, cookie, requestOrigin = origin } = {}) {
   const headers = { Origin: requestOrigin };
@@ -140,6 +142,10 @@ async function assertDatabaseIsolation(owner, stranger, companyId) {
 
     await client.query("SELECT set_config('smpl.user_id', $1, true)", [owner.userId]);
     assert.equal((await lookupCompany()).rowCount, 1, 'The company owner should see the row');
+    await assert.rejects(
+      client.query('UPDATE companies SET published_at = now() WHERE id = $1', [companyId]),
+      { code: 'SM002' },
+    );
     await client.query('ROLLBACK');
     inTransaction = false;
     assert.equal((await lookupCompany()).rowCount, 0, 'Request context should not survive the transaction');
@@ -154,8 +160,77 @@ async function assertDatabaseIsolation(owner, stranger, companyId) {
   }
 }
 
+async function verifyPublication(owner, stranger, companyId) {
+  const moderator = await createAccount('moderator');
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+    const ownerOptions = { cookie: owner.cookie };
+    const strangerOptions = { cookie: stranger.cookie };
+    const moderatorOptions = { cookie: moderator.cookie };
+    const companyPath = '/v1/companies/' + companyId;
+    const verificationPath = companyPath + '/verification';
+    const publicationPath = companyPath + '/storefront/publish';
+    const queuePath = '/v1/moderation/company-verifications';
+    const decisionPath = queuePath + '/' + companyId;
+    const submit = () => request('POST', verificationPath, 201, { ...ownerOptions, body: {} });
+    const decide = (decision, expectedStatus, reason) => request('PATCH', decisionPath, expectedStatus, {
+      ...moderatorOptions, body: { decision, reason },
+    });
+
+    assert.equal((await request('GET', '/v1/moderation/access', 200, ownerOptions)).body.canModerate, false);
+    assert.equal((await request('GET', '/v1/moderation/access', 200, moderatorOptions)).body.canModerate, true);
+    await request('GET', queuePath, 403, strangerOptions);
+    await request('GET', verificationPath, 404, strangerOptions);
+    await request('POST', verificationPath, 404, { ...strangerOptions, body: {} });
+    assert.equal((await request('GET', verificationPath, 200, ownerOptions)).body.status, 'draft');
+    await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
+
+    assert.equal((await submit()).body.status, 'pending');
+    await request('POST', verificationPath, 409, { ...ownerOptions, body: {} });
+    await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
+    await request('PATCH', companyPath, 409, { ...ownerOptions, body: { legalName: 'Unreviewed change' } });
+    await request('PATCH', decisionPath, 403, { ...ownerOptions, body: { decision: 'approved' } });
+    assert.ok((await request('GET', queuePath, 200, moderatorOptions)).body.items.some((item) => item.companyId === companyId));
+
+    await decide('rejected', 400);
+    await decide('rejected', 200, 'Уточните сведения о компании');
+    const rejected = (await request('GET', verificationPath, 200, ownerOptions)).body;
+    assert.equal(rejected.status, 'rejected');
+    assert.equal(rejected.reason, 'Уточните сведения о компании');
+    await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
+    await request('PATCH', companyPath, 200, { ...ownerOptions, body: { legalName: 'Updated Smpl Test Company' } });
+    assert.equal((await submit()).body.status, 'pending');
+
+    await decide('approved', 200);
+    await decide('approved', 409);
+    const approved = (await request('GET', verificationPath, 200, ownerOptions)).body;
+    assert.equal(approved.status, 'approved');
+    assert.equal(approved.reason, null);
+    await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
+    assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
+    await request('POST', publicationPath, 201, { ...ownerOptions, body: {} });
+    await request('PATCH', companyPath, 409, { ...ownerOptions, body: { businessType: 'IP' } });
+    assert.equal((await request('GET', verificationPath, 200, ownerOptions)).body.storefrontStatus, 'published');
+
+    const { rows } = await fixture.query(
+      'SELECT action, actor_id FROM company_verification_events WHERE company_id = $1 ORDER BY id', [companyId],
+    );
+    assert.deepEqual(rows.map((item) => item.action), ['pending', 'rejected', 'pending', 'approved', 'published']);
+    assert.equal(rows[3].actor_id, moderator.userId);
+    await request('DELETE', '/v1/auth/sessions/current', 204, moderatorOptions);
+  } finally {
+    await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
+    await fixture.end();
+  }
+}
+
 await request('GET', '/health/live', 200);
 await request('GET', '/health/ready', 200);
+const cabinet = await fetch(new URL('/', api), { signal: AbortSignal.timeout(5000) });
+assert.equal(cabinet.status, 200);
+assert.match(await cabinet.text(), /Кабинет компании/);
 await request('GET', '/v1/companies', 401);
 
 const owner = await createAccount('owner');
@@ -203,9 +278,11 @@ const { body: updated } = await request('GET', companyPath, 200, { cookie: owner
 assert.equal(updated.commercialName, 'Smpl Store');
 assert.equal(updated.legalName, legalName);
 
+await verifyPublication(owner, stranger, company.id);
+
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
 await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, sessions, company membership, origin checks and PostgreSQL RLS');
+console.log('API smoke passed: identity, tenant isolation, moderation, audit and publication');
