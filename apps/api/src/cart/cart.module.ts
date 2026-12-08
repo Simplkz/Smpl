@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Header, HttpCode,
+  BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode,
   Module, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards,
 } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database';
 import { renderPublicPage } from '../storefronts/storefront-page';
 import { CartService } from './cart.service';
+import { CheckoutService } from './checkout.service';
 
 const actions = readFileSync(join(__dirname, '../../../web/cart-actions.js'), 'utf8');
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,6 +21,25 @@ function quantity(body: unknown) {
     throw new BadRequestException('Количество должно быть целым числом от 1 до 999.');
   }
   return value;
+}
+
+function checkoutLines(body: unknown) {
+  const items = body && typeof body === 'object' && 'items' in body ? body.items : null;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 100) {
+    throw new BadRequestException('Передайте позиции корзины для оформления.');
+  }
+  const used = new Set<string>();
+  return items.map((item: unknown) => {
+    const count = quantity(item);
+    const { id, priceMinor } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || !uuid.test(id) || typeof priceMinor !== 'string' || !/^(0|[1-9][0-9]{0,13})$/.test(priceMinor)) {
+      throw new BadRequestException('Проверьте идентификаторы и цены позиций корзины.');
+    }
+    const normalized = id.toLowerCase();
+    if (used.has(normalized)) throw new BadRequestException('Позиция корзины повторяется.');
+    used.add(normalized);
+    return { id: normalized, quantity: count, priceMinor };
+  }).sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
 @Controller()
@@ -47,12 +67,26 @@ class CartPageController {
 @Controller('v1/cart')
 @UseGuards(AuthGuard)
 class CartController {
-  constructor(private readonly cart: CartService) {}
+  constructor(private readonly cart: CartService, private readonly checkout: CheckoutService) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
   read(@Req() request: AuthenticatedRequest) {
     return this.cart.read(request.auth.userId);
+  }
+
+  @Post('checkout')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  createCheckout(@Req() request: AuthenticatedRequest, @Headers('idempotency-key') key: unknown, @Body() body: unknown) {
+    if (typeof key !== 'string' || !uuid.test(key)) throw new BadRequestException('Ожидается UUID в Idempotency-Key.');
+    return this.checkout.create(request.auth.userId, key, checkoutLines(body));
+  }
+
+  @Get('checkouts/:id')
+  @Header('Cache-Control', 'no-store')
+  readCheckout(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.checkout.read(request.auth.userId, id);
   }
 
   @Post('items')
@@ -78,5 +112,9 @@ class CartController {
   }
 }
 
-@Module({ imports: [AuthModule, DatabaseModule], controllers: [CartController, CartPageController], providers: [CartService] })
+@Module({
+  imports: [AuthModule, DatabaseModule],
+  controllers: [CartController, CartPageController],
+  providers: [CartService, CheckoutService],
+})
 export class CartModule {}

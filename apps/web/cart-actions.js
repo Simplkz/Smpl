@@ -4,6 +4,8 @@ const cartRoot = document.getElementById('buyer-cart');
 const cartStatus = document.getElementById('buyer-cart-status');
 const cartContent = document.getElementById('buyer-cart-content');
 const numberFormat = new Intl.NumberFormat('ru-KZ');
+const pendingCheckoutKey = 'smpl.checkout';
+let checkoutInProgress = false;
 
 function money(minor) {
   const amount = BigInt(minor);
@@ -23,11 +25,12 @@ function loginLink() {
   return link;
 }
 
-async function cartRequest(path, method = 'GET', body) {
+async function cartRequest(path, method = 'GET', body, requestHeaders = {}) {
   const response = await fetch('/v1/cart' + path, {
     method,
     signal: AbortSignal.timeout(10000),
-    ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    headers: body === undefined ? requestHeaders : { ...requestHeaders, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (response.status === 204) return;
   const result = await response.json().catch(() => null);
@@ -63,9 +66,38 @@ for (const button of document.querySelectorAll('[data-cart-add]')) {
   });
 }
 
+function pendingCheckout() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(pendingCheckoutKey));
+    return value?.key && Array.isArray(value?.items) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeCheckout(value) {
+  try {
+    if (value) sessionStorage.setItem(pendingCheckoutKey, JSON.stringify(value));
+    else sessionStorage.removeItem(pendingCheckoutKey);
+  } catch {
+    // The active checkout still holds its key if browser storage is unavailable.
+  }
+}
+
+let currentCheckout = null;
+
+function addCheckoutButton(label, start) {
+  const button = element('button', label, 'primary');
+  button.type = 'button';
+  button.addEventListener('click', () => start(button));
+  cartContent.append(button);
+}
+
 async function loadCart() {
   const cart = await cartRequest('');
   cartContent.replaceChildren();
+  const retry = currentCheckout ?? pendingCheckout();
+  if (retry) addCheckoutButton('Повторить оформление', (button) => submitCheckout(button, retry));
   if (!cart.groups.length) {
     const browse = element('a', 'Перейти в каталог');
     browse.href = '/catalog';
@@ -84,7 +116,60 @@ async function loadCart() {
     cartContent.append(section);
   }
   cartContent.append(element('p', 'Итого: ' + money(cart.totalMinor), 'cart-total'));
-  if (cart.blockedItems) cartContent.append(element('p', 'Позиции с недоступным количеством или статусом не включены в сумму.'));
+  if (cart.blockedItems) {
+    cartContent.append(element('p', 'Обновите количество или удалите недоступные позиции, чтобы оформить заказ.'));
+  } else if (!retry) {
+    const items = cart.groups.flatMap((group) => group.items.map(({ id, quantity, priceMinor }) => ({ id, quantity, priceMinor })));
+    addCheckoutButton('Оформить заказ', (button) =>
+      submitCheckout(button, currentCheckout ?? { key: crypto.randomUUID(), items }));
+  }
+}
+
+async function submitCheckout(button, attempt) {
+  if (checkoutInProgress) return;
+  checkoutInProgress = true;
+  button.disabled = true;
+  currentCheckout = attempt;
+  storeCheckout(attempt);
+  cartStatus.textContent = 'Проверяем цены и резервируем товары…';
+  try {
+    const receipt = await cartRequest('/checkout', 'POST', { items: attempt.items }, { 'Idempotency-Key': attempt.key });
+    currentCheckout = null;
+    storeCheckout(null);
+    history.replaceState(null, '', '/cart?checkout=' + encodeURIComponent(receipt.id));
+    renderReceipt(receipt);
+  } catch (error) {
+    if (error.status === 409) {
+      currentCheckout = null;
+      storeCheckout(null);
+      await loadCart().catch(() => undefined);
+      displayError(cartStatus, error);
+    } else {
+      button.textContent = 'Повторить оформление';
+      displayError(cartStatus, error);
+    }
+  } finally {
+    checkoutInProgress = false;
+    button.disabled = false;
+  }
+}
+
+function renderReceipt(receipt) {
+  cartContent.replaceChildren();
+  cartStatus.textContent = 'Товары зарезервированы. Заказы оформлены.';
+  for (const order of receipt.orders) {
+    const section = element('section', '', 'cart-group');
+    section.append(element('h2', order.seller.name), element('p', 'Заказ ' + order.id));
+    const lines = element('ul');
+    for (const item of order.items) {
+      lines.append(element('li', item.name + ' · ' + item.quantity + ' × ' + money(item.priceMinor)));
+    }
+    section.append(lines, element('p', 'Сумма заказа: ' + money(order.totalMinor), 'cart-total'));
+    cartContent.append(section);
+  }
+  const link = element('a', 'Перейти в каталог');
+  link.href = '/catalog';
+  cartContent.append(element('p', 'Итого: ' + money(receipt.totalMinor), 'cart-total'), link);
 }
 
 function cartRow(item) {
@@ -141,5 +226,9 @@ function cartRow(item) {
 }
 
 if (cartRoot) {
-  loadCart().then(() => { cartStatus.textContent = ''; }).catch((error) => displayError(cartStatus, error));
+  const checkout = new URLSearchParams(location.search).get('checkout');
+  const initial = checkout
+    ? cartRequest('/checkouts/' + encodeURIComponent(checkout)).then(renderReceipt)
+    : loadCart().then(() => { cartStatus.textContent = ''; });
+  initial.catch((error) => displayError(cartStatus, error));
 }

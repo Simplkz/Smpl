@@ -115,6 +115,10 @@ export class ProductsService {
         return operation(client);
       });
     } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === '23514' &&
+          'constraint' in error && error.constraint === 'products_reservations_fit') {
+        throw new ConflictException('Остаток не может быть меньше уже зарезервированного количества.');
+      }
       if (typeof error === 'object' && error && 'code' in error && error.code === '23505' &&
           'constraint' in error && error.constraint === 'products_company_sku_unique') {
         throw new ConflictException('A product with this SKU already exists in the company');
