@@ -4,6 +4,7 @@ import { readdir, readFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { productWorkbook } from './xlsx-fixture.mjs';
 
 const api = new URL(process.env.SMPL_TEST_API_URL ?? 'http://127.0.0.1:3001');
 const origin = process.env.SMPL_TEST_ORIGIN ?? api.origin;
@@ -283,6 +284,48 @@ async function verifyCatalog(owner, stranger, companyId) {
   await request('POST', path, 409, { ...ownerOptions, body: product });
   await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'active' } });
   assert.equal((await request('GET', path, 200, ownerOptions)).body.items[0].id, created.id);
+
+  const previewPath = path + '/import/preview';
+  const commitPath = path + '/import/commit';
+  const invalid = productWorkbook([
+    ['XLS-01', 'Корректная строка', '14999,01', 0],
+    ['XLS-02', 'Неверная цена', '10,001', 2],
+    ['xls-01', 'Повтор в файле', 10, 1],
+    ['XLS-03', 'Неверный остаток', 25, -1],
+  ]);
+  const wrongRows = (await request('POST', previewPath, 200, { ...ownerOptions, body: { file: invalid } })).body;
+  assert.deepEqual(wrongRows.rows.map((row) => [row.row, row.action]), [[2, 'create'], [3, 'error'], [4, 'error'], [5, 'error']]);
+  await request('POST', commitPath, 400, { ...ownerOptions, body: { file: invalid, digest: wrongRows.digest } });
+  assert.equal((await request('GET', path, 200, ownerOptions)).body.items.length, 1);
+
+  const file = productWorkbook([
+    ['XLS-01', 'Импорт из XLSX', '14999,01', 0],
+    ['000025', 'Числовая цена', 1250.25, 5],
+    ['smpl-001', 'Существующий артикул', 1, 123],
+  ]);
+  await request('POST', previewPath, 404, { ...strangerOptions, body: { file } });
+  const ready = (await request('POST', previewPath, 200, { ...ownerOptions, body: { file } })).body;
+  assert.deepEqual(ready.rows.map((row) => row.action), ['create', 'create', 'skip']);
+  assert.equal(ready.rows[0].product.priceMinor, '1499901');
+  assert.equal(ready.rows[1].product.priceMinor, '125025');
+  await request('POST', commitPath, 409, { ...ownerOptions, body: { file, digest: wrongRows.digest } });
+  await request('POST', commitPath, 404, { ...strangerOptions, body: { file, digest: ready.digest } });
+  const importOptions = { ...ownerOptions, body: { file, digest: ready.digest } };
+  const concurrent = await Promise.all([
+    request('POST', commitPath, 200, importOptions),
+    request('POST', commitPath, 200, importOptions),
+  ]);
+  assert.deepEqual(concurrent.map(({ body }) => body.created).sort(), [0, 2]);
+  assert.deepEqual((await request('POST', commitPath, 200, importOptions)).body, { created: 0, skipped: 3 });
+  assert.deepEqual(
+    (await request('POST', previewPath, 200, { ...ownerOptions, body: { file } })).body.rows.map((row) => row.action),
+    ['skip', 'skip', 'skip'],
+  );
+  const { body: imported } = await request('GET', path, 200, ownerOptions);
+  assert.equal(imported.items.find((item) => item.sku === 'XLS-01').stock, 0);
+  assert.equal(imported.items.find((item) => item.sku === '000025').priceMinor, '125025');
+  assert.equal(imported.items.find((item) => item.sku === 'SMPL-001').priceMinor, '1499901');
+  assert.deepEqual((await request('GET', otherPath, 200, strangerOptions)).body.items.map((item) => item.sku), ['SMPL-001']);
 }
 
 await request('GET', '/health/live', 200);
@@ -345,4 +388,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, moderation, publication and product lifecycle');
+console.log('API smoke passed: identity, tenant isolation, moderation, publication, product lifecycle and XLSX import');

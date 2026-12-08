@@ -67,6 +67,33 @@ export class ProductsService {
     });
   }
 
+  assertOwner(userId: string, companyId: string) {
+    return this.inCatalog(userId, companyId, true, async () => undefined);
+  }
+
+  existingSkus(userId: string, companyId: string, skus: string[]) {
+    return this.inCatalog(userId, companyId, true, async (client) => {
+      const { rows } = await client.query<{ sku: string }>(
+        'SELECT sku FROM products WHERE company_id = $1 AND sku = ANY($2::text[])', [companyId, skus],
+      );
+      return new Set(rows.map(({ sku }) => sku));
+    });
+  }
+
+  importNewProducts(userId: string, companyId: string, products: ProductInput[]) {
+    return this.inCatalog(userId, companyId, true, async (client) => {
+      const { rows } = await client.query<{ sku: string }>(
+        `INSERT INTO products (company_id, sku, name, description, price_minor, stock)
+         SELECT $1, sku, name, description, "priceMinor", stock
+         FROM jsonb_to_recordset($2::jsonb) AS p(sku text, name text, description text, "priceMinor" bigint, stock integer)
+         ORDER BY sku
+         ON CONFLICT (company_id, sku) DO NOTHING RETURNING sku`,
+        [companyId, JSON.stringify(products)],
+      );
+      return { created: rows.length, skipped: products.length - rows.length };
+    });
+  }
+
   private product<T>(rows: T[]): T {
     if (!rows.length) throw new NotFoundException('Product not found');
     return rows[0];
