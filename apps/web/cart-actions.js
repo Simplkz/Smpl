@@ -157,7 +157,7 @@ async function submitCheckout(button, attempt) {
 function renderReceipt(receipt) {
   cartContent.replaceChildren();
   cartStatus.textContent = 'Заказы оформлены.';
-  const statusLabels = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', cancelled: 'Отменён' };
+  const statusLabels = { reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', cancelled: 'Отменён' };
   for (const order of receipt.orders) {
     const section = element('section', '', 'cart-group');
     section.append(element('h2', order.seller.name), element('p', 'Заказ ' + order.id + ' · ' + statusLabels[order.status]));
