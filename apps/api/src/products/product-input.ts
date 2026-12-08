@@ -27,6 +27,12 @@ function readPrice(value: unknown) {
   return value;
 }
 
+export function readPriceInTiyn(value: unknown) {
+  const decimal = typeof value === 'string' && /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(value.trim());
+  if (!decimal) throw new BadRequestException('Цена должна быть в тенге с точностью до двух знаков.');
+  return String(BigInt(decimal[1]) * 100n + BigInt((decimal[2] ?? '').padEnd(2, '0')));
+}
+
 function readStock(value: unknown) {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 2147483647) {
     throw new BadRequestException('Stock must be a non-negative integer within range');
