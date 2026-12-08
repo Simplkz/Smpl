@@ -120,7 +120,10 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
     <section id="catalog" class="panel" aria-labelledby="catalog-title" hidden>
       <div class="section-heading">
         <h2 id="catalog-title">Товары</h2>
-        <button type="button" id="new-product">Добавить товар</button>
+        <div class="actions">
+          <button type="button" id="open-import" class="ghost">Импорт XLSX</button>
+          <button type="button" id="new-product">Добавить товар</button>
+        </div>
       </div>
       <p id="catalog-company" class="muted"></p>
       <label>Статус товаров
@@ -129,6 +132,21 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <ul id="catalog-list" class="company-list"></ul>
       <p id="catalog-empty" class="empty" hidden></p>
       <button type="button" class="ghost" id="catalog-more" hidden>Показать ещё</button>
+      <section id="product-import" class="company-editor" aria-labelledby="import-title" hidden>
+        <h3 id="import-title">Импорт товаров из XLSX</h3>
+        <p class="muted">На первом листе укажите заголовки «Артикул», «Название», «Цена», «Остаток». «Описание» необязательно. До 500 строк и 64 КиБ.</p>
+        <form id="import-form">
+          <label>Файл XLSX<input name="workbook" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
+          <div class="actions">
+            <button type="submit">Проверить файл</button>
+            <button id="cancel-import" type="button" class="ghost">Закрыть импорт</button>
+          </div>
+        </form>
+        <p id="import-summary" class="muted" hidden></p>
+        <ol id="import-rows" class="company-list" hidden></ol>
+        <button id="commit-import" type="button" hidden>Сохранить новые товары</button>
+        <div id="import-status" class="status" role="status"></div>
+      </section>
       <form id="product-form" class="company-editor" hidden>
         <h3 id="product-form-title">Новый товар</h3>
         <label>Артикул<input name="sku" maxlength="64" required></label>
@@ -155,6 +173,9 @@ const companiesStatus = byId('companies-status');
 const authTabs = [...document.querySelectorAll('[data-panel]')];
 const companyForm = byId('company-form');
 const productForm = byId('product-form');
+const importForm = byId('import-form');
+const importStatus = byId('import-status');
+let checkedImport = null;
 const catalogStatus = byId('catalog-status');
 const currency = new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT' });
 const localMail = document.documentElement.dataset.localMail === 'true';
@@ -279,6 +300,8 @@ function renderCompanies(companies) {
       byId('catalog').hidden = false;
       byId('catalog-company').textContent = company.legalName;
       byId('new-product').hidden = company.role !== 'owner';
+      byId('open-import').hidden = company.role !== 'owner';
+      closeImport();
       byId('catalog-filter').value = 'active';
       productForm.hidden = true;
       await loadCatalog();
@@ -295,6 +318,7 @@ function catalogPath(company, productId) {
 }
 
 function editProduct(product) {
+  closeImport();
   editingProduct = product?.id ?? null;
   productForm.reset();
   if (product) {
@@ -309,6 +333,81 @@ function editProduct(product) {
   productForm.hidden = false;
   productForm.elements.sku.focus();
 }
+
+function clearImport() {
+  checkedImport = null;
+  byId('import-summary').hidden = true;
+  byId('import-rows').hidden = true;
+  byId('import-rows').replaceChildren();
+  byId('commit-import').hidden = true;
+  status(importStatus);
+}
+
+function closeImport() {
+  importForm.reset();
+  clearImport();
+  byId('product-import').hidden = true;
+}
+
+byId('open-import').addEventListener('click', () => {
+  productForm.hidden = true;
+  byId('product-import').hidden = false;
+  importForm.elements.workbook.focus();
+});
+byId('cancel-import').addEventListener('click', closeImport);
+importForm.elements.workbook.addEventListener('change', clearImport);
+importForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const company = catalogCompany;
+  const file = importForm.elements.workbook.files[0];
+  clearImport();
+  void action(event.submitter, importStatus, async () => {
+    if (!company || !file || !/\.xlsx$/i.test(file.name) || file.size > 64 * 1024) {
+      throw new Error('Выберите файл XLSX до 64 КиБ.');
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const encoded = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+    const { digest, rows } = await request(catalogPath(company) + '/import/preview', 'POST', { file: encoded });
+    if (catalogCompany !== company || importForm.elements.workbook.files[0] !== file) return;
+    const counts = { create: 0, skip: 0, error: 0 };
+    const list = byId('import-rows');
+    for (const row of rows) {
+      counts[row.action]++;
+      const node = document.createElement('li');
+      node.className = 'review-card';
+      node.textContent = row.action === 'error'
+        ? 'Строка ' + row.row + ' · Ошибка · ' + row.error
+        : ['Строка ' + row.row, row.product.sku, row.product.name,
+          currency.format(Number(row.product.priceMinor) / 100), 'Остаток: ' + row.product.stock,
+          row.action === 'skip' ? 'Артикул уже есть, строка будет пропущена' : 'Новый товар'].join(' · ');
+      list.append(node);
+    }
+    list.hidden = false;
+    const summary = byId('import-summary');
+    summary.hidden = false;
+    summary.textContent = 'Новые товары: ' + counts.create + ' · Уже в каталоге: ' + counts.skip +
+      ' · Ошибки: ' + counts.error;
+    if (!counts.error && counts.create) {
+      checkedImport = { company, file: encoded, digest };
+      byId('commit-import').hidden = false;
+    }
+  });
+});
+
+byId('commit-import').addEventListener('click', (event) => {
+  const preview = checkedImport;
+  if (!preview) return;
+  void action(event.currentTarget, importStatus, async () => {
+    const { company, file, digest } = preview;
+    const { created, skipped } = await request(catalogPath(company) + '/import/commit', 'POST', { file, digest });
+    if (checkedImport !== preview) return;
+    clearImport();
+    importForm.reset();
+    status(importStatus, 'Добавлено товаров: ' + created + ' · Пропущено: ' + skipped);
+    byId('catalog-filter').value = 'active';
+    await loadCatalog();
+  });
+});
 
 function productRow(company, product) {
   const row = document.createElement('li');
@@ -531,6 +630,7 @@ function showUser(user) {
     byId('catalog').hidden = true;
     byId('catalog-list').replaceChildren();
     productForm.hidden = true;
+    closeImport();
     status(catalogStatus);
     byId('verification').hidden = true;
     byId('moderation').hidden = true;
