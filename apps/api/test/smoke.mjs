@@ -548,6 +548,93 @@ async function verifyCheckout(fixture, owner, stranger, firstProduct, secondProd
   assert.equal(await orderCount(), initialOrders + 3);
   await request('PATCH', firstProduct, 409, { ...owner, body: { stock: 1 } });
   await request('DELETE', path + '/items/' + remaining.groups[0].items[0].id, 204, loser.candidate.buyer);
+  await verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, winner.payload);
+}
+
+async function verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, later) {
+  const firstCompany = firstProduct.split('/products/')[0];
+  const secondCompany = secondProduct.split('/products/')[0];
+  const firstList = firstCompany + '/orders';
+  const secondList = secondCompany + '/orders';
+  const first = receipt.orders.find((order) => order.items[0].productRef === firstRef);
+  const second = receipt.orders.find((order) => order.items[0].productRef === secondRef);
+  const firstOrder = firstList + '/' + first.id;
+  const secondOrder = secondList + '/' + second.id;
+  const laterOrder = firstList + '/' + later.orders[0].id;
+  const change = (buyer, path, status, code = 200) => request('PATCH', path, code, {
+    ...buyer, body: { status },
+  });
+  const inventory = async (ref) => (await fixture.query(
+    'SELECT stock, reserved_stock FROM products WHERE public_ref = $1', [ref],
+  )).rows[0];
+  const detail = async () => (await request('GET', firstOrder, 200, owner)).body;
+
+  await request('GET', firstList, 401);
+  assert.deepEqual((await request('GET', firstList + '?status=reserved', 200, owner)).body.items.map(({ id }) => id),
+    [later.orders[0].id, first.id]);
+  assert.deepEqual((await request('GET', secondList, 200, stranger)).body.items.map(({ id }) => id), [second.id]);
+  await request('GET', firstList, 404, stranger);
+  await request('GET', firstList + '/' + second.id, 404, owner);
+  await request('GET', secondOrder, 404, owner);
+  await change(owner, firstList + '/' + second.id, 'cancelled', 404);
+  await change(owner, secondOrder, 'confirmed', 404);
+  await change(stranger, firstOrder, 'cancelled', 404);
+
+  const reserved = await detail();
+  assert.deepEqual(reserved.history.map(({ from, to, actor }) => [from, to, actor]), [[null, 'reserved', 'buyer']]);
+  assert.equal(reserved.items[0].priceMinor, '1600000');
+  assert.equal(reserved.items[0].quantity, 1);
+  assert.equal(reserved.createdAt, receipt.createdAt);
+  assert.ok(!Object.hasOwn(reserved, 'buyerId'));
+  const member = await createAccount('orders-member');
+  await fixture.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)',
+    [firstCompany.split('/').at(-1), member.userId, 'member']);
+  await request('GET', firstOrder, 200, { cookie: member.cookie });
+  await change({ cookie: member.cookie }, firstOrder, 'confirmed', 403);
+
+  await change(owner, firstOrder, 'confirmed');
+  const confirmed = (await change(owner, firstOrder, 'confirmed')).body;
+  assert.equal(confirmed.status, 'confirmed');
+  assert.deepEqual(confirmed.history.map(({ to }) => to), ['reserved', 'confirmed']);
+  assert.deepEqual(await inventory(firstRef), { stock: 2, reserved_stock: 2 });
+
+  await fixture.query(`
+    CREATE FUNCTION smpl_test_abort_order_event() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'Injected failure after order cancellation and release';
+    END;
+    $$;
+    CREATE TRIGGER smpl_test_abort_order_event BEFORE INSERT ON seller_order_events
+      FOR EACH ROW EXECUTE FUNCTION smpl_test_abort_order_event();
+  `);
+  try {
+    await change(owner, firstOrder, 'cancelled', 500);
+    assert.deepEqual(await detail(), confirmed);
+    assert.deepEqual(await inventory(firstRef), { stock: 2, reserved_stock: 2 });
+  } finally {
+    await fixture.query('DROP TRIGGER smpl_test_abort_order_event ON seller_order_events; DROP FUNCTION smpl_test_abort_order_event()');
+  }
+
+  await request('PATCH', firstProduct, 200, { ...owner, body: { status: 'archived' } });
+  const cancellations = await Promise.all([
+    change(owner, firstOrder, 'cancelled'), change(owner, firstOrder, 'cancelled'),
+  ]);
+  const cancelled = cancellations[0].body;
+  assert.deepEqual(cancellations[1].body, cancelled);
+  assert.equal(cancelled.status, 'cancelled');
+  assert.deepEqual(cancelled.history.map(({ from, to, actor }) => [from, to, actor]), [
+    [null, 'reserved', 'buyer'], ['reserved', 'confirmed', 'seller'], ['confirmed', 'cancelled', 'seller'],
+  ]);
+  assert.deepEqual(await inventory(firstRef), { stock: 2, reserved_stock: 1 });
+  assert.deepEqual(await inventory(secondRef), { stock: 1, reserved_stock: 1 });
+  assert.equal((await request('GET', laterOrder, 200, owner)).body.status, 'reserved');
+  assert.equal((await request('GET', secondOrder, 200, stranger)).body.status, 'reserved');
+  await change(owner, firstOrder, 'confirmed', 409);
+  assert.deepEqual((await request('GET', firstList + '?status=cancelled', 200, owner)).body.items.map(({ id }) => id), [first.id]);
+  const buyer = await request('GET', '/v1/cart/checkouts/' + receipt.id, 200, owner);
+  assert.equal(buyer.body.orders.find(({ id }) => id === first.id).status, 'cancelled');
+  await request('PATCH', firstProduct, 200, { ...owner, body: { status: 'active' } });
+  await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
 }
 
 async function verifyCatalog(owner, stranger, companyId) {
@@ -715,4 +802,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, catalog, XLSX import, buyer cart and atomic checkout');
+console.log('API smoke passed: identity, tenant isolation, catalog, checkout and seller order lifecycle');
