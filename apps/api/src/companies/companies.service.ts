@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
 
@@ -115,6 +115,9 @@ export class CompaniesService {
         await client.query('ROLLBACK');
       } catch {
         discardClient = true;
+      }
+      if (typeof error === 'object' && error && 'code' in error && error.code === 'SM001') {
+        throw new ConflictException('Company profile is locked during and after verification');
       }
       throw error;
     } finally {

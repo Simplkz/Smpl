@@ -1,0 +1,154 @@
+import {
+  ConflictException, ForbiddenException, Injectable, NotFoundException,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { Database } from '../database';
+
+type Status = 'draft' | 'pending' | 'approved' | 'rejected';
+export type Decision = 'approved' | 'rejected';
+
+interface Verification {
+  status: Status;
+  reason: string | null;
+  submittedAt: Date | null;
+  decidedAt: Date | null;
+  storefrontStatus: 'draft' | 'published';
+}
+
+const verificationFields = `
+  verification_status AS status, verification_reason AS reason,
+  submitted_at AS "submittedAt", decided_at AS "decidedAt",
+  CASE WHEN published_at IS NULL THEN 'draft' ELSE 'published' END AS "storefrontStatus"
+`;
+
+@Injectable()
+export class VerificationService {
+  constructor(private readonly database: Database) {}
+
+  read(userId: string, companyId: string) {
+    return this.inContext(userId, companyId, false, async (client) => {
+      await this.requireMembership(client, companyId);
+      return this.find(client, companyId);
+    });
+  }
+
+  submit(userId: string, companyId: string) {
+    return this.inContext(userId, companyId, false, async (client) => {
+      await this.requireMembership(client, companyId, true);
+      const result = await client.query<Verification>(
+        `UPDATE companies SET verification_status = 'pending',
+           verification_reason = NULL, submitted_at = now(), decided_at = NULL
+         WHERE id = $1 AND verification_status IN ('draft', 'rejected')
+         RETURNING ${verificationFields}`, [companyId],
+      );
+      if (!result.rowCount) throw new ConflictException('Company cannot be submitted in its current state');
+      return result.rows[0];
+    });
+  }
+
+  access(userId: string) {
+    return this.inContext(userId, '', false, async (client) => ({
+      canModerate: await this.isModerator(client),
+    }));
+  }
+
+  queue(userId: string, status: Exclude<Status, 'draft'>) {
+    return this.inContext(userId, '', true, async (client) => {
+      await this.requireModerator(client);
+      const { rows } = await client.query(
+        `SELECT id AS "companyId", legal_name AS "legalName",
+           commercial_name AS "commercialName", business_type AS "businessType", ${verificationFields}
+         FROM companies WHERE verification_status = $1
+           AND NOT EXISTS (SELECT 1 FROM company_members WHERE company_id = companies.id)
+         ORDER BY submitted_at, id LIMIT 100`, [status],
+      );
+      return { items: rows };
+    });
+  }
+
+  decide(userId: string, companyId: string, decision: Decision, reason: string | null) {
+    return this.inContext(userId, companyId, true, async (client) => {
+      await this.requireModerator(client);
+      const membership = await client.query('SELECT role FROM company_members WHERE company_id = $1', [companyId]);
+      if (membership.rowCount) throw new ForbiddenException('Moderators cannot review their own companies');
+      const current = await this.find(client, companyId);
+      if (current.status !== 'pending') throw new ConflictException('Company is not awaiting verification');
+      const result = await client.query<Verification>(
+        `UPDATE companies SET verification_status = $2, verification_reason = $3, decided_at = now()
+         WHERE id = $1 AND verification_status = 'pending' RETURNING ${verificationFields}`,
+        [companyId, decision, reason],
+      );
+      if (!result.rowCount) throw new ConflictException('Company is not awaiting verification');
+      return result.rows[0];
+    });
+  }
+
+  publish(userId: string, companyId: string) {
+    return this.inContext(userId, companyId, false, async (client) => {
+      await this.requireMembership(client, companyId, true);
+      const current = await this.find(client, companyId);
+      if (current.status !== 'approved') throw new ConflictException('Storefront requires company approval');
+      await client.query(
+        `UPDATE companies SET published_at = now()
+         WHERE id = $1 AND verification_status = 'approved' AND published_at IS NULL`, [companyId],
+      );
+      return { status: 'published' };
+    });
+  }
+
+  private async find(client: PoolClient, companyId: string) {
+    const result = await client.query<Verification>(
+      `SELECT ${verificationFields} FROM companies WHERE id = $1`, [companyId],
+    );
+    if (!result.rowCount) throw new NotFoundException('Company not found');
+    return result.rows[0];
+  }
+
+  private async requireMembership(client: PoolClient, companyId: string, ownerOnly = false) {
+    const { rows: [membership] } = await client.query<{ role: string }>(
+      'SELECT role FROM company_members WHERE company_id = $1', [companyId],
+    );
+    if (!membership) throw new NotFoundException('Company not found');
+    if (ownerOnly && membership.role !== 'owner') {
+      throw new ForbiddenException('Only company owners may perform this action');
+    }
+  }
+
+  private async isModerator(client: PoolClient) {
+    const result = await client.query('SELECT user_id FROM platform_moderators');
+    return result.rowCount === 1;
+  }
+
+  private async requireModerator(client: PoolClient) {
+    if (!await this.isModerator(client)) throw new ForbiddenException('Moderator access is required');
+  }
+
+  private async inContext<T>(
+    userId: string, companyId: string, moderation: boolean, action: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    const client = await this.database.pool.connect();
+    let discard = false;
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true),
+                set_config('smpl.moderation', $3, true)`, [userId, companyId, moderation ? 'on' : 'off'],
+      );
+      const result = await action(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
+      }
+      if (typeof error === 'object' && error && 'code' in error && error.code === 'SM002') {
+        throw new ConflictException('Company verification transition is not allowed');
+      }
+      throw error;
+    } finally {
+      client.release(discard);
+    }
+  }
+}

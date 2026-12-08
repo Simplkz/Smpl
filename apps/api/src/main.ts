@@ -1,12 +1,34 @@
 import 'reflect-metadata';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
-  ConsoleLogger, Controller, Get, Logger, Module, ServiceUnavailableException,
+  ConsoleLogger, Controller, Get, Header, Logger, Module, ServiceUnavailableException,
 } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { CompaniesModule } from './companies/companies.module';
 import { Database, DatabaseModule } from './database';
 import { RequestOriginGuard } from './request-origin.guard';
+import { VerificationModule } from './verification/verification.module';
+
+const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
+const cabinetScripts = [...cabinet.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map(([, script]) => "'sha256-" + createHash('sha256').update(script.replace(/\r\n/g, '\n')).digest('base64') + "'");
+
+@Controller()
+class CabinetController {
+  @Get()
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src " +
+    (cabinetScripts.join(' ') || "'none'") + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  read() {
+    return cabinet;
+  }
+}
 
 @Controller('health')
 class HealthController {
@@ -22,9 +44,9 @@ class HealthController {
     try {
       const result = await this.database.pool.query(
         'SELECT version FROM smpl_schema_migrations WHERE version = ANY($1::text[])',
-        [['001_initial.sql', '002_identity.sql', '003_companies.sql']],
+        [['001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql']],
       );
-      if (result.rowCount === 3) {
+      if (result.rowCount === 4) {
         return { status: 'ready' };
       }
     } catch {
@@ -36,8 +58,8 @@ class HealthController {
 }
 
 @Module({
-  imports: [DatabaseModule, AuthModule, CompaniesModule],
-  controllers: [HealthController],
+  imports: [DatabaseModule, AuthModule, CompaniesModule, VerificationModule],
+  controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
 })
 class AppModule {}
