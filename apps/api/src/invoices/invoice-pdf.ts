@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import type { BankDetails } from '../companies/company-bank-details';
 
 export interface InvoiceSnapshot {
   number: string;
@@ -6,6 +7,7 @@ export interface InvoiceSnapshot {
   orderId: string;
   sellerName: string;
   buyerEmail: string;
+  bankDetails?: BankDetails | null;
   totalMinor: string;
   items: Array<{ sku: string; name: string; priceMinor: string; quantity: number }>;
 }
@@ -74,15 +76,27 @@ export async function renderInvoice(snapshot: InvoiceSnapshot): Promise<Buffer> 
     doc.fillColor(muted).font(bold).fontSize(8.5).text(label, left, doc.y + 12, { width });
     doc.fillColor(ink).font(regular).fontSize(10).text(value, left, doc.y + 2, { width });
   }
+  if (snapshot.bankDetails) {
+    const { bankName, iban, bic } = snapshot.bankDetails;
+    doc.fillColor(muted).font(bold).fontSize(8.5).text('Банковские реквизиты продавца', left, doc.y + 12, { width });
+    for (const [label, value] of [
+      ['Банк', bankName], ['ИИК (IBAN)', iban.replace(/(.{4})(?=.)/g, '$1 ')], ['БИК (BIC)', bic],
+    ]) {
+      const position = doc.y + 3;
+      doc.fillColor(muted).font(regular).fontSize(9).text(label, left, position, { width: 82 });
+      doc.fillColor(ink).font(regular).fontSize(9).text(value, left + 88, position, { width: width - 88 });
+    }
+  }
 
   let y = tableHeader(doc.y + 18);
+  const totalSpace = snapshot.bankDetails ? 56 : 76;
   for (const [index, item] of snapshot.items.entries()) {
     doc.font(regular).fontSize(9);
     const nameHeight = doc.heightOfString(item.name, { width: columns[1].width });
     doc.fontSize(8);
     const skuHeight = doc.heightOfString(item.sku, { width: columns[1].width });
     const height = 13 + nameHeight + skuHeight;
-    const trailing = index === snapshot.items.length - 1 ? 76 : 0;
+    const trailing = index === snapshot.items.length - 1 ? totalSpace : 0;
     if (y + height + trailing > bottom) y = tableHeader(newPage());
 
     doc.font(regular).fontSize(9).fillColor(ink);
@@ -103,12 +117,14 @@ export async function renderInvoice(snapshot: InvoiceSnapshot): Promise<Buffer> 
     doc.moveTo(left, y).lineTo(right, y).strokeColor(line).stroke();
   }
 
-  if (y + 76 > bottom) y = newPage();
+  if (y + totalSpace > bottom) y = newPage();
   doc.roundedRect(right - 254, y + 14, 254, 33, 4).fill('#edf2f8');
   doc.fillColor(ink).font(bold).fontSize(11).text('К оплате', right - 242, y + 24, { width: 60 });
   doc.text(money(snapshot.totalMinor) + ' ₸', right - 179, y + 24, { width: 167, align: 'right' });
-  doc.fillColor(muted).font(regular).fontSize(9)
-    .text('Запросите банковские реквизиты у продавца перед оплатой.', left, y + 60, { width });
+  if (!snapshot.bankDetails) {
+    doc.fillColor(muted).font(regular).fontSize(9)
+      .text('Запросите банковские реквизиты у продавца перед оплатой.', left, y + 60, { width });
+  }
 
   const pages = doc.bufferedPageRange();
   for (let page = pages.start; page < pages.start + pages.count; page++) {

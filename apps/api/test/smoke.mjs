@@ -563,6 +563,8 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   const laterOrder = firstList + '/' + later.orders[0].id;
   const invoicePath = firstOrder + '/invoice';
   const invoiceBuyerPath = '/v1/buyer/orders/' + first.id + '/invoice';
+  const firstBankPath = firstCompany + '/bank-details';
+  const secondBankPath = secondCompany + '/bank-details';
   const change = (buyer, path, status, code = 200) => request('PATCH', path, code, {
     ...buyer, body: { status },
   });
@@ -598,6 +600,26 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   await change({ cookie: member.cookie }, firstOrder, 'confirmed', 403);
   await request('POST', invoicePath, 403, { cookie: member.cookie, body: {} });
 
+  const initialBank = { bankName: 'Тестовый Банк А', iban: testIban('9990000000000001'), bic: 'TSTAKZ22' };
+  const updatedBank = { bankName: 'Тестовый Банк Б', iban: testIban('9980000000000002'), bic: 'TSTBKZ22XXX' };
+  assert.equal((await request('GET', firstBankPath, 200, owner)).body.bankDetails, null);
+  await request('GET', firstBankPath, 401);
+  await request('GET', firstBankPath, 403, { cookie: member.cookie });
+  await request('PUT', firstBankPath, 403, { cookie: member.cookie, body: initialBank });
+  await request('GET', firstBankPath, 404, stranger);
+  await request('PUT', firstBankPath, 404, { ...stranger, body: updatedBank });
+  await request('PUT', firstBankPath, 400, { ...owner, body: { ...initialBank, iban: 'KZ00' + initialBank.iban.slice(4) } });
+  await request('PUT', firstBankPath, 400, { ...owner, body: { ...initialBank, bic: 'TSTAUS22' } });
+  const saved = await request('PUT', firstBankPath, 200, { ...owner, body: {
+    ...initialBank, iban: initialBank.iban.toLowerCase().match(/.{1,4}/g).join(' '), bic: initialBank.bic.toLowerCase(),
+  } });
+  assert.deepEqual(saved.body.bankDetails, initialBank);
+  assert.deepEqual((await request('GET', firstBankPath, 200, owner)).body.bankDetails, initialBank);
+  const shop = await request('GET', '/v1/storefronts/' + first.seller.slug, 200);
+  assert.ok(!JSON.stringify(shop.body).includes(initialBank.iban) && !JSON.stringify(shop.body).includes(initialBank.bankName));
+  const companyProfile = await request('GET', firstCompany, 200, owner);
+  assert.equal(Object.hasOwn(companyProfile.body, 'bankDetails'), false);
+
   await change(owner, firstOrder, 'confirmed');
   const confirmed = (await change(owner, firstOrder, 'confirmed')).body;
   assert.equal(confirmed.status, 'confirmed');
@@ -615,13 +637,18 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   const { rows: [frozen] } = await fixture.query('SELECT snapshot FROM order_invoices WHERE order_id = $1', [first.id]);
   assert.deepEqual(frozen.snapshot.items, [{ sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', quantity: 1, priceMinor: '1600000' }]);
   assert.equal(frozen.snapshot.totalMinor, '1600000');
+  assert.deepEqual(frozen.snapshot.bankDetails, initialBank);
   assert.equal((await detail()).invoiceNumber, 'INV-000001');
   await request('POST', firstList + '/' + second.id + '/invoice', 404, { ...owner, body: {} });
   await request('GET', invoicePath, 404, stranger);
   await request('GET', invoiceBuyerPath, 404, stranger);
   await downloadInvoice(invoicePath, owner, 'INV-000001');
-  await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001');
+  const originalPdf = await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001');
   await downloadInvoice(invoicePath, { cookie: member.cookie }, 'INV-000001');
+  assert.deepEqual((await request('PUT', firstBankPath, 200, { ...owner, body: updatedBank })).body.bankDetails, updatedBank);
+  const { rows: [afterBankChange] } = await fixture.query('SELECT snapshot FROM order_invoices WHERE order_id = $1', [first.id]);
+  assert.deepEqual(afterBankChange.snapshot, frozen.snapshot);
+  assert.ok(originalPdf.equals(await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001')));
   const confirmedWithInvoice = await detail();
 
   await fixture.query(`
@@ -665,9 +692,14 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
 
   await change(owner, laterOrder, 'confirmed');
   assert.equal((await request('POST', laterOrder + '/invoice', 200, { ...owner, body: {} })).body.number, 'INV-000002');
+  const { rows: [secondSnapshot] } = await fixture.query('SELECT snapshot FROM order_invoices WHERE order_id = $1', [later.orders[0].id]);
+  assert.deepEqual(secondSnapshot.snapshot.bankDetails, updatedBank);
   await change(stranger, secondOrder, 'confirmed');
   assert.equal((await request('POST', secondOrder + '/invoice', 200, { ...stranger, body: {} })).body.number, 'INV-000001');
-  await downloadInvoice('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
+  const noBankPDF = await downloadInvoice('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
+  await request('PUT', secondBankPath, 200, { ...stranger, body: initialBank });
+  assert.ok(noBankPDF.equals(await downloadInvoice('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001')));
+  assert.deepEqual((await request('GET', firstBankPath, 200, owner)).body.bankDetails, updatedBank);
   await request('GET', secondOrder + '/invoice', 404, owner);
   assert.equal((await fixture.query(
     'SELECT count(*)::int AS invoices FROM order_invoices WHERE order_id = ANY($1::uuid[])',
@@ -677,6 +709,12 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
     status: 'active', name: 'Опубликованный товар <Smpl>', priceMinor: '1600000',
   } });
   await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
+}
+
+function testIban(bban) {
+  const digits = [...(bban + 'KZ00')].map((char) => /[0-9]/.test(char) ? char : String(char.charCodeAt(0) - 55)).join('');
+  const check = String(98n - BigInt(digits) % 97n).padStart(2, '0');
+  return 'KZ' + check + bban;
 }
 
 async function downloadInvoice(path, actor, number) {
@@ -691,6 +729,7 @@ async function downloadInvoice(path, actor, number) {
   const pdf = Buffer.from(await response.arrayBuffer());
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.ok(pdf.length > 3000);
+  return pdf;
 }
 
 async function verifyCatalog(owner, stranger, companyId) {
@@ -858,4 +897,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, checkout, seller order lifecycle and PDF invoices');
+console.log('API smoke passed: identity, tenant isolation, checkout, PDF invoices and frozen bank details');
