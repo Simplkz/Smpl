@@ -4,6 +4,7 @@ export interface PublicSeller {
 }
 
 export interface PublicProduct {
+  ref: string;
   sku: string;
   name: string;
   description: string;
@@ -38,6 +39,8 @@ export function renderProductCards(items: PublicProduct[]) {
         <strong>${kzt.format(Number(item.priceMinor) / 100)}</strong>
         <span class="availability ${item.inStock ? 'available' : ''}">${item.inStock ? 'В наличии' : 'Нет в наличии'}</span>
       </div>
+      ${item.inStock ? '<button class="primary" type="button" data-cart-add="' + escape(item.ref) +
+        '">В корзину</button><span class="cart-feedback" role="status"></span>' : ''}
     </li>`).join('');
   return '<ul class="products" aria-label="Товары">' + cards + '</ul>';
 }
@@ -84,11 +87,25 @@ export function renderPublicPage(title: string, content: string) {
   .filters label { display: grid; gap: .3rem; }
   .filters :is(input,select,button) { width: 100%; min-height: 2.65rem; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .45rem .6rem; font: inherit; background: white; color: inherit; }
   .filters button { background: #203e95; color: white; cursor: pointer; border-color: #203e95; }
+  .primary,.secondary { min-height: 2.55rem; padding: .45rem .75rem; border: 1px solid #203e95; border-radius: .5rem; font: inherit; cursor: pointer; }
+  .primary { color: white; background: #203e95; }
+  .secondary { color: #203e95; background: white; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .cart-feedback:not(:empty) { color: #526173; font-size: .875rem; }
+  .cart-group { background: white; border: 1px solid #dce3ec; border-radius: .85rem; padding: 1.1rem; margin-bottom: 1rem; }
+  .cart-row { display: grid; gap: .3rem; padding: .85rem 0; border-bottom: 1px solid #dce3ec; overflow-wrap: anywhere; }
+  .cart-row small { color: #526173; }
+  .cart-row p { margin: 0; }
+  .cart-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; }
+  .cart-controls label { display: grid; gap: .15rem; }
+  .cart-controls input { width: 5.5rem; min-height: 2.55rem; padding: .3rem; font: inherit; border: 1px solid #cbd5e1; border-radius: .5rem; }
+  .cart-total { font-size: 1.18rem; font-weight: 700; }
   :focus-visible { outline: 2px solid #203e95; outline-offset: 2px; }
 </style>
+<script src="/assets/cart-actions.js" defer></script>
 </head>
 <body>
-  <header><a class="brand" href="/catalog">Smpl</a><a href="/catalog">Каталог</a><a class="cabinet" href="/">Кабинет продавца</a></header>
+  <header><a class="brand" href="/catalog">Smpl</a><a href="/catalog">Каталог</a><a href="/cart">Корзина</a><a class="cabinet" href="/">Кабинет продавца</a></header>
   <main>
     <h1>${name}</h1>
     ${content}
