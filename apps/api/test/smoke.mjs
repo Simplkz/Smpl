@@ -172,6 +172,19 @@ async function verifyPublication(owner, stranger, companyId) {
     const moderatorOptions = { cookie: moderator.cookie };
     const companyPath = '/v1/companies/' + companyId;
     const verificationPath = companyPath + '/verification';
+    const draft = (await request('GET', verificationPath, 200, ownerOptions)).body;
+    const publicPath = '/v1/storefronts/' + draft.storefrontSlug;
+    const pagePath = '/stores/' + draft.storefrontSlug;
+    const createProduct = (path, options, sku, name, stock = 1) => request('POST', path + '/products', 201, {
+      ...options, body: { sku, name, priceMinor: '1499901', stock },
+    });
+    const ownProduct = await createProduct(companyPath, ownerOptions, 'PUBLIC-A', 'Опубликованный товар <Smpl>');
+    const hiddenProduct = await createProduct(companyPath, ownerOptions, 'ARCHIVE-A', 'Архивная позиция');
+    await request('PATCH', companyPath + '/products/' + hiddenProduct.body.id, 200, {
+      ...ownerOptions, body: { status: 'archived' },
+    });
+    await request('GET', publicPath, 404);
+    assert.equal((await fetch(new URL(pagePath, api))).status, 404);
     const publicationPath = companyPath + '/storefront/publish';
     const queuePath = '/v1/moderation/company-verifications';
     const decisionPath = queuePath + '/' + companyId;
@@ -189,6 +202,7 @@ async function verifyPublication(owner, stranger, companyId) {
     await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
 
     assert.equal((await submit()).body.status, 'pending');
+    await request('GET', publicPath, 404);
     await request('POST', verificationPath, 409, { ...ownerOptions, body: {} });
     await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
     await request('PATCH', companyPath, 409, { ...ownerOptions, body: { legalName: 'Unreviewed change' } });
@@ -200,6 +214,7 @@ async function verifyPublication(owner, stranger, companyId) {
     const rejected = (await request('GET', verificationPath, 200, ownerOptions)).body;
     assert.equal(rejected.status, 'rejected');
     assert.equal(rejected.reason, 'Уточните сведения о компании');
+    await request('GET', publicPath, 404);
     await request('POST', publicationPath, 409, { ...ownerOptions, body: {} });
     await request('PATCH', companyPath, 200, { ...ownerOptions, body: { legalName: 'Updated Smpl Test Company' } });
     assert.equal((await submit()).body.status, 'pending');
@@ -209,11 +224,59 @@ async function verifyPublication(owner, stranger, companyId) {
     const approved = (await request('GET', verificationPath, 200, ownerOptions)).body;
     assert.equal(approved.status, 'approved');
     assert.equal(approved.reason, null);
+    await request('GET', publicPath, 404);
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
     assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
     await request('POST', publicationPath, 201, { ...ownerOptions, body: {} });
     await request('PATCH', companyPath, 409, { ...ownerOptions, body: { businessType: 'IP' } });
     assert.equal((await request('GET', verificationPath, 200, ownerOptions)).body.storefrontStatus, 'published');
+
+    const { body: secondCompany } = await request('POST', '/v1/companies', 201, {
+      ...strangerOptions, body: { legalName: 'Private Second Seller', businessType: 'IP' },
+    });
+    const secondPath = '/v1/companies/' + secondCompany.id;
+    await createProduct(secondPath, strangerOptions, 'PUBLIC-B', 'Товар второй компании', 0);
+    const { body: secondDraft } = await request('POST', secondPath + '/verification', 201, { ...strangerOptions, body: {} });
+    await request('PATCH', queuePath + '/' + secondCompany.id, 200, { ...moderatorOptions, body: { decision: 'approved' } });
+    await request('POST', secondPath + '/storefront/publish', 201, { ...strangerOptions, body: {} });
+    assert.notEqual(draft.storefrontSlug, secondDraft.storefrontSlug);
+    const { body: secondPublic } = await request('GET', '/v1/storefronts/' + secondDraft.storefrontSlug, 200);
+    assert.equal(secondPublic.storefront.name, 'Магазин Smpl');
+    assert.equal(secondPublic.items[0].inStock, false);
+    assert.equal(secondPublic.items[0].sku, 'PUBLIC-B');
+    assert.ok(!JSON.stringify(secondPublic).includes('Private Second Seller'));
+
+    const { body: storefront } = await request('GET', publicPath, 200);
+    assert.deepEqual(storefront, {
+      storefront: { slug: draft.storefrontSlug, name: 'Витрина Smpl Тест' },
+      items: [{ sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true }],
+      nextCursor: null,
+    });
+    const response = await fetch(new URL(pagePath, api));
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    const html = await response.text();
+    assert.match(html, /Опубликованный товар &lt;Smpl&gt;/);
+    assert.ok(!html.includes('Товар второй компании') && !html.includes('Архивная позиция'));
+    await request('GET', companyPath + '/products/' + ownProduct.body.id, 404, strangerOptions);
+    const runtime = new pg.Client({ connectionString: databaseUrl });
+    await runtime.connect();
+    try {
+      await runtime.query('BEGIN');
+      await runtime.query(
+        "SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
+        [stranger.userId, companyId],
+      );
+      assert.equal((await runtime.query('SELECT legal_name FROM companies WHERE id = $1', [companyId])).rowCount, 0);
+      assert.equal((await runtime.query('SELECT stock FROM products WHERE id = $1', [ownProduct.body.id])).rowCount, 0);
+    } finally {
+      await runtime.query('ROLLBACK');
+      await runtime.end();
+    }
+    await request('PATCH', companyPath + '/products/' + ownProduct.body.id, 200, {
+      ...ownerOptions, body: { status: 'archived' },
+    });
+    assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
 
     const { rows } = await fixture.query(
       'SELECT action, actor_id FROM company_verification_events WHERE company_id = $1 ORDER BY id', [companyId],
@@ -380,7 +443,11 @@ const { body: updated } = await request('GET', companyPath, 200, { cookie: owner
 assert.equal(updated.commercialName, 'Smpl Store');
 assert.equal(updated.legalName, legalName);
 
-await verifyPublication(owner, stranger, company.id);
+const publicationCompany = await request('POST', '/v1/companies', 201, {
+  cookie: owner.cookie,
+  body: { legalName: 'Private Publication Seller', commercialName: 'Витрина Smpl Тест', businessType: 'TOO' },
+});
+await verifyPublication(owner, stranger, publicationCompany.body.id);
 await verifyCatalog(owner, stranger, company.id);
 
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
@@ -388,4 +455,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, moderation, publication, product lifecycle and XLSX import');
+console.log('API smoke passed: identity, tenant isolation, public storefront projection, product lifecycle and XLSX import');

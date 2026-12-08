@@ -13,12 +13,14 @@ interface Verification {
   submittedAt: Date | null;
   decidedAt: Date | null;
   storefrontStatus: 'draft' | 'published';
+  storefrontSlug: string;
 }
 
 const verificationFields = `
   verification_status AS status, verification_reason AS reason,
   submitted_at AS "submittedAt", decided_at AS "decidedAt",
-  CASE WHEN published_at IS NULL THEN 'draft' ELSE 'published' END AS "storefrontStatus"
+  CASE WHEN published_at IS NULL THEN 'draft' ELSE 'published' END AS "storefrontStatus",
+  storefront_slug AS "storefrontSlug"
 `;
 
 @Injectable()

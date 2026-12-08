@@ -106,6 +106,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <button id="edit-verified-profile" type="button" class="ghost" hidden>Изменить профиль</button>
           <button id="submit-verification" type="button" hidden>Отправить на проверку</button>
           <button id="publish-storefront" type="button" hidden>Опубликовать витрину</button>
+          <a id="open-storefront" hidden>Открыть публичную витрину</a>
         </div>
       </section>
       <form id="company-form" class="company-editor" hidden>
@@ -531,6 +532,10 @@ async function loadVerification() {
   byId('edit-verified-profile').hidden = !canSubmit;
   byId('publish-storefront').hidden = company.role !== 'owner' || view.status !== 'approved' ||
     view.storefrontStatus === 'published';
+  const publicLink = byId('open-storefront');
+  publicLink.hidden = view.storefrontStatus !== 'published';
+  if (!publicLink.hidden) publicLink.href = '/stores/' + encodeURIComponent(view.storefrontSlug);
+  else publicLink.removeAttribute('href');
 }
 
 async function loadModeration() {
