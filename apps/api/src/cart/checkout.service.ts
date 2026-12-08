@@ -41,6 +41,21 @@ export class CheckoutService {
     return this.database.withCompanyContext(buyerId, '', (client) => this.receipt(client, id));
   }
 
+  async confirmReceipt(buyerId: string, checkoutId: string, orderId: string) {
+    try {
+      return await this.database.withCompanyContext(buyerId, '', async (client) => {
+        await client.query('SELECT public.confirm_order_receipt($1, $2)', [checkoutId, orderId]);
+        return this.receipt(client, checkoutId);
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error) {
+        if (error.code === 'SM022') throw new NotFoundException('Заказ не найден.');
+        if (error.code === 'SM050') throw new ConflictException('Подтвердить получение можно после отгрузки.');
+      }
+      throw error;
+    }
+  }
+
   private async receipt(client: PoolClient, id: string) {
     const { rows: [{ data }] } = await client.query<{ data: object | null }>(
       'SELECT public.read_cart_checkout($1) AS data', [id],

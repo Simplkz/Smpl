@@ -185,6 +185,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <option value="confirmed">Подтверждены</option>
           <option value="paid">Оплачены</option>
           <option value="shipped">Отгружены</option>
+          <option value="completed">Завершены</option>
           <option value="cancelled">Отменены</option>
         </select>
       </label>
@@ -212,7 +213,8 @@ const bankForm = byId('bank-details-form');
 const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
 const orderStatusLabel = {
-  reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен', cancelled: 'Отменён',
+  reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен',
+  completed: 'Завершён', cancelled: 'Отменён',
 };
 const sellerOrderActions = {
   reserved: [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']],

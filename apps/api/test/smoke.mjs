@@ -767,7 +767,7 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
   assert.match((await pay(thirdPath, owner, transfer, 409)).body.message, /другому заказу/);
   assert.equal((await request('GET', thirdPath, 200, owner)).body.payment, null);
   await verifyShipment(fixture, owner, stranger, member, firstList, firstPath, thirdPath, first, second, firstReceipt, firstBuyer);
-  assert.equal((await pay(firstPath, owner, transfer)).body.status, 'shipped');
+  assert.equal((await pay(firstPath, owner, transfer)).body.status, 'completed');
   await request('PATCH', thirdPath, 200, { ...owner, body: { status: 'cancelled' } });
   assert.equal(await inventory(), 0);
   assert.equal((await fixture.query('SELECT count(*)::int AS count FROM verified_order_payments WHERE reference = $1',
@@ -785,6 +785,9 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const read = async (path = shipPath) => (await request('GET', path, 200, owner)).body;
   const initial = await read();
   assert.equal(initial.status, 'paid');
+  const confirmPath = '/v1/cart/checkouts/' + checkoutId + '/orders/' + first.id + '/receipt';
+  const confirm = (actor, expected = 200, path = confirmPath) => request('POST', path, expected, { ...actor, body: {} });
+  await confirm(buyer, 409);
   await ship({}, 401);
   await ship(member, 403);
   await ship(stranger, 404);
@@ -824,6 +827,47 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   await request('PATCH', shipPath, 409, { ...owner, body: { status: 'cancelled' } });
   const buyerReceipt = (await request('GET', '/v1/cart/checkouts/' + checkoutId, 200, buyer)).body;
   assert.equal(buyerReceipt.orders.find(({ id }) => id === first.id).status, 'shipped');
+
+  const unrelated = buyer.cookie === owner.cookie ? stranger : owner;
+  await confirm({}, 401);
+  await confirm(unrelated, 404);
+  await confirm(buyer, 404, '/v1/cart/checkouts/' + randomUUID() + '/orders/' + first.id + '/receipt');
+  await request('PATCH', shipPath, 400, { ...owner, body: { status: 'completed' } });
+  const stockAfterShipping = await inventory();
+  await fixture.query(`
+    CREATE FUNCTION smpl_test_abort_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'Injected failure during receipt history write';
+    END;
+    $$;
+    CREATE TRIGGER smpl_test_abort_receipt BEFORE INSERT ON seller_order_events
+      FOR EACH ROW WHEN (NEW.to_status = 'completed') EXECUTE FUNCTION smpl_test_abort_receipt();
+  `);
+  try {
+    await confirm(buyer, 500);
+    assert.deepEqual(await read(), shipped);
+    assert.deepEqual(await inventory(), stockAfterShipping);
+  } finally {
+    await fixture.query('DROP TRIGGER smpl_test_abort_receipt ON seller_order_events; DROP FUNCTION smpl_test_abort_receipt()');
+  }
+  const receipts = await Promise.all([confirm(buyer), confirm(buyer)]);
+  assert.deepEqual(receipts[0].body, receipts[1].body);
+  assert.equal(receipts[0].body.orders.find(({ id }) => id === first.id).status, 'completed');
+  assert.deepEqual((await confirm(buyer)).body, receipts[0].body);
+  const completed = await read();
+  assert.equal(completed.status, 'completed');
+  assert.deepEqual(completed.history.map(({ to }) => to), ['reserved', 'confirmed', 'paid', 'shipped', 'completed']);
+  assert.equal(completed.history.at(-1).from, 'shipped');
+  assert.equal(completed.history.at(-1).actor, 'buyer');
+  const identity = await request('GET', '/v1/auth/me', 200, buyer);
+  const { rows: receiptEvents } = await fixture.query(
+    "SELECT actor_id, actor_kind FROM seller_order_events WHERE order_id = $1 AND to_status = 'completed'", [first.id],
+  );
+  assert.deepEqual(receiptEvents, [{ actor_id: identity.body.user.id, actor_kind: 'buyer' }]);
+  assert.deepEqual(await inventory(), stockAfterShipping);
+  assert.equal((await read(anotherPath)).status, 'confirmed');
+  await request('PATCH', shipPath, 409, { ...owner, body: { status: 'cancelled' } });
+  assert.deepEqual((await request('GET', firstList + '?status=completed', 200, owner)).body.items.map(({ id }) => id), [first.id]);
 }
 
 function testIban(bban) {
@@ -1012,4 +1056,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, checkout, invoice payments and atomic shipment');
+console.log('API smoke passed: identity, tenant isolation, atomic shipment and buyer receipt confirmation');
