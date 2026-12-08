@@ -100,12 +100,15 @@ export function renderPublicPage(title: string, content: string) {
   .cart-controls label { display: grid; gap: .15rem; }
   .cart-controls input { width: 5.5rem; min-height: 2.55rem; padding: .3rem; font: inherit; border: 1px solid #cbd5e1; border-radius: .5rem; }
   .cart-total { font-size: 1.18rem; font-weight: 700; }
+  .buyer-order-meta { color: #526173; overflow-wrap: anywhere; }
+  .buyer-order-title { overflow-wrap: anywhere; }
+  .buyer-order-links { display: flex; flex-wrap: wrap; gap: .8rem 1rem; margin-top: .7rem; }
   :focus-visible { outline: 2px solid #203e95; outline-offset: 2px; }
 </style>
 <script src="/assets/cart-actions.js" defer></script>
 </head>
 <body>
-  <header><a class="brand" href="/catalog">Smpl</a><a href="/catalog">Каталог</a><a href="/cart">Корзина</a><a class="cabinet" href="/">Кабинет продавца</a></header>
+  <header><a class="brand" href="/catalog">Smpl</a><a href="/catalog">Каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a class="cabinet" href="/">Кабинет продавца</a></header>
   <main>
     <h1>${name}</h1>
     ${content}

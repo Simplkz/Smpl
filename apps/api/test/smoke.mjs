@@ -711,7 +711,88 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   } });
   await verifyPaymentRecording(fixture, owner, stranger, { cookie: member.cookie }, firstList, laterOrder,
     secondOrder, later.orders[0], second, receipt.id, firstRef, later.id, laterBuyer);
+  await verifyBuyerHistory(fixture, owner, stranger, receipt.id, first, second, later.orders[0], laterBuyer, firstCompany);
   await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
+}
+
+async function verifyBuyerHistory(fixture, owner, stranger, checkoutId, first, second, completed, completedBuyer, companyPath) {
+  const path = '/v1/buyer/orders';
+  const list = async (actor, query = {}, code = 200) => (
+    await request('GET', path + '?' + new URLSearchParams(query), code, actor)
+  ).body;
+  await request('GET', path, 401);
+  await request('GET', path + '/' + second.id, 401);
+  const ownerOrders = await list(owner);
+  assert.ok(ownerOrders.items.some((order) => order.id === first.id && order.status === 'cancelled'));
+  assert.ok(ownerOrders.items.some((order) => order.id === second.id && order.status === 'paid'));
+  assert.equal(ownerOrders.items.some((order) => order.id === completed.id), owner.cookie === completedBuyer.cookie);
+  const strangerOrders = await list(stranger);
+  assert.ok(strangerOrders.items.every((order) => order.id !== first.id && order.id !== second.id));
+  assert.deepEqual(strangerOrders.items.map((order) => order.id), stranger.cookie === completedBuyer.cookie ? [completed.id] : []);
+  await request('GET', path + '/' + first.id, 404, stranger);
+  await request('GET', path + '/' + second.id, 404, stranger);
+  assert.deepEqual((await list(stranger, { before: second.id })).items, []);
+
+  const detail = (await request('GET', path + '/' + second.id, 200, owner)).body;
+  assert.equal(detail.checkoutId, checkoutId);
+  assert.equal(detail.seller.slug, second.seller.slug);
+  assert.equal(detail.status, 'paid');
+  assert.equal(detail.invoiceNumber, 'INV-000001');
+  assert.equal(detail.totalMinor, second.totalMinor);
+  assert.deepEqual(detail.history.map((event) => event.to), ['reserved', 'confirmed', 'paid']);
+  assert.deepEqual(detail.items, [{ name: second.items[0].name, sku: second.items[0].sku, priceMinor: second.items[0].priceMinor, quantity: 1 }]);
+  assert.ok(!Object.hasOwn(detail, 'buyerId') && !Object.hasOwn(detail, 'payment'));
+  const received = (await request('GET', path + '/' + completed.id, 200, completedBuyer)).body;
+  assert.equal(received.history.at(-1).to, 'completed');
+  assert.equal(received.history.at(-1).actor, 'buyer');
+  await downloadInvoice(path + '/' + second.id + '/invoice', owner, 'INV-000001');
+  await request('GET', path + '/' + second.id + '/invoice', 404, stranger);
+  const date = new Date(detail.createdAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Oral' });
+  assert.deepEqual((await list(owner, { status: 'paid', from: date, to: date })).items.map(({ id }) => id), [second.id]);
+  assert.deepEqual((await list(owner, { to: '2024-01-01' })).items, []);
+  await list(owner, { from: '2026-02-30' }, 400);
+  await list(owner, { from: '2026-02-02', to: '2026-02-01' }, 400);
+  await list(owner, { status: 'unknown' }, 400);
+
+  const { body: { user } } = await request('GET', '/v1/auth/me', 200, owner);
+  const { rows: seed } = await fixture.query(
+    `WITH receipts AS (
+       INSERT INTO cart_checkouts (buyer_id, idempotency_key, expected_items, created_at)
+       SELECT $1, gen_random_uuid(), '[]', '2025-05-01 12:00:00+05'::timestamptz FROM generate_series(1, 51)
+       RETURNING id, created_at
+     )
+     INSERT INTO buyer_orders (checkout_id, buyer_id, company_id, seller_slug, seller_name, total_minor, status, created_at, updated_at)
+     SELECT id, $1, $2, $3, $4, 100, 'cancelled', created_at, created_at FROM receipts
+     RETURNING id, checkout_id`,
+    [user.id, companyPath.split('/').at(-1), first.seller.slug, first.seller.name],
+  );
+  try {
+    const filter = { status: 'cancelled', from: '2025-05-01', to: '2025-05-01' };
+    const page1 = await list(owner, filter);
+    assert.equal(page1.items.length, 50);
+    assert.ok(page1.nextCursor);
+    const page2 = await list(owner, { ...filter, before: page1.nextCursor });
+    assert.equal(page2.items.length, 1);
+    assert.equal(page2.nextCursor, null);
+    assert.deepEqual([...page1.items, ...page2.items].map(({ id }) => id).sort(), seed.map(({ id }) => id).sort());
+    assert.deepEqual(await list(stranger, filter), { items: [], nextCursor: null });
+  } finally {
+    const checkouts = seed.map(({ checkout_id }) => checkout_id);
+    await fixture.query('DELETE FROM buyer_orders WHERE checkout_id = ANY($1::uuid[])', [checkouts]);
+    await fixture.query('DELETE FROM cart_checkouts WHERE id = ANY($1::uuid[])', [checkouts]);
+  }
+
+  for (const url of ['/orders', '/orders/' + first.id]) {
+    const shell = await fetch(new URL(url, api));
+    assert.equal(shell.status, 200);
+    const html = await shell.text();
+    assert.match(html, /id="buyer-orders"/);
+    assert.match(html, /src="\/assets\/buyer-orders\.js"/);
+    assert.ok(!html.includes(first.id));
+  }
+  const script = await fetch(new URL('/assets/buyer-orders.js', api));
+  assert.equal(script.status, 200);
+  assert.match(script.headers.get('content-type'), /javascript/);
 }
 
 async function verifyPaymentRecording(fixture, owner, stranger, member, firstList, firstPath, secondPath,
@@ -1056,4 +1137,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, atomic shipment and buyer receipt confirmation');
+console.log('API smoke passed: identity, tenant isolation, buyer receipt confirmation and private order history');

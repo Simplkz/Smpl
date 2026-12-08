@@ -187,7 +187,11 @@ function renderReceipt(receipt, notice = 'Заказы оформлены.') {
   }
   const link = element('a', 'Перейти в каталог');
   link.href = '/catalog';
-  cartContent.append(element('p', 'Итого: ' + money(receipt.totalMinor), 'cart-total'), link);
+  const orders = element('a', 'Мои заказы');
+  orders.href = '/orders';
+  const links = element('div', '', 'buyer-order-links');
+  links.append(link, orders);
+  cartContent.append(element('p', 'Итого: ' + money(receipt.totalMinor), 'cart-total'), links);
 }
 
 async function confirmReceipt(checkoutId, orderId) {

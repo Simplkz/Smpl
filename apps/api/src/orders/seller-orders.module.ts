@@ -6,9 +6,8 @@ import type { PoolClient } from 'pg';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
+import { readOrderStatusFilter, type OrderStatus } from './order-status';
 
-const orderStatuses = ['reserved', 'confirmed', 'cancelled', 'paid', 'shipped', 'completed'] as const;
-type OrderStatus = (typeof orderStatuses)[number];
 type OrderAction = 'confirmed' | 'cancelled' | 'shipped';
 
 function readPayment(body: unknown) {
@@ -114,10 +113,7 @@ class SellerOrdersController {
     @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
     @Query('status') status: unknown, @Query('before', new ParseUUIDPipe({ optional: true })) before?: string,
   ) {
-    if (status !== undefined && (typeof status !== 'string' || !orderStatuses.some((entry) => entry === status))) {
-      throw new BadRequestException('Недопустимый статус заказа.');
-    }
-    return this.orders.list(request.auth.userId, company, (status as OrderStatus | undefined) ?? null, before ?? null);
+    return this.orders.list(request.auth.userId, company, readOrderStatusFilter(status), before ?? null);
   }
 
   @Get(':id')

@@ -1,0 +1,176 @@
+'use strict';
+
+(() => {
+  const content = document.getElementById('buyer-orders-content');
+  const notice = document.getElementById('buyer-orders-status');
+  const statuses = {
+    reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен',
+    shipped: 'Отгружен', completed: 'Завершён', cancelled: 'Отменён',
+  };
+  const dateTime = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Oral' });
+  const numberFormat = new Intl.NumberFormat('ru-KZ');
+  const params = new URLSearchParams(location.search);
+
+  function node(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function link(text, href, className) {
+    const result = node('a', text, className);
+    result.href = href;
+    return result;
+  }
+
+  function money(minor) {
+    const amount = BigInt(minor);
+    return numberFormat.format(amount / 100n) + ',' + String(amount % 100n).padStart(2, '0') + ' ₸';
+  }
+
+  function listUrl(query) {
+    return '/orders' + (query.size ? '?' + query : '');
+  }
+
+  function formatDate(date) {
+    return dateTime.format(new Date(date));
+  }
+
+  function listParams() {
+    const query = new URLSearchParams();
+    for (const field of ['status', 'from', 'to', 'before']) {
+      const value = params.get(field);
+      if (value) query.set(field, value);
+    }
+    return query;
+  }
+
+  async function get(path) {
+    const response = await fetch('/v1/buyer/orders' + path, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(data?.message || 'Не удалось загрузить заказы.');
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function invoiceLink(order) {
+    return link('Скачать счёт ' + order.invoiceNumber + ' (PDF)', '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice');
+  }
+
+  function renderOrderList(data, query) {
+    const filter = node('form', '', 'filters');
+    filter.action = '/orders';
+    filter.method = 'get';
+    filter.setAttribute('aria-label', 'Фильтры заказов');
+    const label = node('label', 'Статус');
+    const select = node('select');
+    select.name = 'status';
+    for (const [value, title] of [['', 'Все заказы'], ...Object.entries(statuses)]) {
+      const option = node('option', title);
+      option.value = value;
+      option.selected = value === (query.get('status') || '');
+      select.append(option);
+    }
+    const apply = node('button', 'Применить');
+    apply.type = 'submit';
+    label.append(select);
+    filter.append(label);
+    for (const [name, caption] of [['from', 'Дата с'], ['to', 'Дата по']]) {
+      const dateLabel = node('label', caption);
+      const input = node('input');
+      input.type = 'date';
+      input.name = name;
+      input.value = query.get(name) || '';
+      dateLabel.append(input);
+      filter.append(dateLabel);
+    }
+    filter.append(apply);
+    content.replaceChildren(filter);
+
+    if (!data.items.length) {
+      const filtered = query.has('status') || query.has('from') || query.has('to');
+      content.append(node('p', filtered ? 'Заказов с такими фильтрами пока нет.' : 'Заказов на этой странице пока нет.'));
+    }
+    for (const order of data.items) {
+      const card = node('article', '', 'cart-group');
+      const heading = node('h2');
+      const href = '/orders/' + encodeURIComponent(order.id) + (query.size ? '?' + query : '');
+      heading.append(link('Заказ ' + order.id.slice(0, 8), href));
+      card.append(heading, node('p', [order.seller.name, statuses[order.status], formatDate(order.createdAt),
+        money(order.totalMinor)].join(' · '), 'buyer-order-meta'));
+      if (order.invoiceNumber) card.append(invoiceLink(order));
+      content.append(card);
+    }
+
+    if (query.has('before') || data.nextCursor) {
+      const pages = node('nav', '', 'pages');
+      pages.setAttribute('aria-label', 'Страницы заказов');
+      if (query.has('before')) {
+        const first = new URLSearchParams(query);
+        first.delete('before');
+        pages.append(link('Первая страница', listUrl(first)));
+      }
+      if (data.nextCursor) {
+        const next = new URLSearchParams(query);
+        next.set('before', data.nextCursor);
+        pages.append(link('Следующая страница', listUrl(next)));
+      }
+      content.append(pages);
+    }
+  }
+
+  function renderOrderDetail(order) {
+    const details = node('section', '', 'cart-group');
+    details.append(node('h2', 'Заказ ' + order.id, 'buyer-order-title'));
+    details.append(link(order.seller.name, '/stores/' + encodeURIComponent(order.seller.slug)));
+    details.append(node('p', [statuses[order.status], formatDate(order.createdAt)].join(' · '), 'buyer-order-meta'));
+    const items = node('ul');
+    for (const item of order.items) {
+      items.append(node('li', [item.name, item.sku, item.quantity + ' × ' + money(item.priceMinor)].join(' · ')));
+    }
+    details.append(node('h3', 'Товары'), items, node('p', 'Сумма заказа: ' + money(order.totalMinor), 'cart-total'));
+    const links = node('div', '', 'buyer-order-links');
+    if (order.invoiceNumber) links.append(invoiceLink(order));
+    if (order.status === 'shipped') links.append(link('Подтвердить получение', '/cart?checkout=' + encodeURIComponent(order.checkoutId)));
+    if (links.childElementCount) details.append(links);
+
+    const history = node('ol');
+    for (const event of order.history) {
+      history.append(node('li', [formatDate(event.at), event.actor === 'buyer' ? 'Покупатель' : 'Продавец',
+        event.from ? statuses[event.from] + ' → ' + statuses[event.to] : statuses[event.to]].join(' · ')));
+    }
+    details.append(node('h3', 'История статусов'), history);
+    content.replaceChildren(link('К моим заказам', listUrl(listParams())), details);
+  }
+
+  async function start() {
+    try {
+      const id = location.pathname.split('/')[2];
+      if (id) {
+        renderOrderDetail(await get('/' + encodeURIComponent(id)));
+      } else {
+        const query = listParams();
+        renderOrderList(await get(query.size ? '?' + query : ''), query);
+      }
+      notice.textContent = '';
+    } catch (error) {
+      if (error.status === 401) {
+        const next = encodeURIComponent(location.pathname + location.search);
+        notice.replaceChildren(document.createTextNode('Войдите, чтобы открыть свои заказы. '),
+          link('Войти в Smpl', '/?next=' + next));
+      } else {
+        notice.textContent = error.message || 'Не удалось загрузить заказы.';
+        content.replaceChildren(link('К моим заказам', '/orders'));
+      }
+    }
+  }
+
+  void start();
+})();
