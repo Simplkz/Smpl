@@ -59,7 +59,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 </style>
 </head>
 <body>
-<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
+<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
 <main class="shell">
   <section class="intro" aria-labelledby="title">
     <h1 id="title">Кабинет компании</h1>
@@ -233,6 +233,16 @@ function showPanel(name) {
     byId(button.dataset.panel).hidden = !active;
   }
   status(authStatus);
+}
+
+function returnToShop() {
+  const next = new URLSearchParams(location.search).get('next');
+  if (!next?.startsWith('/') || next.startsWith('//') || !URL.canParse(next, location.origin)) return false;
+  const target = new URL(next, location.origin);
+  if (target.origin !== location.origin ||
+      !/^\/(?:catalog|cart|stores\/shop-[0-9a-f]{32})$/.test(target.pathname)) return false;
+  location.replace(target.pathname + target.search);
+  return true;
 }
 
 async function action(button, target, run) {
@@ -699,6 +709,7 @@ byId('login').addEventListener('submit', (event) => {
   action(event.submitter, authStatus, async () => {
     const { user } = await request('/v1/auth/sessions', 'POST', { email, password });
     form.elements.password.value = '';
+    if (returnToShop()) return;
     showUser(user);
     await Promise.all([loadCompanies(), loadModeration()]).catch((error) => status(companiesStatus, error.message, true));
   });
@@ -752,6 +763,7 @@ async function start() {
 
   try {
     const { user } = await request('/v1/auth/me');
+    if (returnToShop()) return;
     showUser(user);
     await Promise.all([loadCompanies(), loadModeration()]);
   } catch (error) {

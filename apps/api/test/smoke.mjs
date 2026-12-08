@@ -248,14 +248,20 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(secondPublic.items[0].inStock, false);
     assert.equal(secondPublic.items[0].sku, 'PUBLIC-B');
     assert.ok(!JSON.stringify(secondPublic).includes('Private Second Seller'));
-    await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug);
 
     const { body: storefront } = await request('GET', publicPath, 200);
+    const publicRef = storefront.items[0].ref;
+    assert.match(publicRef, /^[a-f0-9-]{36}$/);
+    assert.notEqual(publicRef, ownProduct.body.id);
     assert.deepEqual(storefront, {
       storefront: { slug: draft.storefrontSlug, name: 'Витрина Smpl Тест' },
-      items: [{ sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true }],
+      items: [{ ref: publicRef, sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true }],
       nextCursor: null,
     });
+    await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug, publicRef);
+    await verifyBuyerCart(ownerOptions, strangerOptions, companyPath + '/products/' + ownProduct.body.id,
+      secondPath + '/products/' + (await request('GET', secondPath + '/products', 200, strangerOptions)).body.items[0].id,
+      publicRef, secondPublic.items[0].ref);
     const response = await fetch(new URL(pagePath, api));
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
@@ -295,12 +301,12 @@ async function verifyPublication(owner, stranger, companyId) {
   }
 }
 
-async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, secondSlug) {
+async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, secondSlug, publicRef) {
   const search = async (params, code = 200) => (await request(
     'GET', '/v1/catalog?' + new URLSearchParams(params), code,
   )).body;
   const firstProduct = {
-    sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true,
+    ref: publicRef, sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true,
     seller: { name: 'Витрина Smpl Тест', slug: firstSlug },
   };
   assert.deepEqual((await search({ q: 'ОПУБЛИКОВАННЫЙ' })).items, [firstProduct]);
@@ -358,6 +364,87 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
       [[firstId, secondId]],
     );
   }
+}
+
+async function verifyBuyerCart(owner, stranger, firstProduct, secondProduct, firstRef, secondRef) {
+  const path = '/v1/cart';
+  const items = path + '/items';
+  const add = (buyer, ref, quantity, code) => request('POST', items, code, { ...buyer, body: { productRef: ref, quantity } });
+  const editProduct = (seller, productPath, body) => request('PATCH', productPath, 200, { ...seller, body });
+  const read = async (buyer) => (await request('GET', path, 200, buyer)).body;
+  const getLine = (cart, lineId) => cart.groups.flatMap((group) => group.items).find((item) => item.id === lineId);
+  await request('GET', path, 401);
+  await add(owner, firstRef, 0, 400);
+  await add(owner, secondRef, 1, 409);
+  await editProduct(owner, firstProduct, { stock: 5 });
+  await editProduct(stranger, secondProduct, { stock: 4 });
+
+  const { body: first } = await add(owner, firstRef, 2, 201);
+  const { body: second } = await add(owner, secondRef, 1, 201);
+  const { body: otherBuyer } = await add(stranger, firstRef, 1, 201);
+  const current = await read(owner);
+  assert.equal(current.groups.length, 2);
+  assert.equal(current.currency, 'KZT');
+  assert.equal(current.totalMinor, '4499703');
+  assert.equal(current.groups[0].subtotalMinor, '2999802');
+  assert.equal(getLine(current, otherBuyer.id), undefined);
+  assert.equal(getLine(await read(stranger), first.id), undefined);
+  await request('PATCH', items + '/' + first.id, 404, { ...stranger, body: { quantity: 1 } });
+  await request('DELETE', items + '/' + first.id, 404, stranger);
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await runtime.connect();
+  try {
+    await runtime.query('BEGIN');
+    const actor = await request('GET', '/v1/auth/me', 200, stranger);
+    await runtime.query("SELECT set_config('smpl.user_id', $1, true)", [actor.body.user.id]);
+    assert.equal((await runtime.query('SELECT id FROM cart_items WHERE id = $1', [first.id])).rowCount, 0);
+    assert.equal((await runtime.query('UPDATE cart_items SET quantity = 1 WHERE id = $1', [first.id])).rowCount, 0);
+  } finally {
+    await runtime.query('ROLLBACK');
+    await runtime.end();
+  }
+
+  const simultaneous = await Promise.all(Array.from({ length: 2 }, () => fetch(new URL(items, api), {
+    method: 'POST', headers: { Cookie: owner.cookie, Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ productRef: firstRef, quantity: 2 }),
+  })));
+  assert.deepEqual(simultaneous.map((response) => response.status).sort(), [201, 409]);
+  assert.equal(getLine(await read(owner), first.id).quantity, 4);
+  await request('PATCH', items + '/' + first.id, 200, { ...owner, body: { quantity: 2 } });
+
+  await editProduct(owner, firstProduct, { priceMinor: '1590000' });
+  const repriced = await read(owner);
+  assert.equal(repriced.totalMinor, '4679901');
+  assert.equal(getLine(repriced, first.id).priceChanged, true);
+  assert.equal(getLine(repriced, first.id).addedPriceMinor, '1499901');
+  await editProduct(owner, firstProduct, { stock: 1 });
+  const shortage = await read(owner);
+  assert.equal(getLine(shortage, first.id).status, 'insufficient_stock');
+  assert.equal(shortage.totalMinor, '1499901');
+  assert.equal(shortage.blockedItems, 1);
+  await request('PATCH', items + '/' + first.id, 409, { ...owner, body: { quantity: 2 } });
+  await request('PATCH', items + '/' + first.id, 200, { ...owner, body: { quantity: 1 } });
+  assert.equal((await read(owner)).totalMinor, '3089901');
+
+  await editProduct(owner, firstProduct, { status: 'archived' });
+  const archived = await read(owner);
+  assert.equal(getLine(archived, first.id).status, 'unavailable');
+  assert.equal(getLine(archived, first.id).priceMinor, null);
+  assert.equal(archived.totalMinor, '1499901');
+  await add(owner, firstRef, 1, 409);
+  await request('DELETE', items + '/' + first.id, 204, owner);
+  await request('DELETE', items + '/' + second.id, 204, owner);
+  await request('DELETE', items + '/' + otherBuyer.id, 204, stranger);
+  assert.deepEqual((await read(owner)).groups, []);
+  await editProduct(owner, firstProduct, { status: 'active', priceMinor: '1499901' });
+  await editProduct(stranger, secondProduct, { stock: 0 });
+
+  const page = await fetch(new URL('/cart', api));
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /id="buyer-cart"/);
+  const asset = await fetch(new URL('/assets/cart-actions.js', api));
+  assert.equal(asset.status, 200);
+  assert.match(asset.headers.get('content-type'), /javascript/);
 }
 
 async function verifyCatalog(owner, stranger, companyId) {
@@ -525,4 +612,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, public catalog filters and pagination, product lifecycle and XLSX import');
+console.log('API smoke passed: identity, tenant isolation, public catalog, XLSX import and buyer cart');
