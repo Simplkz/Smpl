@@ -99,29 +99,13 @@ export class CompaniesService {
     companyId: string,
     operation: (client: PoolClient) => Promise<T>,
   ): Promise<T> {
-    const client = await this.database.pool.connect();
-    let discardClient = false;
     try {
-      await client.query('BEGIN');
-      await client.query(
-        "SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
-        [userId, companyId],
-      );
-      const value = await operation(client);
-      await client.query('COMMIT');
-      return value;
+      return await this.database.withCompanyContext(userId, companyId, operation);
     } catch (error) {
-      try {
-        await client.query('ROLLBACK');
-      } catch {
-        discardClient = true;
-      }
       if (typeof error === 'object' && error && 'code' in error && error.code === 'SM001') {
         throw new ConflictException('Company profile is locked during and after verification');
       }
       throw error;
-    } finally {
-      client.release(discardClient);
     }
   }
 }

@@ -226,6 +226,65 @@ async function verifyPublication(owner, stranger, companyId) {
   }
 }
 
+async function verifyCatalog(owner, stranger, companyId) {
+  const ownerOptions = { cookie: owner.cookie };
+  const strangerOptions = { cookie: stranger.cookie };
+  const path = '/v1/companies/' + companyId + '/products';
+  const product = { sku: 'smpl-001', name: 'Тестовый товар', description: 'Карточка товара', priceMinor: '1499950', stock: 12 };
+  await request('GET', path, 401);
+  await request('GET', path, 404, strangerOptions);
+  await request('POST', path, 400, { ...ownerOptions, body: { ...product, priceMinor: 14999.5 } });
+  await request('POST', path, 400, { ...ownerOptions, body: { ...product, stock: -1 } });
+  const { body: created } = await request('POST', path, 201, { ...ownerOptions, body: product });
+  assert.equal(created.sku, 'SMPL-001');
+  assert.equal(created.priceMinor, '1499950');
+  assert.equal(created.stock, 12);
+  assert.equal(created.status, 'active');
+  await request('POST', path, 409, { ...ownerOptions, body: { ...product, sku: ' SMPL-001 ' } });
+  await request('POST', path, 404, { ...strangerOptions, body: product });
+
+  const productPath = path + '/' + created.id;
+  await request('GET', productPath, 404, strangerOptions);
+  await request('PATCH', productPath, 404, { ...strangerOptions, body: { stock: 0 } });
+  const { body: strangerCompany } = await request('POST', '/v1/companies', 201, {
+    ...strangerOptions, body: { legalName: 'Independent Catalog', businessType: 'IP' },
+  });
+  const otherPath = '/v1/companies/' + strangerCompany.id + '/products';
+  await request('POST', otherPath, 201, { ...strangerOptions, body: product });
+  await request('GET', otherPath + '/' + created.id, 404, strangerOptions);
+
+  const { body: updated } = await request('PATCH', productPath, 200, {
+    ...ownerOptions, body: { name: 'Обновлённый товар', priceMinor: '1499901', stock: 0, description: '' },
+  });
+  assert.equal(updated.name, 'Обновлённый товар');
+  assert.equal(updated.priceMinor, '1499901');
+  assert.equal(updated.stock, 0);
+  assert.equal(updated.description, '');
+  assert.equal((await request('GET', productPath, 200, ownerOptions)).body.sku, 'SMPL-001');
+
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await runtime.connect();
+  try {
+    await runtime.query('BEGIN');
+    await runtime.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
+      [stranger.userId, companyId]);
+    assert.equal((await runtime.query('SELECT id FROM products WHERE id = $1', [created.id])).rowCount, 0);
+    assert.equal((await runtime.query('UPDATE products SET stock = 1 WHERE id = $1', [created.id])).rowCount, 0);
+  } finally {
+    await runtime.query('ROLLBACK');
+    await runtime.end();
+  }
+
+  await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'archived' } });
+  assert.deepEqual((await request('GET', path, 200, ownerOptions)).body, { items: [], nextCursor: null });
+  const archive = (await request('GET', path + '?status=archived', 200, ownerOptions)).body;
+  assert.equal(archive.items[0].id, created.id);
+  assert.equal(archive.items[0].status, 'archived');
+  await request('POST', path, 409, { ...ownerOptions, body: product });
+  await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'active' } });
+  assert.equal((await request('GET', path, 200, ownerOptions)).body.items[0].id, created.id);
+}
+
 await request('GET', '/health/live', 200);
 await request('GET', '/health/ready', 200);
 const cabinet = await fetch(new URL('/', api), { signal: AbortSignal.timeout(5000) });
@@ -279,10 +338,11 @@ assert.equal(updated.commercialName, 'Smpl Store');
 assert.equal(updated.legalName, legalName);
 
 await verifyPublication(owner, stranger, company.id);
+await verifyCatalog(owner, stranger, company.id);
 
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
 await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, moderation, audit and publication');
+console.log('API smoke passed: identity, tenant isolation, moderation, publication and product lifecycle');
