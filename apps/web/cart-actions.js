@@ -154,11 +154,12 @@ async function submitCheckout(button, attempt) {
   }
 }
 
-function renderReceipt(receipt) {
+function renderReceipt(receipt, notice = 'Заказы оформлены.') {
   cartContent.replaceChildren();
-  cartStatus.textContent = 'Заказы оформлены.';
+  cartStatus.textContent = notice;
   const statusLabels = {
-    reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен', cancelled: 'Отменён',
+    reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен',
+    completed: 'Завершён', cancelled: 'Отменён',
   };
   for (const order of receipt.orders) {
     const section = element('section', '', 'cart-group');
@@ -173,11 +174,37 @@ function renderReceipt(receipt) {
       invoice.href = '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice';
       section.append(invoice);
     }
+    if (order.status === 'shipped') {
+      const controls = element('div', '', 'cart-controls');
+      const confirm = element('button', 'Подтвердить получение', 'primary');
+      confirm.type = 'button';
+      confirm.dataset.confirmReceipt = '';
+      confirm.addEventListener('click', () => void confirmReceipt(receipt.id, order.id));
+      controls.append(confirm);
+      section.append(controls);
+    }
     cartContent.append(section);
   }
   const link = element('a', 'Перейти в каталог');
   link.href = '/catalog';
   cartContent.append(element('p', 'Итого: ' + money(receipt.totalMinor), 'cart-total'), link);
+}
+
+async function confirmReceipt(checkoutId, orderId) {
+  if (!window.confirm('Подтверждаете получение товаров по этому заказу?')) return;
+  const controls = cartContent.querySelectorAll('[data-confirm-receipt]');
+  for (const button of controls) button.disabled = true;
+  cartStatus.textContent = '';
+  try {
+    const result = await cartRequest(
+      '/checkouts/' + encodeURIComponent(checkoutId) + '/orders/' + encodeURIComponent(orderId) + '/receipt', 'POST', {},
+    );
+    renderReceipt(result, 'Получение подтверждено.');
+  } catch (error) {
+    displayError(cartStatus, error);
+  } finally {
+    for (const button of controls) button.disabled = false;
+  }
 }
 
 function cartRow(item) {

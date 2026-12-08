@@ -89,6 +89,16 @@ class CartController {
     return this.checkout.read(request.auth.userId, id);
   }
 
+  @Post('checkouts/:checkoutId/orders/:id/receipt')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  confirmReceipt(
+    @Req() request: AuthenticatedRequest, @Param('checkoutId', ParseUUIDPipe) checkoutId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.checkout.confirmReceipt(request.auth.userId, checkoutId, id);
+  }
+
   @Post('items')
   @Header('Cache-Control', 'no-store')
   add(@Req() request: AuthenticatedRequest, @Body() body: unknown) {
