@@ -181,6 +181,14 @@ async function readPhoto(path, expectedStatus, cookie) {
   return Buffer.from(await response.arrayBuffer());
 }
 
+async function readProductPage(path, expectedStatus) {
+  const response = await fetch(new URL(path, api));
+  assert.equal(response.status, expectedStatus, path);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  return response.text();
+}
+
 async function verifyPublication(owner, stranger, companyId) {
   const moderator = await createAccount('moderator');
   const fixture = new pg.Client({ connectionString: migrationUrl });
@@ -224,9 +232,14 @@ async function verifyPublication(owner, stranger, companyId) {
       await fixture.query('DELETE FROM company_members WHERE company_id = $1 AND user_id = $2',
         [companyId, stranger.userId]);
     }
-    const { rows: [{ photo_id }] } = await fixture.query('SELECT photo_id FROM products WHERE id = $1', [ownProduct.body.id]);
+    const { rows: [{ photo_id, public_ref }] } = await fixture.query(
+      'SELECT photo_id, public_ref FROM products WHERE id = $1', [ownProduct.body.id],
+    );
     const initialPhotoUrl = '/v1/catalog/photos/' + photo_id;
+    const publicProductPath = '/products/' + public_ref;
     await readPhoto(initialPhotoUrl, 404);
+    assert.match(await readProductPage(publicProductPath, 404), /Товар недоступен/);
+    await readProductPage('/products/invalid', 404);
     await request('PATCH', companyPath + '/products/' + hiddenProduct.body.id, 200, {
       ...ownerOptions, body: { status: 'archived' },
     });
@@ -277,6 +290,7 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
     await readPhoto(initialPhotoUrl, 404);
+    await readProductPage(publicProductPath, 404);
     assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
     assert.deepEqual(await readPhoto(initialPhotoUrl, 200), sellerPhoto);
     assert.equal((await request('GET', publicPath, 200)).body.items[0].photoUrl, initialPhotoUrl);
@@ -284,8 +298,22 @@ async function verifyPublication(owner, stranger, companyId) {
     for (const path of [pagePath, '/catalog?q=PUBLIC-A']) {
       const page = await fetch(new URL(path, api));
       assert.match(page.headers.get('content-security-policy'), /img-src 'self'/);
-      assert.ok((await page.text()).includes('src="' + initialPhotoUrl + '"'));
+      const html = await page.text();
+      assert.ok(html.includes('src="' + initialPhotoUrl + '"'));
+      assert.ok(html.includes('href="' + publicProductPath + '"'));
     }
+    await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { description: 'Описание <опубликованного> товара' } });
+    const details = await readProductPage(publicProductPath, 200);
+    assert.match(details, /<h1>Опубликованный товар &lt;Smpl&gt;<\/h1>/);
+    assert.match(details, /Описание &lt;опубликованного&gt; товара/);
+    assert.match(details, /14\s999,01\s₸/);
+    assert.match(details, /В наличии/);
+    assert.ok(details.includes('src="' + initialPhotoUrl + '"'));
+    assert.ok(details.includes('href="' + pagePath + '"'));
+    assert.ok(details.includes('data-cart-add="' + public_ref + '">В корзину</button><span class="cart-feedback"'));
+    assert.ok(!details.includes('Private Publication Seller') && !details.includes(ownProduct.body.id));
+    await readProductPage('/products/' + ownProduct.body.id, 404);
+    await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { description: '' } });
     await uploadPhoto(photoPath, owner.cookie, replacement, 200);
     const currentPhoto = (await request('GET', publicPath, 200)).body.items[0].photoUrl;
     assert.notEqual(currentPhoto, initialPhotoUrl);
@@ -293,10 +321,12 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.notDeepEqual(await readPhoto(currentPhoto, 200), sellerPhoto);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'archived' } });
     await readPhoto(currentPhoto, 404);
+    assert.doesNotMatch(await readProductPage(publicProductPath, 404), /Опубликованный товар|data-cart-add=/);
     assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
     await readPhoto(photoPath, 200, owner.cookie);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'active' } });
     await readPhoto(currentPhoto, 200);
+    assert.ok((await readProductPage(publicProductPath, 200)).includes('src="' + currentPhoto + '"'));
     await request('DELETE', photoPath, 404, strangerOptions);
     assert.equal((await request('DELETE', photoPath, 200, ownerOptions)).body.hasPhoto, false);
     await readPhoto(currentPhoto, 404);
@@ -318,6 +348,9 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(secondPublic.items[0].inStock, false);
     assert.equal(secondPublic.items[0].sku, 'PUBLIC-B');
     assert.ok(!JSON.stringify(secondPublic).includes('Private Second Seller'));
+    const soldOut = await readProductPage('/products/' + secondPublic.items[0].ref, 200);
+    assert.match(soldOut, /Нет в наличии/);
+    assert.doesNotMatch(soldOut, /data-cart-add=|class="product-detail-photo"/);
 
     const { body: storefront } = await request('GET', publicPath, 200);
     const publicRef = storefront.items[0].ref;

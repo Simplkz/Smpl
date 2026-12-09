@@ -37,6 +37,21 @@ export function escape(value: string) {
   return value.replace(/[&<>"']/g, (character) => entities[character]);
 }
 
+function storefrontUrl(slug: string) {
+  return '/stores/' + encodeURIComponent(slug);
+}
+
+function availabilityLabel(inStock: boolean) {
+  return '<span class="availability' + (inStock ? ' available' : '') + '">' +
+    (inStock ? 'В наличии' : 'Нет в наличии') + '</span>';
+}
+
+function addToCartButton(item: PublicProduct) {
+  if (!item.inStock) return '';
+  return '<button class="primary" type="button" data-cart-add="' + escape(item.ref) +
+    '">В корзину</button><span class="cart-feedback" role="status"></span>';
+}
+
 export function renderProductCards(items: PublicProduct[], heading: 'h2' | 'h3' = 'h3') {
   if (!items.length) return '<p class="empty-state">На этой витрине пока нет товаров.</p>';
   const cards = items.map((item) => `
@@ -44,21 +59,20 @@ export function renderProductCards(items: PublicProduct[], heading: 'h2' | 'h3' 
       ${item.photoUrl ? '<img class="product-photo" src="' + escape(item.photoUrl) + '" alt="" width="320" height="240" loading="lazy" decoding="async">' : ''}
       <div class="product-meta">
         <span class="sku">${escape(item.sku)}</span>
-        <span class="availability${item.inStock ? ' available' : ''}">${item.inStock ? 'В наличии' : 'Нет в наличии'}</span>
+        ${availabilityLabel(item.inStock)}
       </div>
-      <${heading}>${escape(item.name)}</${heading}>
-      ${item.seller ? '<a class="seller" href="/stores/' + encodeURIComponent(item.seller.slug) + '">' +
+      <${heading}><a class="product-link" href="/products/${encodeURIComponent(item.ref)}">${escape(item.name)}</a></${heading}>
+      ${item.seller ? '<a class="seller" href="' + storefrontUrl(item.seller.slug) + '">' +
         escape(item.seller.name) + '</a>' : ''}
       ${item.description ? '<p class="description">' + escape(item.description) + '</p>' : ''}
       <div class="offer"><strong>${kzt.format(Number(item.priceMinor) / 100)}</strong></div>
-      ${item.inStock ? '<button class="primary" type="button" data-cart-add="' + escape(item.ref) +
-        '">В корзину</button><span class="cart-feedback" role="status"></span>' : ''}
+      ${addToCartButton(item)}
     </li>`).join('');
   return '<ul class="products" aria-label="Товары">' + cards + '</ul>';
 }
 
 export function renderStorefront({ storefront, items, nextCursor }: PublicStorefront) {
-  const url = '/stores/' + encodeURIComponent(storefront.slug);
+  const url = storefrontUrl(storefront.slug);
   return renderPublicPage(storefront.name, `
     <a class="back-link" href="/catalog">← Каталог</a>
     <div class="store-banner"><p>Витрина продавца</p><h1>${escape(storefront.name)}</h1></div>
@@ -66,6 +80,30 @@ export function renderStorefront({ storefront, items, nextCursor }: PublicStoref
     ${renderProductCards(items)}
     ${nextCursor ? '<nav class="pages" aria-label="Страницы товаров"><a href="' + url + '?after=' +
       encodeURIComponent(nextCursor) + '">Следующая страница</a></nav>' : ''}
+  `, { contentHasTitle: true });
+}
+
+export function renderProductPage(item: PublicProduct & { seller: PublicSeller }) {
+  return renderPublicPage(item.name, `
+    <nav class="product-breadcrumb" aria-label="Путь к товару">
+      <a href="/catalog">Каталог</a><span aria-hidden="true">›</span>
+      <a href="${storefrontUrl(item.seller.slug)}">${escape(item.seller.name)}</a>
+    </nav>
+    <article class="product-detail">
+      <div class="product-detail-summary">
+        <div class="product-meta">
+          <span class="sku">Артикул ${escape(item.sku)}</span>
+          ${availabilityLabel(item.inStock)}
+        </div>
+        <h1>${escape(item.name)}</h1>
+        <p class="product-detail-price">${kzt.format(Number(item.priceMinor) / 100)}</p>
+        ${item.inStock ? '<div class="product-detail-action">' + addToCartButton(item) + '</div>' : ''}
+      </div>
+      ${item.photoUrl ? '<img class="product-detail-photo" src="' + escape(item.photoUrl) +
+        '" width="640" height="560" alt="' + escape(item.name) + '" fetchpriority="high">' : ''}
+      ${item.description ? '<section class="product-detail-description"><h2>Описание</h2><p class="description">' +
+        escape(item.description) + '</p></section>' : ''}
+    </article>
   `, { contentHasTitle: true });
 }
 
