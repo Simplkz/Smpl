@@ -12,6 +12,7 @@ import { CompaniesModule } from './companies/companies.module';
 import { Database, DatabaseModule } from './database';
 import { InvoicesModule } from './invoices/invoices.module';
 import { BuyerOrdersModule } from './orders/buyer-orders.module';
+import { BuyerFavoritesModule } from './favorites/buyer-favorites.module';
 import { SellerOrdersModule } from './orders/seller-orders.module';
 import { ProductsModule } from './products/products.module';
 import { RequestOriginGuard } from './request-origin.guard';
@@ -26,6 +27,7 @@ const requiredMigrations = [
   '018_public_product_page.sql', '019_product_categories.sql',
   '020_public_category_availability.sql',
   '021_catalog_sorting.sql',
+  '022_buyer_favorites.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
@@ -76,7 +78,7 @@ class HealthController {
 @Module({
   imports: [
     DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
-    StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule,
+    StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule,
   ],
   controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],

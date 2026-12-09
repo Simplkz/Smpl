@@ -227,6 +227,8 @@ async function verifyPublication(owner, stranger, companyId) {
     const hiddenProduct = await createProduct(companyPath, ownerOptions, 'ARCHIVE-A', 'Архивная позиция', 1, electronics.slug);
     assert.equal(ownProduct.body.categorySlug, electronics.slug);
     const firstProductPath = companyPath + '/products/' + ownProduct.body.id;
+    const favoritesPath = '/v1/buyer/favorites';
+    const favoriteRefs = async (options) => (await request('GET', favoritesPath, 200, options)).body.items.map(({ ref }) => ref);
     await request('PATCH', firstProductPath, 404, { ...strangerOptions, body: { categorySlug: 'home' } });
     await request('PATCH', firstProductPath, 400, { ...ownerOptions, body: { categorySlug: 'unknown-category' } });
     await request('GET', '/v1/catalog?category=unknown-category', 400);
@@ -259,6 +261,11 @@ async function verifyPublication(owner, stranger, companyId) {
     );
     const initialPhotoUrl = '/v1/catalog/photos/' + photo_id;
     const publicProductPath = '/products/' + public_ref;
+    const favoritePath = favoritesPath + '/' + public_ref;
+    const favoriteStatusPath = favoritesPath + '/status?refs=' + public_ref;
+    await request('GET', favoritesPath, 401);
+    await request('PUT', favoritePath, 401, { body: {} });
+    await request('PUT', favoritePath, 404, { ...ownerOptions, body: {} });
     await readPhoto(initialPhotoUrl, 404);
     assert.match(await readProductPage(publicProductPath, 404), /Товар недоступен/);
     await readProductPage('/products/invalid', 404);
@@ -317,7 +324,34 @@ async function verifyPublication(owner, stranger, companyId) {
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
     await readPhoto(initialPhotoUrl, 404);
     await readProductPage(publicProductPath, 404);
+    // An existing save must stay hidden while the approved storefront is unpublished.
+    await fixture.query('INSERT INTO buyer_favorites (user_id, product_ref) VALUES ($1, $2)', [owner.userId, public_ref]);
+    assert.deepEqual(await favoriteRefs(ownerOptions), []);
+    assert.deepEqual((await request('GET', favoriteStatusPath, 200, ownerOptions)).body.refs, []);
+    await request('PUT', favoritePath, 404, { ...ownerOptions, body: {} });
     assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
+    assert.deepEqual(await favoriteRefs(ownerOptions), [public_ref]);
+    await request('DELETE', favoritePath, 204, ownerOptions);
+    await request('PUT', favoritePath, 403, { ...ownerOptions, requestOrigin: 'https://example.com', body: {} });
+    await Promise.all([
+      request('PUT', favoritePath, 204, { ...ownerOptions, body: {} }),
+      request('PUT', favoritePath, 204, { ...ownerOptions, body: {} }),
+    ]);
+    assert.deepEqual(await favoriteRefs(ownerOptions), [public_ref]);
+    assert.deepEqual((await request('GET', favoriteStatusPath, 200, ownerOptions)).body.refs, [public_ref]);
+    assert.deepEqual((await request('GET', favoriteStatusPath, 200, strangerOptions)).body.refs, []);
+    await request('DELETE', favoritePath, 204, strangerOptions);
+    assert.deepEqual(await favoriteRefs(ownerOptions), [public_ref]);
+    for (const options of [ownerOptions, strangerOptions, {}]) {
+      const page = await fetch(new URL('/favorites', api), { headers: options.cookie ? { Cookie: options.cookie } : {} });
+      assert.equal(page.status, 200);
+      assert.equal(page.headers.get('cache-control'), 'no-store, private');
+      const favorites = await page.text();
+      assert.match(favorites, /<h1>Избранное<\/h1>/);
+      assert.equal(favorites.includes('data-favorite-ref="' + public_ref + '" data-favorite-saved="true"'),
+        options === ownerOptions);
+      if (!options.cookie) assert.match(favorites, /href="\/\?next=%2Ffavorites"/);
+    }
     assert.deepEqual((await categoryItems(electronics.slug)).map(({ sku, category }) => ({ sku, category })),
       [{ sku: 'PUBLIC-A', category: electronics }]);
     assert.deepEqual(await categoryItems('home'), []);
@@ -351,6 +385,7 @@ async function verifyPublication(owner, stranger, companyId) {
       const html = await page.text();
       assert.ok(html.includes('src="' + initialPhotoUrl + '"'));
       assert.ok(html.includes('href="' + publicProductPath + '"'));
+      assert.ok(html.includes('data-favorite-ref="' + public_ref + '" data-favorite-saved="false"'));
     }
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { description: 'Описание <опубликованного> товара' } });
     const details = await readProductPage(publicProductPath, 200);
@@ -362,6 +397,8 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.ok(details.includes('src="' + initialPhotoUrl + '"'));
     assert.ok(details.includes('href="' + pagePath + '"'));
     assert.ok(details.includes('data-cart-add="' + public_ref + '">В корзину</button><span class="cart-feedback"'));
+    assert.ok(details.includes('src="/assets/buyer-favorites.js"'));
+    assert.ok(details.includes('data-favorite-ref="' + public_ref + '" data-favorite-saved="false"'));
     assert.ok(!details.includes('Private Publication Seller') && !details.includes(ownProduct.body.id));
     await readProductPage('/products/' + ownProduct.body.id, 404);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { description: '' } });
@@ -371,6 +408,11 @@ async function verifyPublication(owner, stranger, companyId) {
     await readPhoto(initialPhotoUrl, 404);
     assert.notDeepEqual(await readPhoto(currentPhoto, 200), sellerPhoto);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'archived' } });
+    assert.deepEqual(await favoriteRefs(ownerOptions), []);
+    assert.deepEqual((await request('GET', favoriteStatusPath, 200, ownerOptions)).body.refs, []);
+    await request('PUT', favoritePath, 404, { ...ownerOptions, body: {} });
+    assert.equal((await fixture.query('SELECT 1 FROM buyer_favorites WHERE user_id = $1 AND product_ref = $2',
+      [owner.userId, public_ref])).rowCount, 1);
     assert.deepEqual(await categoryItems(electronics.slug), []);
     await assertHomeCategoryCount(electronics.slug, 0);
     await readPhoto(currentPhoto, 404);
@@ -378,6 +420,7 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
     await readPhoto(photoPath, 200, owner.cookie);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'active' } });
+    assert.deepEqual(await favoriteRefs(ownerOptions), [public_ref]);
     await readPhoto(currentPhoto, 200);
     await assertHomeCategoryCount(electronics.slug, 1);
     assert.ok((await readProductPage(publicProductPath, 200)).includes('src="' + currentPhoto + '"'));
@@ -411,6 +454,11 @@ async function verifyPublication(owner, stranger, companyId) {
     const soldOut = await readProductPage('/products/' + secondPublic.items[0].ref, 200);
     assert.match(soldOut, /Нет в наличии/);
     assert.doesNotMatch(soldOut, /data-cart-add=|class="product-detail-photo"/);
+    const secondRef = secondPublic.items[0].ref;
+    await request('PUT', favoritesPath + '/' + secondRef, 204, { ...strangerOptions, body: {} });
+    assert.deepEqual(await favoriteRefs(strangerOptions), [secondRef]);
+    assert.deepEqual(await favoriteRefs(ownerOptions), [public_ref]);
+    assert.deepEqual((await request('GET', favoritesPath + '?before=' + public_ref, 200, strangerOptions)).body.items, []);
 
     const { body: storefront } = await request('GET', publicPath, 200);
     const publicRef = storefront.items[0].ref;
@@ -421,7 +469,7 @@ async function verifyPublication(owner, stranger, companyId) {
       items: [{ ref: publicRef, sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true }],
       nextCursor: null,
     });
-    await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug, publicRef);
+    await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug, publicRef, owner);
     const secondProductPath = secondPath + '/products/' + (await request('GET', secondPath + '/products', 200, strangerOptions)).body.items[0].id;
     await verifyBuyerCart(ownerOptions, strangerOptions, firstProductPath, secondProductPath, publicRef, secondPublic.items[0].ref);
     await verifyCheckout(fixture, ownerOptions, strangerOptions, firstProductPath, secondProductPath, publicRef, secondPublic.items[0].ref);
@@ -442,6 +490,11 @@ async function verifyPublication(owner, stranger, companyId) {
       );
       assert.equal((await runtime.query('SELECT legal_name FROM companies WHERE id = $1', [companyId])).rowCount, 0);
       assert.equal((await runtime.query('SELECT stock FROM products WHERE id = $1', [ownProduct.body.id])).rowCount, 0);
+      assert.equal((await runtime.query('SELECT product_ref FROM buyer_favorites WHERE user_id = $1', [owner.userId])).rowCount, 0);
+      await assert.rejects(
+        runtime.query('INSERT INTO buyer_favorites (user_id, product_ref) VALUES ($1, $2)', [owner.userId, secondRef]),
+        { code: '42501' },
+      );
     } finally {
       await runtime.query('ROLLBACK');
       await runtime.end();
@@ -464,7 +517,7 @@ async function verifyPublication(owner, stranger, companyId) {
   }
 }
 
-async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, secondSlug, publicRef) {
+async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, secondSlug, publicRef, owner) {
   const search = async (params, code = 200) => (await request(
     'GET', '/v1/catalog?' + new URLSearchParams(params), code,
   )).body;
@@ -571,6 +624,21 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
     // The cursor issued before switching order stays valid in the original relevance view.
     assert.deepEqual((await search({ ...params, cursor: page1.nextCursor })).items.map(({ ref }) => ref),
       page2.items.map(({ ref }) => ref));
+
+    await fixture.query(
+      `INSERT INTO buyer_favorites (user_id, product_ref)
+       SELECT $1, public_ref FROM products WHERE company_id = ANY($2::uuid[]) AND sku LIKE 'PAGE-%'`,
+      [owner.userId, [firstId, secondId]],
+    );
+    const favoritesPath = '/v1/buyer/favorites';
+    const favoritesPage = (await request('GET', favoritesPath, 200, { cookie: owner.cookie })).body;
+    assert.equal(favoritesPage.items.length, 50);
+    assert.ok(favoritesPage.nextCursor);
+    const remaining = (await request('GET', favoritesPath + '?before=' + favoritesPage.nextCursor, 200,
+      { cookie: owner.cookie })).body;
+    assert.equal(remaining.nextCursor, null);
+    assert.deepEqual(new Set([...favoritesPage.items, ...remaining.items].map(({ ref }) => ref)),
+      new Set([publicRef, ...relevance.map(({ ref }) => ref)]));
   } finally {
     await fixture.query(
       `DELETE FROM products WHERE company_id = ANY($1::uuid[]) AND (sku LIKE 'PAGE-%' OR sku = 'AA-PUBLIC-A')`,
