@@ -14,7 +14,7 @@ export type ProductStatus = 'active' | 'archived';
 export type ProductChanges = Partial<ProductInput> & { status?: ProductStatus };
 
 const fields = `id, sku, name, description, price_minor::text AS "priceMinor", stock, status,
-  created_at AS "createdAt", updated_at AS "updatedAt"`;
+  photo_id IS NOT NULL AS "hasPhoto", created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 @Injectable()
 export class ProductsService {
@@ -69,6 +69,27 @@ export class ProductsService {
 
   assertOwner(userId: string, companyId: string) {
     return this.inCatalog(userId, companyId, true, async () => undefined);
+  }
+
+  readPhoto(userId: string, companyId: string, id: string) {
+    return this.inCatalog(userId, companyId, false, async (client) => {
+      const { rows } = await client.query<{ photo_content: Buffer }>(
+        'SELECT photo_content FROM products WHERE company_id = $1 AND id = $2 AND photo_id IS NOT NULL',
+        [companyId, id],
+      );
+      return this.product(rows).photo_content;
+    });
+  }
+
+  writePhoto(userId: string, companyId: string, id: string, photo: Buffer | null) {
+    return this.inCatalog(userId, companyId, true, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE products SET photo_content = $3, updated_at = now(),
+           photo_id = CASE WHEN $3::bytea IS NULL THEN NULL ELSE gen_random_uuid() END
+         WHERE company_id = $1 AND id = $2 RETURNING ${fields}`, [companyId, id, photo],
+      );
+      return this.product(rows);
+    });
   }
 
   existingSkus(userId: string, companyId: string, skus: string[]) {

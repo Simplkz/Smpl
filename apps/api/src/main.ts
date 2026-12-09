@@ -22,7 +22,7 @@ const requiredMigrations = [
   '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
   '006_storefront.sql', '007_public_catalog.sql', '008_cart.sql', '009_checkout.sql', '010_seller_orders.sql',
   '011_order_invoices.sql', '012_company_bank_details.sql', '013_manual_invoice_payments.sql', '014_paid_order_shipment.sql',
-  '015_confirm_order_receipt.sql', '016_buyer_order_history.sql',
+  '015_confirm_order_receipt.sql', '016_buyer_order_history.sql', '017_product_photos.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
@@ -36,7 +36,7 @@ class CabinetController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src " +
+  @Header('Content-Security-Policy', "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src " +
     (cabinetScripts.join(' ') || "'none'") + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   read() {
     return cabinet;

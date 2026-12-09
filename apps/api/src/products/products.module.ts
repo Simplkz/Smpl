@@ -1,12 +1,15 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Get, Header, HttpCode, Module, Param, ParseUUIDPipe,
-  Patch, Post, Query, Req, UseGuards,
+  BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, Module, Param, ParseUUIDPipe,
+  Patch, Post, Put, Query, Req, StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database';
+import { RequestContentType } from '../request-origin.guard';
 import { parseImport } from './import-workbook';
 import { readProduct, readProductChanges, readProductStatus } from './product-input';
+import { maxPhotoBytes, normalizeProductPhoto } from './product-photo';
 import { ProductsService } from './products.service';
 
 @Controller('v1/companies/:companyId/products')
@@ -89,6 +92,41 @@ class ProductsController {
     @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
   ) {
     return this.products.update(request.auth.userId, companyId, id, readProductChanges(body));
+  }
+
+  @Get(':id/photo')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cross-Origin-Resource-Policy', 'same-origin')
+  async photo(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const bytes = await this.products.readPhoto(request.auth.userId, companyId, id);
+    return new StreamableFile(bytes, { type: 'image/jpeg' });
+  }
+
+  @Put(':id/photo')
+  @RequestContentType('multipart/form-data')
+  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: maxPhotoBytes + 1, files: 1, fields: 0 } }))
+  @Header('Cache-Control', 'no-store')
+  async uploadPhoto(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string, @UploadedFile() file?: { buffer: Buffer },
+  ) {
+    const userId = request.auth.userId;
+    await this.products.assertOwner(userId, companyId);
+    const photo = await normalizeProductPhoto(file?.buffer);
+    return this.products.writePhoto(userId, companyId, id, photo);
+  }
+
+  @Delete(':id/photo')
+  @Header('Cache-Control', 'no-store')
+  removePhoto(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.products.writePhoto(request.auth.userId, companyId, id, null);
   }
 
   private importBody(body: unknown) {

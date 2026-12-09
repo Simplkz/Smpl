@@ -13,6 +13,7 @@ export interface PublicProduct {
   description: string;
   priceMinor: string;
   inStock: boolean;
+  photoUrl?: string;
   seller?: PublicSeller;
 }
 
@@ -40,6 +41,7 @@ export function renderProductCards(items: PublicProduct[], heading: 'h2' | 'h3' 
   if (!items.length) return '<p class="empty-state">На этой витрине пока нет товаров.</p>';
   const cards = items.map((item) => `
     <li class="product-card">
+      ${item.photoUrl ? '<img class="product-photo" src="' + escape(item.photoUrl) + '" alt="" width="320" height="240" loading="lazy" decoding="async">' : ''}
       <div class="product-meta">
         <span class="sku">${escape(item.sku)}</span>
         <span class="availability${item.inStock ? ' available' : ''}">${item.inStock ? 'В наличии' : 'Нет в наличии'}</span>

@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Header, Module, NotFoundException, Param, Query, Res, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Module, NotFoundException, Param, ParseUUIDPipe, Query, Res, StreamableFile } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database, DatabaseModule } from '../database';
@@ -96,6 +96,18 @@ class StorefrontsController {
     return this.search(readCatalogFilters(query));
   }
 
+  @Get('v1/catalog/photos/:id')
+  @Header('Cache-Control', 'no-store')
+  @Header('Cross-Origin-Resource-Policy', 'same-origin')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async readPhoto(@Param('id', ParseUUIDPipe) id: string) {
+    const { rows: [{ bytes }] } = await this.database.pool.query<{ bytes: Buffer | null }>(
+      'SELECT public.read_public_product_photo($1) AS bytes', [id],
+    );
+    if (!bytes) throw new NotFoundException('Photo not found');
+    return new StreamableFile(bytes, { type: 'image/jpeg' });
+  }
+
   @Get('catalog')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-store')
@@ -133,7 +145,7 @@ class StorefrontsController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   async page(@Param('slug') slug: string, @Query('after') after?: unknown) {
     return renderStorefront(await this.find(slug, after));
   }
