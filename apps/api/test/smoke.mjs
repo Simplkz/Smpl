@@ -513,7 +513,7 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
     await search({ ...params, availability: 'out-of-stock', cursor: page1.nextCursor }, 400);
     await search({ ...params, category: 'electronics', cursor: page1.nextCursor }, 400);
     assert.ok([...page1.items, ...page2.items].every(({ category }) => category.slug === 'home'));
-    await assertHomeCategoryCount('home', 53);
+    await assertHomeCategoryCount('home', fixtures.length);
 
     const htmlResponse = await fetch(new URL('/catalog?' + new URLSearchParams(params), api));
     assert.equal(htmlResponse.status, 200);
