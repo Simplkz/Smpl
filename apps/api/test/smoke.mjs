@@ -203,12 +203,21 @@ async function verifyPublication(owner, stranger, companyId) {
     const draft = (await request('GET', verificationPath, 200, ownerOptions)).body;
     const publicPath = '/v1/storefronts/' + draft.storefrontSlug;
     const pagePath = '/stores/' + draft.storefrontSlug;
-    const createProduct = (path, options, sku, name, stock = 1) => request('POST', path + '/products', 201, {
-      ...options, body: { sku, name, priceMinor: '1499901', stock },
+    const createProduct = (path, options, sku, name, stock = 1, categorySlug) => request('POST', path + '/products', 201, {
+      ...options, body: { sku, name, priceMinor: '1499901', stock, categorySlug },
     });
-    const ownProduct = await createProduct(companyPath, ownerOptions, 'PUBLIC-A', 'Опубликованный товар <Smpl>');
-    const hiddenProduct = await createProduct(companyPath, ownerOptions, 'ARCHIVE-A', 'Архивная позиция');
+    const categories = (await request('GET', '/v1/categories', 200)).body;
+    const electronics = { slug: 'electronics', name: 'Электроника' };
+    assert.deepEqual(categories.find(({ slug }) => slug === electronics.slug), electronics);
+    const categoryItems = async (slug) => (await request('GET', '/v1/catalog?category=' + slug, 200)).body.items;
+    const ownProduct = await createProduct(companyPath, ownerOptions, 'PUBLIC-A', 'Опубликованный товар <Smpl>', 1, electronics.slug);
+    const hiddenProduct = await createProduct(companyPath, ownerOptions, 'ARCHIVE-A', 'Архивная позиция', 1, electronics.slug);
+    assert.equal(ownProduct.body.categorySlug, electronics.slug);
     const firstProductPath = companyPath + '/products/' + ownProduct.body.id;
+    await request('PATCH', firstProductPath, 404, { ...strangerOptions, body: { categorySlug: 'home' } });
+    await request('PATCH', firstProductPath, 400, { ...ownerOptions, body: { categorySlug: 'unknown-category' } });
+    await request('GET', '/v1/catalog?category=unknown-category', 400);
+    assert.equal((await request('GET', firstProductPath, 200, ownerOptions)).body.categorySlug, electronics.slug);
     const photoPath = firstProductPath + '/photo';
     const image = (background) => sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
     const original = await image('#23684f');
@@ -245,6 +254,7 @@ async function verifyPublication(owner, stranger, companyId) {
     });
     await request('GET', publicPath, 404);
     assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
+    assert.deepEqual(await categoryItems(electronics.slug), []);
     assert.equal((await fetch(new URL(pagePath, api))).status, 404);
     const publicationPath = companyPath + '/storefront/publish';
     const queuePath = '/v1/moderation/company-verifications';
@@ -287,11 +297,15 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(approved.status, 'approved');
     assert.equal(approved.reason, null);
     await request('GET', publicPath, 404);
+    assert.deepEqual(await categoryItems(electronics.slug), []);
     assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
     await readPhoto(initialPhotoUrl, 404);
     await readProductPage(publicProductPath, 404);
     assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
+    assert.deepEqual((await categoryItems(electronics.slug)).map(({ sku, category }) => ({ sku, category })),
+      [{ sku: 'PUBLIC-A', category: electronics }]);
+    assert.deepEqual(await categoryItems('home'), []);
     assert.deepEqual(await readPhoto(initialPhotoUrl, 200), sellerPhoto);
     assert.equal((await request('GET', publicPath, 200)).body.items[0].photoUrl, initialPhotoUrl);
     assert.equal((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items[0].photoUrl, initialPhotoUrl);
@@ -308,6 +322,7 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.match(details, /Описание &lt;опубликованного&gt; товара/);
     assert.match(details, /14\s999,01\s₸/);
     assert.match(details, /В наличии/);
+    assert.match(details, /href="\/catalog\?category=electronics">Электроника<\/a>/);
     assert.ok(details.includes('src="' + initialPhotoUrl + '"'));
     assert.ok(details.includes('href="' + pagePath + '"'));
     assert.ok(details.includes('data-cart-add="' + public_ref + '">В корзину</button><span class="cart-feedback"'));
@@ -320,6 +335,7 @@ async function verifyPublication(owner, stranger, companyId) {
     await readPhoto(initialPhotoUrl, 404);
     assert.notDeepEqual(await readPhoto(currentPhoto, 200), sellerPhoto);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'archived' } });
+    assert.deepEqual(await categoryItems(electronics.slug), []);
     await readPhoto(currentPhoto, 404);
     assert.doesNotMatch(await readProductPage(publicProductPath, 404), /Опубликованный товар|data-cart-add=/);
     assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
@@ -327,6 +343,12 @@ async function verifyPublication(owner, stranger, companyId) {
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'active' } });
     await readPhoto(currentPhoto, 200);
     assert.ok((await readProductPage(publicProductPath, 200)).includes('src="' + currentPhoto + '"'));
+    assert.equal((await categoryItems(electronics.slug))[0].ref, public_ref);
+    assert.equal((await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { categorySlug: 'home' } })).body.categorySlug, 'home');
+    assert.deepEqual(await categoryItems(electronics.slug), []);
+    assert.equal((await categoryItems('home'))[0].ref, public_ref);
+    assert.equal((await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { categorySlug: null } })).body.categorySlug, null);
+    assert.deepEqual(await categoryItems('home'), []);
     await request('DELETE', photoPath, 404, strangerOptions);
     assert.equal((await request('DELETE', photoPath, 200, ownerOptions)).body.hasPhoto, false);
     await readPhoto(currentPhoto, 404);
@@ -434,12 +456,12 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
   try {
     const fixtures = [...fromA, ...fromB].map(([company_id, sku, name]) => ({ company_id, sku, name }));
     await fixture.query(
-      `INSERT INTO products (company_id, sku, name, price_minor, stock)
-       SELECT company_id, sku, name, 100, 1 FROM jsonb_to_recordset($1::jsonb)
+      `INSERT INTO products (company_id, sku, name, price_minor, stock, category_slug)
+       SELECT company_id, sku, name, 100, 1, 'home' FROM jsonb_to_recordset($1::jsonb)
        AS items(company_id uuid, sku text, name text)`, [JSON.stringify(fixtures)],
     );
     assert.deepEqual((await search({ q: 'public-a' })).items.map(({ sku }) => sku), ['PUBLIC-A', 'AA-PUBLIC-A']);
-    const params = { q: 'page-', minPrice: '1.00', availability: 'in-stock' };
+    const params = { q: 'page-', minPrice: '1.00', availability: 'in-stock', category: 'home' };
     const page1 = await search(params);
     assert.equal(page1.items.length, 50);
     assert.ok(page1.nextCursor);
@@ -451,12 +473,15 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
     assert.notEqual(page1.items.at(-1).seller.slug, page2.items[0].seller.slug);
     assert.equal(new Set([...page1.items, ...page2.items].map((item) => item.sku + '/' + item.seller.slug)).size, 53);
     await search({ ...params, availability: 'out-of-stock', cursor: page1.nextCursor }, 400);
+    await search({ ...params, category: 'electronics', cursor: page1.nextCursor }, 400);
+    assert.ok([...page1.items, ...page2.items].every(({ category }) => category.slug === 'home'));
 
     const htmlResponse = await fetch(new URL('/catalog?' + new URLSearchParams(params), api));
     assert.equal(htmlResponse.status, 200);
     const html = await htmlResponse.text();
     assert.match(html, /href="\/stores\/shop-[a-f0-9]{32}"/);
-    assert.match(html, /href="\/catalog\?q=page-&amp;minPrice=1.00&amp;availability=in-stock&amp;cursor=/);
+    assert.match(html, /href="\/catalog\?q=page-&amp;minPrice=1.00&amp;availability=in-stock&amp;category=home&amp;cursor=/);
+    assert.match(html, /<option value="home" selected>Дом и сад<\/option>/);
     assert.match(html, /Следующая страница/);
     const invalid = await fetch(new URL('/catalog?minPrice=5&maxPrice=2', api));
     assert.equal(invalid.status, 400);

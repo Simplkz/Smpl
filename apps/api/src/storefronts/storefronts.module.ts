@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Get, Header, Module, NotFoundException
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database, DatabaseModule } from '../database';
+import { listProductCategories, type ProductCategory } from '../products/product-categories';
 import { encodeCatalogCursor, readCatalogFilters, type CatalogKey } from './catalog-query';
 import {
   escape, renderProductCards, renderProductPage, renderPublicPage, renderStorefront,
@@ -17,12 +18,15 @@ interface CatalogPage {
 
 const marketHero = readFileSync(join(__dirname, '../../../web/market-hero.jpg'));
 
-function catalogPage(filters: ReturnType<typeof readCatalogFilters>, data: CatalogPage, error = '') {
+function catalogPage(
+  filters: ReturnType<typeof readCatalogFilters>, data: CatalogPage, categories: ProductCategory[], error = '',
+) {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
   if (filters.minPrice) params.set('minPrice', filters.minPrice);
   if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
   if (filters.availability !== 'all') params.set('availability', filters.availability);
+  if (filters.category) params.set('category', filters.category);
   const first = '/catalog' + (params.size ? '?' + params : '');
   const search = new URLSearchParams(params);
   const showHero = !error && !params.size && !filters.after;
@@ -31,7 +35,8 @@ function catalogPage(filters: ReturnType<typeof readCatalogFilters>, data: Catal
     filters.after ? '<a href="' + escape(first) + '">Первая страница</a>' : '',
     data.nextCursor ? '<a href="/catalog?' + escape(params.toString()) + '">Следующая страница</a>' : '',
   ].join('');
-  const heading = filters.q ? 'Результаты поиска' : 'Каталог товаров';
+  const selectedCategory = categories.find((category) => category.slug === filters.category);
+  const heading = filters.q ? 'Результаты поиска' : (selectedCategory?.name ?? 'Каталог товаров');
   const headingTag = showHero ? 'h2' : 'h1';
   const itemHeadingTag = showHero ? 'h3' : 'h2';
   return renderPublicPage('Каталог', `
@@ -53,13 +58,18 @@ function catalogPage(filters: ReturnType<typeof readCatalogFilters>, data: Catal
     </nav>` : ''}
     <section id="catalog-results" aria-labelledby="catalog-title">
       <div class="catalog-heading">
-        <${headingTag} id="catalog-title">${heading}</${headingTag}>
+        <${headingTag} id="catalog-title">${escape(heading)}</${headingTag}>
         ${filters.q ? '<p>Запрос «' + escape(filters.q) + '»</p>' : ''}
       </div>
       <div class="catalog-layout">
         <form class="filters catalog-filters" action="/catalog" method="get" aria-labelledby="filter-title">
           <${itemHeadingTag} class="filter-title" id="filter-title">Фильтры</${itemHeadingTag}>
           ${filters.q ? '<input type="hidden" name="q" value="' + escape(filters.q) + '">' : ''}
+          <label>Категория <select name="category">
+            <option value="">Все категории</option>
+            ${categories.map(({ slug, name }) => '<option value="' + escape(slug) + '"' +
+              (slug === filters.category ? ' selected' : '') + '>' + escape(name) + '</option>').join('')}
+          </select></label>
           <fieldset>
             <legend>Цена, ₸</legend>
             <div class="price-fields">
@@ -95,8 +105,16 @@ class StorefrontsController {
 
   @Get('v1/catalog')
   @Header('Cache-Control', 'no-store')
-  readCatalog(@Query() query: Record<string, unknown>) {
-    return this.search(readCatalogFilters(query));
+  async readCatalog(@Query() query: Record<string, unknown>) {
+    const filters = readCatalogFilters(query);
+    if (filters.category) this.validateCategory(filters.category, await listProductCategories(this.database));
+    return this.search(filters);
+  }
+
+  @Get('v1/categories')
+  @Header('Cache-Control', 'no-store')
+  categories() {
+    return listProductCategories(this.database);
   }
 
   @Get('v1/catalog/photos/:id')
@@ -120,13 +138,15 @@ class StorefrontsController {
   async catalog(
     @Query() query: Record<string, unknown>, @Res({ passthrough: true }) response: { status(code: number): void },
   ) {
+    const categories = await listProductCategories(this.database);
     try {
       const filters = readCatalogFilters(query);
-      return catalogPage(filters, await this.search(filters));
+      if (filters.category) this.validateCategory(filters.category, categories);
+      return catalogPage(filters, await this.search(filters), categories);
     } catch (error) {
       if (!(error instanceof BadRequestException)) throw error;
       response.status(400);
-      return catalogPage(readCatalogFilters({}), { items: [], nextCursor: null }, error.message);
+      return catalogPage(readCatalogFilters({}), { items: [], nextCursor: null }, categories, error.message);
     }
   }
 
@@ -185,12 +205,18 @@ class StorefrontsController {
   }
 
   private async search(filters: ReturnType<typeof readCatalogFilters>): Promise<CatalogPage> {
-    const { q, min, max, inStock, after, hash } = filters;
+    const { q, min, max, inStock, after, category, hash } = filters;
     const { rows: [{ data }] } = await this.database.pool.query<{
       data: { items: PublicProduct[]; next: CatalogKey | null };
-    }>('SELECT public.read_public_catalog($1, $2, $3, $4, $5, $6, $7) AS data',
-      [q || null, min, max, inStock, after?.rank ?? null, after?.sku ?? null, after?.slug ?? null]);
+    }>('SELECT public.read_public_catalog($1, $2, $3, $4, $5, $6, $7, $8) AS data',
+      [q || null, min, max, inStock, after?.rank ?? null, after?.sku ?? null, after?.slug ?? null, category]);
     return { items: data.items, nextCursor: data.next ? encodeCatalogCursor(data.next, hash) : null };
+  }
+
+  private validateCategory(slug: string, categories: ProductCategory[]) {
+    if (!categories.some((category) => category.slug === slug)) {
+      throw new BadRequestException('Выберите категорию из списка.');
+    }
   }
 }
 

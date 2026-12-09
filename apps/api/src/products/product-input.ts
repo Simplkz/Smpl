@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { readCategorySlug } from './product-categories';
 import type { ProductChanges, ProductInput, ProductStatus } from './products.service';
 
 function readText(value: unknown, field: string, max: number, required: boolean) {
@@ -57,7 +58,12 @@ function readFields(value: unknown, fields: string[]) {
   return data;
 }
 
-const identity = ['sku', 'name', 'description', 'priceMinor', 'stock'];
+const identity = ['sku', 'name', 'description', 'priceMinor', 'stock', 'categorySlug'];
+
+function readProductCategory(data: Record<string, unknown>) {
+  if (!Object.hasOwn(data, 'categorySlug')) return undefined;
+  return data.categorySlug === null ? null : readCategorySlug(data.categorySlug);
+}
 
 export function readProduct(value: unknown): ProductInput {
   const data = readFields(value, identity);
@@ -67,6 +73,7 @@ export function readProduct(value: unknown): ProductInput {
     description: Object.hasOwn(data, 'description') ? readText(data.description, 'Description', 5000, false) : undefined,
     priceMinor: readPrice(data.priceMinor),
     stock: readStock(data.stock),
+    categorySlug: readProductCategory(data),
   };
 }
 
@@ -78,6 +85,7 @@ export function readProductChanges(value: unknown): ProductChanges {
     description: Object.hasOwn(data, 'description') ? readText(data.description, 'Description', 5000, false) : undefined,
     priceMinor: Object.hasOwn(data, 'priceMinor') ? readPrice(data.priceMinor) : undefined,
     stock: Object.hasOwn(data, 'stock') ? readStock(data.stock) : undefined,
+    categorySlug: readProductCategory(data),
     status: Object.hasOwn(data, 'status') ? readProductStatus(data.status) : undefined,
   };
 }

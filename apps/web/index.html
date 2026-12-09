@@ -165,6 +165,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <h3 id="product-form-title">Новый товар</h3>
         <label>Артикул<input name="sku" maxlength="64" required></label>
         <label>Название<input name="name" maxlength="250" required></label>
+        <label>Категория<select name="categorySlug" disabled><option value="">Без категории</option></select></label>
         <label>Описание<textarea name="description" maxlength="5000"></textarea></label>
         <label>Цена, ₸<input name="price" inputmode="decimal" required></label>
         <label>Остаток, шт.<input name="stock" type="number" min="0" max="2147483647" step="1" required></label>
@@ -224,6 +225,7 @@ const companyForm = byId('company-form');
 const bankForm = byId('bank-details-form');
 const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
+let categoryEditRequest = 0;
 const orderStatusLabel = {
   reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен',
   completed: 'Завершён', cancelled: 'Отменён',
@@ -601,6 +603,26 @@ function showProductPhoto(company, product) {
   status(byId('product-photo-status'));
 }
 
+async function loadEditorCategories(company, selected) {
+  const revision = ++categoryEditRequest;
+  const select = productForm.elements.categorySlug;
+  select.disabled = true;
+  select.replaceChildren(new Option('Загружаем категории…', ''));
+  try {
+    const categories = await request('/v1/categories');
+    if (catalogCompany !== company || revision !== categoryEditRequest || productForm.hidden) return;
+    select.replaceChildren(new Option('Без категории', ''),
+      ...categories.map(({ slug, name }) => new Option(name, slug)));
+    select.value = selected ?? '';
+    select.disabled = false;
+  } catch (error) {
+    if (catalogCompany === company && revision === categoryEditRequest && !productForm.hidden) {
+      select.replaceChildren(new Option('Категории недоступны', ''));
+      status(catalogStatus, error.message, true);
+    }
+  }
+}
+
 function editProduct(product) {
   closeImport();
   editingProduct = product?.id ?? null;
@@ -616,6 +638,7 @@ function editProduct(product) {
   }
   byId('product-form-title').textContent = product ? 'Редактирование товара' : 'Новый товар';
   productForm.hidden = false;
+  void loadEditorCategories(catalogCompany, product?.categorySlug);
   productForm.elements.sku.focus();
 }
 
@@ -812,6 +835,7 @@ productForm.addEventListener('submit', (event) => {
     try {
       await request(catalogPath(company, id), id ? 'PATCH' : 'POST', {
         sku: fields.sku, name: fields.name, description: fields.description, priceMinor, stock: Number(fields.stock),
+        categorySlug: fields.categorySlug === undefined ? undefined : fields.categorySlug || null,
       });
     } catch (error) {
       if (error.status === 409) throw new Error('Такой артикул уже есть в этой компании.');
