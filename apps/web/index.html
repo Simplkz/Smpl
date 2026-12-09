@@ -482,11 +482,12 @@ function renderOrder(company, order) {
       event.from ? orderStatusLabel[event.from] + ' → ' + orderStatusLabel[event.to] : orderStatusLabel[event.to]].join(' · ')));
   }
   detail.append(orderElement('h4', 'Товары'), lines, orderElement('h4', 'Журнал изменений'), history);
+  const documents = orderElement('div', '', 'actions');
   const invoicePath = ordersPath(company, order.id) + '/invoice';
   if (order.invoiceNumber) {
     const invoice = orderElement('a', 'Скачать PDF-счёт ' + order.invoiceNumber);
     invoice.href = invoicePath;
-    detail.append(invoice);
+    documents.append(invoice);
   } else if (company.role === 'owner' && order.status === 'confirmed') {
     const issue = orderElement('button', 'Сформировать PDF-счёт', 'ghost');
     issue.type = 'button';
@@ -497,8 +498,26 @@ function renderOrder(company, order) {
       renderOrder(company, updated);
       status(orderStatus, 'Счёт ' + invoice.number + ' сформирован.');
     }));
-    detail.append(issue);
+    documents.append(issue);
   }
+  const waybillPath = ordersPath(company, order.id) + '/waybill';
+  if (order.waybillNumber) {
+    const waybill = orderElement('a', 'Скачать накладную ' + order.waybillNumber + ' (PDF)');
+    waybill.href = waybillPath;
+    documents.append(waybill);
+  } else if (company.role === 'owner' && ['shipped', 'completed'].includes(order.status)) {
+    const issue = orderElement('button', 'Сформировать накладную', 'ghost');
+    issue.type = 'button';
+    issue.addEventListener('click', () => action(issue, orderStatus, async () => {
+      const waybill = await request(waybillPath, 'POST', {});
+      const updated = await request(ordersPath(company, order.id));
+      if (orderCompany !== company || openOrderId !== order.id) return;
+      renderOrder(company, updated);
+      status(orderStatus, 'Накладная ' + waybill.number + ' сформирована.');
+    }));
+    documents.append(issue);
+  }
+  if (documents.childElementCount) detail.append(documents);
   renderOrderPayment(detail, company, order);
   const options = sellerOrderActions[order.status];
   if (company.role === 'owner' && options) {
