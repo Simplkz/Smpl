@@ -88,6 +88,7 @@ h3 { font-size: 1.09rem; line-height: 1.3; margin: 0; }
 .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); align-items: stretch; gap: .9rem; padding: 0; margin: 0; list-style: none; }
 .product-card { display: flex; flex-direction: column; gap: .55rem; padding: 1rem; overflow-wrap: anywhere; }
 .product-card:hover { border-color: #9eb6a5; }
+.product-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 10px; background: #f6f5ef; }
 .product-meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .3rem .6rem; }
 .sku, .availability, .seller { color: var(--muted); font-size: .78rem; }
 .availability { border-radius: 999px; padding: .2rem .55rem; background: #f0f1ee; font-weight: 600; }

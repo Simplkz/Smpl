@@ -169,6 +169,18 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <label>Цена, ₸<input name="price" inputmode="decimal" required></label>
         <label>Остаток, шт.<input name="stock" type="number" min="0" max="2147483647" step="1" required></label>
         <div class="actions"><button type="submit">Сохранить товар</button><button id="cancel-product" type="button" class="ghost">Отмена</button></div>
+        <fieldset id="product-photo" hidden>
+          <legend>Главное фото</legend>
+          <img id="product-photo-preview" alt="Текущее фото товара" width="144" height="108" style="object-fit: contain" hidden>
+          <label>Файл JPEG, PNG или WebP до 5 МБ
+            <input id="product-photo-file" type="file" accept="image/jpeg,image/png,image/webp">
+          </label>
+          <div class="actions">
+            <button id="upload-product-photo" type="button">Загрузить фото</button>
+            <button id="remove-product-photo" type="button" class="ghost" hidden>Удалить фото</button>
+          </div>
+          <div id="product-photo-status" class="status" role="status"></div>
+        </fieldset>
       </form>
       <div id="catalog-status" class="status" role="status"></div>
     </section>
@@ -262,7 +274,8 @@ async function request(path, method = 'GET', body) {
       method,
       cache: 'no-store',
       signal: AbortSignal.timeout(12000),
-      ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+      ...(body instanceof FormData ? { body } :
+        body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
     throw new Error('Сервер не ответил. Попробуйте ещё раз.');
@@ -573,10 +586,25 @@ function catalogPath(company, productId) {
   return productId ? path + '/' + encodeURIComponent(productId) : path;
 }
 
+function showProductPhoto(company, product) {
+  const preview = byId('product-photo-preview');
+  byId('product-photo').hidden = !product;
+  byId('remove-product-photo').hidden = !product?.hasPhoto;
+  preview.hidden = !product?.hasPhoto;
+  if (product?.hasPhoto) {
+    preview.src = catalogPath(company, product.id) + '/photo?v=' + encodeURIComponent(product.updatedAt);
+  } else {
+    preview.removeAttribute('src');
+  }
+  byId('product-photo-file').value = '';
+  status(byId('product-photo-status'));
+}
+
 function editProduct(product) {
   closeImport();
   editingProduct = product?.id ?? null;
   productForm.reset();
+  showProductPhoto(catalogCompany, product);
   if (product) {
     productForm.elements.sku.value = product.sku;
     productForm.elements.name.value = product.name;
@@ -738,6 +766,38 @@ byId('catalog-filter').addEventListener('change', () => {
   void loadCatalog().catch((error) => status(catalogStatus, error.message, true));
 });
 byId('catalog-more').addEventListener('click', (event) => action(event.currentTarget, catalogStatus, () => loadCatalog(true)));
+async function changeProductPhoto(method, form) {
+  const company = catalogCompany;
+  const id = editingProduct;
+  if (!company || !id || productForm.hidden) return;
+  const editor = byId('product-photo');
+  editor.disabled = true;
+  try {
+    const product = await request(catalogPath(company, id) + '/photo', method, form);
+    if (catalogCompany !== company || editingProduct !== id || productForm.hidden) return;
+    showProductPhoto(company, product);
+    await loadCatalog();
+    if (catalogCompany === company && editingProduct === id && !productForm.hidden) {
+      status(byId('product-photo-status'), method === 'PUT' ? 'Главное фото сохранено.' : 'Фото удалено.');
+    }
+  } finally {
+    editor.disabled = false;
+  }
+}
+
+byId('upload-product-photo').addEventListener('click', (event) => action(
+  event.currentTarget, byId('product-photo-status'), async () => {
+    const file = byId('product-photo-file').files[0];
+    if (!file) throw new Error('Выберите фотографию.');
+    if (file.size > 5 * 1024 * 1024) throw new Error('Фотография должна занимать до 5 МБ.');
+    const form = new FormData();
+    form.set('photo', file);
+    await changeProductPhoto('PUT', form);
+  },
+));
+byId('remove-product-photo').addEventListener('click', (event) => action(
+  event.currentTarget, byId('product-photo-status'), () => changeProductPhoto('DELETE'),
+));
 productForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const company = catalogCompany;

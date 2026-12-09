@@ -1,6 +1,9 @@
 import {
   BadRequestException, CanActivate, ExecutionContext, ForbiddenException, Injectable,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+
+export const RequestContentType = Reflector.createDecorator<string>();
 
 interface IncomingRequest {
   method: string;
@@ -11,7 +14,7 @@ interface IncomingRequest {
 export class RequestOriginGuard implements CanActivate {
   private readonly origin: string;
 
-  constructor() {
+  constructor(private readonly reflector: Reflector) {
     const isProduction = process.env.NODE_ENV === 'production';
     const configured = process.env.APP_ORIGIN ?? (isProduction ? '' : 'http://127.0.0.1:3001');
     const url = URL.canParse(configured) ? new URL(configured) : undefined;
@@ -36,10 +39,11 @@ export class RequestOriginGuard implements CanActivate {
     }
 
     const contentType = headers['content-type'];
+    const expected = this.reflector.get(RequestContentType, context.getHandler()) ?? 'application/json';
     if (['POST', 'PUT', 'PATCH'].includes(method) &&
         (typeof contentType !== 'string' ||
-          contentType.split(';', 1)[0].trim().toLowerCase() !== 'application/json')) {
-      throw new BadRequestException('Content-Type must be application/json');
+          contentType.split(';', 1)[0].trim().toLowerCase() !== expected)) {
+      throw new BadRequestException('Content-Type must be ' + expected);
     }
     return true;
   }

@@ -4,6 +4,7 @@ import { readdir, readFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import sharp from 'sharp';
 import { productWorkbook } from './xlsx-fixture.mjs';
 
 const api = new URL(process.env.SMPL_TEST_API_URL ?? 'http://127.0.0.1:3001');
@@ -161,6 +162,25 @@ async function assertDatabaseIsolation(owner, stranger, companyId) {
   }
 }
 
+async function uploadPhoto(path, cookie, content, expectedStatus, requestOrigin = origin) {
+  const body = new FormData();
+  body.set('photo', new Blob([content], { type: 'image/png' }), 'photo.png');
+  const response = await fetch(new URL(path, api), {
+    method: 'PUT', headers: { Origin: requestOrigin, Cookie: cookie }, body,
+  });
+  assert.equal(response.status, expectedStatus, 'Upload ' + path);
+  return response.json();
+}
+
+async function readPhoto(path, expectedStatus, cookie) {
+  const response = await fetch(new URL(path, api), { headers: cookie ? { Cookie: cookie } : {} });
+  assert.equal(response.status, expectedStatus, 'Read ' + path);
+  if (expectedStatus !== 200) return;
+  assert.equal(response.headers.get('content-type'), 'image/jpeg');
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  return Buffer.from(await response.arrayBuffer());
+}
+
 async function verifyPublication(owner, stranger, companyId) {
   const moderator = await createAccount('moderator');
   const fixture = new pg.Client({ connectionString: migrationUrl });
@@ -180,6 +200,33 @@ async function verifyPublication(owner, stranger, companyId) {
     });
     const ownProduct = await createProduct(companyPath, ownerOptions, 'PUBLIC-A', 'Опубликованный товар <Smpl>');
     const hiddenProduct = await createProduct(companyPath, ownerOptions, 'ARCHIVE-A', 'Архивная позиция');
+    const firstProductPath = companyPath + '/products/' + ownProduct.body.id;
+    const photoPath = firstProductPath + '/photo';
+    const image = (background) => sharp({ create: { width: 24, height: 24, channels: 3, background } }).png().toBuffer();
+    const original = await image('#23684f');
+    const replacement = await image('#ffcf53');
+    await uploadPhoto(photoPath, owner.cookie, Buffer.from('<svg/>'), 400);
+    await uploadPhoto(photoPath, owner.cookie, original, 403, 'https://example.com');
+    await uploadPhoto(photoPath, stranger.cookie, original, 404);
+    await uploadPhoto(photoPath, owner.cookie, Buffer.alloc(5 * 1024 * 1024 + 2), 413);
+    assert.equal((await uploadPhoto(photoPath, owner.cookie, original, 200)).hasPhoto, true);
+    const sellerPhoto = await readPhoto(photoPath, 200, owner.cookie);
+    assert.equal((await sharp(sellerPhoto).metadata()).format, 'jpeg');
+    await readPhoto(photoPath, 404, stranger.cookie);
+    await readPhoto(photoPath, 401);
+    await fixture.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')",
+      [companyId, stranger.userId]);
+    try {
+      await readPhoto(photoPath, 200, stranger.cookie);
+      await uploadPhoto(photoPath, stranger.cookie, replacement, 403);
+      await request('DELETE', photoPath, 403, strangerOptions);
+    } finally {
+      await fixture.query('DELETE FROM company_members WHERE company_id = $1 AND user_id = $2',
+        [companyId, stranger.userId]);
+    }
+    const { rows: [{ photo_id }] } = await fixture.query('SELECT photo_id FROM products WHERE id = $1', [ownProduct.body.id]);
+    const initialPhotoUrl = '/v1/catalog/photos/' + photo_id;
+    await readPhoto(initialPhotoUrl, 404);
     await request('PATCH', companyPath + '/products/' + hiddenProduct.body.id, 200, {
       ...ownerOptions, body: { status: 'archived' },
     });
@@ -229,7 +276,30 @@ async function verifyPublication(owner, stranger, companyId) {
     await request('GET', publicPath, 404);
     assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
+    await readPhoto(initialPhotoUrl, 404);
     assert.equal((await request('POST', publicationPath, 201, { ...ownerOptions, body: {} })).body.status, 'published');
+    assert.deepEqual(await readPhoto(initialPhotoUrl, 200), sellerPhoto);
+    assert.equal((await request('GET', publicPath, 200)).body.items[0].photoUrl, initialPhotoUrl);
+    assert.equal((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items[0].photoUrl, initialPhotoUrl);
+    for (const path of [pagePath, '/catalog?q=PUBLIC-A']) {
+      const page = await fetch(new URL(path, api));
+      assert.match(page.headers.get('content-security-policy'), /img-src 'self'/);
+      assert.ok((await page.text()).includes('src="' + initialPhotoUrl + '"'));
+    }
+    await uploadPhoto(photoPath, owner.cookie, replacement, 200);
+    const currentPhoto = (await request('GET', publicPath, 200)).body.items[0].photoUrl;
+    assert.notEqual(currentPhoto, initialPhotoUrl);
+    await readPhoto(initialPhotoUrl, 404);
+    assert.notDeepEqual(await readPhoto(currentPhoto, 200), sellerPhoto);
+    await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'archived' } });
+    await readPhoto(currentPhoto, 404);
+    assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
+    await readPhoto(photoPath, 200, owner.cookie);
+    await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'active' } });
+    await readPhoto(currentPhoto, 200);
+    await request('DELETE', photoPath, 404, strangerOptions);
+    assert.equal((await request('DELETE', photoPath, 200, ownerOptions)).body.hasPhoto, false);
+    await readPhoto(currentPhoto, 404);
     await request('POST', publicationPath, 201, { ...ownerOptions, body: {} });
     await request('PATCH', companyPath, 409, { ...ownerOptions, body: { businessType: 'IP' } });
     assert.equal((await request('GET', verificationPath, 200, ownerOptions)).body.storefrontStatus, 'published');
@@ -259,7 +329,6 @@ async function verifyPublication(owner, stranger, companyId) {
       nextCursor: null,
     });
     await verifyPublicCatalog(fixture, companyId, secondCompany.id, draft.storefrontSlug, secondDraft.storefrontSlug, publicRef);
-    const firstProductPath = companyPath + '/products/' + ownProduct.body.id;
     const secondProductPath = secondPath + '/products/' + (await request('GET', secondPath + '/products', 200, strangerOptions)).body.items[0].id;
     await verifyBuyerCart(ownerOptions, strangerOptions, firstProductPath, secondProductPath, publicRef, secondPublic.items[0].ref);
     await verifyCheckout(fixture, ownerOptions, strangerOptions, firstProductPath, secondProductPath, publicRef, secondPublic.items[0].ref);
