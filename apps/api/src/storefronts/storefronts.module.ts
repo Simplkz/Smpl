@@ -126,7 +126,7 @@ function catalogPage(
         </div>
       </div>
     </section>
-  `, { currentPage: '/catalog', search, contentHasTitle: true });
+  `, { currentPage: '/catalog', search, contentHasTitle: true, enableFavorites: data.items.length > 0 });
 }
 
 @Controller()
