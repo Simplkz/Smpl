@@ -25,6 +25,7 @@ const requiredMigrations = [
   '015_confirm_order_receipt.sql', '016_buyer_order_history.sql', '017_product_photos.sql',
   '018_public_product_page.sql', '019_product_categories.sql',
   '020_public_category_availability.sql',
+  '021_catalog_sorting.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');

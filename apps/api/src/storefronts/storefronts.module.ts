@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database, DatabaseModule } from '../database';
 import { listProductCategories, type ProductCategory } from '../products/product-categories';
-import { encodeCatalogCursor, readCatalogFilters, type CatalogKey } from './catalog-query';
+import { catalogSortLabels, encodeCatalogCursor, readCatalogFilters, type CatalogKey } from './catalog-query';
 import {
   escape, renderProductCards, renderProductPage, renderPublicPage, renderStorefront,
   type PublicProduct, type PublicSeller, type PublicStorefront,
@@ -30,6 +30,7 @@ function catalogParams(filters: ReturnType<typeof readCatalogFilters>) {
   if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
   if (filters.availability !== 'all') params.set('availability', filters.availability);
   if (filters.category) params.set('category', filters.category);
+  if (filters.sort !== 'relevance') params.set('sort', filters.sort);
   return params;
 }
 
@@ -90,6 +91,10 @@ function catalogPage(
         <form class="filters catalog-filters" action="/catalog" method="get" aria-labelledby="filter-title">
           <${itemHeadingTag} class="filter-title" id="filter-title">Фильтры</${itemHeadingTag}>
           ${filters.q ? '<input type="hidden" name="q" value="' + escape(filters.q) + '">' : ''}
+          <label>Сортировка <select name="sort">
+            ${Object.entries(catalogSortLabels).map(([value, label]) => '<option value="' + escape(value) + '"' +
+              (value === filters.sort ? ' selected' : '') + '>' + escape(label) + '</option>').join('')}
+          </select></label>
           <label>Категория <select name="category">
             <option value="">Все категории</option>
             ${categories.map(({ slug, name }) => '<option value="' + escape(slug) + '"' +
@@ -240,12 +245,12 @@ class StorefrontsController {
   }
 
   private async search(filters: ReturnType<typeof readCatalogFilters>): Promise<CatalogPage> {
-    const { q, min, max, inStock, after, category, hash } = filters;
+    const { q, min, max, inStock, after, category, sort, hash } = filters;
     const { rows: [{ data }] } = await this.database.pool.query<{
       data: { items: PublicProduct[]; next: CatalogKey | null };
-    }>('SELECT public.read_public_catalog($1, $2, $3, $4, $5, $6, $7, $8) AS data',
-      [q || null, min, max, inStock, after?.rank ?? null, after?.sku ?? null, after?.slug ?? null, category]);
-    return { items: data.items, nextCursor: data.next ? encodeCatalogCursor(data.next, hash) : null };
+    }>('SELECT public.read_public_catalog($1, $2, $3, $4, $5, $6, $7, $8, $9) AS data',
+      [q || null, min, max, inStock, after?.value ?? null, after?.sku ?? null, after?.slug ?? null, category, sort]);
+    return { items: data.items, nextCursor: data.next ? encodeCatalogCursor(data.next, hash, sort) : null };
   }
 
   private validateCategory(slug: string, categories: ProductCategory[]) {
