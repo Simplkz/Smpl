@@ -923,13 +923,13 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   await request('POST', firstList + '/' + second.id + '/invoice', 404, { ...owner, body: {} });
   await request('GET', invoicePath, 404, stranger);
   await request('GET', invoiceBuyerPath, 404, stranger);
-  await downloadInvoice(invoicePath, owner, 'INV-000001');
-  const originalPdf = await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001');
-  await downloadInvoice(invoicePath, { cookie: member.cookie }, 'INV-000001');
+  await downloadOrderPdf(invoicePath, owner, 'INV-000001');
+  const originalPdf = await downloadOrderPdf(invoiceBuyerPath, owner, 'INV-000001');
+  await downloadOrderPdf(invoicePath, { cookie: member.cookie }, 'INV-000001');
   assert.deepEqual((await request('PUT', firstBankPath, 200, { ...owner, body: updatedBank })).body.bankDetails, updatedBank);
   const { rows: [afterBankChange] } = await fixture.query('SELECT snapshot FROM order_invoices WHERE order_id = $1', [first.id]);
   assert.deepEqual(afterBankChange.snapshot, frozen.snapshot);
-  assert.ok(originalPdf.equals(await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001')));
+  assert.ok(originalPdf.equals(await downloadOrderPdf(invoiceBuyerPath, owner, 'INV-000001')));
   const confirmedWithInvoice = await detail();
 
   await fixture.query(`
@@ -968,7 +968,7 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   const buyer = await request('GET', '/v1/cart/checkouts/' + receipt.id, 200, owner);
   assert.equal(buyer.body.orders.find(({ id }) => id === first.id).status, 'cancelled');
   assert.equal(buyer.body.orders.find(({ id }) => id === first.id).invoiceNumber, 'INV-000001');
-  await downloadInvoice(invoiceBuyerPath, owner, 'INV-000001');
+  await downloadOrderPdf(invoiceBuyerPath, owner, 'INV-000001');
   assert.deepEqual((await request('POST', invoicePath, 200, { ...owner, body: {} })).body, issued[0].body);
 
   await change(owner, laterOrder, 'confirmed');
@@ -977,9 +977,9 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   assert.deepEqual(secondSnapshot.snapshot.bankDetails, updatedBank);
   await change(stranger, secondOrder, 'confirmed');
   assert.equal((await request('POST', secondOrder + '/invoice', 200, { ...stranger, body: {} })).body.number, 'INV-000001');
-  const noBankPDF = await downloadInvoice('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
+  const noBankPDF = await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
   await request('PUT', secondBankPath, 200, { ...stranger, body: initialBank });
-  assert.ok(noBankPDF.equals(await downloadInvoice('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001')));
+  assert.ok(noBankPDF.equals(await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001')));
   assert.deepEqual((await request('GET', firstBankPath, 200, owner)).body.bankDetails, updatedBank);
   await request('GET', secondOrder + '/invoice', 404, owner);
   assert.equal((await fixture.query(
@@ -1025,7 +1025,7 @@ async function verifyBuyerHistory(fixture, owner, stranger, checkoutId, first, s
   const received = (await request('GET', path + '/' + completed.id, 200, completedBuyer)).body;
   assert.equal(received.history.at(-1).to, 'completed');
   assert.equal(received.history.at(-1).actor, 'buyer');
-  await downloadInvoice(path + '/' + second.id + '/invoice', owner, 'INV-000001');
+  await downloadOrderPdf(path + '/' + second.id + '/invoice', owner, 'INV-000001');
   await request('GET', path + '/' + second.id + '/invoice', 404, stranger);
   const date = new Date(detail.createdAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Oral' });
   assert.deepEqual((await list(owner, { status: 'paid', from: date, to: date })).items.map(({ id }) => id), [second.id]);
@@ -1146,6 +1146,17 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const read = async (path = shipPath) => (await request('GET', path, 200, owner)).body;
   const initial = await read();
   assert.equal(initial.status, 'paid');
+  assert.equal(initial.waybillNumber, null);
+  const waybillPath = shipPath + '/waybill';
+  const buyerWaybillPath = '/v1/buyer/orders/' + first.id + '/waybill';
+  const issueWaybill = (actor, expected = 200, path = waybillPath) =>
+    request('POST', path, expected, { ...actor, body: {} });
+  await issueWaybill({}, 401);
+  await issueWaybill(owner, 409);
+  await issueWaybill(member, 403);
+  await issueWaybill(stranger, 404);
+  await issueWaybill(owner, 404, firstList + '/' + second.id + '/waybill');
+  await request('GET', buyerWaybillPath, 404, buyer);
   const confirmPath = '/v1/cart/checkouts/' + checkoutId + '/orders/' + first.id + '/receipt';
   const confirm = (actor, expected = 200, path = confirmPath) => request('POST', path, expected, { ...actor, body: {} });
   await confirm(buyer, 409);
@@ -1190,6 +1201,53 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.equal(buyerReceipt.orders.find(({ id }) => id === first.id).status, 'shipped');
 
   const unrelated = buyer.cookie === owner.cookie ? stranger : owner;
+  const stockBeforeWaybill = await inventory();
+  const waybills = await Promise.all([issueWaybill(owner), issueWaybill(owner)]);
+  const waybill = waybills[0].body;
+  assert.deepEqual(waybills[1].body, waybill);
+  assert.equal(waybill.number, 'WB-000001');
+  assert.deepEqual(await inventory(), stockBeforeWaybill);
+  assert.equal((await fixture.query('SELECT 1 FROM order_waybills WHERE order_id = $1', [first.id])).rowCount, 1);
+  const documentedShipment = await read();
+  assert.equal(documentedShipment.waybillNumber, waybill.number);
+  assert.deepEqual(documentedShipment.history, shipped.history);
+  const orderPath = '/v1/buyer/orders/' + first.id;
+  assert.equal((await request('GET', orderPath, 200, buyer)).body.waybillNumber, waybill.number);
+  assert.equal((await request('GET', '/v1/buyer/orders?status=shipped', 200, buyer)).body.items
+    .find(({ id }) => id === first.id).waybillNumber, waybill.number);
+  await request('GET', waybillPath, 404, stranger);
+  await request('GET', buyerWaybillPath, 404, unrelated);
+  await request('GET', buyerWaybillPath, 401);
+  const privatePdf = await downloadOrderPdf(buyerWaybillPath, buyer, waybill.number);
+  assert.deepEqual(await downloadOrderPdf(waybillPath, owner, waybill.number), privatePdf);
+  assert.deepEqual(await downloadOrderPdf(waybillPath, member, waybill.number), privatePdf);
+  const account = (await request('GET', '/v1/auth/me', 200, buyer)).body.user;
+  const { rows: [{ legal_name: sellerName }] } = await fixture.query(
+    'SELECT c.legal_name FROM companies c JOIN buyer_orders o ON o.company_id = c.id WHERE o.id = $1', [first.id],
+  );
+  await fixture.query('BEGIN');
+  try {
+    await fixture.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', '', true)", [account.id]);
+    const { rows: [{ snapshot }] } = await fixture.query('SELECT public.read_order_waybill($1) AS snapshot', [first.id]);
+    assert.equal(snapshot.number, waybill.number);
+    assert.equal(snapshot.issuedAt, waybill.issuedAt);
+    assert.equal(snapshot.shippedAt, shipped.history.at(-1).at);
+    assert.equal(snapshot.sellerName, sellerName);
+    assert.equal(snapshot.buyerEmail, account.email);
+    assert.equal(snapshot.orderId, first.id);
+    assert.deepEqual(snapshot.items, first.items.map(({ sku, name, quantity }) => ({ sku, name, quantity })));
+  } finally {
+    await fixture.query('ROLLBACK');
+  }
+  const { rows: [{ name: originalName }] } = await fixture.query(
+    'SELECT name FROM products WHERE public_ref = $1', [item.productRef],
+  );
+  await fixture.query('UPDATE products SET name = $2 WHERE public_ref = $1', [item.productRef, 'Изменено после отгрузки']);
+  try {
+    assert.deepEqual(await downloadOrderPdf(buyerWaybillPath, buyer, waybill.number), privatePdf);
+  } finally {
+    await fixture.query('UPDATE products SET name = $2 WHERE public_ref = $1', [item.productRef, originalName]);
+  }
   await confirm({}, 401);
   await confirm(unrelated, 404);
   await confirm(buyer, 404, '/v1/cart/checkouts/' + randomUUID() + '/orders/' + first.id + '/receipt');
@@ -1206,7 +1264,7 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   `);
   try {
     await confirm(buyer, 500);
-    assert.deepEqual(await read(), shipped);
+    assert.deepEqual(await read(), documentedShipment);
     assert.deepEqual(await inventory(), stockAfterShipping);
   } finally {
     await fixture.query('DROP TRIGGER smpl_test_abort_receipt ON seller_order_events; DROP FUNCTION smpl_test_abort_receipt()');
@@ -1217,6 +1275,9 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.deepEqual((await confirm(buyer)).body, receipts[0].body);
   const completed = await read();
   assert.equal(completed.status, 'completed');
+  assert.equal(completed.waybillNumber, waybill.number);
+  assert.deepEqual((await issueWaybill(owner)).body, waybill);
+  assert.deepEqual(await downloadOrderPdf(buyerWaybillPath, buyer, waybill.number), privatePdf);
   assert.deepEqual(completed.history.map(({ to }) => to), ['reserved', 'confirmed', 'paid', 'shipped', 'completed']);
   assert.equal(completed.history.at(-1).from, 'shipped');
   assert.equal(completed.history.at(-1).actor, 'buyer');
@@ -1237,7 +1298,7 @@ function testIban(bban) {
   return 'KZ' + check + bban;
 }
 
-async function downloadInvoice(path, actor, number) {
+async function downloadOrderPdf(path, actor, number) {
   const response = await fetch(new URL(path, api), {
     headers: { Cookie: actor.cookie },
     signal: AbortSignal.timeout(8000),

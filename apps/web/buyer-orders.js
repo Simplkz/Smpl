@@ -64,6 +64,10 @@
     return link('Скачать счёт ' + order.invoiceNumber + ' (PDF)', '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice');
   }
 
+  function waybillLink(order) {
+    return link('Скачать накладную ' + order.waybillNumber + ' (PDF)', '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/waybill');
+  }
+
   function renderOrderList(data, query) {
     const filter = node('form', '', 'filters');
     filter.action = '/orders';
@@ -105,7 +109,10 @@
       heading.append(link('Заказ ' + order.id.slice(0, 8), href));
       card.append(heading, node('p', [order.seller.name, statuses[order.status], formatDate(order.createdAt),
         money(order.totalMinor)].join(' · '), 'buyer-order-meta'));
-      if (order.invoiceNumber) card.append(invoiceLink(order));
+      const documents = node('div', '', 'buyer-order-links');
+      if (order.invoiceNumber) documents.append(invoiceLink(order));
+      if (order.waybillNumber) documents.append(waybillLink(order));
+      if (documents.childElementCount) card.append(documents);
       content.append(card);
     }
 
@@ -138,6 +145,7 @@
     details.append(node('h3', 'Товары'), items, node('p', 'Сумма заказа: ' + money(order.totalMinor), 'cart-total'));
     const links = node('div', '', 'buyer-order-links');
     if (order.invoiceNumber) links.append(invoiceLink(order));
+    if (order.waybillNumber) links.append(waybillLink(order));
     if (order.status === 'shipped') links.append(link('Подтвердить получение', '/cart?checkout=' + encodeURIComponent(order.checkoutId)));
     if (links.childElementCount) details.append(links);
 
