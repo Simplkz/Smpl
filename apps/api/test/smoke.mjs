@@ -525,6 +525,52 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
     const invalid = await fetch(new URL('/catalog?minPrice=5&maxPrice=2', api));
     assert.equal(invalid.status, 400);
     assert.match(await invalid.text(), /Минимальная цена не может превышать максимальную/);
+
+    await fixture.query(
+      `UPDATE products SET
+         price_minor = CASE sku WHEN 'PAGE-001' THEN 101 WHEN 'PAGE-052' THEN 103 ELSE 102 END,
+         created_at = CASE sku
+           WHEN 'PAGE-001' THEN '2025-04-04T12:00:00.000001Z'::timestamptz
+           WHEN 'PAGE-052' THEN '2025-04-04T12:00:00.000003Z'::timestamptz
+           ELSE '2025-04-04T12:00:00.000002Z'::timestamptz
+         END
+       WHERE company_id = ANY($1::uuid[]) AND sku LIKE 'PAGE-%'`, [[firstId, secondId]],
+    );
+    const relevance = [...page1.items, ...page2.items];
+    const lowest = relevance.find(({ sku }) => sku === 'PAGE-001');
+    const highest = relevance.find(({ sku }) => sku === 'PAGE-052');
+    const tied = relevance.filter(({ sku }) => sku !== 'PAGE-001' && sku !== 'PAGE-052');
+    const ascending = [lowest, ...tied, highest].map(({ ref }) => ref);
+    const descending = [highest, ...tied, lowest].map(({ ref }) => ref);
+    await search({ ...params, sort: 'invalid' }, 400);
+    for (const [sort, expected] of [
+      ['price-asc', ascending], ['price-desc', descending], ['newest', descending],
+    ]) {
+      const sortedParams = { ...params, maxPrice: '1.03', sort };
+      const first = await search(sortedParams);
+      assert.equal(first.items.length, 50);
+      assert.ok(first.nextCursor);
+      const second = await search({ ...sortedParams, cursor: first.nextCursor });
+      assert.equal(second.nextCursor, null);
+      const actual = [...first.items, ...second.items].map(({ ref }) => ref);
+      assert.equal(new Set(actual).size, expected.length);
+      assert.deepEqual(actual, expected, 'Page order with ties for ' + sort);
+      await search({ ...sortedParams, sort: 'relevance', cursor: first.nextCursor }, 400);
+      const mismatch = sort === 'price-asc' ? 'price-desc' : 'price-asc';
+      await search({ ...sortedParams, sort: mismatch, cursor: first.nextCursor }, 400);
+      const sortedHtml = await fetch(new URL('/catalog?' + new URLSearchParams(sortedParams), api));
+      assert.equal(sortedHtml.status, 200);
+      const sortedMarkup = await sortedHtml.text();
+      assert.ok(sortedMarkup.includes('<option value="' + sort + '" selected>'));
+      const next = sortedMarkup.match(/href="([^"]+)">Следующая страница<\/a>/);
+      assert.ok(next);
+      const nextParams = new URL(next[1].replaceAll('&amp;', '&'), api).searchParams;
+      for (const [key, value] of Object.entries(sortedParams)) assert.equal(nextParams.get(key), value);
+      assert.equal(nextParams.get('cursor'), first.nextCursor);
+    }
+    // The cursor issued before switching order stays valid in the original relevance view.
+    assert.deepEqual((await search({ ...params, cursor: page1.nextCursor })).items.map(({ ref }) => ref),
+      page2.items.map(({ ref }) => ref));
   } finally {
     await fixture.query(
       `DELETE FROM products WHERE company_id = ANY($1::uuid[]) AND (sku LIKE 'PAGE-%' OR sku = 'AA-PUBLIC-A')`,
