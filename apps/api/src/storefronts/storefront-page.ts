@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ProductCategory } from '../products/product-categories';
 
 export interface PublicSeller {
   slug: string;
@@ -14,6 +15,7 @@ export interface PublicProduct {
   priceMinor: string;
   inStock: boolean;
   photoUrl?: string;
+  category?: ProductCategory;
   seller?: PublicSeller;
 }
 
@@ -93,6 +95,8 @@ export function renderProductPage(item: PublicProduct & { seller: PublicSeller }
       <div class="product-detail-summary">
         <div class="product-meta">
           <span class="sku">Артикул ${escape(item.sku)}</span>
+          ${item.category ? '<a class="seller" href="/catalog?category=' + encodeURIComponent(item.category.slug) +
+            '">' + escape(item.category.name) + '</a>' : ''}
           ${availabilityLabel(item.inStock)}
         </div>
         <h1>${escape(item.name)}</h1>

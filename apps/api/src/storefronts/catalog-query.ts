@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { readCategorySlug } from '../products/product-categories';
 import { readPriceInTiyn } from '../products/product-input';
 
 export interface CatalogKey {
@@ -19,6 +20,8 @@ function field(value: unknown, max: number) {
 
 export function readCatalogFilters(query: Record<string, unknown>) {
   const q = field(query.q, 100);
+  const categoryInput = field(query.category, 32);
+  const category = categoryInput ? readCategorySlug(categoryInput) : null;
   const minPrice = field(query.minPrice, 16);
   const maxPrice = field(query.maxPrice, 16);
   const availability = field(query.availability, 12) || 'all';
@@ -31,9 +34,11 @@ export function readCatalogFilters(query: Record<string, unknown>) {
     throw new BadRequestException('Минимальная цена не может превышать максимальную.');
   }
   const inStock = availability === 'all' ? null : availability === 'in-stock';
-  const hash = createHash('sha256').update(JSON.stringify([q.toLowerCase(), min, max, inStock])).digest('base64url');
+  const scope = [q.toLowerCase(), min, max, inStock];
+  if (category) scope.push(category);
+  const hash = createHash('sha256').update(JSON.stringify(scope)).digest('base64url');
   return {
-    q, min, max, minPrice, maxPrice, availability, inStock, hash,
+    q, min, max, minPrice, maxPrice, availability, inStock, category, hash,
     after: readCursor(field(query.cursor, 382), hash),
   };
 }
