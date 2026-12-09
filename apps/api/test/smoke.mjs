@@ -189,6 +189,19 @@ async function readProductPage(path, expectedStatus) {
   return response.text();
 }
 
+async function assertHomeCategoryCount(slug, expectedCount) {
+  const response = await fetch(new URL('/catalog', api));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const html = await response.text();
+  assert.match(html, /id="category-navigation-title">Категории<\/h2>/);
+  const count = new RegExp(
+    'href="/catalog\\?category=' + slug + '&amp;availability=in-stock"><strong>[^<]+</strong>\\s*<span>([\\d\\s]+) в наличии</span>',
+  ).exec(html);
+  assert.ok(count, 'Expected a category link and count for ' + slug);
+  assert.equal(Number(count[1].replace(/\s/g, '')), expectedCount, 'Home count for ' + slug);
+}
+
 async function verifyPublication(owner, stranger, companyId) {
   const moderator = await createAccount('moderator');
   const fixture = new pg.Client({ connectionString: migrationUrl });
@@ -255,6 +268,7 @@ async function verifyPublication(owner, stranger, companyId) {
     await request('GET', publicPath, 404);
     assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     assert.deepEqual(await categoryItems(electronics.slug), []);
+    await assertHomeCategoryCount(electronics.slug, 0);
     assert.equal((await fetch(new URL(pagePath, api))).status, 404);
     const publicationPath = companyPath + '/storefront/publish';
     const queuePath = '/v1/moderation/company-verifications';
@@ -298,6 +312,7 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(approved.reason, null);
     await request('GET', publicPath, 404);
     assert.deepEqual(await categoryItems(electronics.slug), []);
+    await assertHomeCategoryCount(electronics.slug, 0);
     assert.deepEqual((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items, []);
     await request('POST', publicationPath, 404, { ...strangerOptions, body: {} });
     await readPhoto(initialPhotoUrl, 404);
@@ -306,6 +321,27 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.deepEqual((await categoryItems(electronics.slug)).map(({ sku, category }) => ({ sku, category })),
       [{ sku: 'PUBLIC-A', category: electronics }]);
     assert.deepEqual(await categoryItems('home'), []);
+    await assertHomeCategoryCount('home', 0);
+    await assertHomeCategoryCount(electronics.slug, 1);
+    const inStockPage = await fetch(new URL('/catalog?category=electronics&availability=in-stock', api));
+    const inStockHtml = await inStockPage.text();
+    assert.equal(inStockPage.status, 200);
+    assert.match(inStockHtml, /<option value="electronics" selected>/);
+    assert.match(inStockHtml, /<option value="in-stock" selected>/);
+    assert.doesNotMatch(inStockHtml, /id="category-navigation-title"/);
+    await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { stock: 0 } });
+    await assertHomeCategoryCount(electronics.slug, 0);
+    await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { stock: 3 } });
+    await assertHomeCategoryCount(electronics.slug, 1);
+    await fixture.query('UPDATE products SET reserved_stock = stock WHERE id = $1', [ownProduct.body.id]);
+    try {
+      await assertHomeCategoryCount(electronics.slug, 0);
+      assert.deepEqual((await request('GET', '/v1/catalog?category=electronics&availability=in-stock', 200)).body.items, []);
+    } finally {
+      await fixture.query('UPDATE products SET reserved_stock = 0 WHERE id = $1', [ownProduct.body.id]);
+      await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { stock: 1 } });
+    }
+    await assertHomeCategoryCount(electronics.slug, 1);
     assert.deepEqual(await readPhoto(initialPhotoUrl, 200), sellerPhoto);
     assert.equal((await request('GET', publicPath, 200)).body.items[0].photoUrl, initialPhotoUrl);
     assert.equal((await request('GET', '/v1/catalog?q=PUBLIC-A', 200)).body.items[0].photoUrl, initialPhotoUrl);
@@ -336,12 +372,14 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.notDeepEqual(await readPhoto(currentPhoto, 200), sellerPhoto);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'archived' } });
     assert.deepEqual(await categoryItems(electronics.slug), []);
+    await assertHomeCategoryCount(electronics.slug, 0);
     await readPhoto(currentPhoto, 404);
     assert.doesNotMatch(await readProductPage(publicProductPath, 404), /Опубликованный товар|data-cart-add=/);
     assert.deepEqual((await request('GET', publicPath, 200)).body.items, []);
     await readPhoto(photoPath, 200, owner.cookie);
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { status: 'active' } });
     await readPhoto(currentPhoto, 200);
+    await assertHomeCategoryCount(electronics.slug, 1);
     assert.ok((await readProductPage(publicProductPath, 200)).includes('src="' + currentPhoto + '"'));
     assert.equal((await categoryItems(electronics.slug))[0].ref, public_ref);
     assert.equal((await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { categorySlug: 'home' } })).body.categorySlug, 'home');
@@ -475,6 +513,7 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
     await search({ ...params, availability: 'out-of-stock', cursor: page1.nextCursor }, 400);
     await search({ ...params, category: 'electronics', cursor: page1.nextCursor }, 400);
     assert.ok([...page1.items, ...page2.items].every(({ category }) => category.slug === 'home'));
+    await assertHomeCategoryCount('home', 53);
 
     const htmlResponse = await fetch(new URL('/catalog?' + new URLSearchParams(params), api));
     assert.equal(htmlResponse.status, 200);

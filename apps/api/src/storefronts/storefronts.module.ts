@@ -16,20 +16,44 @@ interface CatalogPage {
   nextCursor: string | null;
 }
 
-const marketHero = readFileSync(join(__dirname, '../../../web/market-hero.jpg'));
+interface AvailableCategory extends ProductCategory {
+  availableCount: string;
+}
 
-function catalogPage(
-  filters: ReturnType<typeof readCatalogFilters>, data: CatalogPage, categories: ProductCategory[], error = '',
-) {
+const marketHero = readFileSync(join(__dirname, '../../../web/market-hero.jpg'));
+const countFormat = new Intl.NumberFormat('ru-KZ');
+
+function catalogParams(filters: ReturnType<typeof readCatalogFilters>) {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
   if (filters.minPrice) params.set('minPrice', filters.minPrice);
   if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
   if (filters.availability !== 'all') params.set('availability', filters.availability);
   if (filters.category) params.set('category', filters.category);
+  return params;
+}
+
+function renderCategoryNavigation(categories: AvailableCategory[]) {
+  return `<nav class="category-navigation" aria-labelledby="category-navigation-title">
+    <h2 id="category-navigation-title">Категории</h2>
+    <ul class="category-grid">
+      ${categories.map(({ slug, name, availableCount }) => {
+        const params = new URLSearchParams({ category: slug, availability: 'in-stock' });
+        return `<li><a href="/catalog?${escape(params.toString())}"><strong>${escape(name)}</strong>
+          <span>${countFormat.format(BigInt(availableCount))} в наличии</span></a></li>`;
+      }).join('')}
+    </ul>
+  </nav>`;
+}
+
+function catalogPage(
+  filters: ReturnType<typeof readCatalogFilters>, data: CatalogPage, categories: ProductCategory[],
+  { homeCategories, error = '' }: { homeCategories?: AvailableCategory[]; error?: string } = {},
+) {
+  const params = catalogParams(filters);
   const first = '/catalog' + (params.size ? '?' + params : '');
   const search = new URLSearchParams(params);
-  const showHero = !error && !params.size && !filters.after;
+  const showHome = homeCategories !== undefined;
   if (data.nextCursor) params.set('cursor', data.nextCursor);
   const links = [
     filters.after ? '<a href="' + escape(first) + '">Первая страница</a>' : '',
@@ -37,10 +61,10 @@ function catalogPage(
   ].join('');
   const selectedCategory = categories.find((category) => category.slug === filters.category);
   const heading = filters.q ? 'Результаты поиска' : (selectedCategory?.name ?? 'Каталог товаров');
-  const headingTag = showHero ? 'h2' : 'h1';
-  const itemHeadingTag = showHero ? 'h3' : 'h2';
+  const headingTag = showHome ? 'h2' : 'h1';
+  const itemHeadingTag = showHome ? 'h3' : 'h2';
   return renderPublicPage('Каталог', `
-    ${showHero ? `<section class="market-hero">
+    ${showHome ? `<section class="market-hero">
       <img src="/assets/market-hero.jpg" alt="" width="1120" height="747" fetchpriority="high">
       <div class="hero-content">
         <p class="hero-label">Маркетплейс Казахстана</p>
@@ -49,6 +73,7 @@ function catalogPage(
         <a href="#catalog-results">Смотреть товары <span aria-hidden="true">↓</span></a>
       </div>
     </section>
+    ${renderCategoryNavigation(homeCategories)}
     <nav class="quick-search" aria-label="Быстрый поиск">
       <span>Быстрый поиск</span>
       <a href="/catalog?${new URLSearchParams({ q: 'наушники' })}">Наушники</a>
@@ -88,9 +113,9 @@ function catalogPage(
         <div class="catalog-items">
           ${error ? '<p class="empty-state" role="alert">' + escape(error) + '</p>' : data.items.length ? renderProductCards(data.items, itemHeadingTag) : `
             <div class="empty-state">
-              <${itemHeadingTag}>${showHero ? 'Товары скоро появятся' : 'Товары не найдены'}</${itemHeadingTag}>
-              <p>${showHero ? 'Здесь будут товары с опубликованных витрин Smpl.' : 'Попробуйте изменить запрос или сбросить фильтры.'}</p>
-              ${showHero ? '' : '<a href="/catalog">Вернуться в каталог</a>'}
+              <${itemHeadingTag}>${showHome ? 'Товары скоро появятся' : 'Товары не найдены'}</${itemHeadingTag}>
+              <p>${showHome ? 'Здесь будут товары с опубликованных витрин Smpl.' : 'Попробуйте изменить запрос или сбросить фильтры.'}</p>
+              ${showHome ? '' : '<a href="/catalog">Вернуться в каталог</a>'}
             </div>`}
           ${links ? '<nav class="pages" aria-label="Страницы каталога">' + links + '</nav>' : ''}
         </div>
@@ -138,15 +163,25 @@ class StorefrontsController {
   async catalog(
     @Query() query: Record<string, unknown>, @Res({ passthrough: true }) response: { status(code: number): void },
   ) {
-    const categories = await listProductCategories(this.database);
     try {
       const filters = readCatalogFilters(query);
+      if (!catalogParams(filters).size && !filters.after) {
+        const [data, { rows: homeCategories }] = await Promise.all([
+          this.search(filters),
+          this.database.pool.query<AvailableCategory>(
+            'SELECT slug, name, available_count::text AS "availableCount" FROM public.read_public_category_availability()',
+          ),
+        ]);
+        return catalogPage(filters, data, homeCategories, { homeCategories });
+      }
+      const categories = await listProductCategories(this.database);
       if (filters.category) this.validateCategory(filters.category, categories);
       return catalogPage(filters, await this.search(filters), categories);
     } catch (error) {
       if (!(error instanceof BadRequestException)) throw error;
       response.status(400);
-      return catalogPage(readCatalogFilters({}), { items: [], nextCursor: null }, categories, error.message);
+      return catalogPage(readCatalogFilters({}), { items: [], nextCursor: null },
+        await listProductCategories(this.database), { error: error.message });
     }
   }
 
