@@ -1,4 +1,6 @@
-import { BadRequestException, Controller, Get, Header, Module, NotFoundException, Param, Query, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Header, Module, NotFoundException, Param, Query, Res, StreamableFile } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Database, DatabaseModule } from '../database';
 import { encodeCatalogCursor, readCatalogFilters, type CatalogKey } from './catalog-query';
 import {
@@ -10,6 +12,8 @@ interface CatalogPage {
   nextCursor: string | null;
 }
 
+const marketHero = readFileSync(join(__dirname, '../../../web/market-hero.jpg'));
+
 function catalogPage(filters: ReturnType<typeof readCatalogFilters>, data: CatalogPage, error = '') {
   const params = new URLSearchParams();
   if (filters.q) params.set('q', filters.q);
@@ -17,32 +21,69 @@ function catalogPage(filters: ReturnType<typeof readCatalogFilters>, data: Catal
   if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
   if (filters.availability !== 'all') params.set('availability', filters.availability);
   const first = '/catalog' + (params.size ? '?' + params : '');
+  const search = new URLSearchParams(params);
+  const showHero = !error && !params.size && !filters.after;
   if (data.nextCursor) params.set('cursor', data.nextCursor);
   const links = [
     filters.after ? '<a href="' + escape(first) + '">Первая страница</a>' : '',
     data.nextCursor ? '<a href="/catalog?' + escape(params.toString()) + '">Следующая страница</a>' : '',
   ].join('');
-  return renderPublicPage('Каталог Smpl', `
-    <form class="filters" action="/catalog" method="get" aria-label="Фильтры каталога">
-      <label class="search">Название или артикул
-        <input type="search" name="q" value="${escape(filters.q)}" maxlength="100">
-      </label>
-      <label>Цена от, ₸
-        <input name="minPrice" value="${escape(filters.minPrice)}" inputmode="decimal">
-      </label>
-      <label>Цена до, ₸
-        <input name="maxPrice" value="${escape(filters.maxPrice)}" inputmode="decimal">
-      </label>
-      <label>Наличие <select name="availability">
-        <option value="all">Все товары</option>
-        <option value="in-stock"${filters.availability === 'in-stock' ? ' selected' : ''}>В наличии</option>
-        <option value="out-of-stock"${filters.availability === 'out-of-stock' ? ' selected' : ''}>Нет в наличии</option>
-      </select></label>
-      <button type="submit">Найти товары</button>
-    </form>
-    ${error ? '<p role="alert">' + escape(error) + '</p>' : renderProductCards(data.items)}
-    ${links ? '<nav class="pages" aria-label="Страницы каталога">' + links + '</nav>' : ''}
-  `);
+  const heading = filters.q ? 'Результаты поиска' : 'Каталог товаров';
+  const headingTag = showHero ? 'h2' : 'h1';
+  const itemHeadingTag = showHero ? 'h3' : 'h2';
+  return renderPublicPage('Каталог', `
+    ${showHero ? `<section class="market-hero">
+      <img src="/assets/market-hero.jpg" alt="" width="1120" height="747" fetchpriority="high">
+      <div class="hero-content">
+        <p class="hero-label">Маркетплейс Казахстана</p>
+        <h1>Всё нужное<br>рядом</h1>
+        <p>Товары разных продавцов в одном каталоге.</p>
+        <a href="#catalog-results">Смотреть товары <span aria-hidden="true">↓</span></a>
+      </div>
+    </section>
+    <nav class="quick-search" aria-label="Быстрый поиск">
+      <span>Быстрый поиск</span>
+      <a href="/catalog?${new URLSearchParams({ q: 'наушники' })}">Наушники</a>
+      <a href="/catalog?${new URLSearchParams({ q: 'лампа' })}">Лампы</a>
+      <a href="/catalog?${new URLSearchParams({ q: 'текстиль' })}">Текстиль</a>
+      <a href="/catalog?availability=in-stock">В наличии</a>
+    </nav>` : ''}
+    <section id="catalog-results" aria-labelledby="catalog-title">
+      <div class="catalog-heading">
+        <${headingTag} id="catalog-title">${heading}</${headingTag}>
+        ${filters.q ? '<p>Запрос «' + escape(filters.q) + '»</p>' : ''}
+      </div>
+      <div class="catalog-layout">
+        <form class="filters catalog-filters" action="/catalog" method="get" aria-labelledby="filter-title">
+          <${itemHeadingTag} class="filter-title" id="filter-title">Фильтры</${itemHeadingTag}>
+          ${filters.q ? '<input type="hidden" name="q" value="' + escape(filters.q) + '">' : ''}
+          <fieldset>
+            <legend>Цена, ₸</legend>
+            <div class="price-fields">
+              <label>От <input name="minPrice" value="${escape(filters.minPrice)}" inputmode="decimal"></label>
+              <label>До <input name="maxPrice" value="${escape(filters.maxPrice)}" inputmode="decimal"></label>
+            </div>
+          </fieldset>
+          <label>Наличие <select name="availability">
+            <option value="all">Все товары</option>
+            <option value="in-stock"${filters.availability === 'in-stock' ? ' selected' : ''}>В наличии</option>
+            <option value="out-of-stock"${filters.availability === 'out-of-stock' ? ' selected' : ''}>Нет в наличии</option>
+          </select></label>
+          <button class="primary" type="submit">Применить</button>
+          ${search.size ? '<a class="reset-filters" href="/catalog">Сбросить поиск и фильтры</a>' : ''}
+        </form>
+        <div class="catalog-items">
+          ${error ? '<p class="empty-state" role="alert">' + escape(error) + '</p>' : data.items.length ? renderProductCards(data.items, itemHeadingTag) : `
+            <div class="empty-state">
+              <${itemHeadingTag}>${showHero ? 'Товары скоро появятся' : 'Товары не найдены'}</${itemHeadingTag}>
+              <p>${showHero ? 'Здесь будут товары с опубликованных витрин Smpl.' : 'Попробуйте изменить запрос или сбросить фильтры.'}</p>
+              ${showHero ? '' : '<a href="/catalog">Вернуться в каталог</a>'}
+            </div>`}
+          ${links ? '<nav class="pages" aria-label="Страницы каталога">' + links + '</nav>' : ''}
+        </div>
+      </div>
+    </section>
+  `, { currentPage: '/catalog', search, contentHasTitle: true });
 }
 
 @Controller()
@@ -60,7 +101,7 @@ class StorefrontsController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   async catalog(
     @Query() query: Record<string, unknown>, @Res({ passthrough: true }) response: { status(code: number): void },
   ) {
@@ -74,6 +115,13 @@ class StorefrontsController {
     }
   }
 
+  @Get('assets/market-hero.jpg')
+  @Header('Cache-Control', 'public, max-age=86400')
+  @Header('X-Content-Type-Options', 'nosniff')
+  heroImage() {
+    return new StreamableFile(marketHero, { type: 'image/jpeg' });
+  }
+
   @Get('v1/storefronts/:slug')
   @Header('Cache-Control', 'no-store')
   read(@Param('slug') slug: string, @Query('after') after?: unknown) {
@@ -85,7 +133,7 @@ class StorefrontsController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   async page(@Param('slug') slug: string, @Query('after') after?: unknown) {
     return renderStorefront(await this.find(slug, after));
   }
