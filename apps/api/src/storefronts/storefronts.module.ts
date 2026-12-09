@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import { Database, DatabaseModule } from '../database';
 import { encodeCatalogCursor, readCatalogFilters, type CatalogKey } from './catalog-query';
 import {
-  escape, renderProductCards, renderPublicPage, renderStorefront, type PublicProduct, type PublicStorefront,
+  escape, renderProductCards, renderProductPage, renderPublicPage, renderStorefront,
+  type PublicProduct, type PublicSeller, type PublicStorefront,
 } from './storefront-page';
+
+const publicRef = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 interface CatalogPage {
   items: PublicProduct[];
@@ -148,6 +151,25 @@ class StorefrontsController {
   @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   async page(@Param('slug') slug: string, @Query('after') after?: unknown) {
     return renderStorefront(await this.find(slug, after));
+  }
+
+  @Get('products/:ref')
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  async productPage(
+    @Param('ref') ref: string, @Res({ passthrough: true }) response: { status(code: number): void },
+  ) {
+    if (publicRef.test(ref)) {
+      const { rows: [{ data }] } = await this.database.pool.query<{
+        data: (PublicProduct & { seller: PublicSeller }) | null;
+      }>('SELECT public.read_public_product($1) AS data', [ref]);
+      if (data) return renderProductPage(data);
+    }
+    response.status(404);
+    return renderPublicPage('Товар недоступен', '<a class="back-link" href="/catalog">← Вернуться в каталог</a>');
   }
 
   private async find(slug: string, after: unknown) {

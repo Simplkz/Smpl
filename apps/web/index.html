@@ -307,8 +307,9 @@ function returnToShop() {
   if (!next?.startsWith('/') || next.startsWith('//') || !URL.canParse(next, location.origin)) return false;
   const target = new URL(next, location.origin);
   const shopPath = /^\/(?:catalog|cart|stores\/shop-[0-9a-f]{32})$/.test(target.pathname);
+  const productPath = /^\/products\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target.pathname);
   const ordersPath = /^\/orders(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(target.pathname);
-  if (target.origin !== location.origin || (!shopPath && !ordersPath)) return false;
+  if (target.origin !== location.origin || (!shopPath && !productPath && !ordersPath)) return false;
   location.replace(target.pathname + target.search);
   return true;
 }

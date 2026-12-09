@@ -23,6 +23,7 @@ const requiredMigrations = [
   '006_storefront.sql', '007_public_catalog.sql', '008_cart.sql', '009_checkout.sql', '010_seller_orders.sql',
   '011_order_invoices.sql', '012_company_bank_details.sql', '013_manual_invoice_payments.sql', '014_paid_order_shipment.sql',
   '015_confirm_order_receipt.sql', '016_buyer_order_history.sql', '017_product_photos.sql',
+  '018_public_product_page.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
