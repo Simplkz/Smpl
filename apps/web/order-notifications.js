@@ -1,0 +1,168 @@
+'use strict';
+
+(() => {
+  const api = '/v1/notifications';
+  const badges = document.querySelectorAll('[data-notification-count]');
+  const feed = document.getElementById('notification-feed');
+  const list = document.getElementById('notification-list');
+  const status = document.getElementById('notification-status');
+  const more = document.getElementById('notification-more');
+  const statuses = {
+    reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен',
+    shipped: 'Отгружен', completed: 'Завершён', cancelled: 'Отменён',
+  };
+  const dateFormat = new Intl.DateTimeFormat('ru-KZ', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Oral',
+  });
+  const countFormat = new Intl.NumberFormat('ru-KZ');
+  let countVersion = 0;
+  let currentCount = null;
+  let nextCursor = null;
+  let loading = false;
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function showCount(value) {
+    currentCount = value;
+    for (const badge of badges) {
+      badge.hidden = value === null;
+      badge.textContent = value === null ? '' : countFormat.format(value);
+      const link = badge.closest('[data-notification-link]');
+      if (value === null) link.removeAttribute('aria-label');
+      else link.setAttribute('aria-label', 'Уведомления, непрочитанных ' + countFormat.format(value));
+    }
+  }
+
+  async function request(path, write = false) {
+    const response = await fetch(api + path, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+      ...(write ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' } : {}),
+    });
+    if (!response.ok) {
+      const error = new Error('Не удалось обновить уведомления.');
+      error.status = response.status;
+      throw error;
+    }
+    return response.status === 204 ? null : response.json();
+  }
+
+  function showSignIn() {
+    showCount(null);
+    if (!feed) return;
+    const signIn = element('a', 'Войти в Smpl');
+    signIn.href = '/?next=%2Fnotifications';
+    list.replaceChildren();
+    more.hidden = true;
+    status.replaceChildren('Войдите, чтобы увидеть свои уведомления. ', signIn);
+  }
+
+  async function refreshCount() {
+    const version = ++countVersion;
+    try {
+      const { unreadCount } = await request('/unread-count');
+      if (version === countVersion) showCount(unreadCount);
+    } catch (error) {
+      if (error.status === 401 && version === countVersion) showSignIn();
+    }
+  }
+
+  function renderNotification(item) {
+    const entry = element('article', '', 'cart-group notification-entry');
+    entry.dataset.unread = String(!item.readAt);
+    const summary = element('div');
+    const seller = item.kind === 'new_order';
+    const title = seller ? 'Новый заказ' : 'Статус заказа изменён';
+    const order = 'Заказ ' + item.orderId.slice(0, 8);
+    const time = element('time', dateFormat.format(new Date(item.createdAt)));
+    time.dateTime = item.createdAt;
+    const link = element('a', order);
+    link.href = seller ? '/?' + new URLSearchParams({ company: item.companyId, order: item.orderId }) :
+      '/orders/' + encodeURIComponent(item.orderId);
+    const info = element('p');
+    info.append(link);
+    if (!seller && statuses[item.orderStatus]) info.append(' · ' + statuses[item.orderStatus]);
+    summary.append(element('h2', title), info, time);
+    const actions = element('div', '', 'notification-entry-actions');
+    const readState = element('span', item.readAt ? 'Прочитано' : 'Непрочитано', 'notification-state');
+    readState.setAttribute('role', 'status');
+    actions.append(readState);
+    if (!item.readAt) {
+      const button = element('button', 'Отметить прочитанным', 'secondary');
+      button.type = 'button';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await request('/' + encodeURIComponent(item.id) + '/read', true);
+          entry.dataset.unread = 'false';
+          readState.textContent = 'Прочитано';
+          button.remove();
+          if (currentCount !== null) showCount(Math.max(0, currentCount - 1));
+          void refreshCount();
+        } catch (error) {
+          if (error.status === 401) showSignIn();
+          else readState.textContent = 'Не удалось отметить уведомление. Попробуйте ещё раз.';
+        } finally {
+          button.disabled = false;
+        }
+      });
+      actions.append(button);
+    }
+    entry.append(summary, actions);
+    return entry;
+  }
+
+  async function loadFeed(append = false) {
+    if (loading || (append && !nextCursor)) return;
+    loading = true;
+    more.disabled = true;
+    const version = ++countVersion;
+    try {
+      const query = append ? '?' + new URLSearchParams({ before: nextCursor }) : '';
+      const { items, unreadCount, nextCursor: after } = await request(query);
+      const entries = items.map(renderNotification);
+      if (append) list.append(...entries);
+      else list.replaceChildren(...entries);
+      if (version === countVersion) showCount(unreadCount);
+      nextCursor = after;
+      more.hidden = !nextCursor;
+      status.textContent = list.childElementCount ? '' : 'Уведомлений пока нет.';
+    } catch (error) {
+      if (error.status === 401) showSignIn();
+      else status.textContent = 'Не удалось загрузить уведомления. Обновите страницу и попробуйте снова.';
+    } finally {
+      loading = false;
+      more.disabled = false;
+    }
+  }
+
+  document.addEventListener('smpl-session-change', (event) => {
+    if (event.detail) void refreshCount();
+    else {
+      countVersion++;
+      showSignIn();
+    }
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+      if (feed) void loadFeed();
+      else void refreshCount();
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (feed) void loadFeed();
+    else void refreshCount();
+  });
+
+  if (feed) {
+    more.addEventListener('click', () => void loadFeed(true));
+    void loadFeed();
+  } else {
+    void refreshCount();
+  }
+})();

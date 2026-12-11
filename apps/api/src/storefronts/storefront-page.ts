@@ -26,7 +26,7 @@ export interface PublicStorefront {
 }
 
 interface PublicPageOptions {
-  currentPage?: '/catalog' | '/cart' | '/favorites' | '/orders';
+  currentPage?: '/catalog' | '/cart' | '/favorites' | '/orders' | '/notifications';
   search?: URLSearchParams;
   contentHasTitle?: boolean;
   enableFavorites?: boolean;
@@ -138,6 +138,7 @@ export function renderPublicPage(title: string, content: string, options: Public
 <title>${name} · Smpl</title>
 <style>${styles}</style>
 <script src="/assets/cart-actions.js" defer></script>
+<script src="/assets/order-notifications.js" defer></script>
 ${options.enableFavorites ? '<script src="/assets/buyer-favorites.js" defer></script>' : ''}
 </head>
 <body>
@@ -155,6 +156,9 @@ ${options.enableFavorites ? '<script src="/assets/buyer-favorites.js" defer></sc
         ${nav('/catalog', 'Каталог')}
         ${nav('/orders', 'Мои заказы')}
         ${nav('/favorites', 'Избранное')}
+        <a href="/notifications" data-notification-link${options.currentPage === '/notifications' ? ' aria-current="page"' : ''}>
+          Уведомления <span class="notification-count" data-notification-count hidden></span>
+        </a>
         ${nav('/cart', 'Корзина')}
         <a class="cabinet" href="/">Кабинет продавца</a>
       </nav>

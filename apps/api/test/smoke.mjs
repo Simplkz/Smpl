@@ -745,8 +745,14 @@ async function verifyCheckout(fixture, owner, stranger, firstProduct, secondProd
   )).rows.sort((a, b) => a.public_ref.localeCompare(b.public_ref));
   const checkoutCount = async () => (await fixture.query('SELECT count(*)::int AS value FROM cart_checkouts')).rows[0].value;
   const orderCount = async () => (await fixture.query('SELECT count(*)::int AS value FROM buyer_orders')).rows[0].value;
+  const notificationCount = async () => (await fixture.query('SELECT count(*)::int AS value FROM order_notifications')).rows[0].value;
   const initialCheckouts = await checkoutCount();
   const initialOrders = await orderCount();
+  const initialNotifications = await notificationCount();
+  const companyId = firstProduct.split('/products/')[0].split('/').at(-1);
+  const member = await createAccount('orders-member');
+  await fixture.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)',
+    [companyId, member.userId, 'member']);
 
   await editProduct(owner, firstProduct, { stock: 2 });
   await editProduct(stranger, secondProduct, { stock: 1 });
@@ -782,6 +788,7 @@ async function verifyCheckout(fixture, owner, stranger, firstProduct, secondProd
     assert.deepEqual(quote(await cart(owner)), fresh);
     assert.equal(await checkoutCount(), initialCheckouts);
     assert.equal(await orderCount(), initialOrders);
+    assert.equal(await notificationCount(), initialNotifications);
   } finally {
     await fixture.query('DROP TRIGGER smpl_test_abort_cart_after_reserve ON cart_items; DROP FUNCTION smpl_test_abort_cart_delete()');
   }
@@ -829,10 +836,10 @@ async function verifyCheckout(fixture, owner, stranger, firstProduct, secondProd
   await request('PATCH', firstProduct, 409, { ...owner, body: { stock: 1 } });
   await request('DELETE', path + '/items/' + remaining.groups[0].items[0].id, 204, loser.candidate.buyer);
   await verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef,
-    receipt, winner.payload, winner.candidate.buyer);
+    receipt, winner.payload, winner.candidate.buyer, member);
 }
 
-async function verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, later, laterBuyer) {
+async function verifySellerOrders(fixture, owner, stranger, firstProduct, secondProduct, firstRef, secondRef, receipt, later, laterBuyer, member) {
   const firstCompany = firstProduct.split('/products/')[0];
   const secondCompany = secondProduct.split('/products/')[0];
   const firstList = firstCompany + '/orders';
@@ -874,9 +881,6 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   assert.equal(reserved.items[0].quantity, 1);
   assert.equal(reserved.createdAt, receipt.createdAt);
   assert.ok(!Object.hasOwn(reserved, 'buyerId'));
-  const member = await createAccount('orders-member');
-  await fixture.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)',
-    [firstCompany.split('/').at(-1), member.userId, 'member']);
   await request('GET', firstOrder, 200, { cookie: member.cookie });
   await change({ cookie: member.cookie }, firstOrder, 'confirmed', 403);
   await request('POST', invoicePath, 403, { cookie: member.cookie, body: {} });
@@ -992,7 +996,91 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   await verifyPaymentRecording(fixture, owner, stranger, { cookie: member.cookie }, firstList, laterOrder,
     secondOrder, later.orders[0], second, receipt.id, firstRef, later.id, laterBuyer);
   await verifyBuyerHistory(fixture, owner, stranger, receipt.id, first, second, later.orders[0], laterBuyer, firstCompany);
+  await verifyOrderNotifications(owner, stranger, member, first, second, later.orders[0], laterBuyer,
+    firstCompany.split('/').at(-1), secondCompany.split('/').at(-1));
   await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: member.cookie });
+}
+
+async function verifyOrderNotifications(owner, stranger, member, first, second, completed, completedBuyer, firstCompany, secondCompany) {
+  const path = '/v1/notifications';
+  const read = async (actor) => (await request('GET', path, 200, actor)).body;
+  const unread = async (actor) => (await request('GET', path + '/unread-count', 200, actor)).body.unreadCount;
+  const markRead = (actor, id, expected = 204) => request('PUT', path + '/' + id + '/read', expected, { ...actor, body: {} });
+  const memberOptions = { cookie: member.cookie };
+
+  await request('GET', path, 401);
+  await request('GET', path + '/unread-count', 401);
+  const [ownerFeed, strangerFeed, memberFeed] = await Promise.all([read(owner), read(stranger), read(memberOptions)]);
+  for (const [actor, feed] of [[owner, ownerFeed], [stranger, strangerFeed], [memberOptions, memberFeed]]) {
+    assert.equal(feed.nextCursor, null);
+    assert.equal(feed.items.filter(({ readAt }) => readAt === null).length, feed.unreadCount);
+    assert.equal(await unread(actor), feed.unreadCount);
+  }
+
+  const notices = (feed, orderId, kind) => feed.items.filter((item) => item.orderId === orderId && item.kind === kind);
+  function assertNewOrder(feed, orderId, companyId) {
+    const rows = notices(feed, orderId, 'new_order');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].companyId, companyId);
+    assert.equal(rows[0].orderStatus, null);
+    assert.equal(rows[0].readAt, null);
+    assert.ok(Number.isFinite(Date.parse(rows[0].createdAt)));
+    return rows[0];
+  }
+  const ownerNotice = assertNewOrder(ownerFeed, first.id, firstCompany);
+  const memberNotice = assertNewOrder(memberFeed, first.id, firstCompany);
+  assert.notEqual(ownerNotice.id, memberNotice.id);
+  assertNewOrder(ownerFeed, completed.id, firstCompany);
+  assertNewOrder(memberFeed, completed.id, firstCompany);
+  assertNewOrder(strangerFeed, second.id, secondCompany);
+  assert.deepEqual(notices(ownerFeed, second.id, 'new_order'), []);
+  assert.deepEqual(notices(memberFeed, second.id, 'new_order'), []);
+  assert.deepEqual(notices(strangerFeed, first.id, 'new_order'), []);
+  assert.deepEqual(notices(strangerFeed, completed.id, 'new_order'), []);
+
+  function assertChanges(feed, orderId, expected) {
+    const rows = notices(feed, orderId, 'order_status');
+    assert.deepEqual(rows.map(({ orderStatus }) => orderStatus).sort(), [...expected].sort());
+    assert.ok(rows.every(({ companyId, readAt }) => companyId === null && readAt === null));
+  }
+  assertChanges(ownerFeed, first.id, ['confirmed', 'cancelled']);
+  assertChanges(ownerFeed, second.id, ['confirmed', 'paid']);
+  const completedByOwner = completedBuyer.cookie === owner.cookie;
+  const completedFeed = completedByOwner ? ownerFeed : strangerFeed;
+  assertChanges(completedFeed, completed.id, ['confirmed', 'paid', 'shipped', 'completed']);
+  assertChanges(completedByOwner ? strangerFeed : ownerFeed, completed.id, []);
+  assert.ok(memberFeed.items.every(({ kind }) => kind === 'new_order'));
+  assertChanges(strangerFeed, first.id, []);
+  assertChanges(strangerFeed, second.id, []);
+
+  await markRead({}, memberNotice.id, 401);
+  await markRead(stranger, memberNotice.id, 404);
+  await markRead(owner, memberNotice.id, 404);
+  assert.equal(await unread(memberOptions), memberFeed.unreadCount);
+  await Promise.all([markRead(memberOptions, memberNotice.id), markRead(memberOptions, memberNotice.id)]);
+  const afterRead = await read(memberOptions);
+  const readAt = afterRead.items.find(({ id }) => id === memberNotice.id).readAt;
+  assert.ok(Number.isFinite(Date.parse(readAt)));
+  assert.equal(afterRead.unreadCount, memberFeed.unreadCount - 1);
+  assert.equal(await unread(memberOptions), afterRead.unreadCount);
+  await markRead(memberOptions, memberNotice.id);
+  assert.equal((await read(memberOptions)).items.find(({ id }) => id === memberNotice.id).readAt, readAt);
+  assert.equal((await read(owner)).items.find(({ id }) => id === ownerNotice.id).readAt, null);
+  assert.equal(await unread(owner), ownerFeed.unreadCount);
+
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await runtime.connect();
+  try {
+    await runtime.query('BEGIN');
+    await runtime.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', '', true)", [member.userId]);
+    const { rows } = await runtime.query('SELECT id, recipient_id FROM order_notifications WHERE id = ANY($1::uuid[])',
+      [[memberNotice.id, ownerNotice.id]]);
+    assert.deepEqual(rows, [{ id: memberNotice.id, recipient_id: member.userId }]);
+    assert.equal((await runtime.query('UPDATE order_notifications SET read_at = now() WHERE id = $1', [ownerNotice.id])).rowCount, 0);
+  } finally {
+    await runtime.query('ROLLBACK');
+    await runtime.end();
+  }
 }
 
 async function verifyBuyerHistory(fixture, owner, stranger, checkoutId, first, second, completed, completedBuyer, companyPath) {
@@ -1478,4 +1566,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, buyer receipt confirmation and private order history');
+console.log('API smoke passed: identity, tenant isolation, buyer receipt confirmation, private order history and notifications');
