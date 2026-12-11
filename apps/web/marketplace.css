@@ -40,6 +40,14 @@ a:hover { color: var(--green-dark); }
 .main-nav a { color: var(--ink); text-decoration: none; font-size: .89rem; font-weight: 620; padding-block: .35rem; }
 .main-nav a:hover, .main-nav [aria-current="page"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .44em; }
 .main-nav .cabinet { margin-left: auto; }
+.notification-count { display: inline-block; min-width: 1.45em; padding: 0 .32em; border-radius: 999px; background: var(--green); color: white; font-size: .78rem; font-weight: 750; text-align: center; }
+.notification-count[hidden] { display: none; }
+.notification-entry { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem 1.2rem; }
+.notification-entry[data-unread="true"] { border-inline-start: .25rem solid var(--green); }
+.notification-entry h2 { font-size: 1.05rem; margin: 0 0 .3rem; }
+.notification-entry p { margin: .35rem 0; }
+.notification-entry time, .notification-state { color: var(--muted); font-size: .85rem; }
+.notification-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1rem; }
 
 main { flex: 1; padding-block: clamp(1.15rem, 3vw, 2.1rem) 3.5rem; }
 h1, h2, h3, p { overflow-wrap: anywhere; }

@@ -11,7 +11,7 @@
 body{margin:0}
 header{background:#fff;border-bottom:1px solid var(--line)}
 .shell{width:min(1100px,calc(100% - 40px));margin:auto}
-.bar{display:flex;justify-content:space-between;align-items:center;min-height:72px;gap:12px}
+.bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;min-height:72px;gap:12px;padding-block:12px}
 .brand{font-size:28px;font-weight:800;letter-spacing:-.07em}
 .brand::after{content:".";color:var(--blue)}
 .health{display:flex;align-items:center;gap:9px;color:var(--quiet);font-size:13px}
@@ -54,12 +54,14 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .review-card p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px solid var(--line);border-radius:8px;padding:8px}
 #active-email{overflow-wrap:anywhere}
+.notification-count{display:inline-block;min-width:1.45em;padding:0 .32em;border-radius:999px;background:var(--blue);color:#fff;font-size:.78rem;font-weight:750;text-align:center}
 @media(max-width:720px){.intro{align-items:flex-start;flex-direction:column;gap:15px;padding:24px;min-height:155px}.intro p{max-width:none}.workspace{grid-template-columns:1fr}}
 @media(max-width:420px){.shell{width:calc(100% - 26px)}.panel{padding:17px}.bar{min-height:60px}main{padding-top:18px}}
 </style>
+<script src="/assets/order-notifications.js" defer></script>
 </head>
 <body>
-<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
+<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
 <main class="shell">
   <section class="intro" aria-labelledby="title">
     <h1 id="title">Кабинет компании</h1>
@@ -308,7 +310,7 @@ function returnToShop() {
   const next = new URLSearchParams(location.search).get('next');
   if (!next?.startsWith('/') || next.startsWith('//') || !URL.canParse(next, location.origin)) return false;
   const target = new URL(next, location.origin);
-  const shopPath = /^\/(?:catalog|cart|favorites|stores\/shop-[0-9a-f]{32})$/.test(target.pathname);
+  const shopPath = /^\/(?:catalog|cart|favorites|notifications|stores\/shop-[0-9a-f]{32})$/.test(target.pathname);
   const productPath = /^\/products\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target.pathname);
   const ordersPath = /^\/orders(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(target.pathname);
   if (target.origin !== location.origin || (!shopPath && !productPath && !ordersPath)) return false;
@@ -394,15 +396,7 @@ function renderCompanies(companies) {
     ordersButton.type = 'button';
     ordersButton.className = 'ghost';
     ordersButton.textContent = 'Заказы';
-    ordersButton.addEventListener('click', () => action(ordersButton, orderStatus, async () => {
-      orderCompany = company;
-      openOrderId = null;
-      byId('seller-orders').hidden = false;
-      byId('order-company').textContent = company.legalName;
-      byId('order-filter').value = '';
-      byId('order-detail').hidden = true;
-      await loadOrders();
-    }));
+    ordersButton.addEventListener('click', () => action(ordersButton, orderStatus, () => openCompanyOrders(company)));
     actions.append(button, catalogButton, ordersButton);
     row.append(actions);
     list.append(row);
@@ -427,6 +421,23 @@ function orderDate(date) {
 
 function ordersPath(company, id) {
   return '/v1/companies/' + encodeURIComponent(company.id) + '/orders' + (id ? '/' + encodeURIComponent(id) : '');
+}
+
+async function openCompanyOrders(company) {
+  orderCompany = company;
+  openOrderId = null;
+  byId('seller-orders').hidden = false;
+  byId('order-company').textContent = company.legalName;
+  byId('order-filter').value = '';
+  byId('order-detail').hidden = true;
+  await loadOrders();
+}
+
+async function openSellerOrder(company, id) {
+  openOrderId = id;
+  byId('order-detail').hidden = true;
+  const detail = await request(ordersPath(company, id));
+  if (orderCompany === company && openOrderId === id) renderOrder(company, detail);
 }
 
 async function loadOrders(append = false) {
@@ -455,12 +466,7 @@ async function loadOrders(append = false) {
       orderElement('small', [orderStatusLabel[order.status], orderMoney(order.totalMinor), orderDate(order.createdAt)].join(' · ')));
     const button = orderElement('button', 'Открыть', 'ghost');
     button.type = 'button';
-    button.addEventListener('click', () => action(button, orderStatus, async () => {
-      openOrderId = order.id;
-      byId('order-detail').hidden = true;
-      const detail = await request(ordersPath(company, order.id));
-      if (orderCompany === company && openOrderId === order.id) renderOrder(company, detail);
-    }));
+    button.addEventListener('click', () => action(button, orderStatus, () => openSellerOrder(company, order.id)));
     row.append(text, button);
     list.append(row);
   }
@@ -1010,11 +1016,30 @@ for (const [id, suffix, message] of [
 async function loadCompanies() {
   const user = currentUser;
   const { items } = await request('/v1/companies');
-  if (user && currentUser === user) renderCompanies(items);
+  if (!user || currentUser !== user) return;
+  renderCompanies(items);
+  const params = new URLSearchParams(location.search);
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const company = items.find(({ id }) => id === params.get('company'));
+  const order = params.get('order') ?? '';
+  if (!company || !uuid.test(order)) return;
+  params.delete('company');
+  params.delete('order');
+  history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+  try {
+    await openCompanyOrders(company);
+    if (currentUser === user && orderCompany === company && !openOrderId) {
+      await openSellerOrder(company, order);
+      if (openOrderId === order) byId('order-detail').scrollIntoView({ block: 'nearest' });
+    }
+  } catch (error) {
+    if (currentUser === user && orderCompany === company) status(orderStatus, error.message, true);
+  }
 }
 
 function showUser(user) {
   currentUser = user;
+  document.dispatchEvent(new CustomEvent('smpl-session-change', { detail: Boolean(user) }));
   byId('auth-guest').hidden = Boolean(user);
   byId('logout').hidden = !user;
   byId('new-company').hidden = !user;

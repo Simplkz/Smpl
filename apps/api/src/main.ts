@@ -11,6 +11,7 @@ import { CartModule } from './cart/cart.module';
 import { CompaniesModule } from './companies/companies.module';
 import { Database, DatabaseModule } from './database';
 import { InvoicesModule } from './invoices/invoices.module';
+import { OrderNotificationsModule } from './notifications/order-notifications.module';
 import { BuyerOrdersModule } from './orders/buyer-orders.module';
 import { BuyerFavoritesModule } from './favorites/buyer-favorites.module';
 import { SellerOrdersModule } from './orders/seller-orders.module';
@@ -30,6 +31,7 @@ const requiredMigrations = [
   '021_catalog_sorting.sql',
   '022_buyer_favorites.sql',
   '023_order_waybills.sql',
+  '024_order_notifications.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
@@ -43,8 +45,8 @@ class CabinetController {
   @Header('Cache-Control', 'no-store')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src " +
-    (cabinetScripts.join(' ') || "'none'") + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  @Header('Content-Security-Policy', "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self' " +
+    cabinetScripts.join(' ') + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   read() {
     return cabinet;
   }
@@ -81,6 +83,7 @@ class HealthController {
   imports: [
     DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
     StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule,
+    OrderNotificationsModule,
   ],
   controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
