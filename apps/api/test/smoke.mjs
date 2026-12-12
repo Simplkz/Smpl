@@ -1700,6 +1700,90 @@ async function verifySubscriptionPeriods(fixture, company, otherCompany, owner, 
   }
 }
 
+async function verifyManualSubscriptionPayments(owner, stranger) {
+  const moderator = await createAccount('subscription-moderator');
+  async function createCompany(account) {
+    return (await request('POST', '/v1/companies', 201, {
+      cookie: account.cookie, body: { legalName: 'Сверка подписки', businessType: 'TOO' },
+    })).body;
+  }
+  const [company, other, self] = await Promise.all([createCompany(owner), createCompany(stranger), createCompany(moderator)]);
+  const paymentPath = (id) => '/v1/moderation/companies/' + id + '/subscription-payments';
+  const subscriptionPath = '/v1/companies/' + company.id + '/subscription';
+  const read = async () => (await request('GET', subscriptionPath, 200, { cookie: owner.cookie })).body;
+  const { periods: [free] } = await read();
+  const payment = { reference: 'SUB-' + randomUUID().toUpperCase(), amountMinor: '690000', receivedOn: '2020-01-01' };
+  const confirm = (expectedStatus, body = payment, id = company.id, account = moderator) =>
+    request('POST', paymentPath(id), expectedStatus, { cookie: account.cookie, body });
+
+  await request('POST', paymentPath(company.id), 401, { body: payment });
+  await confirm(403, payment, company.id, owner);
+  await confirm(403);
+
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+    await confirm(403, payment, self.id);
+    await confirm(404, payment, randomUUID());
+    await confirm(409, { ...payment, amountMinor: '689999' });
+    await confirm(400, { ...payment, receivedOn: '9999-01-01' });
+    await fixture.query(
+      "ALTER TABLE verified_subscription_payments ADD CONSTRAINT smpl_test_payment_write_failure CHECK (false)",
+    );
+    try {
+      await confirm(500);
+      const rolledBack = await read();
+      assert.equal(rolledBack.plan, 'FREE');
+      assert.deepEqual(rolledBack.periods, [free]);
+    } finally {
+      await fixture.query('ALTER TABLE verified_subscription_payments DROP CONSTRAINT smpl_test_payment_write_failure');
+    }
+
+    const [first, parallel] = await Promise.all([confirm(200), confirm(200)]);
+    assert.deepEqual(first.body, parallel.body);
+    assert.equal(first.body.plan, 'START');
+    assert.equal((await confirm(200, { ...payment, reference: ' ' + payment.reference.toLowerCase() + ' ' })).body.endedAt,
+      first.body.endedAt);
+    await confirm(409, { ...payment, amountMinor: '690001' });
+    await confirm(409, payment, other.id);
+
+    const start = await read();
+    assert.equal(start.plan, 'START');
+    assert.equal(start.status, 'active');
+    assert.equal(start.activeProductLimit, 300);
+    assert.deepEqual(start.periods, [first.body, { ...free, endedAt: first.body.startedAt }]);
+    assert.equal((await request('GET', '/v1/companies/' + other.id + '/subscription', 200,
+      { cookie: stranger.cookie })).body.plan, 'FREE');
+    await request('GET', subscriptionPath, 404, { cookie: stranger.cookie });
+    assert.deepEqual((await fixture.query(
+      'SELECT amount_minor, received_on::text, recorded_by FROM verified_subscription_payments WHERE reference = $1',
+      [payment.reference],
+    )).rows, [{ amount_minor: 690000, received_on: payment.receivedOn, recorded_by: moderator.userId }]);
+    assert.equal((await fixture.query(
+      "SELECT ended_at = ((started_at AT TIME ZONE 'Asia/Oral') + interval '1 month') AT TIME ZONE 'Asia/Oral' AS matches " +
+      "FROM company_subscription_periods WHERE company_id = $1 AND plan_code = 'START'", [company.id],
+    )).rows[0].matches, true);
+
+    await fixture.query(
+      "INSERT INTO products(company_id, sku, name, price_minor, stock) " +
+      "SELECT $1, 'SUB-' || n, 'Проверка лимита START', 100, 0 FROM generate_series(1,31) AS n", [company.id],
+    );
+    const renewal = { ...payment, reference: payment.reference + '-RENEW' };
+    const { body: next } = await confirm(200, renewal);
+    assert.equal(next.startedAt, first.body.endedAt);
+    assert.deepEqual((await confirm(200)).body, first.body);
+    assert.deepEqual((await confirm(200, renewal)).body, next);
+    assert.deepEqual((await read()).periods, [next, ...start.periods]);
+    assert.equal((await fixture.query(
+      'SELECT count(*)::integer AS count FROM verified_subscription_payments WHERE company_id = $1', [company.id],
+    )).rows[0].count, 2);
+  } finally {
+    await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
+    await fixture.end();
+  }
+}
+
 await request('GET', '/health/live', 200);
 await request('GET', '/health/ready', 200);
 const cabinet = await fetch(new URL('/', api), { signal: AbortSignal.timeout(5000) });
@@ -1761,10 +1845,11 @@ const publicationCompany = await request('POST', '/v1/companies', 201, {
 await verifyPublication(owner, stranger, publicationCompany.body.id);
 await verifyCatalog(owner, stranger, company.id);
 await verifyFreeSubscription(owner, stranger);
+await verifyManualSubscriptionPayments(owner, stranger);
 
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
 await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, buyer receipt confirmation, private order history, notifications and FREE subscriptions');
+console.log('API smoke passed: identity, tenant isolation, orders, notifications and manual subscription payments');
