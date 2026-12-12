@@ -1528,7 +1528,8 @@ async function verifyFreeSubscription(owner, stranger) {
   async function assertUsage(activeProducts, options = ownerOptions, path = subscriptionPath) {
     const result = await request('GET', path, 200, options);
     assert.match(result.headers.get('cache-control'), /\bno-store\b/);
-    assert.deepEqual(result.body, expectedUsage(activeProducts));
+    const { plan, activeProductLimit, activeProducts: usage } = result.body;
+    assert.deepEqual({ plan, activeProductLimit, activeProducts: usage }, expectedUsage(activeProducts));
   }
   function product(sku) {
     return { sku, name: 'Товар теста тарифа', priceMinor: '100', stock: 0 };
@@ -1543,6 +1544,8 @@ async function verifyFreeSubscription(owner, stranger) {
   const fixture = new pg.Client({ connectionString: migrationUrl });
   await fixture.connect();
   try {
+    await verifySubscriptionPeriods(fixture, company, otherCompany, owner, stranger);
+
     await fixture.query(
       `INSERT INTO products (company_id, sku, name, price_minor, stock)
        SELECT $1, 'FREE-SEED-' || n, 'Товар для проверки лимита', 100, 0
@@ -1617,6 +1620,7 @@ async function verifyFreeSubscription(owner, stranger) {
       await runtime.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
         [stranger.userId, company.id]);
       assert.equal((await runtime.query('SELECT public.read_company_subscription() AS data')).rows[0].data, null);
+      await assert.rejects(runtime.query('SELECT * FROM company_subscription_periods'), { code: '42501' });
     } finally {
       await runtime.query('ROLLBACK');
       await runtime.end();
@@ -1625,9 +1629,74 @@ async function verifyFreeSubscription(owner, stranger) {
     await fixture.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')",
       [company.id, stranger.userId]);
     await assertUsage(30, strangerOptions);
+    assert.deepEqual(
+      (await request('GET', subscriptionPath, 200, strangerOptions)).body.periods,
+      (await request('GET', subscriptionPath, 200, ownerOptions)).body.periods,
+    );
     await request('POST', productsPath, 403, { ...strangerOptions, body: product('FREE-MEMBER') });
   } finally {
     await fixture.end();
+  }
+}
+
+async function verifySubscriptionPeriods(fixture, company, otherCompany, owner, stranger) {
+  const subscriptionPath = '/v1/companies/' + company.id + '/subscription';
+  const otherPath = '/v1/companies/' + otherCompany.id + '/subscription';
+  const read = async (path = subscriptionPath, account = owner) =>
+    (await request('GET', path, 200, { cookie: account.cookie })).body;
+
+  const initial = await read();
+  assert.equal(initial.status, 'active');
+  assert.equal(initial.periods.length, 1);
+  assert.equal(initial.periods[0].plan, 'FREE');
+  assert.equal(Date.parse(initial.periods[0].startedAt), Date.parse(company.createdAt));
+  assert.equal(initial.periods[0].endedAt, null);
+
+  const { rows: [times] } = await fixture.query(
+    `SELECT started_at::text AS initial, (started_at + interval '1 microsecond')::text AS closed,
+       (started_at + interval '2 microseconds')::text AS next
+     FROM company_subscription_periods WHERE company_id = $1`, [company.id],
+  );
+  const openSql = 'SELECT open_company_subscription_period($1, $2)';
+  const closeSql = 'SELECT close_company_subscription_period($1, $2, $3)';
+  await fixture.query(openSql, [company.id, times.initial]);
+  assert.deepEqual(await read(), initial);
+  await assert.rejects(fixture.query(openSql, [company.id, times.next]), { code: '23514' });
+
+  await fixture.query(closeSql, [company.id, times.initial, times.closed]);
+  await fixture.query(closeSql, [company.id, times.initial, times.closed]);
+  const inactive = await read();
+  assert.equal(inactive.status, 'inactive');
+  assert.equal(inactive.periods.length, 1);
+  assert.ok(Number.isFinite(Date.parse(inactive.periods[0].endedAt)));
+
+  const concurrent = new pg.Client({ connectionString: migrationUrl });
+  await concurrent.connect();
+  try {
+    await Promise.all([fixture, concurrent].map((client) => client.query(openSql, [company.id, times.next])));
+  } finally {
+    await concurrent.end();
+  }
+
+  const reopened = await read();
+  assert.equal(reopened.status, 'active');
+  assert.equal(reopened.periods.length, 2);
+  assert.equal(reopened.periods[0].plan, 'FREE');
+  assert.equal(reopened.periods[0].endedAt, null);
+  assert.deepEqual(reopened.periods[1], inactive.periods[0]);
+  await fixture.query(openSql, [company.id, times.initial]);
+  await fixture.query(openSql, [company.id, times.next]);
+  assert.deepEqual(await read(), reopened);
+  await request('GET', subscriptionPath, 404, { cookie: stranger.cookie });
+  assert.equal((await read(otherPath, stranger)).periods.length, 1);
+
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await runtime.connect();
+  try {
+    await assert.rejects(runtime.query(openSql, [company.id, times.next]), { code: '42501' });
+    await assert.rejects(runtime.query(closeSql, [company.id, times.initial, times.closed]), { code: '42501' });
+  } finally {
+    await runtime.end();
   }
 }
 
@@ -1635,7 +1704,9 @@ await request('GET', '/health/live', 200);
 await request('GET', '/health/ready', 200);
 const cabinet = await fetch(new URL('/', api), { signal: AbortSignal.timeout(5000) });
 assert.equal(cabinet.status, 200);
-assert.match(await cabinet.text(), /Кабинет компании/);
+const cabinetHtml = await cabinet.text();
+assert.match(cabinetHtml, /Кабинет компании/);
+assert.match(cabinetHtml, /История тарифных периодов/);
 await request('GET', '/v1/companies', 401);
 
 const owner = await createAccount('owner');

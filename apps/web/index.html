@@ -56,6 +56,10 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .subscription-summary dd{margin:3px 0 0;font-size:18px;font-weight:700}
 .subscription-summary progress{width:100%;height:12px;accent-color:var(--blue)}
 .subscription-summary p{margin:0}
+.subscription-periods{width:100%;border-collapse:collapse;text-align:left}
+.subscription-periods caption{text-align:left;font-weight:700;margin-bottom:6px}
+.subscription-periods th,.subscription-periods td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.subscription-periods th:last-child,.subscription-periods td:last-child{padding-right:0}
 .review-card{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .review-card p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -114,10 +118,16 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <div id="subscription-summary" class="subscription-summary" hidden>
           <dl>
             <div><dt>Тариф</dt><dd id="subscription-plan"></dd></div>
+            <div><dt>Статус</dt><dd id="subscription-state"></dd></div>
             <div><dt>Активные товары</dt><dd id="subscription-usage"></dd></div>
           </dl>
           <progress id="subscription-meter" aria-label="Использование лимита активных товаров"></progress>
           <p id="subscription-help" class="muted"></p>
+          <table class="subscription-periods">
+            <caption>История тарифных периодов</caption>
+            <thead><tr><th scope="col">Тариф</th><th scope="col">Начало</th><th scope="col">Окончание</th></tr></thead>
+            <tbody id="subscription-periods"></tbody>
+          </table>
         </div>
         <p id="subscription-status" class="status" role="status"></p>
       </section>
@@ -447,8 +457,10 @@ function renderCompanies(companies) {
 function clearSubscriptionSummary() {
   byId('subscription-summary').hidden = true;
   byId('subscription-plan').textContent = '';
+  byId('subscription-state').textContent = '';
   byId('subscription-usage').textContent = '';
   byId('subscription-help').textContent = '';
+  byId('subscription-periods').replaceChildren();
   const meter = byId('subscription-meter');
   meter.removeAttribute('max');
   meter.removeAttribute('value');
@@ -472,9 +484,11 @@ async function loadSubscription() {
   clearSubscriptionSummary();
   status(subscriptionStatus, 'Загружаем подписку…');
   try {
-    const { plan, activeProductLimit, activeProducts } = await request(verificationPath(company) + '/subscription');
+    const subscription = await request(verificationPath(company) + '/subscription');
     if (!isCurrent()) return;
+    const { plan, activeProductLimit, activeProducts, periods } = subscription;
     byId('subscription-plan').textContent = plan;
+    byId('subscription-state').textContent = subscription.status === 'active' ? 'Активна' : 'Неактивна';
     byId('subscription-usage').textContent = orderNumberFormat.format(activeProducts) + ' из ' +
       orderNumberFormat.format(activeProductLimit);
     const meter = byId('subscription-meter');
@@ -483,6 +497,13 @@ async function loadSubscription() {
     byId('subscription-help').textContent = activeProducts >= activeProductLimit
       ? 'Лимит исчерпан. Перенесите активные товары в архив, чтобы освободить место.'
       : 'Каждый активный товар занимает одно место. Архивирование освобождает место.';
+    const history = byId('subscription-periods');
+    for (const period of periods) {
+      const row = history.insertRow();
+      row.insertCell().textContent = period.plan;
+      row.insertCell().textContent = dateFormat.format(new Date(period.startedAt));
+      row.insertCell().textContent = period.endedAt ? dateFormat.format(new Date(period.endedAt)) : 'Текущий период';
+    }
     byId('subscription-summary').hidden = false;
     status(subscriptionStatus);
   } catch (error) {
