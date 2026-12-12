@@ -35,6 +35,7 @@ const requiredMigrations = [
   '025_free_company_subscriptions.sql',
   '026_company_subscription_periods.sql',
   '027_manual_subscription_payments.sql',
+  '028_subscription_grace_period.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
