@@ -23,6 +23,8 @@ interface CompanySubscription {
   plan: string;
   activeProductLimit: number;
   activeProducts: number;
+  status: 'active' | 'inactive';
+  periods: Array<{ plan: string; startedAt: string; endedAt: string | null }>;
 }
 
 const selectCompanies = `
