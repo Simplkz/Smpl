@@ -544,7 +544,12 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
   const fromB = ['PAGE-050', 'PAGE-051', 'PAGE-052', 'AA-PUBLIC-A'].map((sku) => [
     secondId, sku, 'Позиция второй витрины',
   ]);
+  const { rows: [{ active_product_limit: originalLimit }] } = await fixture.query(
+    "SELECT active_product_limit FROM subscription_plans WHERE code = 'FREE'",
+  );
   try {
+    // The pagination fixtures require more than one full page of products in a published store.
+    await fixture.query("UPDATE subscription_plans SET active_product_limit = 100 WHERE code = 'FREE'");
     const fixtures = [...fromA, ...fromB].map(([company_id, sku, name]) => ({ company_id, sku, name }));
     await fixture.query(
       `INSERT INTO products (company_id, sku, name, price_minor, stock, category_slug)
@@ -640,10 +645,14 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
     assert.deepEqual(new Set([...favoritesPage.items, ...remaining.items].map(({ ref }) => ref)),
       new Set([publicRef, ...relevance.map(({ ref }) => ref)]));
   } finally {
-    await fixture.query(
-      `DELETE FROM products WHERE company_id = ANY($1::uuid[]) AND (sku LIKE 'PAGE-%' OR sku = 'AA-PUBLIC-A')`,
-      [[firstId, secondId]],
-    );
+    try {
+      await fixture.query(
+        `DELETE FROM products WHERE company_id = ANY($1::uuid[]) AND (sku LIKE 'PAGE-%' OR sku = 'AA-PUBLIC-A')`,
+        [[firstId, secondId]],
+      );
+    } finally {
+      await fixture.query("UPDATE subscription_plans SET active_product_limit = $1 WHERE code = 'FREE'", [originalLimit]);
+    }
   }
 }
 
@@ -1502,6 +1511,126 @@ async function verifyCatalog(owner, stranger, companyId) {
   assert.deepEqual((await request('GET', otherPath, 200, strangerOptions)).body.items.map((item) => item.sku), ['SMPL-001']);
 }
 
+async function verifyFreeSubscription(owner, stranger) {
+  const ownerOptions = { cookie: owner.cookie };
+  const strangerOptions = { cookie: stranger.cookie };
+  const { body: company } = await request('POST', '/v1/companies', 201, {
+    ...ownerOptions, body: { legalName: 'Компания для проверки FREE', businessType: 'TOO' },
+  });
+  const { body: otherCompany } = await request('POST', '/v1/companies', 201, {
+    ...strangerOptions, body: { legalName: 'Компания с отдельным лимитом FREE', businessType: 'IP' },
+  });
+  const companyPath = '/v1/companies/' + company.id;
+  const productsPath = companyPath + '/products';
+  const subscriptionPath = companyPath + '/subscription';
+  const otherSubscription = '/v1/companies/' + otherCompany.id + '/subscription';
+  const expectedUsage = (activeProducts) => ({ plan: 'FREE', activeProductLimit: 30, activeProducts });
+  async function assertUsage(activeProducts, options = ownerOptions, path = subscriptionPath) {
+    const result = await request('GET', path, 200, options);
+    assert.match(result.headers.get('cache-control'), /\bno-store\b/);
+    assert.deepEqual(result.body, expectedUsage(activeProducts));
+  }
+  function product(sku) {
+    return { sku, name: 'Товар теста тарифа', priceMinor: '100', stock: 0 };
+  }
+
+  await request('GET', subscriptionPath, 401);
+  await request('GET', subscriptionPath, 404, strangerOptions);
+  await request('GET', otherSubscription, 404, ownerOptions);
+  await assertUsage(0);
+  await assertUsage(0, strangerOptions, otherSubscription);
+
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    await fixture.query(
+      `INSERT INTO products (company_id, sku, name, price_minor, stock)
+       SELECT $1, 'FREE-SEED-' || n, 'Товар для проверки лимита', 100, 0
+       FROM generate_series(1, 29) AS n`, [company.id],
+    );
+    await assertUsage(29);
+
+    const simultaneous = await Promise.all(['FREE-RACE-A', 'FREE-RACE-B'].map(async (sku) => {
+      const response = await fetch(new URL(productsPath, api), {
+        method: 'POST',
+        headers: { Origin: origin, Cookie: owner.cookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify(product(sku)),
+        signal: AbortSignal.timeout(8000),
+      });
+      return { status: response.status, body: await response.json() };
+    }));
+    assert.deepEqual(simultaneous.map(({ status }) => status).sort(), [201, 409]);
+    assert.match(simultaneous.find(({ status }) => status === 409).body.message, /лимит активных товаров/i);
+    const { id, sku } = simultaneous.find(({ status }) => status === 201).body;
+    const productPath = productsPath + '/' + id;
+    await assertUsage(30);
+    const { body: catalog } = await request('GET', productsPath, 200, ownerOptions);
+    assert.equal(catalog.items.length, 30);
+    assert.equal(catalog.items.filter(({ sku: entry }) => entry.startsWith('FREE-RACE-')).length, 1);
+    await request('PATCH', productPath, 200, { ...ownerOptions, body: { name: 'Изменение при заполненном лимите' } });
+    await assertUsage(30);
+
+    await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'archived' } });
+    await assertUsage(29);
+    const previewPath = productsPath + '/import/preview';
+    const commitPath = productsPath + '/import/commit';
+    async function preview(rows) {
+      const file = productWorkbook(rows);
+      const { body: result } = await request('POST', previewPath, 200, { ...ownerOptions, body: { file } });
+      return { options: { ...ownerOptions, body: { file, digest: result.digest } }, actions: result.rows.map((row) => row.action) };
+    }
+    const importRow = ['FREE-IMPORT-01', 'Импорт в свободное место', 1, 1];
+    const oversized = await preview([importRow, ['FREE-IMPORT-02', 'Импорт сверх лимита', 1, 1]]);
+    assert.deepEqual(oversized.actions, ['create', 'create']);
+    assert.match((await request('POST', commitPath, 409, oversized.options)).body.message, /лимит активных товаров/i);
+    await assertUsage(29);
+    assert.equal((await request('GET', productsPath, 200, ownerOptions)).body.items
+      .filter(({ sku: entry }) => entry.startsWith('FREE-IMPORT-')).length, 0);
+
+    const lastSlot = await preview([importRow, [sku, 'Артикул архивного товара', 1, 1]]);
+    assert.deepEqual(lastSlot.actions, ['create', 'skip']);
+    assert.deepEqual((await request('POST', commitPath, 200, lastSlot.options)).body, { created: 1, skipped: 1 });
+    await assertUsage(30);
+    assert.deepEqual((await request('POST', commitPath, 200, lastSlot.options)).body, { created: 0, skipped: 2 });
+    assert.match((await request('PATCH', productPath, 409, {
+      ...ownerOptions, body: { status: 'active' },
+    })).body.message, /лимит активных товаров/i);
+    assert.equal((await request('GET', productPath, 200, ownerOptions)).body.status, 'archived');
+
+    const imported = (await request('GET', productsPath, 200, ownerOptions)).body.items
+      .find(({ sku: entry }) => entry === importRow[0]);
+    await request('PATCH', productsPath + '/' + imported.id, 200, { ...ownerOptions, body: { status: 'archived' } });
+    await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'active' } });
+    await assertUsage(30);
+    assert.equal((await fixture.query("SELECT count(*)::int AS count FROM products WHERE company_id = $1 AND status = 'active'",
+      [company.id])).rows[0].count, 30);
+    await request('POST', '/v1/companies/' + otherCompany.id + '/products', 201, {
+      ...strangerOptions, body: product('FREE-INDEPENDENT'),
+    });
+    await assertUsage(1, strangerOptions, otherSubscription);
+    await assertUsage(30);
+
+    const runtime = new pg.Client({ connectionString: databaseUrl });
+    await runtime.connect();
+    try {
+      await runtime.query('BEGIN');
+      await runtime.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
+        [stranger.userId, company.id]);
+      assert.equal((await runtime.query('SELECT public.read_company_subscription() AS data')).rows[0].data, null);
+    } finally {
+      await runtime.query('ROLLBACK');
+      await runtime.end();
+    }
+
+    await fixture.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')",
+      [company.id, stranger.userId]);
+    await assertUsage(30, strangerOptions);
+    await request('POST', productsPath, 403, { ...strangerOptions, body: product('FREE-MEMBER') });
+  } finally {
+    await fixture.end();
+  }
+}
+
 await request('GET', '/health/live', 200);
 await request('GET', '/health/ready', 200);
 const cabinet = await fetch(new URL('/', api), { signal: AbortSignal.timeout(5000) });
@@ -1560,10 +1689,11 @@ const publicationCompany = await request('POST', '/v1/companies', 201, {
 });
 await verifyPublication(owner, stranger, publicationCompany.body.id);
 await verifyCatalog(owner, stranger, company.id);
+await verifyFreeSubscription(owner, stranger);
 
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
 await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, buyer receipt confirmation, private order history and notifications');
+console.log('API smoke passed: identity, tenant isolation, buyer receipt confirmation, private order history, notifications and FREE subscriptions');
