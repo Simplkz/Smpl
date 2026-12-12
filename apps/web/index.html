@@ -128,6 +128,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
             <thead><tr><th scope="col">Тариф</th><th scope="col">Начало</th><th scope="col">Окончание</th></tr></thead>
             <tbody id="subscription-periods"></tbody>
           </table>
+          <p class="muted">ID компании для сверки оплаты <code id="subscription-company-id"></code></p>
         </div>
         <p id="subscription-status" class="status" role="status"></p>
       </section>
@@ -246,6 +247,16 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <div class="section-heading"><h2 id="moderation-title">Проверка компаний</h2><button type="button" id="refresh-moderation" class="ghost">Обновить очередь</button></div>
       <div id="review-queue" class="company-list"></div>
       <div id="review-status" class="status" role="status"></div>
+      <form id="subscription-payment-form" class="company-editor" aria-labelledby="subscription-payment-title">
+        <h3 id="subscription-payment-title">Ручная сверка оплаты подписки</h3>
+        <p class="muted">Месячный тариф START. Сверьте перевод по банковской выписке.</p>
+        <label>ID компании <input name="companyId" required pattern="[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}" spellcheck="false"></label>
+        <label>Идентификатор перевода <input name="reference" required maxlength="80" spellcheck="false"></label>
+        <label>Сумма в тенге <input name="amount" required inputmode="decimal" maxlength="21"></label>
+        <label>Дата поступления <input name="receivedOn" type="date" required></label>
+        <div class="actions"><button type="submit">Подтвердить оплату</button></div>
+        <div id="subscription-payment-status" class="status" role="status"></div>
+      </form>
     </section>
   </div>
 </main>
@@ -281,6 +292,8 @@ const catalogStatus = byId('catalog-status');
 const currency = new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT' });
 const localMail = document.documentElement.dataset.localMail === 'true';
 const reviewStatus = byId('review-status');
+const subscriptionPaymentForm = byId('subscription-payment-form');
+const subscriptionPaymentStatus = byId('subscription-payment-status');
 const statusLabels = { draft: 'Черновик', pending: 'На проверке', approved: 'Одобрено', rejected: 'Отклонено' };
 const dateFormat = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeStyle: 'short' });
 let currentUser = null;
@@ -457,6 +470,7 @@ function renderCompanies(companies) {
 function clearSubscriptionSummary() {
   byId('subscription-summary').hidden = true;
   byId('subscription-plan').textContent = '';
+  byId('subscription-company-id').textContent = '';
   byId('subscription-state').textContent = '';
   byId('subscription-usage').textContent = '';
   byId('subscription-help').textContent = '';
@@ -488,6 +502,7 @@ async function loadSubscription() {
     if (!isCurrent()) return;
     const { plan, activeProductLimit, activeProducts, periods } = subscription;
     byId('subscription-plan').textContent = plan;
+    byId('subscription-company-id').textContent = company.id;
     byId('subscription-state').textContent = subscription.status === 'active' ? 'Активна' : 'Неактивна';
     byId('subscription-usage').textContent = orderNumberFormat.format(activeProducts) + ' из ' +
       orderNumberFormat.format(activeProductLimit);
@@ -1118,6 +1133,23 @@ async function loadQueue() {
 }
 
 byId('refresh-moderation').addEventListener('click', (event) => action(event.currentTarget, reviewStatus, loadQueue));
+subscriptionPaymentForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const user = currentUser;
+  const fields = Object.fromEntries(new FormData(subscriptionPaymentForm));
+  void action(event.submitter, subscriptionPaymentStatus, async () => {
+    const money = /^([0-9]{1,18})(?:[,.]([0-9]{1,2}))?$/.exec(fields.amount.trim());
+    if (!money) throw new Error('Укажите сумму в тенге, до двух знаков после запятой.');
+    const amountMinor = String(BigInt(money[1]) * 100n + BigInt((money[2] ?? '').padEnd(2, '0')));
+    const period = await request('/v1/moderation/companies/' +
+      encodeURIComponent(fields.companyId) + '/subscription-payments', 'POST',
+    { reference: fields.reference, receivedOn: fields.receivedOn, amountMinor });
+    if (currentUser !== user) return;
+    subscriptionPaymentForm.reset();
+    status(subscriptionPaymentStatus, 'Оплата подтверждена. ' + period.plan + ' с ' +
+      dateFormat.format(new Date(period.startedAt)) + ' до ' + dateFormat.format(new Date(period.endedAt)) + '.');
+  });
+});
 byId('refresh-verification').addEventListener('click', (event) => action(event.currentTarget, companiesStatus, loadVerification));
 byId('edit-verified-profile').addEventListener('click', () => { if (selectedCompany) edit(selectedCompany); });
 for (const [id, suffix, message] of [
@@ -1168,7 +1200,11 @@ async function loadCompanies() {
 }
 
 function showUser(user) {
-  if (currentUser?.id !== user?.id) closeSubscription();
+  if (currentUser?.id !== user?.id) {
+    closeSubscription();
+    subscriptionPaymentForm.reset();
+    status(subscriptionPaymentStatus);
+  }
   currentUser = user;
   document.dispatchEvent(new CustomEvent('smpl-session-change', { detail: Boolean(user) }));
   byId('auth-guest').hidden = Boolean(user);
