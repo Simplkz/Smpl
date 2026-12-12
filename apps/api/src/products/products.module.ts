@@ -68,6 +68,14 @@ class ProductsController {
     return this.products.list(request.auth.userId, companyId, readProductStatus(status), before ?? null);
   }
 
+  @Get('export.csv')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async exportCatalog(@Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string) {
+    const bytes = await this.products.exportCatalog(request.auth.userId, companyId);
+    return new StreamableFile(bytes, { type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="products.csv"' });
+  }
+
   @Get(':id')
   @Header('Cache-Control', 'no-store')
   get(
