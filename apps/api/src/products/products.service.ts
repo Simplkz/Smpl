@@ -36,6 +36,29 @@ export class ProductsService {
     });
   }
 
+  exportCatalog(userId: string, companyId: string) {
+    return this.inCatalog(userId, companyId, false, async (client) => {
+      const { rows } = await client.query<{
+        sku: string; name: string; description: string; price: string; stock: number; reserved_stock: number;
+        status: ProductStatus; category_slug: string | null;
+      }>(
+        `SELECT sku, name, description, (price_minor::numeric / 100)::numeric(21, 2)::text AS price,
+                stock, reserved_stock, status, category_slug
+         FROM products WHERE company_id = $1 ORDER BY sku`, [companyId],
+      );
+      const header = 'Артикул,Название,Описание,Цена (KZT),Остаток,Резерв,Статус,Категория';
+      const lines = rows.map((row) => [
+        row.sku, row.name, row.description, row.price, String(row.stock), String(row.reserved_stock),
+        row.status === 'active' ? 'Активен' : 'В архиве', row.category_slug ?? '',
+      ].map((value) => {
+        // Quote CSV fields and prevent spreadsheet clients from interpreting product text as formulas.
+        const safe = /^\s*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
+        return '"' + safe.replace(/"/g, '""') + '"';
+      }).join(','));
+      return Buffer.from('\ufeff' + [header, ...lines].join('\r\n') + '\r\n', 'utf8');
+    });
+  }
+
   get(userId: string, companyId: string, id: string) {
     return this.inCatalog(userId, companyId, false, async (client) => {
       const result = await client.query(
@@ -141,7 +164,7 @@ export class ProductsService {
       });
     } catch (error) {
       if (typeof error === 'object' && error && 'code' in error && error.code === 'SM060') {
-        throw new ConflictException('Достигнут лимит активных товаров на тарифе FREE.');
+        throw new ConflictException('Достигнут лимит активных товаров на текущем тарифе.');
       }
       if (typeof error === 'object' && error && 'code' in error && error.code === '23503' &&
           'constraint' in error && error.constraint === 'products_category_fk') {
