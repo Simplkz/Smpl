@@ -119,16 +119,19 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <dl>
             <div><dt>Тариф</dt><dd id="subscription-plan"></dd></div>
             <div><dt>Статус</dt><dd id="subscription-state"></dd></div>
+            <div id="subscription-grace" hidden><dt>Окончание льготного периода</dt><dd id="subscription-grace-end"></dd></div>
             <div><dt>Активные товары</dt><dd id="subscription-usage"></dd></div>
           </dl>
           <progress id="subscription-meter" aria-label="Использование лимита активных товаров"></progress>
           <p id="subscription-help" class="muted"></p>
+          <p id="subscription-sales-status" hidden></p>
           <table class="subscription-periods">
             <caption>История тарифных периодов</caption>
             <thead><tr><th scope="col">Тариф</th><th scope="col">Начало</th><th scope="col">Окончание</th></tr></thead>
             <tbody id="subscription-periods"></tbody>
           </table>
           <p class="muted">ID компании для сверки оплаты <code id="subscription-company-id"></code></p>
+          <p><a id="subscription-export" download="products.csv">Скачать каталог CSV</a></p>
         </div>
         <p id="subscription-status" class="status" role="status"></p>
       </section>
@@ -296,6 +299,12 @@ const subscriptionPaymentForm = byId('subscription-payment-form');
 const subscriptionPaymentStatus = byId('subscription-payment-status');
 const statusLabels = { draft: 'Черновик', pending: 'На проверке', approved: 'Одобрено', rejected: 'Отклонено' };
 const dateFormat = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeStyle: 'short' });
+const subscriptionDeadlineFormat = new Intl.DateTimeFormat('ru-KZ', {
+  dateStyle: 'long', timeStyle: 'medium', timeZone: 'Asia/Oral',
+});
+const subscriptionStateLabels = {
+  active: 'Активна', grace: 'Льготный период', paused: 'Продажи приостановлены', inactive: 'Неактивна',
+};
 let currentUser = null;
 let editing = null;
 let selectedCompany = null;
@@ -472,6 +481,11 @@ function clearSubscriptionSummary() {
   byId('subscription-plan').textContent = '';
   byId('subscription-company-id').textContent = '';
   byId('subscription-state').textContent = '';
+  byId('subscription-grace').hidden = true;
+  byId('subscription-grace-end').textContent = '';
+  byId('subscription-sales-status').hidden = true;
+  byId('subscription-sales-status').textContent = '';
+  byId('subscription-export').removeAttribute('href');
   byId('subscription-usage').textContent = '';
   byId('subscription-help').textContent = '';
   byId('subscription-periods').replaceChildren();
@@ -500,10 +514,20 @@ async function loadSubscription() {
   try {
     const subscription = await request(verificationPath(company) + '/subscription');
     if (!isCurrent()) return;
-    const { plan, activeProductLimit, activeProducts, periods } = subscription;
+    const { plan, activeProductLimit, activeProducts, periods, graceEndsAt } = subscription;
     byId('subscription-plan').textContent = plan;
     byId('subscription-company-id').textContent = company.id;
-    byId('subscription-state').textContent = subscription.status === 'active' ? 'Активна' : 'Неактивна';
+    byId('subscription-state').textContent = subscriptionStateLabels[subscription.status];
+    if (graceEndsAt) {
+      byId('subscription-grace-end').textContent = subscriptionDeadlineFormat.format(new Date(graceEndsAt)) + ' (время Казахстана)';
+      byId('subscription-grace').hidden = false;
+      const sales = byId('subscription-sales-status');
+      sales.textContent = subscription.status === 'grace'
+        ? 'Продажи доступны до окончания льготного периода. Подтвердите оплату, чтобы продолжить приём заказов.'
+        : 'Подтвердите оплату, чтобы возобновить приём заказов. Открытые заказы и выгрузка каталога доступны.';
+      sales.hidden = false;
+    }
+    byId('subscription-export').href = verificationPath(company) + '/products/export.csv';
     byId('subscription-usage').textContent = orderNumberFormat.format(activeProducts) + ' из ' +
       orderNumberFormat.format(activeProductLimit);
     const meter = byId('subscription-meter');

@@ -23,7 +23,8 @@ interface CompanySubscription {
   plan: string;
   activeProductLimit: number;
   activeProducts: number;
-  status: 'active' | 'inactive';
+  status: 'active' | 'grace' | 'paused' | 'inactive';
+  graceEndsAt: string | null;
   periods: Array<{ plan: string; startedAt: string; endedAt: string | null }>;
 }
 

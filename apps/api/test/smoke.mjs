@@ -1778,10 +1778,152 @@ async function verifyManualSubscriptionPayments(owner, stranger) {
     assert.equal((await fixture.query(
       'SELECT count(*)::integer AS count FROM verified_subscription_payments WHERE company_id = $1', [company.id],
     )).rows[0].count, 2);
+    await verifySubscriptionGrace(fixture, other, company, stranger, owner, moderator);
   } finally {
     await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
     await fixture.end();
   }
+}
+
+async function verifySubscriptionGrace(fixture, expiring, healthy, seller, otherSeller, moderator) {
+  const sellerOptions = { cookie: seller.cookie };
+  const buyerOptions = { cookie: moderator.cookie };
+  const companyPath = '/v1/companies/' + expiring.id;
+  const subscription = async () => (await request('GET', companyPath + '/subscription', 200, sellerOptions)).body;
+  const historicalReference = 'GRACE-' + randomUUID().toUpperCase();
+  await fixture.query(
+    "UPDATE company_subscription_periods SET started_at = now() - interval '100 days', ended_at = now() - interval '40 days' " +
+    "WHERE company_id = $1 AND plan_code = 'FREE'", [expiring.id],
+  );
+  await fixture.query(
+    "WITH paid AS (INSERT INTO company_subscription_periods(company_id, plan_code, started_at, ended_at) " +
+    "VALUES ($1, 'START', now() - interval '40 days', now() - interval '1 day') RETURNING started_at) " +
+    "INSERT INTO verified_subscription_payments(reference, company_id, period_start, amount_minor, received_on, recorded_at, recorded_by) " +
+    "SELECT $2, $1, started_at, 690000, '2020-01-01', started_at, $3 FROM paid",
+    [expiring.id, historicalReference, moderator.userId],
+  );
+  const { rows: [boundaries] } = await fixture.query(
+    "SELECT ended_at::text AS ended, ((ended_at AT TIME ZONE 'Asia/Oral' + interval '7 days') " +
+    "AT TIME ZONE 'Asia/Oral')::text AS cutoff FROM company_subscription_periods WHERE company_id = $1 AND plan_code = 'START'",
+    [expiring.id],
+  );
+  const { rows: [statuses] } = await fixture.query(
+    "SELECT (SELECT status FROM company_subscription_state($1, $2::timestamptz - interval '1 microsecond')) AS before_end, " +
+    "(SELECT status FROM company_subscription_state($1, $2::timestamptz)) AS at_end, " +
+    "(SELECT status FROM company_subscription_state($1, $3::timestamptz - interval '1 microsecond')) AS before_cutoff, " +
+    "(SELECT status FROM company_subscription_state($1, $3::timestamptz)) AS at_cutoff",
+    [expiring.id, boundaries.ended, boundaries.cutoff],
+  );
+  assert.deepEqual(statuses, { before_end: 'active', at_end: 'grace', before_cutoff: 'grace', at_cutoff: 'paused' });
+  const grace = await subscription();
+  assert.equal(grace.status, 'grace');
+  assert.equal(grace.plan, 'START');
+  assert.equal(grace.activeProductLimit, 300);
+  assert.equal(Date.parse(grace.graceEndsAt), Date.parse(boundaries.cutoff));
+
+  async function publishAndAddProduct(company, account, sku) {
+    const base = '/v1/companies/' + company.id;
+    const options = { cookie: account.cookie };
+    await request('POST', base + '/verification', 201, { ...options, body: {} });
+    await request('PATCH', '/v1/moderation/company-verifications/' + company.id, 200, {
+      ...buyerOptions, body: { decision: 'approved' },
+    });
+    await request('POST', base + '/storefront/publish', 201, { ...options, body: {} });
+    const { body: product } = await request('POST', base + '/products', 201, {
+      ...options, body: { sku, name: 'Проверка подписки ' + sku, priceMinor: '10001', stock: 5 },
+    });
+    const { rows: [{ public_ref: ref }] } = await fixture.query('SELECT public_ref FROM products WHERE id = $1', [product.id]);
+    return { id: product.id, ref };
+  }
+  const first = await publishAndAddProduct(expiring, seller, 'GRACE-AVAILABLE');
+  const second = await publishAndAddProduct(healthy, otherSeller, 'GRACE-OTHER-SELLER');
+  const { body: archived } = await request('POST', companyPath + '/products', 201, {
+    ...sellerOptions, body: { sku: 'GRACE-ARCHIVED', name: '=1+1', priceMinor: '101', stock: 0 },
+  });
+  await request('PATCH', companyPath + '/products/' + archived.id, 200, {
+    ...sellerOptions, body: { status: 'archived' },
+  });
+
+  const add = (ref, expected = 201) => request('POST', '/v1/cart/items', expected, {
+    ...buyerOptions, body: { productRef: ref, quantity: 1 },
+  });
+  const quote = async () => (await request('GET', '/v1/cart', 200, buyerOptions)).body.groups.flatMap(
+    ({ items }) => items.map(({ id, quantity, priceMinor }) => ({ id, quantity, priceMinor })),
+  );
+  const place = (key, items, expected = 200) => request('POST', '/v1/cart/checkout', expected, {
+    ...buyerOptions, body: { items }, extraHeaders: { 'Idempotency-Key': key },
+  });
+  await add(first.ref);
+  const originalQuote = await quote();
+  const originalKey = randomUUID();
+  const { body: original } = await place(originalKey, originalQuote);
+  const [order] = original.orders;
+  assert.equal(order.status, 'reserved');
+
+  await add(first.ref);
+  await add(second.ref);
+  const mixed = await quote();
+  const mixedKey = randomUUID();
+  const counts = async () => (await fixture.query(
+    "SELECT (SELECT count(*)::int FROM buyer_orders WHERE buyer_id = $1) AS orders, " +
+    "(SELECT count(*)::int FROM cart_checkouts WHERE buyer_id = $1) AS checkouts, " +
+    "(SELECT sum(reserved_stock)::int FROM products WHERE id = ANY($2::uuid[])) AS reserved",
+    [moderator.userId, [first.id, second.id]],
+  )).rows[0];
+  const beforePause = await counts();
+  await fixture.query(
+    "UPDATE company_subscription_periods SET ended_at = now() - interval '8 days' " +
+    "WHERE company_id = $1 AND plan_code = 'START'", [expiring.id],
+  );
+  const paused = await subscription();
+  assert.equal(paused.status, 'paused');
+  assert.ok(Date.parse(paused.graceEndsAt) < Date.now());
+  assert.equal((await request('GET', '/v1/catalog?q=GRACE-AVAILABLE', 200)).body.items[0].inStock, false);
+  assert.deepEqual((await request('GET', '/v1/catalog?q=GRACE-AVAILABLE&availability=in-stock', 200)).body.items, []);
+  await add(first.ref, 409);
+  assert.match((await place(mixedKey, mixed, 409)).body.message, /приостановил приём/);
+  assert.deepEqual(await counts(), beforePause);
+  assert.deepEqual(await quote(), mixed);
+  assert.deepEqual((await place(originalKey, originalQuote)).body, original);
+
+  await request('GET', companyPath + '/products/' + first.id, 200, sellerOptions);
+  const exportPath = companyPath + '/products/export.csv';
+  await request('GET', exportPath, 401);
+  await request('GET', exportPath, 404, { cookie: otherSeller.cookie });
+  const csv = await fetch(new URL(exportPath, api), { headers: { Cookie: seller.cookie } });
+  assert.equal(csv.status, 200);
+  assert.match(csv.headers.get('content-disposition'), /attachment/);
+  assert.match(csv.headers.get('cache-control'), /no-store/);
+  const data = await csv.text();
+  assert.match(data, /"GRACE-AVAILABLE".*"100\.01"/);
+  assert.match(data, /"GRACE-ARCHIVED","'=1\+1".*"В архиве"/);
+  assert.doesNotMatch(data, /GRACE-OTHER-SELLER/);
+
+  const orderPath = companyPath + '/orders/' + order.id;
+  await request('GET', orderPath, 200, sellerOptions);
+  await request('PATCH', orderPath, 200, { ...sellerOptions, body: { status: 'confirmed' } });
+  await request('PUT', companyPath + '/bank-details', 200, {
+    ...sellerOptions, body: { bankName: 'Тестовый банк', iban: testIban('9990000000000001'), bic: 'TSTAKZ22' },
+  });
+  await request('POST', orderPath + '/invoice', 200, { ...sellerOptions, body: {} });
+  await request('POST', orderPath + '/payment', 200, {
+    ...sellerOptions, body: { reference: historicalReference, amountMinor: order.totalMinor, receivedOn: '2020-01-01' },
+  });
+  await request('PATCH', orderPath, 200, { ...sellerOptions, body: { status: 'shipped' } });
+  const done = await request('POST', '/v1/cart/checkouts/' + original.id + '/orders/' + order.id + '/receipt', 200, {
+    ...buyerOptions, body: {},
+  });
+  assert.equal(done.body.orders[0].status, 'completed');
+
+  const { body: reactivated } = await request('POST', '/v1/moderation/companies/' + expiring.id + '/subscription-payments', 200, {
+    ...buyerOptions, body: { reference: historicalReference + '-NEW', amountMinor: '690000', receivedOn: '2020-01-01' },
+  });
+  const active = await subscription();
+  assert.equal(active.status, 'active');
+  assert.equal(active.graceEndsAt, null);
+  assert.deepEqual(active.periods[0], reactivated);
+  assert.equal((await request('GET', '/v1/catalog?q=GRACE-AVAILABLE', 200)).body.items[0].inStock, true);
+  assert.equal((await place(mixedKey, mixed)).body.orders.length, 2);
 }
 
 await request('GET', '/health/live', 200);
@@ -1791,6 +1933,7 @@ assert.equal(cabinet.status, 200);
 const cabinetHtml = await cabinet.text();
 assert.match(cabinetHtml, /Кабинет компании/);
 assert.match(cabinetHtml, /История тарифных периодов/);
+assert.match(cabinetHtml, /Окончание льготного периода/);
 await request('GET', '/v1/companies', 401);
 
 const owner = await createAccount('owner');
@@ -1852,4 +1995,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, orders, notifications and manual subscription payments');
+console.log('API smoke passed: identity, tenant isolation, orders, notifications, subscription payments and grace periods');
