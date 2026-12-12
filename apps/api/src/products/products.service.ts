@@ -140,6 +140,9 @@ export class ProductsService {
         return operation(client);
       });
     } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error && error.code === 'SM060') {
+        throw new ConflictException('Достигнут лимит активных товаров на тарифе FREE.');
+      }
       if (typeof error === 'object' && error && 'code' in error && error.code === '23503' &&
           'constraint' in error && error.constraint === 'products_category_fk') {
         throw new BadRequestException('Выберите категорию из списка.');

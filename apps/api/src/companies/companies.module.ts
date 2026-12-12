@@ -89,6 +89,12 @@ class CompaniesController {
     return this.companies.get(request.auth.userId, id);
   }
 
+  @Get(':id/subscription')
+  @Header('Cache-Control', 'no-store, private')
+  subscription(@Req() request: AuthenticatedRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string) {
+    return this.companies.subscription(request.auth.userId, id);
+  }
+
   @Patch(':id')
   @Header('Cache-Control', 'no-store')
   update(

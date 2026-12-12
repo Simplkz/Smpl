@@ -50,6 +50,12 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .company-row strong,.company-row small{display:block;overflow-wrap:anywhere}
 .company-row small{color:var(--quiet);margin-top:3px}
 .company-editor{padding-top:17px;margin-top:18px;border-top:1px solid var(--line)}
+.subscription-summary{display:grid;gap:10px}
+.subscription-summary dl{display:flex;flex-wrap:wrap;gap:12px 28px;margin:0}
+.subscription-summary dt{color:var(--quiet);font-size:13px}
+.subscription-summary dd{margin:3px 0 0;font-size:18px;font-weight:700}
+.subscription-summary progress{width:100%;height:12px;accent-color:var(--blue)}
+.subscription-summary p{margin:0}
 .review-card{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .review-card p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -99,6 +105,22 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <div class="section-heading"><h2 id="company-title">Мои компании</h2><button type="button" id="new-company" hidden>Добавить компанию</button></div>
       <p id="companies-empty" class="empty">Войдите в учётную запись, чтобы управлять компаниями.</p>
       <ul id="companies" class="company-list" hidden></ul>
+      <section id="company-subscription" class="company-editor" aria-labelledby="subscription-title" hidden>
+        <div class="section-heading">
+          <h3 id="subscription-title">Подписка</h3>
+          <button id="refresh-subscription" type="button" class="ghost">Обновить подписку</button>
+        </div>
+        <p id="subscription-company" class="muted"></p>
+        <div id="subscription-summary" class="subscription-summary" hidden>
+          <dl>
+            <div><dt>Тариф</dt><dd id="subscription-plan"></dd></div>
+            <div><dt>Активные товары</dt><dd id="subscription-usage"></dd></div>
+          </dl>
+          <progress id="subscription-meter" aria-label="Использование лимита активных товаров"></progress>
+          <p id="subscription-help" class="muted"></p>
+        </div>
+        <p id="subscription-status" class="status" role="status"></p>
+      </section>
       <section id="verification" class="company-editor" aria-labelledby="verification-title" hidden>
         <h3 id="verification-title"></h3>
         <p id="verification-state" class="muted"></p>
@@ -224,6 +246,8 @@ const authStatus = byId('auth-status');
 const companiesStatus = byId('companies-status');
 const authTabs = [...document.querySelectorAll('[data-panel]')];
 const companyForm = byId('company-form');
+const subscriptionPanel = byId('company-subscription');
+const subscriptionStatus = byId('subscription-status');
 const bankForm = byId('bank-details-form');
 const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
@@ -252,6 +276,8 @@ const dateFormat = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeS
 let currentUser = null;
 let editing = null;
 let selectedCompany = null;
+let subscriptionCompany = null;
+let subscriptionRevision = 0;
 let catalogCompany = null;
 let orderCompany = null;
 let openOrderId = null;
@@ -331,6 +357,7 @@ async function action(button, target, run) {
 }
 
 function edit(company = null) {
+  if (subscriptionCompany?.id !== company?.id) closeSubscription();
   selectedCompany = null;
   closeBankDetails();
   byId('verification').hidden = true;
@@ -371,6 +398,7 @@ function renderCompanies(companies) {
     button.className = 'ghost';
     button.textContent = 'Проверка и витрина';
     button.addEventListener('click', () => action(button, companiesStatus, async () => {
+      if (subscriptionCompany?.id !== company.id) closeSubscription();
       companyForm.hidden = true;
       selectedCompany = company;
       closeBankDetails();
@@ -382,6 +410,7 @@ function renderCompanies(companies) {
     catalogButton.className = 'ghost';
     catalogButton.textContent = 'Товары';
     catalogButton.addEventListener('click', () => action(catalogButton, catalogStatus, async () => {
+      if (subscriptionCompany?.id !== company.id) closeSubscription();
       catalogCompany = company;
       byId('catalog').hidden = false;
       byId('catalog-company').textContent = company.legalName;
@@ -397,11 +426,75 @@ function renderCompanies(companies) {
     ordersButton.className = 'ghost';
     ordersButton.textContent = 'Заказы';
     ordersButton.addEventListener('click', () => action(ordersButton, orderStatus, () => openCompanyOrders(company)));
-    actions.append(button, catalogButton, ordersButton);
+    const subscriptionButton = document.createElement('button');
+    subscriptionButton.type = 'button';
+    subscriptionButton.className = 'ghost';
+    subscriptionButton.textContent = 'Подписка';
+    subscriptionButton.setAttribute('aria-controls', 'company-subscription');
+    subscriptionButton.addEventListener('click', () => {
+      subscriptionCompany = company;
+      subscriptionPanel.hidden = false;
+      byId('subscription-company').textContent = company.legalName;
+      void loadSubscription();
+      subscriptionPanel.scrollIntoView({ block: 'nearest' });
+    });
+    actions.append(button, catalogButton, ordersButton, subscriptionButton);
     row.append(actions);
     list.append(row);
   }
 }
+
+function clearSubscriptionSummary() {
+  byId('subscription-summary').hidden = true;
+  byId('subscription-plan').textContent = '';
+  byId('subscription-usage').textContent = '';
+  byId('subscription-help').textContent = '';
+  const meter = byId('subscription-meter');
+  meter.removeAttribute('max');
+  meter.removeAttribute('value');
+}
+
+function closeSubscription() {
+  subscriptionCompany = null;
+  subscriptionRevision++;
+  subscriptionPanel.hidden = true;
+  byId('subscription-company').textContent = '';
+  clearSubscriptionSummary();
+  status(subscriptionStatus);
+}
+
+async function loadSubscription() {
+  const company = subscriptionCompany;
+  const user = currentUser;
+  if (!company || !user) return;
+  const revision = ++subscriptionRevision;
+  const isCurrent = () => currentUser === user && subscriptionCompany === company && subscriptionRevision === revision;
+  clearSubscriptionSummary();
+  status(subscriptionStatus, 'Загружаем подписку…');
+  try {
+    const { plan, activeProductLimit, activeProducts } = await request(verificationPath(company) + '/subscription');
+    if (!isCurrent()) return;
+    byId('subscription-plan').textContent = plan;
+    byId('subscription-usage').textContent = orderNumberFormat.format(activeProducts) + ' из ' +
+      orderNumberFormat.format(activeProductLimit);
+    const meter = byId('subscription-meter');
+    meter.max = activeProductLimit;
+    meter.value = Math.min(activeProducts, activeProductLimit);
+    byId('subscription-help').textContent = activeProducts >= activeProductLimit
+      ? 'Лимит исчерпан. Перенесите активные товары в архив, чтобы освободить место.'
+      : 'Каждый активный товар занимает одно место. Архивирование освобождает место.';
+    byId('subscription-summary').hidden = false;
+    status(subscriptionStatus);
+  } catch (error) {
+    if (isCurrent()) status(subscriptionStatus, error.message, true);
+  }
+}
+
+function refreshSubscriptionFor(company) {
+  if (subscriptionCompany?.id === company.id) void loadSubscription();
+}
+
+byId('refresh-subscription').addEventListener('click', () => void loadSubscription());
 
 function orderElement(tag, text, className) {
   const node = document.createElement(tag);
@@ -424,6 +517,7 @@ function ordersPath(company, id) {
 }
 
 async function openCompanyOrders(company) {
+  if (subscriptionCompany?.id !== company.id) closeSubscription();
   orderCompany = company;
   openOrderId = null;
   byId('seller-orders').hidden = false;
@@ -733,6 +827,7 @@ byId('commit-import').addEventListener('click', (event) => {
   void action(event.currentTarget, importStatus, async () => {
     const { company, file, digest } = preview;
     const { created, skipped } = await request(catalogPath(company) + '/import/commit', 'POST', { file, digest });
+    refreshSubscriptionFor(company);
     if (checkedImport !== preview) return;
     clearImport();
     importForm.reset();
@@ -768,6 +863,7 @@ function productRow(company, product) {
     archive.textContent = active ? 'В архив' : 'Восстановить';
     archive.addEventListener('click', () => action(archive, catalogStatus, async () => {
       await request(catalogPath(company, product.id), 'PATCH', { status: active ? 'archived' : 'active' });
+      refreshSubscriptionFor(company);
       if (catalogCompany !== company) return;
       if (editingProduct === product.id) productForm.hidden = true;
       await loadCatalog();
@@ -863,9 +959,12 @@ productForm.addEventListener('submit', (event) => {
         categorySlug: fields.categorySlug === undefined ? undefined : fields.categorySlug || null,
       });
     } catch (error) {
-      if (error.status === 409) throw new Error('Такой артикул уже есть в этой компании.');
+      if (error.status === 409 && error.message === 'A product with this SKU already exists in the company') {
+        throw new Error('Такой артикул уже есть в этой компании.');
+      }
       throw error;
     }
+    if (!id) refreshSubscriptionFor(company);
     if (catalogCompany !== company) return;
     productForm.hidden = true;
     if (!id) byId('catalog-filter').value = 'active';
@@ -1017,6 +1116,16 @@ async function loadCompanies() {
   const user = currentUser;
   const { items } = await request('/v1/companies');
   if (!user || currentUser !== user) return;
+  if (subscriptionCompany) {
+    const company = items.find(({ id }) => id === subscriptionCompany.id);
+    if (company) {
+      subscriptionCompany = company;
+      byId('subscription-company').textContent = company.legalName;
+      void loadSubscription();
+    } else {
+      closeSubscription();
+    }
+  }
   renderCompanies(items);
   const params = new URLSearchParams(location.search);
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -1038,6 +1147,7 @@ async function loadCompanies() {
 }
 
 function showUser(user) {
+  if (currentUser?.id !== user?.id) closeSubscription();
   currentUser = user;
   document.dispatchEvent(new CustomEvent('smpl-session-change', { detail: Boolean(user) }));
   byId('auth-guest').hidden = Boolean(user);

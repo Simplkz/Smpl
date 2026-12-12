@@ -19,6 +19,12 @@ interface CompanyView {
   role: 'owner' | 'member';
 }
 
+interface CompanySubscription {
+  plan: string;
+  activeProductLimit: number;
+  activeProducts: number;
+}
+
 const selectCompanies = `
   SELECT c.id,
     c.legal_name AS "legalName",
@@ -61,6 +67,16 @@ export class CompaniesService {
 
   async get(userId: string, id: string) {
     return this.inCompanyContext(userId, id, (client) => this.findCompany(client, userId, id));
+  }
+
+  subscription(userId: string, id: string) {
+    return this.inCompanyContext(userId, id, async (client) => {
+      const { rows: [{ data }] } = await client.query<{ data: CompanySubscription | null }>(
+        'SELECT public.read_company_subscription() AS data',
+      );
+      if (!data) throw new NotFoundException('Компания не найдена.');
+      return data;
+    });
   }
 
   async update(userId: string, id: string, input: CompanyChanges) {
