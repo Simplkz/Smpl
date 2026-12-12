@@ -1,8 +1,9 @@
 import {
-  ConflictException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
+import type { readPayment } from '../payment-input';
 
 type Status = 'draft' | 'pending' | 'approved' | 'rejected';
 export type Decision = 'approved' | 'rejected';
@@ -52,6 +53,33 @@ export class VerificationService {
     return this.inContext(userId, '', false, async (client) => ({
       canModerate: await this.isModerator(client),
     }));
+  }
+
+  async verifySubscriptionPayment(userId: string, companyId: string, payment: ReturnType<typeof readPayment>) {
+    try {
+      return await this.database.withCompanyContext(userId, companyId, async (client) => {
+        const { rows: [{ data }] } = await client.query(
+          'SELECT public.verify_company_subscription_payment($1, $2, $3) AS data',
+          [payment.reference, payment.amountMinor, payment.receivedOn],
+        );
+        return data;
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error) {
+        switch (error.code) {
+          case 'SM071': throw new ForbiddenException('Оплату может подтвердить модератор, который не состоит в компании.');
+          case 'SM072': throw new NotFoundException('Компания не найдена.');
+          case 'SM073': throw new ConflictException('Перевод уже сверён с другими данными.');
+          case 'SM074': throw new BadRequestException('Дата поступления не может быть в будущем.');
+          case 'SM075': throw new ConflictException('Сумма должна совпадать с месячной стоимостью тарифа START.');
+          case '23505':
+            if ('constraint' in error && error.constraint === 'verified_subscription_payments_pkey') {
+              throw new ConflictException('Перевод уже сверён с другими данными.');
+            }
+        }
+      }
+      throw error;
+    }
   }
 
   queue(userId: string, status: Exclude<Status, 'draft'>) {
