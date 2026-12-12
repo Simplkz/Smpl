@@ -1,10 +1,11 @@
 import {
-  BadRequestException, Body, Controller, Get, Header, Module, Param,
+  BadRequestException, Body, Controller, Get, Header, HttpCode, Module, Param,
   ParseUUIDPipe, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database';
+import { readPayment } from '../payment-input';
 import { VerificationService } from './verification.service';
 
 @Controller('v1/companies/:id')
@@ -40,6 +41,17 @@ class ModerationController {
   @Header('Cache-Control', 'no-store')
   access(@Req() request: AuthenticatedRequest) {
     return this.verification.access(request.auth.userId);
+  }
+
+  @Post('companies/:id/subscription-payments')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  verifySubscriptionPayment(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() body: unknown,
+  ) {
+    return this.verification.verifySubscriptionPayment(request.auth.userId, id, readPayment(body));
   }
 
   @Get('company-verifications')
