@@ -101,8 +101,9 @@ function catalogPage(
         ${filters.q ? '<p>Запрос «' + escape(filters.q) + '»</p>' : ''}
       </div>
       <div class="catalog-layout">
+        <details class="filter-panel">
+        <summary id="filter-title">Фильтры и сортировка${selectedCategory ? ' · ' + escape(selectedCategory.name) : ''}</summary>
         <form class="filters catalog-filters" action="/catalog" method="get" aria-labelledby="filter-title">
-          <${itemHeadingTag} class="filter-title" id="filter-title">Фильтры</${itemHeadingTag}>
           ${filters.q ? '<input type="hidden" name="q" value="' + escape(filters.q) + '">' : ''}
           <label>Сортировка <select name="sort">
             ${Object.entries(catalogSortLabels).map(([value, label]) => '<option value="' + escape(value) + '"' +
@@ -126,8 +127,11 @@ function catalogPage(
             <option value="out-of-stock"${filters.availability === 'out-of-stock' ? ' selected' : ''}>Нет в наличии</option>
           </select></label>
           <button class="primary" type="submit">Применить</button>
-          ${search.size ? '<a class="reset-filters" href="/catalog">Сбросить поиск и фильтры</a>' : ''}
+          ${[...search.keys()].some((key) => key !== 'q') ? '<a class="reset-filters" href="' +
+            (filters.q ? '/catalog?' + escape(new URLSearchParams({ q: filters.q }).toString()) : '/catalog') +
+            '">Сбросить фильтры</a>' : ''}
         </form>
+        </details>
         <div class="catalog-items">
           ${error ? '<p class="empty-state" role="alert">' + escape(error) + '</p>' : data.items.length ? renderProductCards(data.items, itemHeadingTag) : `
             <div class="empty-state">
