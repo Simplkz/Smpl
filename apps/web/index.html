@@ -463,17 +463,19 @@ function renderCompanies(companies) {
     subscriptionButton.className = 'ghost';
     subscriptionButton.textContent = 'Подписка';
     subscriptionButton.setAttribute('aria-controls', 'company-subscription');
-    subscriptionButton.addEventListener('click', () => {
-      subscriptionCompany = company;
-      subscriptionPanel.hidden = false;
-      byId('subscription-company').textContent = company.legalName;
-      void loadSubscription();
-      subscriptionPanel.scrollIntoView({ block: 'nearest' });
-    });
+    subscriptionButton.addEventListener('click', () => openCompanySubscription(company));
     actions.append(button, catalogButton, ordersButton, subscriptionButton);
     row.append(actions);
     list.append(row);
   }
+}
+
+function openCompanySubscription(company) {
+  subscriptionCompany = company;
+  subscriptionPanel.hidden = false;
+  byId('subscription-company').textContent = company.legalName;
+  void loadSubscription();
+  subscriptionPanel.scrollIntoView({ block: 'nearest' });
 }
 
 function clearSubscriptionSummary() {
@@ -1207,6 +1209,13 @@ async function loadCompanies() {
   const params = new URLSearchParams(location.search);
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const company = items.find(({ id }) => id === params.get('company'));
+  if (company && params.get('subscription') === '1') {
+    params.delete('company');
+    params.delete('subscription');
+    history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+    openCompanySubscription(company);
+    return;
+  }
   const order = params.get('order') ?? '';
   if (!company || !uuid.test(order)) return;
   params.delete('company');
