@@ -58,7 +58,7 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .subscription-summary dd{margin:3px 0 0;font-size:18px;font-weight:700}
 .subscription-summary progress{width:100%;height:12px;accent-color:var(--blue)}
 .subscription-summary p{margin:0}
-.subscription-periods{width:100%;border-collapse:collapse;text-align:left}
+.subscription-periods{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;overflow-wrap:anywhere}
 .subscription-periods caption{text-align:left;font-weight:700;margin-bottom:6px}
 .subscription-periods th,.subscription-periods td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .subscription-periods th:last-child,.subscription-periods td:last-child{padding-right:0}
@@ -716,16 +716,36 @@ function renderOrder(company, order) {
   renderOrderPayment(detail, company, order);
   const options = sellerOrderActions[order.status];
   if (company.role === 'owner' && options) {
+    const deliveryMethod = orderElement('input');
+    const trackingNumber = orderElement('input');
+    if (order.status === 'paid') {
+      deliveryMethod.maxLength = 80;
+      trackingNumber.maxLength = 64;
+      trackingNumber.autocapitalize = 'off';
+      const methodLabel = orderElement('label', 'Способ доставки');
+      const trackingLabel = orderElement('label', 'Трек-номер, если есть');
+      methodLabel.append(deliveryMethod);
+      trackingLabel.append(trackingNumber);
+      detail.append(methodLabel, trackingLabel);
+    }
     const buttons = orderElement('div', '', 'actions');
     for (const [next, label] of options) {
       const button = orderElement('button', label, next === 'cancelled' ? 'ghost' : '');
       button.type = 'button';
       button.addEventListener('click', () => {
+        const shipment = next === 'shipped' ? {
+          deliveryMethod: deliveryMethod.value.trim(), trackingNumber: trackingNumber.value.trim() || null,
+        } : {};
+        if (next === 'shipped' && !shipment.deliveryMethod) {
+          status(orderStatus, 'Укажите способ доставки.', true);
+          deliveryMethod.focus();
+          return;
+        }
         if (next === 'cancelled' && !window.confirm('Отменить заказ и вернуть зарезервированные товары в доступный остаток?')) return;
         if (next === 'shipped' && !window.confirm('Отметить заказ отгруженным и списать зарезервированный товар со склада?')) return;
         for (const control of buttons.children) control.disabled = true;
         void action(button, orderStatus, async () => {
-          const updated = await request(ordersPath(company, order.id), 'PATCH', { status: next });
+          const updated = await request(ordersPath(company, order.id), 'PATCH', { status: next, ...shipment });
           if (orderCompany !== company) return;
           if (openOrderId === order.id) renderOrder(company, updated);
           await loadOrders();
