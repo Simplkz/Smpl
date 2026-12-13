@@ -171,6 +171,14 @@ button:disabled { opacity: .65; cursor: wait; }
 .buyer-order-state[data-status="cancelled"] { background: #f9e9e5; color: #843a2b; }
 .buyer-order-total { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .buyer-order-detail-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.buyer-order-title ~ h3 { margin-top: 1.15rem; }
+.order-progress { list-style: none; padding: 0; margin: .6rem 0 1rem; }
+.order-progress li { position: relative; display: grid; gap: .2rem; padding: .45rem .7rem .6rem 1.25rem; margin-left: .4rem; border-left: 2px solid var(--line); color: var(--muted); }
+.order-progress li::before { content: ""; position: absolute; top: .8rem; left: -.39rem; width: .65rem; height: .65rem; border: 2px solid var(--field-line); border-radius: 50%; background: white; }
+.order-progress [data-phase="done"]::before { border-color: var(--green); background: var(--green); }
+.order-progress [data-phase="current"] { background: #e7eee7; color: var(--green-dark); border-radius: 0 .55rem .55rem 0; }
+.order-progress [data-phase="current"]::before { border-color: var(--green-dark); background: var(--gold); }
+.order-progress time { font-size: .85rem; }
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
 .footer-inner { padding-block: 1.5rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
 
@@ -189,6 +197,7 @@ button:disabled { opacity: .65; cursor: wait; }
 }
 
 @media (max-width: 510px) {
+  .order-receipt-action { width: 100%; min-height: 2.75rem; }
   .buyer-order-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
   .buyer-order-filters label:first-child, .buyer-order-filters button { grid-column: 1 / -1; }
   .buyer-order-detail-link { min-height: 2.75rem; }
