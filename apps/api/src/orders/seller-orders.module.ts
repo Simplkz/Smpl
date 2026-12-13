@@ -7,7 +7,7 @@ import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 import { readPayment } from '../payment-input';
-import { readOrderStatusFilter, type OrderStatus } from './order-status';
+import { readDate, readOrderStatusFilter, type OrderStatus } from './order-status';
 
 type OrderAction = 'confirmed' | 'cancelled' | 'shipped';
 
@@ -19,6 +19,13 @@ class SellerOrdersService {
     return this.inCompany(userId, company, async (client) => {
       const result = await client.query('SELECT public.list_seller_orders($1, $2) AS data', [status, before]);
       return result.rows[0].data;
+    });
+  }
+
+  report(userId: string, company: string, from: string, to: string) {
+    return this.inCompany(userId, company, async (client) => {
+      const { rows: [{ data }] } = await client.query('SELECT public.read_seller_order_report($1, $2) AS data', [from, to]);
+      return data;
     });
   }
 
@@ -100,6 +107,20 @@ class SellerOrdersController {
     @Query('status') status: unknown, @Query('before', new ParseUUIDPipe({ optional: true })) before?: string,
   ) {
     return this.orders.list(request.auth.userId, company, readOrderStatusFilter(status), before ?? null);
+  }
+
+  @Get('report')
+  @Header('Cache-Control', 'no-store, private')
+  report(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
+    @Query('from') rawFrom: unknown, @Query('to') rawTo: unknown,
+  ) {
+    const from = readDate(rawFrom);
+    const to = readDate(rawTo);
+    if (!from || !to || from > to) {
+      throw new BadRequestException('Укажите начало и окончание периода в правильном порядке.');
+    }
+    return this.orders.report(request.auth.userId, company, from, to);
   }
 
   @Get(':id')

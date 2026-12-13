@@ -39,6 +39,7 @@ const requiredMigrations = [
   '029_subscription_notifications.sql',
   '030_subscription_payment_history.sql',
   '031_order_delivery.sql',
+  '032_seller_order_report.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');

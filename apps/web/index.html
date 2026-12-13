@@ -62,6 +62,13 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .subscription-periods caption{text-align:left;font-weight:700;margin-bottom:6px}
 .subscription-periods th,.subscription-periods td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .subscription-periods th:last-child,.subscription-periods td:last-child{padding-right:0}
+.order-report{margin:0 0 14px;padding:10px;border:1px solid var(--line);border-radius:10px}
+.order-report summary{cursor:pointer;font-weight:700}
+.order-report form{margin-top:10px}
+.order-report-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.order-report-result{overflow-wrap:anywhere}
+.order-report-result dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;margin:0}
+.order-report-result dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .review-card{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .review-card p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
 textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px solid var(--line);border-radius:8px;padding:8px}
@@ -239,6 +246,18 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <button id="refresh-orders" class="ghost" type="button">Обновить заказы</button>
       </div>
       <p id="order-company" class="muted"></p>
+      <details class="order-report">
+        <summary>Отчёт по заказам</summary>
+        <form id="order-report-form">
+          <div class="order-report-dates">
+            <label>Дата с<input name="from" type="date" required></label>
+            <label>Дата по<input name="to" type="date" required></label>
+          </div>
+          <button type="submit">Показать отчёт</button>
+        </form>
+        <div id="order-report-result" class="order-report-result"></div>
+        <p id="order-report-status" class="status" role="status"></p>
+      </details>
       <label>Статус заказа
         <select id="order-filter">
           <option value="">Все заказы</option>
@@ -617,10 +636,47 @@ async function openCompanyOrders(company) {
   openOrderId = null;
   byId('seller-orders').hidden = false;
   byId('order-company').textContent = company.legalName;
+  byId('order-report-result').replaceChildren();
+  status(byId('order-report-status'));
+  const reportForm = byId('order-report-form');
+  if (!reportForm.elements.to.value) {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Oral', dateStyle: 'short' }).format(new Date());
+    const start = new Date(today + 'T00:00:00Z');
+    start.setUTCDate(start.getUTCDate() - 29);
+    reportForm.elements.from.value = start.toISOString().slice(0, 10);
+    reportForm.elements.to.value = today;
+  }
   byId('order-filter').value = '';
   byId('order-detail').hidden = true;
   await loadOrders();
 }
+
+byId('order-report-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const company = orderCompany;
+  if (!company) return;
+  const user = currentUser;
+  const fields = new URLSearchParams(new FormData(event.currentTarget));
+  const message = byId('order-report-status');
+  const output = byId('order-report-result');
+  output.replaceChildren();
+  void action(event.submitter, message, async () => {
+    try {
+      const report = await request(ordersPath(company) + '/report?' + fields);
+      if (orderCompany !== company || currentUser !== user) return;
+      const list = orderElement('dl');
+      for (const [key, label] of Object.entries(orderStatusLabel)) {
+        list.append(orderElement('dt', label),
+          orderElement('dd', orderNumberFormat.format(BigInt(report.counts[key] ?? '0'))));
+      }
+      output.append(orderElement('p', 'Созданные за период заказы по текущему статусу'), list,
+        orderElement('p', 'Сумма заказов, завершённых за период'),
+        orderElement('strong', orderMoney(report.completedTotalMinor)));
+    } catch (error) {
+      if (orderCompany === company && currentUser === user) status(message, error.message, true);
+    }
+  });
+});
 
 async function openSellerOrder(company, id) {
   openOrderId = id;

@@ -5,21 +5,9 @@ import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 import { renderPublicPage } from '../storefronts/storefront-page';
-import { readOrderStatusFilter } from './order-status';
+import { readDate, readOrderStatusFilter } from './order-status';
 
 const buyerOrdersScript = readFileSync(join(__dirname, '../../../web/buyer-orders.js'), 'utf8');
-
-function readDate(value: unknown) {
-  if (value === undefined) return null;
-  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) {
-    throw new BadRequestException('Укажите дату в формате YYYY-MM-DD.');
-  }
-  const parsed = new Date(value + 'T00:00:00Z');
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
-    throw new BadRequestException('Выберите существующую календарную дату.');
-  }
-  return value;
-}
 
 @Controller()
 class BuyerOrdersPageController {

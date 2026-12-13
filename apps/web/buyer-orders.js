@@ -171,7 +171,21 @@
       const shipment = node('dl', '', 'order-delivery');
       shipment.append(node('dt', 'Способ доставки'), node('dd', order.delivery.method));
       if (order.delivery.trackingNumber) {
-        shipment.append(node('dt', 'Трек-номер'), node('dd', order.delivery.trackingNumber, 'tracking-number'));
+        const tracking = node('dd');
+        const copy = node('button', 'Скопировать трек-номер', 'secondary');
+        copy.type = 'button';
+        const feedback = node('div', '', 'buyer-order-meta');
+        feedback.setAttribute('role', 'status');
+        copy.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(order.delivery.trackingNumber);
+            feedback.textContent = 'Трек-номер скопирован.';
+          } catch {
+            feedback.textContent = 'Не удалось скопировать. Выделите трек-номер вручную.';
+          }
+        });
+        tracking.append(node('div', order.delivery.trackingNumber, 'tracking-number'), copy, feedback);
+        shipment.append(node('dt', 'Трек-номер'), tracking);
       }
       details.append(shipment);
     }

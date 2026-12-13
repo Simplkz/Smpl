@@ -1381,6 +1381,18 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.deepEqual(completed.history.map(({ to }) => to), ['reserved', 'confirmed', 'paid', 'shipped', 'completed']);
   assert.equal(completed.history.at(-1).from, 'shipped');
   assert.equal(completed.history.at(-1).actor, 'buyer');
+  const reportDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Oral' })
+    .format(new Date(completed.history.at(-1).at));
+  const reportPath = firstList + '/report?from=2020-01-01&to=' + reportDate;
+  await request('GET', reportPath, 401);
+  await request('GET', reportPath, 404, stranger);
+  const report = (await request('GET', reportPath, 200, owner)).body;
+  assert.equal(report.counts.completed, '1');
+  assert.equal(report.completedTotalMinor, first.totalMinor);
+  assert.deepEqual((await request('GET', reportPath, 200, member)).body, report);
+  assert.deepEqual((await request('GET', firstList + '/report?from=2020-01-01&to=2020-01-01', 200, owner)).body,
+    { counts: {}, completedTotalMinor: '0' });
+  await request('GET', firstList + '/report?from=2020-02-30&to=' + reportDate, 400, owner);
   const identity = await request('GET', '/v1/auth/me', 200, buyer);
   const { rows: receiptEvents } = await fixture.query(
     "SELECT actor_id, actor_kind FROM seller_order_events WHERE order_id = $1 AND to_status = 'completed'", [first.id],
