@@ -182,6 +182,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .order-delivery { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .4rem .75rem; padding: .75rem; border-radius: var(--radius); background: #eef3ed; }
 .order-delivery dd { margin: 0; overflow-wrap: anywhere; }
 .order-delivery .tracking-number { font-family: ui-monospace, monospace; }
+.order-delivery .secondary { margin-top: .4rem; min-height: 2.75rem; max-width: 100%; text-align: left; }
+.order-delivery [role="status"]:not(:empty) { margin-top: .25rem; }
 .cart-total, .buyer-order-total, .product-detail-price { overflow-wrap: anywhere; }
 .site-footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .86rem; }
 .footer-inner { padding-block: 1.5rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; }
