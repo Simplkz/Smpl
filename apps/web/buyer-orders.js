@@ -146,7 +146,55 @@
     const details = node('section', '', 'cart-group');
     details.append(node('h2', 'Заказ ' + order.id, 'buyer-order-title'));
     details.append(link(order.seller.name, '/stores/' + encodeURIComponent(order.seller.slug)));
-    details.append(node('p', [statuses[order.status], formatDate(order.createdAt)].join(' · '), 'buyer-order-meta'));
+    const heading = node('h3', 'Этапы заказа');
+    heading.id = 'order-progress-title';
+    const timeline = node('ol', '', 'order-progress');
+    timeline.setAttribute('aria-labelledby', heading.id);
+    const reached = new Set(order.history.map((event) => event.to));
+    const upcoming = order.status === 'cancelled' ? [] : Object.keys(statuses)
+      .filter((stage) => stage !== 'cancelled' && !reached.has(stage));
+    for (const { to, at } of [...order.history, ...upcoming.map((to) => ({ to, at: null }))]) {
+      const step = node('li');
+      const current = to === order.status;
+      step.dataset.phase = current ? 'current' : at ? 'done' : 'upcoming';
+      if (current) step.setAttribute('aria-current', 'step');
+      step.append(node('strong', statuses[to]));
+      if (at) {
+        const time = node('time', formatDate(at));
+        time.dateTime = at;
+        step.append(time);
+      }
+      timeline.append(step);
+    }
+    details.append(heading, timeline);
+    if (order.status === 'shipped') {
+      const action = node('button', 'Подтвердить получение', 'primary order-receipt-action');
+      action.type = 'button';
+      action.addEventListener('click', async () => {
+        action.disabled = true;
+        notice.textContent = 'Подтверждаем получение…';
+        try {
+          const path = '/v1/cart/checkouts/' + encodeURIComponent(order.checkoutId) + '/orders/' +
+            encodeURIComponent(order.id) + '/receipt';
+          const response = await fetch(path, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+            signal: AbortSignal.timeout(10000),
+          });
+          if (!response.ok) {
+            const error = await response.json().catch(() => null);
+            throw new Error(error?.message || 'Не удалось подтвердить получение.');
+          }
+          renderOrderDetail(await get('/' + encodeURIComponent(order.id)));
+          notice.textContent = 'Получение подтверждено.';
+          notice.tabIndex = -1;
+          notice.focus();
+        } catch (error) {
+          notice.textContent = error.message;
+          action.disabled = false;
+        }
+      });
+      details.append(action);
+    }
     const items = node('ul');
     for (const item of order.items) {
       items.append(node('li', [item.name, item.sku, item.quantity + ' × ' + money(item.priceMinor)].join(' · ')));
@@ -155,15 +203,7 @@
     const links = node('div', '', 'buyer-order-links');
     if (order.invoiceNumber) links.append(invoiceLink(order));
     if (order.waybillNumber) links.append(waybillLink(order));
-    if (order.status === 'shipped') links.append(link('Подтвердить получение', '/cart?checkout=' + encodeURIComponent(order.checkoutId)));
     if (links.childElementCount) details.append(links);
-
-    const history = node('ol');
-    for (const event of order.history) {
-      history.append(node('li', [formatDate(event.at), event.actor === 'buyer' ? 'Покупатель' : 'Продавец',
-        event.from ? statuses[event.from] + ' → ' + statuses[event.to] : statuses[event.to]].join(' · ')));
-    }
-    details.append(node('h3', 'История статусов'), history);
     content.replaceChildren(link('К моим заказам', listUrl(listParams())), details);
   }
 
