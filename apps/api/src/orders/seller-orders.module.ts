@@ -26,9 +26,13 @@ class SellerOrdersService {
     return this.inCompany(userId, company, (client) => this.order(client, id));
   }
 
-  change(userId: string, company: string, id: string, status: OrderAction) {
+  change(userId: string, company: string, id: string, status: OrderAction, delivery?: { method: string; tracking: string | null }) {
     return this.inCompany(userId, company, async (client) => {
-      await client.query('SELECT public.change_seller_order($1, $2)', [id, status]);
+      if (delivery) {
+        await client.query('SELECT public.ship_seller_order($1, $2, $3)', [id, delivery.method, delivery.tracking]);
+      } else {
+        await client.query('SELECT public.change_seller_order($1, $2)', [id, status]);
+      }
       return this.order(client, id);
     });
   }
@@ -71,6 +75,7 @@ class SellerOrdersService {
           case 'SM037': throw new ConflictException('Оплаченный заказ нельзя отменить без возврата.');
           case 'SM040': throw new ConflictException('Отгрузить можно только оплаченный заказ.');
           case 'SM041': throw new ConflictException('Заказ после отгрузки или завершения изменить нельзя.');
+          case 'SM077': throw new ConflictException('Данные доставки уже сохранены.');
           case '23505':
             if ('constraint' in error && error.constraint === 'verified_payment_company_reference_unique') {
               throw new ConflictException('Этот перевод уже учтён по другому заказу компании.');
@@ -116,7 +121,18 @@ class SellerOrdersController {
     if (status !== 'confirmed' && status !== 'cancelled' && status !== 'shipped') {
       throw new BadRequestException('Выберите подтверждение, отмену или отгрузку.');
     }
-    return this.orders.change(request.auth.userId, company, id, status);
+    const { deliveryMethod, trackingNumber } = body as Record<string, unknown>;
+    if (deliveryMethod === undefined && trackingNumber === undefined) {
+      return this.orders.change(request.auth.userId, company, id, status);
+    }
+    const method = typeof deliveryMethod === 'string' ? deliveryMethod.trim() : '';
+    const tracking = typeof trackingNumber === 'string' ? trackingNumber.trim() : null;
+    if (status !== 'shipped' || !method || [...method].length > 80 || /[\x00-\x1f\x7f]/.test(method) ||
+        (trackingNumber !== undefined && trackingNumber !== null && (tracking === null ||
+          !/^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$/.test(tracking)))) {
+      throw new BadRequestException('Укажите способ доставки и корректный трек-номер, если он есть.');
+    }
+    return this.orders.change(request.auth.userId, company, id, status, { method, tracking });
   }
 
   @Post(':id/payment')
