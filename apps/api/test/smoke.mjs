@@ -1779,9 +1779,107 @@ async function verifyManualSubscriptionPayments(owner, stranger) {
       'SELECT count(*)::integer AS count FROM verified_subscription_payments WHERE company_id = $1', [company.id],
     )).rows[0].count, 2);
     await verifySubscriptionGrace(fixture, other, company, stranger, owner, moderator);
+    await verifySubscriptionNotifications(fixture, owner, stranger, moderator);
   } finally {
     await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
     await fixture.end();
+  }
+}
+
+async function verifySubscriptionNotifications(fixture, owner, member, moderator) {
+  async function createCompany(label) {
+    return (await request('POST', '/v1/companies', 201, {
+      cookie: owner.cookie, body: { legalName: label, businessType: 'TOO' },
+    })).body;
+  }
+  const company = await createCompany('Уведомления о подписке');
+  const renewed = await createCompany('Продление до рассылки');
+  const ownerOptions = { cookie: owner.cookie };
+  const memberOptions = { cookie: member.cookie };
+  await fixture.query("INSERT INTO company_members(company_id, user_id, role) VALUES ($1, $2, 'member')",
+    [company.id, member.userId]);
+
+  async function seedPaid(id, endOffsetDays) {
+    await fixture.query(
+      "UPDATE company_subscription_periods SET started_at = now() - interval '100 days', ended_at = now() - interval '40 days' " +
+      "WHERE company_id = $1 AND plan_code = 'FREE'", [id],
+    );
+    await fixture.query(
+      "WITH paid AS (INSERT INTO company_subscription_periods(company_id, plan_code, started_at, ended_at) " +
+      "VALUES ($1, 'START', now() - interval '40 days', now() + $2 * interval '1 day') RETURNING started_at) " +
+      "INSERT INTO verified_subscription_payments(reference, company_id, period_start, amount_minor, received_on, recorded_at, recorded_by) " +
+      "SELECT $3, $1, started_at, 690000, '2020-01-01', started_at, $4 FROM paid",
+      [id, endOffsetDays, 'NOTICE-' + randomUUID().toUpperCase(), moderator.userId],
+    );
+  }
+  const workers = [new pg.Client({ connectionString: databaseUrl }), new pg.Client({ connectionString: databaseUrl })];
+  await Promise.all(workers.map((client) => client.connect()));
+  const runWorkers = () => Promise.all(workers.map((client) => client.query('SELECT generate_subscription_notifications()')));
+  const rows = async (id) => (await fixture.query(
+    'SELECT id, recipient_id, kind FROM order_notifications WHERE company_id = $1 AND subscription_period_start IS NOT NULL ORDER BY kind',
+    [id],
+  )).rows;
+  const setEnd = (days) => fixture.query(
+    "UPDATE company_subscription_periods SET ended_at = now() + $2 * interval '1 day' WHERE company_id = $1 AND plan_code = 'START'",
+    [company.id, days],
+  );
+  try {
+    await seedPaid(company.id, 4);
+    await runWorkers();
+    assert.deepEqual(await rows(company.id), []);
+
+    for (const [offset, kind] of [[2, 'subscription_ending'], [-1, 'subscription_grace'], [-8, 'subscription_paused']]) {
+      await setEnd(offset);
+      await runWorkers();
+      await runWorkers();
+      const matching = (await rows(company.id)).filter((note) => note.kind === kind);
+      assert.equal(matching.length, 1);
+      assert.equal(matching[0].recipient_id, owner.userId);
+    }
+    const notes = await rows(company.id);
+    assert.equal(notes.length, 3);
+    const feed = (options) => request('GET', '/v1/notifications', 200, options);
+    const own = (await feed(ownerOptions)).body.items.filter((item) => item.companyId === company.id);
+    assert.deepEqual(own.map(({ kind }) => kind), ['subscription_paused', 'subscription_grace', 'subscription_ending']);
+    assert.ok(own.every((item) => item.companyName === company.legalName && Date.parse(item.subscriptionDeadline)));
+    assert.ok(!(await feed(memberOptions)).body.items.some((item) => item.companyId === company.id));
+    const readPath = '/v1/notifications/' + notes[0].id + '/read';
+    await request('PUT', readPath, 404, { ...memberOptions, body: {} });
+    const countPath = '/v1/notifications/unread-count';
+    const before = (await request('GET', countPath, 200, ownerOptions)).body.unreadCount;
+    await request('PUT', readPath, 204, { ...ownerOptions, body: {} });
+    assert.equal((await request('GET', countPath, 200, ownerOptions)).body.unreadCount, before - 1);
+
+    // Hold the company row through reconciliation so the competing worker cannot send an outdated reminder.
+    await fixture.query('BEGIN');
+    try {
+      await fixture.query('SELECT 1 FROM company_subscriptions WHERE company_id = $1 FOR UPDATE', [renewed.id]);
+      await seedPaid(renewed.id, 1);
+      assert.equal((await fixture.query(
+        'SELECT kind FROM due_subscription_notification($1, clock_timestamp())', [renewed.id],
+      )).rows[0].kind, 'subscription_ending');
+      await fixture.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
+        [moderator.userId, renewed.id]);
+      await fixture.query('SELECT verify_company_subscription_payment($1, 690000, $2)', [
+        'PREPAID-' + randomUUID().toUpperCase(), '2020-01-01',
+      ]);
+      await runWorkers();
+      await fixture.query('COMMIT');
+    } catch (error) {
+      await fixture.query('ROLLBACK');
+      throw error;
+    }
+    await runWorkers();
+    assert.deepEqual(await rows(renewed.id), []);
+
+    await request('POST', '/v1/moderation/companies/' + company.id + '/subscription-payments', 200, {
+      cookie: moderator.cookie,
+      body: { reference: 'RESUMED-' + randomUUID().toUpperCase(), amountMinor: '690000', receivedOn: '2020-01-01' },
+    });
+    await runWorkers();
+    assert.deepEqual(await rows(company.id), notes);
+  } finally {
+    await Promise.all(workers.map((client) => client.end()));
   }
 }
 
@@ -1995,4 +2093,4 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
-console.log('API smoke passed: identity, tenant isolation, orders, notifications, subscription payments and grace periods');
+console.log('API smoke passed: identity, tenant isolation, orders, subscriptions and subscription notifications');
