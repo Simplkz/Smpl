@@ -40,7 +40,8 @@ function renderCategoryNavigation(categories: AvailableCategory[]) {
     <ul class="category-grid">
       ${categories.map(({ slug, name, availableCount }) => {
         const params = new URLSearchParams({ category: slug, availability: 'in-stock' });
-        return `<li><a href="/catalog?${escape(params.toString())}"><strong>${escape(name)}</strong>
+        return `<li><a href="/catalog?${escape(params.toString())}">
+          <span class="category-name"><strong>${escape(name)}</strong><b aria-hidden="true">↗</b></span>
           <span>${countFormat.format(BigInt(availableCount))} в наличии</span></a></li>`;
       }).join('')}
     </ul>
@@ -69,9 +70,9 @@ function catalogPage(
       <img src="/assets/market-hero.jpg" alt="" width="1120" height="747" fetchpriority="high">
       <div class="hero-content">
         <p class="hero-label">Маркетплейс Казахстана</p>
-        <h1>Всё нужное<br>рядом</h1>
-        <p>Товары разных продавцов в одном каталоге.</p>
-        <a href="#catalog-results">Смотреть товары <span aria-hidden="true">↓</span></a>
+        <h1>Всё нужное<br>рядом<span>.</span></h1>
+        <p>Находите товары казахстанских продавцов по категории, цене и наличию.</p>
+        <a href="#catalog-results">Смотреть товары <span aria-hidden="true">↘</span></a>
       </div>
     </section>
     ${renderCategoryNavigation(homeCategories)}

@@ -134,7 +134,7 @@ export function renderPublicPage(title: string, content: string, options: Public
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#ffcf53">
+<meta name="theme-color" content="#f4f4ed">
 <title>${name} · Smpl</title>
 <style>${styles}</style>
 <script src="/assets/cart-actions.js" defer></script>
@@ -145,7 +145,7 @@ ${options.enableFavorites ? '<script src="/assets/buyer-favorites.js" defer></sc
   <a class="skip-link" href="#content">К содержанию</a>
   <header class="masthead">
     <div class="masthead-inner">
-      <a class="brand" href="/catalog" aria-label="Smpl — каталог">Smpl<span>.</span></a>
+      <a class="brand" href="/catalog" aria-label="Smpl — каталог"><span class="brand-mark" aria-hidden="true">s</span>Smpl<span>.</span></a>
       <form class="market-search" action="/catalog" method="get" role="search" aria-label="Поиск товаров">
         <label class="visually-hidden" for="market-query">Название или артикул</label>
         <input id="market-query" type="search" name="q" value="${escape(query)}" maxlength="100" placeholder="Поиск по названию или артикулу">
