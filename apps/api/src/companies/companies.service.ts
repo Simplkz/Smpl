@@ -82,6 +82,16 @@ export class CompaniesService {
     });
   }
 
+  subscriptionPayments(userId: string, id: string) {
+    return this.inCompanyContext(userId, id, async (client) => {
+      const { rows: [{ items }] } = await client.query(
+        'SELECT public.read_company_subscription_payments() AS items',
+      );
+      if (items === null) throw new NotFoundException('История оплат недоступна.');
+      return { items };
+    });
+  }
+
   async update(userId: string, id: string, input: CompanyChanges) {
     return this.inCompanyContext(userId, id, async (client) => {
       const company = await this.findCompany(client, userId, id);
