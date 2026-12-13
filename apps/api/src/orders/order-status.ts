@@ -9,3 +9,15 @@ export function readOrderStatusFilter(status: unknown): OrderStatus | null {
   if (!match) throw new BadRequestException('Недопустимый статус заказа.');
   return match;
 }
+
+export function readDate(value: unknown) {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000')) {
+    throw new BadRequestException('Укажите дату в формате YYYY-MM-DD.');
+  }
+  const parsed = new Date(value + 'T00:00:00Z');
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new BadRequestException('Выберите существующую календарную дату.');
+  }
+  return value;
+}
