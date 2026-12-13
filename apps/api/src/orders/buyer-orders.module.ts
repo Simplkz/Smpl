@@ -75,11 +75,11 @@ class BuyerOrdersController {
   @Header('Cache-Control', 'no-store, private')
   detail(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.database.withCompanyContext(request.auth.userId, '', async (client) => {
-      const { rows: [{ data }] } = await client.query<{ data: object | null }>(
-        'SELECT public.read_buyer_order($1) AS data', [id],
+      const { rows: [{ data, delivery }] } = await client.query<{ data: object | null; delivery: object | null }>(
+        'SELECT public.read_buyer_order($1) AS data, public.read_buyer_order_delivery($1) AS delivery', [id],
       );
       if (!data) throw new NotFoundException('Заказ не найден.');
-      return data;
+      return delivery ? { ...data, delivery } : data;
     });
   }
 }
