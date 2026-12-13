@@ -34,6 +34,18 @@ function catalogParams(filters: ReturnType<typeof readCatalogFilters>) {
   return params;
 }
 
+const categoryIcons: Record<string, string> = {
+  electronics: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  appliances: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14m-10-3v1"/><circle cx="12" cy="14" r="3"/>',
+  home: '<path d="m3 11 9-8 9 8m-16-1v10h14V10m-9 10v-5h4v5"/>',
+  fashion: '<path d="m8 4-5 4 3 4 2-1v9h8v-9l2 1 3-4-5-4a4 4 0 0 1-8 0Z"/>',
+  beauty: '<rect x="7" y="8" width="10" height="13" rx="2"/><path d="M9 8V4h6v4m-6 5h6m-6 3h6"/>',
+  kids: '<path d="M12 3v3m-5 7h.01m9 0h.01m-7 3q3 3 6 0"/><rect x="4" y="6" width="16" height="14" rx="6"/>',
+  sports: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5 6q10 6 14 12M19 6Q9 12 5 18"/>',
+  auto: '<path d="m5 10 2-5h10l2 5m-14 0h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2Zm0 7v3m14-3v3M6 14h2m8 0h2"/>',
+  other: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+};
+
 function renderCategoryNavigation(categories: AvailableCategory[]) {
   return `<nav class="category-navigation" aria-labelledby="category-navigation-title">
     <h2 id="category-navigation-title">Категории</h2>
@@ -41,7 +53,7 @@ function renderCategoryNavigation(categories: AvailableCategory[]) {
       ${categories.map(({ slug, name, availableCount }) => {
         const params = new URLSearchParams({ category: slug, availability: 'in-stock' });
         return `<li><a href="/catalog?${escape(params.toString())}">
-          <span class="category-name"><strong>${escape(name)}</strong><b aria-hidden="true">↗</b></span>
+          <span class="category-name"><svg class="category-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">${categoryIcons[slug] ?? categoryIcons.other}</svg><strong>${escape(name)}</strong></span>
           <span>${countFormat.format(BigInt(availableCount))} в наличии</span></a></li>`;
       }).join('')}
     </ul>

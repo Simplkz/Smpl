@@ -57,7 +57,9 @@ for (const button of document.querySelectorAll('[data-cart-add]')) {
     status.textContent = '';
     try {
       await cartRequest('/items', 'POST', { productRef: button.dataset.cartAdd, quantity: 1 });
-      status.textContent = 'Добавлено в корзину.';
+      const link = element('a', 'Перейти в корзину');
+      link.href = '/cart';
+      status.replaceChildren('Добавлено. ', link);
     } catch (error) {
       displayError(status, error);
     } finally {
@@ -86,18 +88,18 @@ function storeCheckout(value) {
 
 let currentCheckout = null;
 
-function addCheckoutButton(label, start) {
+function addCheckoutButton(container, label, start) {
   const button = element('button', label, 'primary');
   button.type = 'button';
   button.addEventListener('click', () => start(button));
-  cartContent.append(button);
+  container.append(button);
 }
 
 async function loadCart() {
   const cart = await cartRequest('');
   cartContent.replaceChildren();
   const retry = currentCheckout ?? pendingCheckout();
-  if (retry) addCheckoutButton('Повторить оформление', (button) => submitCheckout(button, retry));
+  if (retry) addCheckoutButton(cartContent, 'Повторить оформление', (button) => submitCheckout(button, retry));
   if (!cart.groups.length) {
     const browse = element('a', 'Перейти в каталог');
     browse.href = '/catalog';
@@ -115,14 +117,17 @@ async function loadCart() {
     section.append(element('p', 'Сумма продавца: ' + money(group.subtotalMinor), 'cart-total'));
     cartContent.append(section);
   }
-  cartContent.append(element('p', 'Итого: ' + money(cart.totalMinor), 'cart-total'));
+  const summary = element('section', '', 'cart-summary');
+  summary.setAttribute('aria-label', 'Итог корзины');
+  summary.append(element('p', 'Итого: ' + money(cart.totalMinor), 'cart-total'));
   if (cart.blockedItems) {
-    cartContent.append(element('p', 'Обновите количество или удалите недоступные позиции, чтобы оформить заказ.'));
+    summary.append(element('p', 'Обновите количество или удалите недоступные позиции, чтобы оформить заказ.'));
   } else if (!retry) {
     const items = cart.groups.flatMap((group) => group.items.map(({ id, quantity, priceMinor }) => ({ id, quantity, priceMinor })));
-    addCheckoutButton('Оформить заказ', (button) =>
+    addCheckoutButton(summary, 'Оформить заказ', (button) =>
       submitCheckout(button, currentCheckout ?? { key: crypto.randomUUID(), items }));
   }
+  cartContent.append(summary);
 }
 
 async function submitCheckout(button, attempt) {
@@ -138,6 +143,8 @@ async function submitCheckout(button, attempt) {
     storeCheckout(null);
     history.replaceState(null, '', '/cart?checkout=' + encodeURIComponent(receipt.id));
     renderReceipt(receipt);
+    cartStatus.tabIndex = -1;
+    cartStatus.focus();
   } catch (error) {
     if (error.status === 409) {
       currentCheckout = null;
