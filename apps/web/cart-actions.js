@@ -176,11 +176,16 @@ function renderReceipt(receipt, notice = 'Заказы оформлены.') {
       lines.append(element('li', item.name + ' · ' + item.quantity + ' × ' + money(item.priceMinor)));
     }
     section.append(lines, element('p', 'Сумма заказа: ' + money(order.totalMinor), 'cart-total'));
+    const details = element('a', 'Детали заказа ' + order.id.slice(0, 8), 'secondary buyer-order-detail-link');
+    details.href = '/orders/' + encodeURIComponent(order.id);
+    const orderLinks = element('div', '', 'buyer-order-links');
+    orderLinks.append(details);
     if (order.invoiceNumber) {
       const invoice = element('a', 'Скачать PDF-счёт ' + order.invoiceNumber);
       invoice.href = '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice';
-      section.append(invoice);
+      orderLinks.append(invoice);
     }
+    section.append(orderLinks);
     if (order.status === 'shipped') {
       const controls = element('div', '', 'cart-controls');
       const confirm = element('button', 'Подтвердить получение', 'primary');
