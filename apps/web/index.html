@@ -131,6 +131,14 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
             <tbody id="subscription-periods"></tbody>
           </table>
           <p class="muted">ID компании для сверки оплаты <code id="subscription-company-id"></code></p>
+          <section id="subscription-payments" aria-label="История оплат подписки" hidden>
+            <table class="subscription-periods">
+              <caption>История оплат подписки</caption>
+              <thead><tr><th scope="col">Сумма</th><th scope="col">Поступление</th><th scope="col">Оплаченный период</th></tr></thead>
+              <tbody id="subscription-payment-rows"></tbody>
+            </table>
+            <p id="subscription-payment-history-status" class="muted" role="status"></p>
+          </section>
           <p><a id="subscription-export" download="products.csv">Скачать каталог CSV</a></p>
         </div>
         <p id="subscription-status" class="status" role="status"></p>
@@ -491,6 +499,9 @@ function clearSubscriptionSummary() {
   byId('subscription-usage').textContent = '';
   byId('subscription-help').textContent = '';
   byId('subscription-periods').replaceChildren();
+  byId('subscription-payments').hidden = true;
+  byId('subscription-payment-rows').replaceChildren();
+  byId('subscription-payment-history-status').textContent = '';
   const meter = byId('subscription-meter');
   meter.removeAttribute('max');
   meter.removeAttribute('value');
@@ -547,6 +558,26 @@ async function loadSubscription() {
     }
     byId('subscription-summary').hidden = false;
     status(subscriptionStatus);
+    if (company.role === 'owner') {
+      const message = byId('subscription-payment-history-status');
+      byId('subscription-payments').hidden = false;
+      status(message, 'Загружаем историю оплат…');
+      try {
+        const { items } = await request(verificationPath(company) + '/subscription/payments');
+        if (!isCurrent()) return;
+        for (const payment of items) {
+          const row = byId('subscription-payment-rows').insertRow();
+          row.insertCell().textContent = orderMoney(payment.amountMinor);
+          row.insertCell().textContent = payment.receivedOn.split('-').reverse().join('.');
+          const start = subscriptionDeadlineFormat.format(new Date(payment.startedAt));
+          const end = subscriptionDeadlineFormat.format(new Date(payment.endedAt));
+          row.insertCell().textContent = payment.plan + ' · ' + start + ' — ' + end;
+        }
+        status(message, items.length ? '' : 'Оплат пока нет.');
+      } catch (error) {
+        if (isCurrent()) status(message, error.message, true);
+      }
+    }
   } catch (error) {
     if (isCurrent()) status(subscriptionStatus, error.message, true);
   }

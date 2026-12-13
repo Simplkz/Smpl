@@ -1780,6 +1780,20 @@ async function verifyManualSubscriptionPayments(owner, stranger) {
     )).rows[0].count, 2);
     await verifySubscriptionGrace(fixture, other, company, stranger, owner, moderator);
     await verifySubscriptionNotifications(fixture, owner, stranger, moderator);
+    const historyPath = subscriptionPath + '/payments';
+    await request('GET', historyPath, 401);
+    await request('GET', historyPath, 404, { cookie: stranger.cookie });
+    await request('GET', historyPath, 404, { cookie: moderator.cookie });
+    await fixture.query("INSERT INTO company_members(company_id, user_id, role) VALUES ($1, $2, 'member')",
+      [company.id, stranger.userId]);
+    await request('GET', historyPath, 404, { cookie: stranger.cookie });
+    const history = await request('GET', historyPath, 200, { cookie: owner.cookie });
+    assert.match(history.headers.get('cache-control'), /no-store/);
+    assert.deepEqual(history.body.items, [next, first.body].map((period) => ({
+      ...period, amountMinor: '690000', receivedOn: payment.receivedOn,
+    })));
+    assert.deepEqual((await request('GET', '/v1/companies/' + self.id + '/subscription/payments', 200,
+      { cookie: moderator.cookie })).body, { items: [] });
   } finally {
     await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
     await fixture.end();
