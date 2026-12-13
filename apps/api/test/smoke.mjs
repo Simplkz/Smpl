@@ -195,9 +195,8 @@ async function assertHomeCategoryCount(slug, expectedCount) {
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const html = await response.text();
   assert.match(html, /id="category-navigation-title">Категории<\/h2>/);
-  const count = new RegExp(
-    'href="/catalog\\?category=' + slug + '&amp;availability=in-stock"><strong>[^<]+</strong>\\s*<span>([\\d\\s]+) в наличии</span>',
-  ).exec(html);
+  const link = new RegExp('href="/catalog\\?category=' + slug + '&amp;availability=in-stock">([\\s\\S]*?)</a>').exec(html);
+  const count = link?.[1].match(/<span>([\d\s]+) в наличии<\/span>/);
   assert.ok(count, 'Expected a category link and count for ' + slug);
   assert.equal(Number(count[1].replace(/\s/g, '')), expectedCount, 'Home count for ' + slug);
 }
