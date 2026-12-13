@@ -11,6 +11,11 @@
     reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен',
     shipped: 'Отгружен', completed: 'Завершён', cancelled: 'Отменён',
   };
+  const subscriptionNotices = {
+    subscription_ending: { title: 'Подписка скоро закончится', deadlineLabel: 'Оплачено до' },
+    subscription_grace: { title: 'Начался льготный период', deadlineLabel: 'Продажи доступны до' },
+    subscription_paused: { title: 'Продажи приостановлены', deadlineLabel: 'Льготный период закончился' },
+  };
   const dateFormat = new Intl.DateTimeFormat('ru-KZ', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Oral',
   });
@@ -77,16 +82,27 @@
     entry.dataset.unread = String(!item.readAt);
     const summary = element('div');
     const seller = item.kind === 'new_order';
-    const title = seller ? 'Новый заказ' : 'Статус заказа изменён';
-    const order = 'Заказ ' + item.orderId.slice(0, 8);
+    const subscription = subscriptionNotices[item.kind];
+    const title = subscription?.title ?? (seller ? 'Новый заказ' : 'Статус заказа изменён');
+    const link = element('a', subscription ? item.companyName ?? 'Подписка компании' : 'Заказ ' + item.orderId.slice(0, 8));
+    if (subscription) {
+      link.href = '/?' + new URLSearchParams({ company: item.companyId, subscription: '1' });
+    } else if (seller) {
+      link.href = '/?' + new URLSearchParams({ company: item.companyId, order: item.orderId });
+    } else {
+      link.href = '/orders/' + encodeURIComponent(item.orderId);
+    }
     const time = element('time', dateFormat.format(new Date(item.createdAt)));
     time.dateTime = item.createdAt;
-    const link = element('a', order);
-    link.href = seller ? '/?' + new URLSearchParams({ company: item.companyId, order: item.orderId }) :
-      '/orders/' + encodeURIComponent(item.orderId);
     const info = element('p');
     info.append(link);
-    if (!seller && statuses[item.orderStatus]) info.append(' · ' + statuses[item.orderStatus]);
+    if (subscription) {
+      const deadline = element('time', dateFormat.format(new Date(item.subscriptionDeadline)));
+      deadline.dateTime = item.subscriptionDeadline;
+      info.append(' · ' + subscription.deadlineLabel + ' ', deadline);
+    } else if (!seller && statuses[item.orderStatus]) {
+      info.append(' · ' + statuses[item.orderStatus]);
+    }
     summary.append(element('h2', title), info, time);
     const actions = element('div', '', 'notification-entry-actions');
     const readState = element('span', item.readAt ? 'Прочитано' : 'Непрочитано', 'notification-state');
