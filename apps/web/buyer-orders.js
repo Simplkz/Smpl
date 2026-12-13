@@ -167,6 +167,14 @@
       timeline.append(step);
     }
     details.append(heading, timeline);
+    if (order.delivery) {
+      const shipment = node('dl', '', 'order-delivery');
+      shipment.append(node('dt', 'Способ доставки'), node('dd', order.delivery.method));
+      if (order.delivery.trackingNumber) {
+        shipment.append(node('dt', 'Трек-номер'), node('dd', order.delivery.trackingNumber, 'tracking-number'));
+      }
+      details.append(shipment);
+    }
     if (order.status === 'shipped') {
       const action = node('button', 'Подтвердить получение', 'primary order-receipt-action');
       action.type = 'button';
