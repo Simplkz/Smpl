@@ -69,7 +69,7 @@
   }
 
   function renderOrderList(data, query) {
-    const filter = node('form', '', 'filters');
+    const filter = node('form', '', 'filters buyer-order-filters');
     filter.action = '/orders';
     filter.method = 'get';
     filter.setAttribute('aria-label', 'Фильтры заказов');
@@ -103,12 +103,21 @@
       content.append(node('p', filtered ? 'Заказов с такими фильтрами пока нет.' : 'Заказов на этой странице пока нет.'));
     }
     for (const order of data.items) {
-      const card = node('article', '', 'cart-group');
-      const heading = node('h2');
+      const card = node('article', '', 'cart-group buyer-order-card');
+      const heading = node('h2', order.seller.name);
       const href = '/orders/' + encodeURIComponent(order.id) + (query.size ? '?' + query : '');
-      heading.append(link('Заказ ' + order.id.slice(0, 8), href));
-      card.append(heading, node('p', [order.seller.name, statuses[order.status], formatDate(order.createdAt),
-        money(order.totalMinor)].join(' · '), 'buyer-order-meta'));
+      const header = node('div', '', 'buyer-order-card-header');
+      const state = node('span', statuses[order.status], 'buyer-order-state');
+      state.dataset.status = order.status;
+      header.append(heading, state);
+      const time = node('time', formatDate(order.createdAt));
+      time.dateTime = order.createdAt;
+      const meta = node('p', 'Заказ ' + order.id.slice(0, 8) + ' · ', 'buyer-order-meta');
+      meta.append(time);
+      const footer = node('div', '', 'buyer-order-card-footer');
+      footer.append(node('strong', money(order.totalMinor), 'buyer-order-total'),
+        link('Детали заказа ' + order.id.slice(0, 8), href, 'secondary buyer-order-detail-link'));
+      card.append(header, meta, footer);
       const documents = node('div', '', 'buyer-order-links');
       if (order.invoiceNumber) documents.append(invoiceLink(order));
       if (order.waybillNumber) documents.append(waybillLink(order));
