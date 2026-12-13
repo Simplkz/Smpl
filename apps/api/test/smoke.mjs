@@ -1233,8 +1233,9 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
 
 async function verifyShipment(fixture, owner, stranger, member, firstList, shipPath, anotherPath,
   first, second, checkoutId, buyer) {
+  const delivery = { deliveryMethod: 'Курьерская доставка', trackingNumber: 'SMPL-TRACK-2026' };
   const ship = (actor, expected = 200, path = shipPath) =>
-    request('PATCH', path, expected, { ...actor, body: { status: 'shipped' } });
+    request('PATCH', path, expected, { ...actor, body: { status: 'shipped', ...delivery } });
   const item = first.items[0];
   const inventory = async (ref = item.productRef) => (await fixture.query(
     'SELECT stock, reserved_stock FROM products WHERE public_ref = $1', [ref],
@@ -1308,6 +1309,9 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.equal(documentedShipment.waybillNumber, waybill.number);
   assert.deepEqual(documentedShipment.history, shipped.history);
   const orderPath = '/v1/buyer/orders/' + first.id;
+  assert.deepEqual((await request('GET', orderPath, 200, buyer)).body.delivery,
+    { method: delivery.deliveryMethod, trackingNumber: delivery.trackingNumber });
+  await request('PATCH', shipPath, 409, { ...owner, body: { status: 'shipped', ...delivery, trackingNumber: 'OTHER' } });
   assert.equal((await request('GET', orderPath, 200, buyer)).body.waybillNumber, waybill.number);
   assert.equal((await request('GET', '/v1/buyer/orders?status=shipped', 200, buyer)).body.items
     .find(({ id }) => id === first.id).waybillNumber, waybill.number);
