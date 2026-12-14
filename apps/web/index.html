@@ -622,7 +622,9 @@ function orderElement(tag, text, className) {
 
 function orderMoney(minor) {
   const amount = BigInt(minor);
-  return orderNumberFormat.format(amount / 100n) + ',' + String(amount % 100n).padStart(2, '0') + ' ₸';
+  const absolute = amount < 0n ? -amount : amount;
+  return (amount < 0n ? '−' : '') + orderNumberFormat.format(absolute / 100n) +
+    ',' + String(absolute % 100n).padStart(2, '0') + ' ₸';
 }
 
 function orderDate(date) {
@@ -674,9 +676,15 @@ byId('order-report-form').addEventListener('submit', (event) => {
         list.append(orderElement('dt', label),
           orderElement('dd', orderNumberFormat.format(BigInt(report.counts[key] ?? '0'))));
       }
-      output.append(orderElement('p', 'Созданные за период заказы по текущему статусу'), list,
-        orderElement('p', 'Сумма заказов, завершённых за период'),
-        orderElement('strong', orderMoney(report.completedTotalMinor)));
+      const amounts = orderElement('dl');
+      for (const [label, amount] of [
+        ['Сумма заказов, завершённых за период', report.completedTotalMinor],
+        ['Фактические возвраты по дате перевода', report.refundedTotalMinor],
+        ['Выручка за вычетом возвратов', report.netRevenueMinor],
+      ]) {
+        amounts.append(orderElement('dt', label), orderElement('dd', orderMoney(amount)));
+      }
+      output.append(orderElement('p', 'Созданные за период заказы по текущему статусу'), list, amounts);
     } catch (error) {
       if (orderCompany === company && currentUser === user) status(message, error.message, true);
     }
