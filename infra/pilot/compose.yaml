@@ -102,6 +102,11 @@ services:
     command: [node, /pilot/monitor.mjs]
     environment:
       PILOT_HOST: ${PILOT_HOST:-localhost}
+      PILOT_ALERT_WEBHOOK_URL: ${PILOT_ALERT_WEBHOOK_URL:-}
+      PILOT_ALERT_TELEGRAM_TOKEN: ${PILOT_ALERT_TELEGRAM_TOKEN:-}
+      PILOT_ALERT_TELEGRAM_CHAT_ID: ${PILOT_ALERT_TELEGRAM_CHAT_ID:-}
+      PILOT_ALERT_CONFIRM_PROBES: ${PILOT_ALERT_CONFIRM_PROBES:-2}
+      PILOT_ALERT_REMINDER_MINUTES: ${PILOT_ALERT_REMINDER_MINUTES:-60}
     volumes:
       - ./monitor.mjs:/pilot/monitor.mjs:ro
       - backups:/backups:ro
