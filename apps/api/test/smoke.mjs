@@ -222,7 +222,24 @@ async function verifyPublication(owner, stranger, companyId) {
     const electronics = { slug: 'electronics', name: 'Электроника' };
     assert.deepEqual(categories.find(({ slug }) => slug === electronics.slug), electronics);
     const categoryItems = async (slug) => (await request('GET', '/v1/catalog?category=' + slug, 200)).body.items;
-    const ownProduct = await createProduct(companyPath, ownerOptions, 'PUBLIC-A', 'Опубликованный товар <Smpl>', 1, electronics.slug);
+    // Keep the same imported SKU through publication, checkout, shipment, receipt, and report export.
+    const file = productWorkbook([['PUBLIC-A', 'Опубликованный товар <Smpl>', '14999,01', 1]]);
+    const { body: preview } = await request('POST', companyPath + '/products/import/preview', 200, {
+      ...ownerOptions, body: { file },
+    });
+    assert.equal(preview.rows[0].action, 'create');
+    assert.equal(preview.rows[0].product.priceMinor, '1499901');
+    const importOptions = { ...ownerOptions, body: { file, digest: preview.digest } };
+    assert.deepEqual((await request('POST', companyPath + '/products/import/commit', 200, importOptions)).body,
+      { created: 1, skipped: 0 });
+    assert.deepEqual((await request('POST', companyPath + '/products/import/commit', 200, importOptions)).body,
+      { created: 0, skipped: 1 });
+    const { body: imported } = await request('GET', companyPath + '/products', 200, ownerOptions);
+    assert.equal(imported.items.length, 1);
+    assert.equal(imported.items[0].sku, 'PUBLIC-A');
+    const ownProduct = await request('PATCH', companyPath + '/products/' + imported.items[0].id, 200, {
+      ...ownerOptions, body: { categorySlug: electronics.slug },
+    });
     const hiddenProduct = await createProduct(companyPath, ownerOptions, 'ARCHIVE-A', 'Архивная позиция', 1, electronics.slug);
     assert.equal(ownProduct.body.categorySlug, electronics.slug);
     const firstProductPath = companyPath + '/products/' + ownProduct.body.id;
