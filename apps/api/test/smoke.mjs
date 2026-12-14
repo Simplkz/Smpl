@@ -1078,6 +1078,30 @@ async function verifyOrderNotifications(owner, stranger, member, first, second, 
   assertChanges(strangerFeed, first.id, []);
   assertChanges(strangerFeed, second.id, []);
 
+  const returnNotices = (feed, orderId) => feed.items
+    .filter(({ kind, orderId: id }) => id === orderId && kind.startsWith('return_'));
+  const buyerReturnNotices = returnNotices(completedFeed, completed.id);
+  const sellerReturnNotices = returnNotices(ownerFeed, completed.id);
+  assert.deepEqual(buyerReturnNotices.filter(({ companyId }) => companyId === null)
+    .map(({ kind }) => kind).sort(), ['return_received', 'return_refunded']);
+  assert.deepEqual(sellerReturnNotices.filter(({ companyId }) => companyId === firstCompany)
+    .map(({ kind }) => kind), ['return_requested']);
+  assert.equal(ownerFeed.items.filter(({ orderId, kind }) => orderId === completed.id && kind.startsWith('return_')).length,
+    completedByOwner ? 3 : 1);
+  assert.deepEqual(returnNotices(strangerFeed, completed.id).map(({ kind }) => kind).sort(),
+    completedByOwner ? [] : ['return_received', 'return_refunded']);
+  assert.deepEqual(returnNotices(memberFeed, completed.id), []);
+  assert.deepEqual(returnNotices(ownerFeed, second.id).map(({ kind }) => kind), ['return_refunded']);
+  assert.deepEqual(returnNotices(strangerFeed, second.id).map(({ kind, companyId }) => ({ kind, companyId })),
+    [{ kind: 'return_requested', companyId: secondCompany }]);
+  assert.deepEqual(returnNotices(memberFeed, second.id), []);
+  const secondRefundNotice = returnNotices(ownerFeed, second.id)[0];
+  const secondRequestNotice = returnNotices(strangerFeed, second.id)[0];
+  await markRead(stranger, secondRefundNotice.id, 404);
+  await markRead(memberOptions, secondRefundNotice.id, 404);
+  await markRead(owner, secondRequestNotice.id, 404);
+  await markRead(memberOptions, secondRequestNotice.id, 404);
+
   await markRead({}, memberNotice.id, 401);
   await markRead(stranger, memberNotice.id, 404);
   await markRead(owner, memberNotice.id, 404);
@@ -1092,6 +1116,10 @@ async function verifyOrderNotifications(owner, stranger, member, first, second, 
   assert.equal((await read(memberOptions)).items.find(({ id }) => id === memberNotice.id).readAt, readAt);
   assert.equal((await read(owner)).items.find(({ id }) => id === ownerNotice.id).readAt, null);
   assert.equal(await unread(owner), ownerFeed.unreadCount);
+  await markRead(owner, secondRefundNotice.id);
+  await markRead(owner, secondRefundNotice.id);
+  assert.equal(await unread(owner), ownerFeed.unreadCount - 1);
+  assert.equal(await unread(stranger), strangerFeed.unreadCount);
 
   const runtime = new pg.Client({ connectionString: databaseUrl });
   await runtime.connect();
