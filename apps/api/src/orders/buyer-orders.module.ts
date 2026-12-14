@@ -1,4 +1,5 @@
-import { BadRequestException, Controller, Get, Header, Module, NotFoundException, Param, ParseUUIDPipe, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, ConflictException, Controller, Get, Header, HttpCode, Module,
+  NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
@@ -63,12 +64,34 @@ class BuyerOrdersController {
   @Header('Cache-Control', 'no-store, private')
   detail(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.database.withCompanyContext(request.auth.userId, '', async (client) => {
-      const { rows: [{ data, delivery }] } = await client.query<{ data: object | null; delivery: object | null }>(
-        'SELECT public.read_buyer_order($1) AS data, public.read_buyer_order_delivery($1) AS delivery', [id],
+      const { rows: [{ data, delivery, return_info }] } = await client.query<{
+        data: object | null; delivery: object | null; return_info: object | null;
+      }>(
+        'SELECT public.read_buyer_order($1) AS data, public.read_buyer_order_delivery($1) AS delivery, ' +
+        'public.read_order_return($1) AS return_info', [id],
       );
       if (!data) throw new NotFoundException('Заказ не найден.');
-      return delivery ? { ...data, delivery } : data;
+      return { ...data, ...(delivery ? { delivery } : {}), ...(return_info ? { returnInfo: return_info } : {}) };
     });
+  }
+
+  @Post(':id/return')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  async requestReturn(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    try {
+      return await this.database.withCompanyContext(request.auth.userId, '', async (client) => {
+        await client.query('SELECT public.request_buyer_order_return($1)', [id]);
+        const { rows: [{ data }] } = await client.query('SELECT public.read_order_return($1) AS data', [id]);
+        return data;
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error && 'code' in error) {
+        if (error.code === 'SM022') throw new NotFoundException('Заказ не найден.');
+        if (error.code === 'SM081') throw new ConflictException('Можно вернуть только оплаченный заказ.');
+      }
+      throw error;
+    }
   }
 }
 

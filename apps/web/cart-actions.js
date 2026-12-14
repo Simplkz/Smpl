@@ -168,9 +168,11 @@ function renderReceipt(receipt, notice = 'Заказы оформлены.') {
     reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен',
     completed: 'Завершён', cancelled: 'Отменён',
   };
+  const returnLabels = { requested: 'Запрошен возврат', received: 'Возврат принят', refunded: 'Деньги возвращены' };
   for (const order of receipt.orders) {
     const section = element('section', '', 'cart-group');
-    section.append(element('h2', order.seller.name), element('p', 'Заказ ' + order.id + ' · ' + statusLabels[order.status]));
+    const status = order.returnInfo ? returnLabels[order.returnInfo.status] : statusLabels[order.status];
+    section.append(element('h2', order.seller.name), element('p', 'Заказ ' + order.id + ' · ' + status));
     const lines = element('ul');
     for (const item of order.items) {
       lines.append(element('li', item.name + ' · ' + item.quantity + ' × ' + money(item.priceMinor)));
@@ -186,7 +188,7 @@ function renderReceipt(receipt, notice = 'Заказы оформлены.') {
       orderLinks.append(invoice);
     }
     section.append(orderLinks);
-    if (order.status === 'shipped') {
+    if (order.status === 'shipped' && !order.returnInfo) {
       const controls = element('div', '', 'cart-controls');
       const confirm = element('button', 'Подтвердить получение', 'primary');
       confirm.type = 'button';

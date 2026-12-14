@@ -59,15 +59,28 @@ class SellerOrdersService {
     });
   }
 
+  updateReturn(userId: string, company: string, id: string, operation: 'receive' | 'refund',
+    payment?: ReturnType<typeof readPayment>) {
+    return this.inCompany(userId, company, async (client) => {
+      await client.query('SELECT public.update_seller_order_return($1, $2, $3, $4, $5)', [
+        id, operation, payment?.reference ?? null, payment?.amountMinor ?? null, payment?.receivedOn ?? null,
+      ]);
+      return this.order(client, id);
+    });
+  }
+
   private async order(client: PoolClient, id: string) {
     const { rows: [{ data }] } = await client.query<{ data: object | null }>(
       'SELECT public.read_seller_order($1) AS data', [id],
     );
     if (!data) throw new NotFoundException('Заказ не найден.');
-    const { rows: [{ invoice_number, payment }] } = await client.query<{ invoice_number: string | null; payment: object | null }>(
-      "SELECT public.read_order_invoice($1)->>'number' AS invoice_number, public.read_seller_order_payment($1) AS payment", [id],
+    const { rows: [{ invoice_number, payment, return_info }] } = await client.query<{
+      invoice_number: string | null; payment: object | null; return_info: object | null;
+    }>(
+      "SELECT public.read_order_invoice($1)->>'number' AS invoice_number, public.read_seller_order_payment($1) AS payment, " +
+      'public.read_order_return($1) AS return_info', [id],
     );
-    return { ...data, invoiceNumber: invoice_number, payment };
+    return { ...data, invoiceNumber: invoice_number, payment, ...(return_info ? { returnInfo: return_info } : {}) };
   }
 
   private async inCompany<T>(userId: string, company: string, task: (client: PoolClient) => Promise<T>) {
@@ -89,6 +102,12 @@ class SellerOrdersService {
           case 'SM040': throw new ConflictException('Отгрузить можно только оплаченный заказ.');
           case 'SM041': throw new ConflictException('Заказ после отгрузки или завершения изменить нельзя.');
           case 'SM077': throw new ConflictException('Данные доставки уже сохранены.');
+          case 'SM080': throw new ConflictException('По заказу оформляется возврат.');
+          case 'SM082': throw new ConflictException('Покупатель ещё не запросил возврат.');
+          case 'SM083': throw new ConflictException('Заказ ещё не отгружался.');
+          case 'SM084': throw new ConflictException('Возврат денег уже записан с другими реквизитами.');
+          case 'SM085': throw new ConflictException('Сначала подтвердите получение возвращённого товара.');
+          case 'SM086': throw new ConflictException('Проверьте дату, реквизиты и полную сумму возврата.');
           case '23505':
             if ('constraint' in error && error.constraint === 'verified_payment_company_reference_unique') {
               throw new ConflictException('Этот перевод уже учтён по другому заказу компании.');
@@ -187,6 +206,26 @@ class SellerOrdersController {
     @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
   ) {
     return this.orders.verifyPayment(request.auth.userId, company, id, readPayment(body));
+  }
+
+  @Post(':id/return/receive')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  receiveReturn(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.orders.updateReturn(request.auth.userId, company, id, 'receive');
+  }
+
+  @Post(':id/return/refund')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  recordRefund(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
+    @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
+  ) {
+    return this.orders.updateReturn(request.auth.userId, company, id, 'refund', readPayment(body));
   }
 }
 

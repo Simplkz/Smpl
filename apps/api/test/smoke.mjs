@@ -1246,6 +1246,34 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
   assert.equal(await inventory(), 0);
   assert.equal((await fixture.query('SELECT count(*)::int AS count FROM verified_order_payments WHERE reference = $1',
     [transfer.reference])).rows[0].count, 2);
+
+  const stockForSecond = async () => (await fixture.query(
+    'SELECT stock, reserved_stock FROM products WHERE public_ref = $1', [second.items[0].productRef],
+  )).rows[0];
+  const beforeRefund = await stockForSecond();
+  const secondBuyerPath = '/v1/buyer/orders/' + second.id;
+  const requested = await request('POST', secondBuyerPath + '/return', 200, { ...owner, body: {} });
+  assert.equal(requested.body.requiresGoods, false);
+  assert.deepEqual(await stockForSecond(), beforeRefund);
+  await request('PATCH', secondPath, 409, { ...stranger, body: {
+    status: 'shipped', deliveryMethod: 'Курьер', trackingNumber: 'SMPL-RETURN',
+  } });
+  await request('POST', secondPath + '/return/receive', 409, { ...stranger, body: {} });
+  assert.deepEqual(await stockForSecond(), beforeRefund);
+  const refundUnshipped = () => request('POST', secondPath + '/return/refund', 200, { ...stranger, body: {
+    reference: 'REFUND-UNSHIPPED', amountMinor: second.totalMinor, receivedOn,
+  } });
+  await refundUnshipped();
+  await refundUnshipped();
+  assert.deepEqual(await stockForSecond(), {
+    stock: beforeRefund.stock,
+    reserved_stock: beforeRefund.reserved_stock - second.items[0].quantity,
+  });
+  const secondReturn = (await request('GET', secondBuyerPath, 200, owner)).body.returnInfo;
+  assert.equal(secondReturn.status, 'refunded');
+  assert.equal(secondReturn.receivedAt, null);
+  const checkoutAfterRefund = (await request('GET', '/v1/cart/checkouts/' + buyerReceipt, 200, owner)).body;
+  assert.deepEqual(checkoutAfterRefund.orders.find(({ id }) => id === second.id).returnInfo, secondReturn);
 }
 
 async function verifyShipment(fixture, owner, stranger, member, firstList, shipPath, anotherPath,
@@ -1445,6 +1473,41 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.equal((await read(anotherPath)).status, 'confirmed');
   await request('PATCH', shipPath, 409, { ...owner, body: { status: 'cancelled' } });
   assert.deepEqual((await request('GET', firstList + '?status=completed', 200, owner)).body.items.map(({ id }) => id), [first.id]);
+
+  const buyerOrderPath = '/v1/buyer/orders/' + first.id;
+  const askReturn = (actor, expected = 200) => request('POST', buyerOrderPath + '/return', expected, { ...actor, body: {} });
+  const acceptGoods = (actor, expected = 200) => request('POST', shipPath + '/return/receive', expected, { ...actor, body: {} });
+  const refundPayment = { reference: 'REFUND-SMOKE-0001', amountMinor: first.totalMinor, receivedOn: '2020-01-01' };
+  const recordRefund = (expected = 200, body = refundPayment) =>
+    request('POST', shipPath + '/return/refund', expected, { ...owner, body });
+  await askReturn({}, 401);
+  await askReturn(unrelated, 404);
+  const requests = await Promise.all([askReturn(buyer), askReturn(buyer)]);
+  assert.deepEqual(requests[0].body, requests[1].body);
+  assert.deepEqual(await inventory(), stockAfterShipping);
+  assert.equal((await read()).returnInfo.status, 'requested');
+  await acceptGoods(member, 403);
+  await acceptGoods(stranger, 404);
+  await recordRefund(409);
+  assert.deepEqual(await inventory(), stockAfterShipping);
+
+  const received = await Promise.all([acceptGoods(owner), acceptGoods(owner)]);
+  assert.deepEqual(received[0].body, received[1].body);
+  const stockAfterReturn = { ...stockAfterShipping, stock: stockAfterShipping.stock + item.quantity };
+  assert.deepEqual(await inventory(), stockAfterReturn);
+  assert.equal((await read()).returnInfo.status, 'received');
+  await recordRefund(409, { ...refundPayment, amountMinor: (BigInt(first.totalMinor) - 1n).toString() });
+  const refunds = await Promise.all([recordRefund(), recordRefund()]);
+  assert.deepEqual(refunds[0].body, refunds[1].body);
+  await recordRefund(409, { ...refundPayment, reference: 'REFUND-SMOKE-0002' });
+  assert.deepEqual(await inventory(), stockAfterReturn);
+  const buyerHistory = (await request('GET', buyerOrderPath, 200, buyer)).body.returnInfo;
+  assert.deepEqual(buyerHistory, (await read()).returnInfo);
+  assert.equal(buyerHistory.status, 'refunded');
+  assert.equal(buyerHistory.refundAmountMinor, first.totalMinor);
+  assert.ok(buyerHistory.requestedAt && buyerHistory.receivedAt && buyerHistory.refundedAt);
+  const { rows: [returnCount] } = await fixture.query('SELECT count(*)::int AS count FROM order_returns WHERE order_id = $1', [first.id]);
+  assert.equal(returnCount.count, 1);
 }
 
 function testIban(bban) {
