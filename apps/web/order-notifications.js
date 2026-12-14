@@ -16,6 +16,11 @@
     subscription_grace: { title: 'Начался льготный период', deadlineLabel: 'Продажи доступны до' },
     subscription_paused: { title: 'Продажи приостановлены', deadlineLabel: 'Льготный период закончился' },
   };
+  const returnNotices = {
+    return_requested: 'Покупатель запросил возврат',
+    return_received: 'Продавец принял возвращённый товар',
+    return_refunded: 'Продавец подтвердил возврат денег',
+  };
   const dateFormat = new Intl.DateTimeFormat('ru-KZ', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Oral',
   });
@@ -81,9 +86,9 @@
     const entry = element('article', '', 'cart-group notification-entry');
     entry.dataset.unread = String(!item.readAt);
     const summary = element('div');
-    const seller = item.kind === 'new_order';
+    const seller = item.kind === 'new_order' || item.kind === 'return_requested';
     const subscription = subscriptionNotices[item.kind];
-    const title = subscription?.title ?? (seller ? 'Новый заказ' : 'Статус заказа изменён');
+    const title = subscription?.title ?? returnNotices[item.kind] ?? (seller ? 'Новый заказ' : 'Статус заказа изменён');
     const link = element('a', subscription ? item.companyName ?? 'Подписка компании' : 'Заказ ' + item.orderId.slice(0, 8));
     if (subscription) {
       link.href = '/?' + new URLSearchParams({ company: item.companyId, subscription: '1' });
