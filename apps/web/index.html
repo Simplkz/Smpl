@@ -71,6 +71,12 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .order-report-result dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .review-card{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .review-card p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.reputation-summary{display:flex;flex-wrap:wrap;gap:12px 28px;margin:0 0 10px}
+.reputation-summary dt{color:var(--quiet);font-size:13px}
+.reputation-summary dd{margin:3px 0 0;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.seller-review{display:grid;gap:6px;padding:11px 13px;border:1px solid var(--line);border-radius:10px}
+.seller-review p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.seller-review details summary{cursor:pointer;font-weight:650}
 textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px solid var(--line);border-radius:8px;padding:8px}
 #active-email{overflow-wrap:anywhere}
 .notification-count{display:inline-block;min-width:1.45em;padding:0 .32em;border-radius:999px;background:var(--blue);color:#fff;font-size:.78rem;font-weight:750;text-align:center}
@@ -281,6 +287,25 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <section id="order-detail" class="company-editor" aria-label="Детали заказа" hidden></section>
       <div id="orders-status" class="status" role="status"></div>
     </section>
+    <section id="seller-reputation" class="panel" aria-labelledby="seller-reputation-title" hidden>
+      <div class="section-heading">
+        <h2 id="seller-reputation-title">Репутация и отзывы</h2>
+        <button id="refresh-reputation" class="ghost" type="button">Обновить</button>
+      </div>
+      <p id="reputation-company" class="muted"></p>
+      <dl id="reputation-summary" class="reputation-summary"></dl>
+      <p class="muted">Уровень считается за 180 дней по отменам, срокам отправки и завершённым заказам. Подписка и реклама на него не влияют.</p>
+      <form id="handling-form" class="company-editor" hidden>
+        <label>Срок отправки после оплаты, рабочих дней<input name="handlingDays" type="number" min="1" max="10" step="1" required></label>
+        <p class="muted">Срок записывается в заказ при подтверждении оплаты. Отправка позже срока снижает уровень.</p>
+        <div class="actions"><button type="submit">Сохранить срок</button></div>
+      </form>
+      <h3 class="company-editor">Отзывы покупателей</h3>
+      <ul id="seller-review-list" class="company-list"></ul>
+      <p id="seller-reviews-empty" class="empty" hidden>Отзывов пока нет.</p>
+      <button id="more-seller-reviews" class="ghost" type="button" hidden>Показать ещё</button>
+      <div id="reputation-status" class="status" role="status"></div>
+    </section>
     <section id="moderator-mfa" class="panel" aria-labelledby="moderator-mfa-title" hidden>
       <h2 id="moderator-mfa-title">Двухфакторная аутентификация</h2>
       <p id="moderator-mfa-status" role="status"></p>
@@ -319,6 +344,14 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <div class="actions"><button type="submit">Подтвердить оплату</button></div>
         <div id="subscription-payment-status" class="status" role="status"></div>
       </form>
+      <section id="review-moderation" class="company-editor" aria-labelledby="review-moderation-title">
+        <div class="section-heading">
+          <h3 id="review-moderation-title">Отзывы на проверке</h3>
+          <button type="button" id="refresh-review-moderation" class="ghost">Обновить отзывы</button>
+        </div>
+        <div id="review-moderation-list" class="company-list"></div>
+        <div id="review-moderation-status" class="status" role="status"></div>
+      </section>
     </section>
   </div>
 </main>
@@ -346,6 +379,10 @@ const sellerOrderActions = {
   paid: [['shipped', t('Отгрузить заказ')]],
 };
 const sellerActionMessages = { confirmed: t('Заказ подтверждён.'), cancelled: t('Заказ отменён. Резерв снят.'), shipped: t('Заказ отгружен.') };
+const cancellationReasonLabels = {
+  buyer_request: t('По просьбе покупателя'), no_payment: t('Оплата не поступила'),
+  out_of_stock: t('Товара нет в наличии'), cannot_fulfil: t('Не можем выполнить заказ'), other: t('Другая причина'),
+};
 const { numberFormat: orderNumberFormat, money: orderMoney, dates } = window.smplLocale;
 const orderStatus = byId('orders-status');
 const importForm = byId('import-form');
@@ -521,7 +558,13 @@ function renderCompanies(companies) {
     subscriptionButton.textContent = t('Подписка');
     subscriptionButton.setAttribute('aria-controls', 'company-subscription');
     subscriptionButton.addEventListener('click', () => openCompanySubscription(company));
-    actions.append(button, catalogButton, ordersButton, subscriptionButton);
+    const reputationButton = document.createElement('button');
+    reputationButton.type = 'button';
+    reputationButton.className = 'ghost';
+    reputationButton.textContent = t('Репутация и отзывы');
+    reputationButton.setAttribute('aria-controls', 'seller-reputation');
+    reputationButton.addEventListener('click', () => action(reputationButton, companiesStatus, () => openCompanyReputation(company)));
+    actions.append(button, catalogButton, ordersButton, subscriptionButton, reputationButton);
     row.append(actions);
     list.append(row);
   }
@@ -754,6 +797,14 @@ function renderOrder(company, order) {
   const detail = byId('order-detail');
   detail.replaceChildren(orderElement('h3', t('Заказ ') + order.id),
     orderElement('p', orderStatusLabel[order.status] + ' · ' + orderMoney(order.totalMinor), 'muted'));
+  if (order.shipBy && ['paid', 'shipped', 'completed'].includes(order.status)) {
+    detail.append(orderElement('p', t('Отправить до ') + orderDate(order.shipBy), order.status === 'paid' ? '' : 'muted'));
+  }
+  if (order.cancellation) {
+    const { reason, buyerConfirmedAt } = order.cancellation;
+    detail.append(orderElement('p', t('Причина отмены: ') + cancellationReasonLabels[reason] + (reason !== 'buyer_request' ? ''
+      : buyerConfirmedAt ? t(' · Покупатель подтвердил просьбу') : t(' · Покупатель ещё не подтвердил просьбу')), 'muted'));
+  }
   const lines = orderElement('ul');
   for (const item of order.items) {
     lines.append(orderElement('li', item.name + ' · ' + item.sku + ' · ' + item.quantity + ' × ' + orderMoney(item.priceMinor)));
@@ -823,6 +874,17 @@ function renderOrder(company, order) {
       trackingLabel.append(trackingNumber);
       detail.append(methodLabel, trackingLabel);
     }
+    const cancelReason = orderElement('select');
+    if (options.some(([next]) => next === 'cancelled')) {
+      cancelReason.append(new Option(t('Выберите причину'), ''));
+      for (const [value, label] of Object.entries(cancellationReasonLabels)) {
+        if (value === 'no_payment' && (order.status !== 'confirmed' || !order.invoiceNumber)) continue;
+        cancelReason.append(new Option(label, value));
+      }
+      const reasonLabel = orderElement('label', t('Причина отмены'));
+      reasonLabel.append(cancelReason);
+      detail.append(reasonLabel, orderElement('p', t('Не снижают уровень: отмена по просьбе покупателя, если он её подтвердит, и отмена из-за неоплаты через 3 дня после счёта. Остальные отмены учитываются в репутации.'), 'muted'));
+    }
     const buttons = orderElement('div', '', 'actions');
     for (const [next, label] of options) {
       const button = orderElement('button', label, next === 'cancelled' ? 'ghost' : '');
@@ -830,10 +892,15 @@ function renderOrder(company, order) {
       button.addEventListener('click', () => {
         const shipment = next === 'shipped' ? {
           deliveryMethod: deliveryMethod.value.trim(), trackingNumber: trackingNumber.value.trim() || null,
-        } : {};
+        } : next === 'cancelled' ? { cancelReason: cancelReason.value } : {};
         if (next === 'shipped' && !shipment.deliveryMethod) {
           status(orderStatus, t('Укажите способ доставки.'), true);
           deliveryMethod.focus();
+          return;
+        }
+        if (next === 'cancelled' && !shipment.cancelReason) {
+          status(orderStatus, t('Выберите причину отмены.'), true);
+          cancelReason.focus();
           return;
         }
         if (next === 'cancelled' && !window.confirm(t('Отменить заказ и вернуть зарезервированные товары в доступный остаток?'))) return;
@@ -1306,8 +1373,16 @@ async function loadModeration() {
   const form = byId('moderator-mfa-setup-form');
   form.elements.code.required = mfa !== 'confirm';
   byId('moderator-mfa-verify').hidden = mfa !== 'verify';
-  if (!canModerate) byId('review-queue').replaceChildren();
-  if (canModerate) await loadQueue();
+  if (!canModerate) {
+    byId('review-queue').replaceChildren();
+    byId('review-moderation-list').replaceChildren();
+  }
+  if (canModerate && mfa === 'verified') {
+    await loadQueue();
+    await loadReviewModeration();
+  } else if (canModerate) {
+    await loadQueue();
+  }
 }
 
 byId('moderator-mfa-setup-form').addEventListener('submit', (event) => {
@@ -1648,5 +1723,6 @@ if (emailToken) {
 }
 void start();
 </script>
+<script src="/assets/seller-reputation.js"></script>
 </body>
 </html>

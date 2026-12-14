@@ -6,7 +6,7 @@ import { listProductCategories, type ProductCategory } from '../products/product
 import { catalogSortLabels, encodeCatalogCursor, readCatalogFilters, type CatalogKey } from './catalog-query';
 import {
   escape, renderProductCards, renderProductPage, renderPublicPage, renderStorefront,
-  type PublicProduct, type PublicSeller, type PublicStorefront,
+  type PublicProduct, type PublicReputation, type PublicReviews, type PublicSeller, type PublicStorefront,
 } from './storefront-page';
 
 const publicRef = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -21,6 +21,7 @@ interface AvailableCategory extends ProductCategory {
 }
 
 const marketHero = readFileSync(join(__dirname, '../../../web/market-hero.jpg'));
+const reviewActions = readFileSync(join(__dirname, '../../../web/review-actions.js'), 'utf8');
 const countFormat = new Intl.NumberFormat('ru-KZ');
 
 function catalogParams(filters: ReturnType<typeof readCatalogFilters>) {
@@ -227,7 +228,16 @@ class StorefrontsController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   async page(@Param('slug') slug: string, @Query('after') after?: unknown) {
-    return renderStorefront(await this.find(slug, after));
+    const storefront = await this.find(slug, after);
+    return renderStorefront(storefront, await this.reputation(slug));
+  }
+
+  @Get('assets/review-actions.js')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  @Header('X-Content-Type-Options', 'nosniff')
+  reviewActions() {
+    return reviewActions;
   }
 
   @Get('products/:ref')
@@ -238,15 +248,26 @@ class StorefrontsController {
   @Header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   async productPage(
     @Param('ref') ref: string, @Res({ passthrough: true }) response: { status(code: number): void },
+    @Query('reviews') reviewsCursor?: unknown,
   ) {
     if (publicRef.test(ref)) {
-      const { rows: [{ data }] } = await this.database.pool.query<{
-        data: (PublicProduct & { seller: PublicSeller }) | null;
-      }>('SELECT public.read_public_product($1) AS data', [ref]);
-      if (data) return renderProductPage(data);
+      const before = typeof reviewsCursor === 'string' && publicRef.test(reviewsCursor) ? reviewsCursor : null;
+      const { rows: [{ data, reviews }] } = await this.database.pool.query<{
+        data: (PublicProduct & { seller: PublicSeller }) | null; reviews: PublicReviews | null;
+      }>('SELECT public.read_public_product($1) AS data, public.read_public_product_reviews($1, $2) AS reviews', [ref, before]);
+      if (data) {
+        return renderProductPage(data, { reputation: await this.reputation(data.seller.slug), reviews, paged: before !== null });
+      }
     }
     response.status(404);
     return renderPublicPage('Товар недоступен', '<a class="back-link" href="/catalog">← Вернуться в каталог</a>');
+  }
+
+  private async reputation(slug: string) {
+    const { rows: [{ data }] } = await this.database.pool.query<{ data: PublicReputation | null }>(
+      'SELECT public.read_public_seller_reputation($1) AS data', [slug],
+    );
+    return data;
   }
 
   private async find(slug: string, after: unknown) {

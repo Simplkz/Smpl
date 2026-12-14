@@ -248,3 +248,58 @@ button:disabled { opacity: .65; cursor: wait; }
   .catalog-filters { grid-template-columns: minmax(0, 1fr); }
   .category-grid strong { font-size: .84rem; }
 }
+
+/* Seller reputation and verified reviews */
+.product-trust { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(1rem, 3vw, 2rem); align-items: start; margin-top: clamp(1rem, 3vw, 2rem); }
+.seller-reputation, .product-reviews { border: 1px solid var(--line); border-radius: var(--radius); background: white; padding: clamp(1rem, 3vw, 1.5rem); min-width: 0; overflow-wrap: anywhere; }
+.store-banner + .seller-reputation { margin-block: 1rem 1.5rem; }
+.seller-reputation h2, .product-reviews h2 { margin: 0 0 .6rem; font-size: 1.2rem; }
+.seller-reputation p { margin: .3rem 0; }
+.level-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; margin: .7rem 0 .4rem; }
+.level-scale span { height: .55rem; border-radius: 999px; background: #e3e8e1; }
+.level-scale span[data-active] { background: var(--green); }
+.reputation-metrics { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .35rem .9rem; margin: .8rem 0 0; font-size: .92rem; }
+.reputation-metrics dt { color: var(--muted); }
+.reputation-metrics dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
+.reputation-metrics dd .rating-inline { justify-content: flex-end; }
+.reputation-note { margin: .8rem 0 0; color: var(--muted); font-size: .85rem; }
+.stars { color: #9a6b00; letter-spacing: .05em; }
+.stars-empty { color: #cfd5cd; }
+.rating-inline { display: inline-flex; flex-wrap: wrap; gap: .1rem .4rem; align-items: baseline; }
+.rating-none { color: var(--muted); }
+.product-rating { margin: .55rem 0 0; }
+.product-rating a { color: inherit; text-decoration: none; }
+.product-rating a:hover { text-decoration: underline; }
+.rating-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem 1.5rem; align-items: center; }
+.rating-average { display: grid; gap: .2rem; margin: 0; }
+.rating-average strong { font-size: 2.4rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.rating-distribution { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; font-size: .85rem; }
+.rating-distribution li { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) 2.2rem; gap: .5rem; align-items: center; }
+.rating-distribution meter { width: 100%; height: .55rem; }
+.review-list { display: grid; gap: .8rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.review-item { border-top: 1px solid var(--line); padding-top: .8rem; }
+.review-meta { display: flex; flex-wrap: wrap; gap: .2rem .7rem; align-items: baseline; color: var(--muted); font-size: .85rem; }
+.review-verified { color: #23523d; font-weight: 600; }
+.review-text { margin: .45rem 0 0; white-space: pre-wrap; }
+.seller-reply { margin-top: .6rem; padding: .6rem .8rem; border-radius: 9px; background: #eef3ed; }
+.seller-reply p { margin: .2rem 0 0; white-space: pre-wrap; }
+.review-report { margin-top: .45rem; font-size: .85rem; }
+.review-report summary { cursor: pointer; color: var(--muted); }
+.review-report form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-top: .45rem; }
+.review-report label { display: grid; gap: .2rem; }
+.review-report select { min-height: 2.65rem; border: 1px solid var(--field-line); border-radius: 9px; padding: .3rem .5rem; font: inherit; background: white; }
+.review-report-status:not(:empty) { flex-basis: 100%; }
+.order-reviews { display: grid; gap: .8rem; margin-top: 1rem; }
+.order-review h4 { margin: 0 0 .4rem; }
+.review-form fieldset { display: flex; flex-wrap: wrap; gap: .4rem .9rem; border: 1px solid var(--line); border-radius: 9px; margin: 0 0 .7rem; padding: .5rem .8rem .7rem; }
+.review-form label { display: grid; gap: .3rem; }
+.review-form .rating-option { display: inline-flex; gap: .3rem; align-items: center; min-height: 2.75rem; }
+.review-form textarea { min-height: 6rem; border: 1px solid var(--field-line); border-radius: 9px; padding: .6rem; font: inherit; }
+@media (max-width: 760px) {
+  .product-trust { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .rating-summary { grid-template-columns: minmax(0, 1fr); }
+  .reputation-metrics { grid-template-columns: minmax(0, 1fr); }
+  .reputation-metrics dd { text-align: left; margin-bottom: .3rem; }
+}

@@ -64,14 +64,18 @@ class BuyerOrdersController {
   @Header('Cache-Control', 'no-store, private')
   detail(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.database.withCompanyContext(request.auth.userId, '', async (client) => {
-      const { rows: [{ data, delivery, return_info }] } = await client.query<{
+      const { rows: [{ data, delivery, return_info, terms }] } = await client.query<{
         data: object | null; delivery: object | null; return_info: object | null;
+        terms: { shipBy: string | null; cancellation: object | null } | null;
       }>(
         'SELECT public.read_buyer_order($1) AS data, public.read_buyer_order_delivery($1) AS delivery, ' +
-        'public.read_order_return($1) AS return_info', [id],
+        'public.read_order_return($1) AS return_info, public.read_order_service_terms($1) AS terms', [id],
       );
       if (!data) throw new NotFoundException('Заказ не найден.');
-      return { ...data, ...(delivery ? { delivery } : {}), ...(return_info ? { returnInfo: return_info } : {}) };
+      return {
+        ...data, ...(delivery ? { delivery } : {}), ...(return_info ? { returnInfo: return_info } : {}),
+        ...(terms?.shipBy ? { shipBy: terms.shipBy } : {}), ...(terms?.cancellation ? { cancellation: terms.cancellation } : {}),
+      };
     });
   }
 

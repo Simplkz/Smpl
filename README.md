@@ -180,3 +180,19 @@ API `GET /v1/catalog` принимает `q` (до 100 символов), `minPr
 Вошедший покупатель открывает `/orders`, фильтрует свои заказы по статусу и дате и переходит к деталям отдельного заказа по адресу `/orders/{orderId}`. Карточка показывает продавца, позиции, сумму, историю статусов и PDF-счёт, если он выставлен.
 
 `GET /v1/buyer/orders` принимает необязательные фильтры `status`, `from` и `to` (`YYYY-MM-DD`, границы включены в часовом поясе Казахстана) и курсор `before`. Результат содержит до 50 заказов с `nextCursor` для следующей страницы. `GET /v1/buyer/orders/{orderId}` и `GET /v1/buyer/orders/{orderId}/invoice` возвращают HTTP 404 для заказа другого покупателя.
+
+### Репутация продавца и отзывы
+
+Правила и формула описаны в [docs/marketplace-roadmap.md](docs/marketplace-roadmap.md) (срез M1 и ADR-002). Подписка и реклама на уровень не влияют. Проверка: `npm run test:reputation` при запущенном API, с теми же переменными, что и smoke-тест.
+
+| Запрос | Кто | Назначение |
+|---|---|---|
+| `PUT /v1/companies/{id}/shipping-policy` `{ handlingDays }` | владелец | Срок отправки после оплаты, 1–10 рабочих дней. Записывается в заказ как `shipBy` при подтверждении оплаты |
+| `PATCH /v1/companies/{id}/orders/{orderId}` `{ status: 'cancelled', cancelReason }` | владелец | Отмена с причиной: `buyer_request`, `no_payment`, `out_of_stock`, `cannot_fulfil`, `other` |
+| `POST /v1/buyer/orders/{orderId}/cancellation/confirm` | покупатель | Подтвердить, что заказ отменён по его просьбе |
+| `GET`/`POST /v1/buyer/orders/{orderId}/reviews`, `PATCH /v1/buyer/reviews/{reviewId}` | покупатель | Отзывы о товарах завершённого заказа: 90 дней на отзыв, 30 дней на правку |
+| `GET /v1/products/{ref}/reviews?before=` | все | Видимые отзывы о товаре и распределение оценок |
+| `POST /v1/reviews/{reviewId}/report` `{ reason }` | вошедший пользователь | Жалоба модератору |
+| `GET /v1/companies/{id}/reputation`, `GET /v1/companies/{id}/reviews`, `PUT …/reviews/{reviewId}/reply` | участник / владелец | Метрики, отзывы и публичный ответ продавца |
+| `GET /v1/storefronts/{slug}/reputation` | все | Публичный уровень и метрики магазина |
+| `GET /v1/moderation/reviews`, `PATCH /v1/moderation/reviews/{reviewId}` `{ decision, reason }` | модератор со вторым фактором | Очередь жалоб и сигналов, решения `hide` / `keep` / `restore` с записью в журнал аудита |

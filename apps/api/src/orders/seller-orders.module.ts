@@ -7,6 +7,7 @@ import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 import { readPayment } from '../payment-input';
+import { cancellationReasons } from '../reviews/review-input';
 import { orderStatuses, readOrderReportPeriod, readOrderStatusFilter, type OrderStatus } from './order-status';
 
 type OrderAction = 'confirmed' | 'cancelled' | 'shipped';
@@ -47,10 +48,13 @@ class SellerOrdersService {
     return this.inCompany(userId, company, (client) => this.order(client, id));
   }
 
-  change(userId: string, company: string, id: string, status: OrderAction, delivery?: { method: string; tracking: string | null }) {
+  change(userId: string, company: string, id: string, status: OrderAction,
+    delivery?: { method: string; tracking: string | null }, cancelReason?: string) {
     return this.inCompany(userId, company, async (client) => {
       if (delivery) {
         await client.query('SELECT public.ship_seller_order($1, $2, $3)', [id, delivery.method, delivery.tracking]);
+      } else if (cancelReason) {
+        await client.query('SELECT public.cancel_seller_order($1, $2)', [id, cancelReason]);
       } else {
         await client.query('SELECT public.change_seller_order($1, $2)', [id, status]);
       }
@@ -82,13 +86,17 @@ class SellerOrdersService {
       'SELECT public.read_seller_order($1) AS data', [id],
     );
     if (!data) throw new NotFoundException('Заказ не найден.');
-    const { rows: [{ invoice_number, payment, return_info }] } = await client.query<{
+    const { rows: [{ invoice_number, payment, return_info, terms }] } = await client.query<{
       invoice_number: string | null; payment: object | null; return_info: object | null;
+      terms: { shipBy: string | null; cancellation: object | null } | null;
     }>(
       "SELECT public.read_order_invoice($1)->>'number' AS invoice_number, public.read_seller_order_payment($1) AS payment, " +
-      'public.read_order_return($1) AS return_info', [id],
+      'public.read_order_return($1) AS return_info, public.read_order_service_terms($1) AS terms', [id],
     );
-    return { ...data, invoiceNumber: invoice_number, payment, ...(return_info ? { returnInfo: return_info } : {}) };
+    return {
+      ...data, invoiceNumber: invoice_number, payment, ...(return_info ? { returnInfo: return_info } : {}),
+      ...(terms?.shipBy ? { shipBy: terms.shipBy } : {}), ...(terms?.cancellation ? { cancellation: terms.cancellation } : {}),
+    };
   }
 
   private async inCompany<T>(userId: string, company: string, task: (client: PoolClient) => Promise<T>) {
@@ -116,6 +124,8 @@ class SellerOrdersService {
           case 'SM084': throw new ConflictException('Возврат денег уже записан с другими реквизитами.');
           case 'SM085': throw new ConflictException('Сначала подтвердите получение возвращённого товара.');
           case 'SM086': throw new ConflictException('Проверьте дату, реквизиты и полную сумму возврата.');
+          case 'SM101': throw new BadRequestException('Выберите причину отмены.');
+          case 'SM102': throw new ConflictException('Отмена из-за неоплаты доступна через 3 дня после выставления счёта.');
           case '23505':
             if ('constraint' in error && error.constraint === 'verified_payment_company_reference_unique') {
               throw new ConflictException('Этот перевод уже учтён по другому заказу компании.');
@@ -192,7 +202,14 @@ class SellerOrdersController {
     if (status !== 'confirmed' && status !== 'cancelled' && status !== 'shipped') {
       throw new BadRequestException('Выберите подтверждение, отмену или отгрузку.');
     }
-    const { deliveryMethod, trackingNumber } = body as Record<string, unknown>;
+    const { deliveryMethod, trackingNumber, cancelReason } = body as Record<string, unknown>;
+    if (cancelReason !== undefined) {
+      if (status !== 'cancelled' || typeof cancelReason !== 'string' ||
+          !(cancellationReasons as readonly string[]).includes(cancelReason)) {
+        throw new BadRequestException('Выберите причину отмены.');
+      }
+      return this.orders.change(request.auth.userId, company, id, status, undefined, cancelReason);
+    }
     if (deliveryMethod === undefined && trackingNumber === undefined) {
       return this.orders.change(request.auth.userId, company, id, status);
     }
