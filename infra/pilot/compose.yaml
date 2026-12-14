@@ -1,0 +1,129 @@
+name: smpl-pilot
+
+x-api-image: &api-image
+  image: smpl-pilot-api:local
+  build:
+    context: ../..
+    dockerfile: infra/pilot/Dockerfile
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smpl
+      POSTGRES_USER: smpl_owner
+      POSTGRES_PASSWORD: ${PILOT_DB_PASSWORD:?Set a random database password}
+      PILOT_APP_PASSWORD: ${PILOT_APP_PASSWORD:?Set a random application password}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./init-role.sh:/docker-entrypoint-initdb.d/10-smpl-role.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, smpl_owner, -d, smpl]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+
+  migrate:
+    <<: *api-image
+    command: [node, dist/migrate.js]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://smpl_owner:${PILOT_DB_PASSWORD}@db:5432/smpl
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${PILOT_NODE_ENV:-development}
+      HOST: 0.0.0.0
+      APP_ORIGIN: ${PILOT_ORIGIN:-https://localhost:8443}
+      DATABASE_URL: postgresql://smpl_app:${PILOT_APP_PASSWORD}@db:5432/smpl
+      AUTH_MAIL_DIRECTORY: ${PILOT_MAIL_DIRECTORY-/var/lib/smpl/mail}
+      AUTH_SMTP_URL: ${PILOT_SMTP_URL:-}
+      AUTH_EMAIL_FROM: ${PILOT_EMAIL_FROM:-}
+      AUTH_VERIFY_URL: ${PILOT_ORIGIN:-https://localhost:8443}/
+    volumes:
+      - demo_mail:/var/lib/smpl/mail
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+    networks: [edge, data]
+
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      PILOT_HOST: ${PILOT_HOST:-localhost}
+    ports:
+      - "${PILOT_BIND:-127.0.0.1}:${PILOT_PORT:-8443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PILOT_ACCOUNTS_FILE:-./secrets/accounts.caddy}:/etc/caddy/accounts.caddy:ro
+      - certificates:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    entrypoint: [sh, /pilot/backup.sh]
+    environment:
+      PGHOST: db
+      PGUSER: smpl_owner
+      PGDATABASE: smpl
+      PGPASSWORD: ${PILOT_DB_PASSWORD}
+      PGCONNECT_TIMEOUT: '5'
+      BACKUP_INTERVAL_SECONDS: ${PILOT_BACKUP_INTERVAL_SECONDS:-21600}
+    volumes:
+      - ./backup.sh:/pilot/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data]
+
+  monitor:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    user: node
+    command: [node, /pilot/monitor.mjs]
+    environment:
+      PILOT_HOST: ${PILOT_HOST:-localhost}
+    volumes:
+      - ./monitor.mjs:/pilot/monitor.mjs:ro
+      - backups:/backups:ro
+    healthcheck:
+      test: [CMD, node, /pilot/monitor.mjs, health]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      gateway:
+        condition: service_started
+      backup:
+        condition: service_started
+    networks: [edge]
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  database:
+  demo_mail:
+  certificates:
+  backups:

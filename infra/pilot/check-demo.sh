@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+
+scratch=$(mktemp -d)
+project="smpl-pilot-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
+compose=(docker compose --project-name "$project")
+cleanup() {
+  status=$?
+  if (( status )); then "${compose[@]}" logs --tail 80 gateway api monitor backup db >&2 || true; fi
+  "${compose[@]}" down --volumes --remove-orphans || true
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+
+export PILOT_DB_PASSWORD=$(openssl rand -hex 24)
+export PILOT_APP_PASSWORD=$(openssl rand -hex 24)
+export PILOT_ACCOUNTS_FILE="$scratch/accounts.caddy"
+export PILOT_BIND=127.0.0.1 PILOT_HOST=localhost PILOT_PORT=8443
+export PILOT_ORIGIN=https://localhost:8443
+export PILOT_NODE_ENV=development PILOT_MAIL_DIRECTORY=/var/lib/smpl/mail
+export PILOT_SMTP_URL= PILOT_BACKUP_INTERVAL_SECONDS=30
+gate_password=$(openssl rand -hex 24)
+gate_hash=$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext "$gate_password")
+printf 'demo %s\n' "$gate_hash" > "$PILOT_ACCOUNTS_FILE"
+
+"${compose[@]}" up --build -d gateway backup monitor
+for attempt in {1..30}; do
+  if "${compose[@]}" cp gateway:/data/caddy/pki/authorities/local/root.crt "$scratch/root.crt" 2>/dev/null; then break; fi
+  sleep 2
+done
+tls=(curl --silent --show-error --max-time 6 --cacert "$scratch/root.crt")
+url=https://localhost:8443
+for attempt in {1..30}; do
+  code=$("${tls[@]}" --output /dev/null --write-out '%{http_code}' "$url/catalog" || true)
+  if [[ "$code" == 401 ]]; then break; fi
+  sleep 2
+done
+[[ "$code" == 401 ]]
+[[ "$("${tls[@]}" --user demo:wrong --output /dev/null --write-out '%{http_code}' "$url/v1/catalog")" == 401 ]]
+authenticated=("${tls[@]}" --user "demo:$gate_password" --fail)
+"${authenticated[@]}" "$url/health/ready"
+
+"${compose[@]}" exec -T \
+  -e SMPL_TEST_API_URL=http://127.0.0.1:3001 \
+  -e SMPL_TEST_ORIGIN="$url" \
+  -e "MIGRATION_DATABASE_URL=postgresql://smpl_owner:$PILOT_DB_PASSWORD@db:5432/smpl" \
+  api npm run test:smoke
+"${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-A" | grep -q '"sku":"PUBLIC-A"'
+
+cutoff=$(date +%s)
+for attempt in {1..45}; do
+  archive=$("${compose[@]}" exec -T backup sh -c 'ls -1t /backups/smpl-*.dump 2>/dev/null | head -n 1')
+  if [[ -n "$archive" ]] && (( $("${compose[@]}" exec -T backup stat -c %Y "$archive") > cutoff )); then break; fi
+  archive=''
+  sleep 2
+done
+[[ -n "$archive" ]]
+"${compose[@]}" exec -T db createdb -U smpl_owner --template=template0 smpl_pilot_recovery
+"${compose[@]}" exec -T backup pg_restore --exit-on-error --single-transaction \
+  --dbname=smpl_pilot_recovery "$archive"
+for database in smpl smpl_pilot_recovery; do
+  "${compose[@]}" exec -T db psql -XAt -v ON_ERROR_STOP=1 -U smpl_owner -d "$database" \
+    -c "SELECT count(*), md5(string_agg(to_jsonb(r)::text, ',' ORDER BY order_id)) FROM order_returns r" > "$scratch/$database"
+done
+grep -Eq '^[1-9][0-9]*\|' "$scratch/smpl"
+cmp "$scratch/smpl" "$scratch/smpl_pilot_recovery"
+
+check_monitor() {
+  local expected=$1
+  for attempt in {1..20}; do
+    if "${compose[@]}" exec -T monitor node -e \
+      "const s=require('/tmp/smpl-monitor.json'); process.exit(s.api === $expected && s.backup && s.gateway ? 0 : 1)"; then
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+check_monitor true
+"${compose[@]}" stop api
+check_monitor false
+"${compose[@]}" start api
+check_monitor true
+"${authenticated[@]}" "$url/health/ready"
+printf '\nPilot demo passed: TLS trust, access gate, PostgreSQL smoke, scheduled backup, restore and monitor recovery.\n'

@@ -1,0 +1,17 @@
+**
+!apps/
+!apps/api/
+!apps/api/package.json
+!apps/api/package-lock.json
+!apps/api/tsconfig.json
+!apps/api/src/
+!apps/api/src/**
+!apps/api/migrations/
+!apps/api/migrations/**
+!apps/api/test/
+!apps/api/test/**
+!apps/web/
+!apps/web/**
+!infra/
+!infra/pilot/
+!infra/pilot/Dockerfile
