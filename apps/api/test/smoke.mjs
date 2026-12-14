@@ -1166,6 +1166,11 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   const noBankPDF = await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
   await request('PUT', secondBankPath, 200, { ...stranger, body: initialBank });
   assert.ok(noBankPDF.equals(await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001')));
+  assertPdfLanguage(noBankPDF, 'ru');
+  const kazakhInvoice = await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice?lang=kk', owner, 'INV-000001');
+  assertPdfLanguage(kazakhInvoice, 'kk');
+  assert.ok(noBankPDF.equals(await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice?lang=ru', owner, 'INV-000001')));
+  await request('GET', '/v1/buyer/orders/' + second.id + '/invoice?lang=en', 400, owner);
   assert.deepEqual((await request('GET', firstBankPath, 200, owner)).body.bankDetails, updatedBank);
   await request('GET', secondOrder + '/invoice', 404, owner);
   assert.equal((await fixture.query(
@@ -1590,6 +1595,11 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const privatePdf = await downloadOrderPdf(buyerWaybillPath, buyer, waybill.number);
   assert.deepEqual(await downloadOrderPdf(waybillPath, owner, waybill.number), privatePdf);
   assert.deepEqual(await downloadOrderPdf(waybillPath, member, waybill.number), privatePdf);
+  assertPdfLanguage(privatePdf, 'ru');
+  const kazakhWaybill = await downloadOrderPdf(buyerWaybillPath + '?lang=kk', buyer, waybill.number);
+  assertPdfLanguage(kazakhWaybill, 'kk');
+  assert.deepEqual(await downloadOrderPdf(waybillPath + '?lang=kk', owner, waybill.number), kazakhWaybill);
+  await request('GET', waybillPath + '?lang=xx', 400, owner);
   const account = (await request('GET', '/v1/auth/me', 200, buyer)).body.user;
   const { rows: [{ legal_name: sellerName }] } = await fixture.query(
     'SELECT c.legal_name FROM companies c JOIN buyer_orders o ON o.company_id = c.id WHERE o.id = $1', [first.id],
@@ -1666,6 +1676,13 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const csv = await downloadSellerReport(exportPath, owner);
   assert.equal(await downloadSellerReport(exportPath, member), csv);
   for (const dates of assertCsvReport(csv, report)) assert.deepEqual(dates, ['2020-01-01', reportDate]);
+  assert.ok(csv.startsWith('Дата с,Дата по,Показатель,'));
+  const kazakhCsv = await downloadSellerReport(exportPath + '&lang=kk', owner);
+  assert.ok(kazakhCsv.startsWith('Басталу күні,Аяқталу күні,Көрсеткіш,Күйі,Саны,Сомасы (KZT)\r\n'));
+  assert.match(kazakhCsv, /,Аяқталған тапсырыстар,completed,/);
+  assertCsvReport(kazakhCsv, report);
+  assert.equal(await downloadSellerReport(exportPath + '&lang=ru', owner), csv);
+  await request('GET', exportPath + '&lang=en', 400, owner);
   assert.deepEqual((await request('GET', firstList + '/report?from=2020-01-01&to=2020-01-01', 200, owner)).body,
     { counts: {}, completedTotalMinor: '0', refundedTotalMinor: '0', netRevenueMinor: '0' });
   await request('GET', firstList + '/report?from=2020-02-30&to=' + reportDate, 400, owner);
@@ -1740,6 +1757,10 @@ async function downloadOrderPdf(path, actor, number) {
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.ok(pdf.length > 3000);
   return pdf;
+}
+
+function assertPdfLanguage(pdf, language) {
+  assert.match(pdf.toString('latin1'), new RegExp('/Lang \\(' + language + '\\)'));
 }
 
 async function verifyCatalog(owner, stranger, companyId) {

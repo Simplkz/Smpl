@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
+import { readDocumentLanguage, type DocumentLanguage } from '../document-language';
 import { readPayment } from '../payment-input';
 import { orderStatuses, readOrderReportPeriod, readOrderStatusFilter, type OrderStatus } from './order-status';
 
@@ -16,6 +17,20 @@ interface OrderReport {
   refundedTotalMinor: string;
   netRevenueMinor: string;
 }
+
+// Status codes in the CSV stay machine-readable; only the header and indicator names follow the language.
+const csvTexts = {
+  ru: {
+    header: 'Дата с,Дата по,Показатель,Статус,Количество,Сумма (KZT)',
+    created: 'Созданные заказы', completed: 'Завершённые заказы',
+    refunded: 'Фактические возвраты', net: 'Выручка за вычетом возвратов',
+  },
+  kk: {
+    header: 'Басталу күні,Аяқталу күні,Көрсеткіш,Күйі,Саны,Сомасы (KZT)',
+    created: 'Жасалған тапсырыстар', completed: 'Аяқталған тапсырыстар',
+    refunded: 'Нақты қайтарылған сома', net: 'Қайтарылған соманы шегергендегі түсім',
+  },
+} satisfies Record<DocumentLanguage, Record<string, string>>;
 
 function csvAmount(minor: string): string {
   const amount = BigInt(minor);
@@ -157,16 +172,17 @@ class SellerOrdersController {
   @Header('X-Content-Type-Options', 'nosniff')
   async exportReport(
     @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
-    @Query('from') rawFrom: unknown, @Query('to') rawTo: unknown,
+    @Query('from') rawFrom: unknown, @Query('to') rawTo: unknown, @Query('lang') rawLanguage: unknown,
   ) {
     const { from, to } = readOrderReportPeriod(rawFrom, rawTo);
+    const text = csvTexts[readDocumentLanguage(rawLanguage)];
     const report = await this.orders.report(request.auth.userId, company, from, to);
     const lines = [
-      'Дата с,Дата по,Показатель,Статус,Количество,Сумма (KZT)',
-      ...orderStatuses.map((status) => [from, to, 'Созданные заказы', status, report.counts[status] ?? '0', ''].join(',')),
-      [from, to, 'Завершённые заказы', 'completed', '', csvAmount(report.completedTotalMinor)].join(','),
-      [from, to, 'Фактические возвраты', '', '', csvAmount(report.refundedTotalMinor)].join(','),
-      [from, to, 'Выручка за вычетом возвратов', '', '', csvAmount(report.netRevenueMinor)].join(','),
+      text.header,
+      ...orderStatuses.map((status) => [from, to, text.created, status, report.counts[status] ?? '0', ''].join(',')),
+      [from, to, text.completed, 'completed', '', csvAmount(report.completedTotalMinor)].join(','),
+      [from, to, text.refunded, '', '', csvAmount(report.refundedTotalMinor)].join(','),
+      [from, to, text.net, '', '', csvAmount(report.netRevenueMinor)].join(','),
     ];
     return new StreamableFile(Buffer.from('\ufeff' + lines.join('\r\n') + '\r\n', 'utf8'), {
       type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="orders-report-' + from + '-' + to + '.csv"',
