@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-const orderStatuses = ['reserved', 'confirmed', 'cancelled', 'paid', 'shipped', 'completed'] as const;
+export const orderStatuses = ['reserved', 'confirmed', 'cancelled', 'paid', 'shipped', 'completed'] as const;
 export type OrderStatus = (typeof orderStatuses)[number];
 
 export function readOrderStatusFilter(status: unknown): OrderStatus | null {
@@ -20,4 +20,13 @@ export function readDate(value: unknown) {
     throw new BadRequestException('Выберите существующую календарную дату.');
   }
   return value;
+}
+
+export function readOrderReportPeriod(rawFrom: unknown, rawTo: unknown) {
+  const from = readDate(rawFrom);
+  const to = readDate(rawTo);
+  if (!from || !to || from > to) {
+    throw new BadRequestException('Укажите начало и окончание периода в правильном порядке.');
+  }
+  return { from, to };
 }
