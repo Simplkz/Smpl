@@ -11,7 +11,7 @@ export class AuthRateLimit {
 
   constructor(private readonly database: Database) {}
 
-  async check(action: 'register' | 'verify' | 'login', ip: string, maxIp: number, email?: string, maxEmail?: number) {
+  async check(action: 'register' | 'verify' | 'login' | 'moderator-mfa', ip: string, maxIp: number, email?: string, maxEmail?: number) {
     const key = (kind: string, value: string) => createHash('sha256')
       .update(`${action}:${kind}:${value}`).digest('hex');
     const limits = new Map([[key('ip', ip), maxIp]]);

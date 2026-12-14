@@ -47,6 +47,7 @@ services:
       AUTH_SMTP_URL: ${PILOT_SMTP_URL:-}
       AUTH_EMAIL_FROM: ${PILOT_EMAIL_FROM:-}
       AUTH_VERIFY_URL: ${PILOT_ORIGIN:-https://localhost:8443}/
+      MODERATOR_MFA_KEY: ${PILOT_MODERATOR_MFA_KEY:?Set a random moderator MFA encryption key}
     volumes:
       - demo_mail:/var/lib/smpl/mail
     depends_on:

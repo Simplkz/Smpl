@@ -28,6 +28,7 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql://smpl:smpl@127.0.0.1:5432/smpl
       DATABASE_URL: postgresql://smpl_app:smpl_local_app@127.0.0.1:5432/smpl
       APP_ORIGIN: http://127.0.0.1:3001
+      MODERATOR_MFA_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
     defaults:
       run:
         working-directory: apps/api

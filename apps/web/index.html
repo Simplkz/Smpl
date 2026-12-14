@@ -281,6 +281,30 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <section id="order-detail" class="company-editor" aria-label="Детали заказа" hidden></section>
       <div id="orders-status" class="status" role="status"></div>
     </section>
+    <section id="moderator-mfa" class="panel" aria-labelledby="moderator-mfa-title" hidden>
+      <h2 id="moderator-mfa-title">Двухфакторная аутентификация</h2>
+      <p id="moderator-mfa-status" role="status"></p>
+      <details id="moderator-mfa-setup">
+        <summary>Подключить или восстановить аутентификатор</summary>
+        <form id="moderator-mfa-setup-form">
+          <label>Код подключения или восстановления<input name="code" autocomplete="off" spellcheck="false" maxlength="43"></label>
+          <button type="submit">Подключить аутентификатор</button>
+        </form>
+      </details>
+      <div id="moderator-mfa-secret" hidden>
+        <p>Добавьте в приложение-аутентификатор аккаунт Smpl с этим ключом и типом «По времени».</p>
+        <code id="moderator-mfa-key" style="overflow-wrap:anywhere"></code>
+      </div>
+      <form id="moderator-mfa-verify" hidden>
+        <label>Код из приложения<input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
+        <button type="submit">Подтвердить второй фактор</button>
+      </form>
+      <div id="moderator-mfa-recovery" hidden>
+        <p>Сохраните эти одноразовые коды отдельно от телефона. Smpl показывает их только сейчас.</p>
+        <ul id="moderator-mfa-codes" style="overflow-wrap:anywhere"></ul>
+        <button id="moderator-mfa-dismiss" type="button">Я сохранил коды</button>
+      </div>
+    </section>
     <section id="moderation" class="panel" aria-labelledby="moderation-title" hidden>
       <div class="section-heading"><h2 id="moderation-title">Проверка компаний</h2><button type="button" id="refresh-moderation" class="ghost">Обновить очередь</button></div>
       <div id="review-queue" class="company-list"></div>
@@ -1274,11 +1298,59 @@ async function loadVerification() {
 
 async function loadModeration() {
   const user = currentUser;
-  const { canModerate } = await request('/v1/moderation/access');
+  const { canModerate, mfa } = await request('/v1/moderation/access');
   if (currentUser !== user) return;
   byId('moderation').hidden = !canModerate;
+  byId('moderator-mfa').hidden = !mfa;
+  byId('moderator-mfa-setup').open = mfa === 'setup' || mfa === 'confirm';
+  const form = byId('moderator-mfa-setup-form');
+  form.elements.code.required = mfa !== 'confirm';
+  byId('moderator-mfa-verify').hidden = mfa !== 'verify';
+  if (!canModerate) byId('review-queue').replaceChildren();
   if (canModerate) await loadQueue();
 }
+
+byId('moderator-mfa-setup-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const user = currentUser;
+  void action(event.submitter, byId('moderator-mfa-status'), async () => {
+    const { secret } = await request('/v1/auth/moderator-factor/setup', 'POST', { code: form.elements.code.value.trim() });
+    if (currentUser !== user) return;
+    form.reset();
+    await loadModeration();
+    if (currentUser !== user) return;
+    byId('moderator-mfa-key').textContent = secret;
+    byId('moderator-mfa-secret').hidden = false;
+    byId('moderator-mfa-setup').open = false;
+    byId('moderator-mfa-verify').hidden = false;
+    byId('moderator-mfa-verify').elements.code.focus();
+  });
+});
+
+function clearModeratorCodes() {
+  byId('moderator-mfa-recovery').hidden = true;
+  byId('moderator-mfa-codes').replaceChildren();
+}
+
+byId('moderator-mfa-dismiss').addEventListener('click', clearModeratorCodes);
+byId('moderator-mfa-verify').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const user = currentUser;
+  void action(event.submitter, byId('moderator-mfa-status'), async () => {
+    const { recoveryCodes } = await request('/v1/auth/moderator-factor/verify', 'POST', { code: form.elements.code.value });
+    if (currentUser !== user) return;
+    form.reset();
+    byId('moderator-mfa-secret').hidden = true;
+    byId('moderator-mfa-key').textContent = '';
+    if (recoveryCodes) {
+      byId('moderator-mfa-codes').replaceChildren(...recoveryCodes.map((code) => orderElement('li', code)));
+      byId('moderator-mfa-recovery').hidden = false;
+    }
+    await loadModeration();
+  });
+});
 
 async function loadQueue() {
   const user = currentUser;
@@ -1331,7 +1403,7 @@ async function loadQueue() {
   }
 }
 
-byId('refresh-moderation').addEventListener('click', (event) => action(event.currentTarget, reviewStatus, loadQueue));
+byId('refresh-moderation').addEventListener('click', (event) => action(event.currentTarget, reviewStatus, loadModeration));
 subscriptionPaymentForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const user = currentUser;
@@ -1439,6 +1511,13 @@ function showUser(user) {
     status(catalogStatus);
     byId('verification').hidden = true;
     byId('moderation').hidden = true;
+    byId('moderator-mfa').hidden = true;
+    byId('moderator-mfa-secret').hidden = true;
+    byId('moderator-mfa-key').textContent = '';
+    byId('moderator-mfa-setup-form').reset();
+    byId('moderator-mfa-verify').reset();
+    status(byId('moderator-mfa-status'));
+    clearModeratorCodes();
     byId('review-queue').replaceChildren();
     status(reviewStatus);
     companyForm.hidden = true;
