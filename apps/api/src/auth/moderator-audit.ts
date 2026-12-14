@@ -5,7 +5,7 @@ import { Database } from '../database';
 type AuditAction = 'mfa_setup' | 'mfa_enrollment_started' | 'mfa_enrollment_completed'
   | 'mfa_recovery_started' | 'mfa_recovery_completed' | 'mfa_verify'
   | 'moderation_queue' | 'company_decision' | 'company_approve' | 'company_reject' | 'subscription_payment'
-  | 'review_queue' | 'review_decision';
+  | 'review_queue' | 'review_decision' | 'question_queue' | 'question_decision';
 type Outcome = 'succeeded' | 'unchanged' | 'denied' | 'failed';
 
 export async function recordModeratorAudit(client: PoolClient, action: AuditAction, outcome: Outcome, target: string | null) {

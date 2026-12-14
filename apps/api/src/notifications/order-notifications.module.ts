@@ -48,7 +48,7 @@ class OrderNotificationsService {
     return this.database.withCompanyContext(userId, '', async (client) => {
       const { rows: [{ data }] } = await client.query(
         `WITH page AS (
-           SELECT id, kind, order_id, company_id, order_status, created_at, read_at, subscription_deadline
+           SELECT id, kind, order_id, company_id, order_status, created_at, read_at, subscription_deadline, question_id
            FROM order_notifications
            WHERE $1::uuid IS NULL OR (created_at, id) < (
              SELECT created_at, id FROM order_notifications WHERE id = $1
@@ -65,6 +65,8 @@ class OrderNotificationsService {
              ) || CASE WHEN subscription_deadline IS NOT NULL THEN jsonb_build_object(
                'subscriptionDeadline', subscription_deadline,
                'companyName', (SELECT legal_name FROM companies WHERE id = visible.company_id)
+             ) ELSE '{}'::jsonb END || CASE WHEN question_id IS NOT NULL THEN jsonb_build_object(
+               'questionId', question_id, 'product', public.question_notification_product(question_id)
              ) ELSE '{}'::jsonb END
              ORDER BY created_at DESC, id DESC) FROM visible
            ), '[]'::jsonb),

@@ -67,6 +67,7 @@ interface PublicPageOptions {
   contentHasTitle?: boolean;
   enableFavorites?: boolean;
   enableReviews?: boolean;
+  enableQuestions?: boolean;
   titleIsSellerContent?: boolean;
 }
 
@@ -211,6 +212,67 @@ export function renderReviews(productRef: string, reviews: PublicReviews, paged:
   </section>`;
 }
 
+export interface PublicQuestion {
+  id: string;
+  text: string;
+  createdAt: string;
+  answer: { text: string; at: string; edited: boolean } | null;
+}
+
+export interface PublicQuestions {
+  total: number;
+  items: PublicQuestion[];
+  nextCursor: string | null;
+}
+
+function renderQuestionItem(question: PublicQuestion) {
+  const answer = question.answer;
+  return `<li class="question-item">
+    <p class="question-text"><span class="visually-hidden">Вопрос</span><span translate="no">${escape(question.text)}</span></p>
+    ${answer ? `<div class="question-answer"><p translate="no">${escape(answer.text)}</p>
+      <p class="question-meta"><span>Ответ продавца</span>
+        <time datetime="${escape(answer.at)}" translate="no">${shortDate.format(new Date(answer.at))}</time>
+        ${answer.edited ? '<span>Изменён</span>' : ''}</p></div>` : ''}
+    <details class="review-report"><summary>Пожаловаться</summary>
+      <form data-question-report="${escape(question.id)}">
+        <label>Причина <select name="reason">
+          <option value="spam">Спам или реклама</option>
+          <option value="offensive">Оскорбления</option>
+          <option value="personal_data">Личные данные</option>
+          <option value="not_about_product">Не о товаре</option>
+          <option value="other">Другое</option>
+        </select></label>
+        <button class="secondary" type="submit">Отправить жалобу</button>
+        <span class="review-report-status" role="status"></span>
+      </form>
+    </details>
+  </li>`;
+}
+
+export function renderQuestions(productRef: string, questions: PublicQuestions, paged: boolean) {
+  const base = '/products/' + encodeURIComponent(productRef);
+  return `<section id="questions" class="product-questions" aria-labelledby="questions-title" data-product-ref="${escape(productRef)}">
+    <h2 id="questions-title">Вопросы и ответы</h2>
+    <form class="question-form" data-question-form>
+      <label for="question-text">Спросите продавца о товаре</label>
+      <textarea id="question-text" name="text" maxlength="500" rows="3" required></textarea>
+      <p class="reputation-note">Вопрос и ответ увидят все покупатели. Не указывайте телефоны, почту и ссылки: общение идёт через Smpl.</p>
+      <button class="primary" type="submit">Задать вопрос</button>
+      <span class="question-status" role="status"></span>
+    </form>
+    <div class="my-questions" data-my-questions hidden>
+      <h3>Ваши вопросы</h3>
+      <ol class="question-list" data-my-question-list></ol>
+    </div>
+    ${questions.total ? '<p class="question-count"><span>Ответов продавца:</span> <span translate="no">' + questions.total + '</span></p>'
+      : '<p class="rating-none">Вопросов с ответами пока нет.</p>'}
+    ${paged ? '<p><a href="' + base + '#questions">К последним ответам</a></p>' : ''}
+    ${questions.items.length ? '<ol class="question-list">' + questions.items.map(renderQuestionItem).join('') + '</ol>' : ''}
+    ${questions.nextCursor ? '<nav class="pages" aria-label="Страницы вопросов"><a href="' + base + '?questions=' +
+      encodeURIComponent(questions.nextCursor) + '#questions">Ещё вопросы</a></nav>' : ''}
+  </section>`;
+}
+
 export function renderStorefront({ storefront, items, nextCursor }: PublicStorefront, reputation?: PublicReputation | null) {
   const url = storefrontUrl(storefront.slug);
   return renderPublicPage(storefront.name, `
@@ -226,7 +288,10 @@ export function renderStorefront({ storefront, items, nextCursor }: PublicStoref
 
 export function renderProductPage(
   item: PublicProduct & { seller: PublicSeller },
-  { reputation, reviews, paged = false }: { reputation?: PublicReputation | null; reviews?: PublicReviews | null; paged?: boolean } = {},
+  { reputation, reviews, paged = false, questions, questionsPaged = false }: {
+    reputation?: PublicReputation | null; reviews?: PublicReviews | null; paged?: boolean;
+    questions?: PublicQuestions | null; questionsPaged?: boolean;
+  } = {},
 ) {
   return renderPublicPage(item.name, `
     <nav class="product-breadcrumb" aria-label="Путь к товару">
@@ -254,7 +319,11 @@ export function renderProductPage(
     </article>
     ${reputation || reviews ? '<div class="product-trust">' + (reputation ? renderReputation(reputation, item.seller) : '') +
       (reviews ? renderReviews(item.ref, reviews, paged) : '') + '</div>' : ''}
-  `, { contentHasTitle: true, enableFavorites: true, enableReviews: Boolean(reviews?.items.length), titleIsSellerContent: true });
+    ${questions ? renderQuestions(item.ref, questions, questionsPaged) : ''}
+  `, {
+    contentHasTitle: true, enableFavorites: true, enableReviews: Boolean(reviews?.items.length),
+    enableQuestions: Boolean(questions), titleIsSellerContent: true,
+  });
 }
 
 export function renderPublicPage(title: string, content: string, options: PublicPageOptions = {}) {
@@ -279,6 +348,7 @@ export function renderPublicPage(title: string, content: string, options: Public
 <script src="/assets/order-notifications.js" defer></script>
 ${options.enableFavorites ? '<script src="/assets/buyer-favorites.js" defer></script>' : ''}
 ${options.enableReviews ? '<script src="/assets/review-actions.js" defer></script>' : ''}
+${options.enableQuestions ? '<script src="/assets/product-questions.js" defer></script>' : ''}
 </head>
 <body>
   <a class="skip-link" href="#content">К содержанию</a>

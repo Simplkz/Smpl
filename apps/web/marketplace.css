@@ -303,3 +303,21 @@ button:disabled { opacity: .65; cursor: wait; }
   .reputation-metrics { grid-template-columns: minmax(0, 1fr); }
   .reputation-metrics dd { text-align: left; margin-bottom: .3rem; }
 }
+/* Questions to the seller */
+.product-questions { margin-top: clamp(1rem, 3vw, 2rem); border: 1px solid var(--line); border-radius: var(--radius); background: white; padding: clamp(1rem, 3vw, 1.5rem); overflow-wrap: anywhere; }
+.product-questions h2 { margin: 0 0 .8rem; font-size: 1.2rem; }
+.product-questions h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
+.question-form { display: grid; gap: .45rem; max-width: 44rem; }
+.question-form label { font-weight: 650; }
+.question-form textarea { min-height: 5rem; border: 1px solid var(--field-line); border-radius: 9px; padding: .6rem; font: inherit; resize: vertical; }
+.question-form .reputation-note { margin: 0; }
+.question-form button { justify-self: start; }
+.question-status:not(:empty) { color: var(--muted); }
+.question-count { margin: 1rem 0 0; color: var(--muted); }
+.question-list { display: grid; gap: .8rem; margin: .8rem 0 0; padding: 0; list-style: none; }
+.question-item { border-top: 1px solid var(--line); padding-top: .8rem; }
+.question-text { margin: 0; font-weight: 650; white-space: pre-wrap; }
+.question-answer { margin-top: .45rem; padding: .55rem .8rem; border-left: 3px solid var(--green); background: #f4f7f3; border-radius: 0 9px 9px 0; }
+.question-answer p:first-child { margin: 0; white-space: pre-wrap; }
+.question-meta { display: flex; flex-wrap: wrap; gap: .2rem .6rem; margin: .3rem 0 0; color: var(--muted); font-size: .85rem; }
+.my-questions .question-item button { margin-top: .4rem; }

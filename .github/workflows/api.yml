@@ -54,6 +54,7 @@ jobs:
           curl --fail --show-error http://127.0.0.1:3001/health/ready
           npm run test:smoke
           npm run test:reputation
+          npm run test:questions
       - name: Rehearse PostgreSQL backup and restore
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

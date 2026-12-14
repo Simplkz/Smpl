@@ -22,6 +22,10 @@
     return_received: t('Продавец принял возвращённый товар'),
     return_refunded: t('Продавец подтвердил возврат денег'),
   };
+  const questionNotices = {
+    question_asked: t('Новый вопрос о товаре'),
+    question_answered: t('Продавец ответил на ваш вопрос'),
+  };
   const dateFormat = window.smplLocale.dates('Asia/Oral');
   const { numberFormat: countFormat } = window.smplLocale;
   let countVersion = 0;
@@ -87,9 +91,16 @@
     const summary = element('div');
     const seller = item.kind === 'new_order' || item.kind === 'return_requested';
     const subscription = subscriptionNotices[item.kind];
-    const title = subscription?.title ?? returnNotices[item.kind] ?? (seller ? t('Новый заказ') : t('Статус заказа изменён'));
-    const link = element('a', subscription ? item.companyName ?? t('Подписка компании') : t('Заказ ') + item.orderId.slice(0, 8));
-    if (subscription) {
+    const question = questionNotices[item.kind];
+    const title = question ?? subscription?.title ?? returnNotices[item.kind] ?? (seller ? t('Новый заказ') : t('Статус заказа изменён'));
+    const link = element('a', question ? item.product?.name ?? t('Товар')
+      : subscription ? item.companyName ?? t('Подписка компании') : t('Заказ ') + item.orderId.slice(0, 8));
+    if (question) {
+      link.translate = false;
+      link.href = item.kind === 'question_asked'
+        ? '/?' + new URLSearchParams({ company: item.companyId, questions: '1' })
+        : '/products/' + encodeURIComponent(item.product?.ref ?? '') + '#questions';
+    } else if (subscription) {
       link.href = '/?' + new URLSearchParams({ company: item.companyId, subscription: '1' });
     } else if (seller) {
       link.href = '/?' + new URLSearchParams({ company: item.companyId, order: item.orderId });

@@ -306,6 +306,25 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <button id="more-seller-reviews" class="ghost" type="button" hidden>Показать ещё</button>
       <div id="reputation-status" class="status" role="status"></div>
     </section>
+    <section id="seller-questions" class="panel" aria-labelledby="seller-questions-title" hidden>
+      <div class="section-heading">
+        <div>
+          <h2 id="seller-questions-title">Вопросы покупателей</h2>
+          <p id="questions-company" class="muted"></p>
+        </div>
+        <button id="refresh-questions" class="ghost" type="button">Обновить</button>
+      </div>
+      <div class="switches" role="group" aria-label="Фильтр вопросов">
+        <button class="ghost" type="button" data-question-state="unanswered" aria-pressed="true">Без ответа</button>
+        <button class="ghost" type="button" data-question-state="answered" aria-pressed="false">С ответом</button>
+        <button class="ghost" type="button" data-question-state="all" aria-pressed="false">Все</button>
+      </div>
+      <p class="muted">Ответ публикуется на странице товара вместе с вопросом. Не указывайте контакты: общение идёт через Smpl.</p>
+      <ul id="seller-question-list" class="company-list"></ul>
+      <p id="seller-questions-empty" class="empty" hidden>Вопросов нет.</p>
+      <button id="more-seller-questions" class="ghost" type="button" hidden>Показать ещё</button>
+      <div id="questions-status" class="status" role="status"></div>
+    </section>
     <section id="moderator-mfa" class="panel" aria-labelledby="moderator-mfa-title" hidden>
       <h2 id="moderator-mfa-title">Двухфакторная аутентификация</h2>
       <p id="moderator-mfa-status" role="status"></p>
@@ -351,6 +370,14 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         </div>
         <div id="review-moderation-list" class="company-list"></div>
         <div id="review-moderation-status" class="status" role="status"></div>
+      </section>
+      <section id="question-moderation" class="company-editor" aria-labelledby="question-moderation-title">
+        <div class="section-heading">
+          <h3 id="question-moderation-title">Вопросы на проверке</h3>
+          <button type="button" id="refresh-question-moderation" class="ghost">Обновить вопросы</button>
+        </div>
+        <div id="question-moderation-list" class="company-list"></div>
+        <div id="question-moderation-status" class="status" role="status"></div>
       </section>
     </section>
   </div>
@@ -564,7 +591,13 @@ function renderCompanies(companies) {
     reputationButton.textContent = t('Репутация и отзывы');
     reputationButton.setAttribute('aria-controls', 'seller-reputation');
     reputationButton.addEventListener('click', () => action(reputationButton, companiesStatus, () => openCompanyReputation(company)));
-    actions.append(button, catalogButton, ordersButton, subscriptionButton, reputationButton);
+    const questionsButton = document.createElement('button');
+    questionsButton.type = 'button';
+    questionsButton.className = 'ghost';
+    questionsButton.textContent = t('Вопросы');
+    questionsButton.setAttribute('aria-controls', 'seller-questions');
+    questionsButton.addEventListener('click', () => action(questionsButton, companiesStatus, () => openCompanyQuestions(company)));
+    actions.append(button, catalogButton, ordersButton, subscriptionButton, reputationButton, questionsButton);
     row.append(actions);
     list.append(row);
   }
@@ -1376,10 +1409,12 @@ async function loadModeration() {
   if (!canModerate) {
     byId('review-queue').replaceChildren();
     byId('review-moderation-list').replaceChildren();
+    byId('question-moderation-list').replaceChildren();
   }
   if (canModerate && mfa === 'verified') {
     await loadQueue();
     await loadReviewModeration();
+    await loadQuestionModeration();
   } else if (canModerate) {
     await loadQueue();
   }
@@ -1534,6 +1569,13 @@ async function loadCompanies() {
     params.delete('subscription');
     history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
     openCompanySubscription(company);
+    return;
+  }
+  if (company && params.get('questions') === '1') {
+    params.delete('company');
+    params.delete('questions');
+    history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+    await openCompanyQuestions(company);
     return;
   }
   const order = params.get('order') ?? '';
@@ -1724,5 +1766,6 @@ if (emailToken) {
 void start();
 </script>
 <script src="/assets/seller-reputation.js"></script>
+<script src="/assets/seller-questions.js"></script>
 </body>
 </html>

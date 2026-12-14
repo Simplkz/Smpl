@@ -11,7 +11,9 @@
     "migrate": "node dist/migrate.js",
     "test:smoke": "node test/smoke.mjs",
     "test:reputation": "node test/reputation.mjs",
-    "moderator": "node dist/moderator.js"
+    "test:questions": "node test/questions.mjs",
+    "moderator": "node dist/moderator.js",
+    "seed:demo": "node scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

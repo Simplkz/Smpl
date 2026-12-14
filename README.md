@@ -196,3 +196,22 @@ API `GET /v1/catalog` принимает `q` (до 100 символов), `minPr
 | `GET /v1/companies/{id}/reputation`, `GET /v1/companies/{id}/reviews`, `PUT …/reviews/{reviewId}/reply` | участник / владелец | Метрики, отзывы и публичный ответ продавца |
 | `GET /v1/storefronts/{slug}/reputation` | все | Публичный уровень и метрики магазина |
 | `GET /v1/moderation/reviews`, `PATCH /v1/moderation/reviews/{reviewId}` `{ decision, reason }` | модератор со вторым фактором | Очередь жалоб и сигналов, решения `hide` / `keep` / `restore` с записью в журнал аудита |
+
+### Вопросы продавцу
+
+Покупатель задаёт вопрос на странице товара; вопрос и ответ публикуются вместе, неотвеченный вопрос видят только автор и продавец. Подробности — в разделе M2 [дорожной карты](docs/marketplace-roadmap.md). Проверка: `npm run test:questions`.
+
+| Запрос | Кто | Назначение |
+|---|---|---|
+| `GET /v1/products/{ref}/questions?before=` | все | Опубликованные вопросы с ответами, по 10 |
+| `POST /v1/products/{ref}/questions` `{ text }` | вошедший пользователь | Задать вопрос: до 500 символов, без контактов, с лимитами частоты |
+| `GET /v1/products/{ref}/questions/mine` | автор | Свои вопросы к товару, включая неотвеченные |
+| `DELETE /v1/questions/{questionId}` | автор | Удалить свой вопрос, пока нет ответа |
+| `POST /v1/questions/{questionId}/report` `{ reason }` | вошедший пользователь | Жалоба модератору |
+| `GET /v1/companies/{id}/questions?state=unanswered\|answered\|all&before=` | участник компании | Вопросы к товарам компании и число неотвеченных |
+| `PUT /v1/companies/{id}/questions/{questionId}/answer` `{ text }` | участник компании | Ответить или исправить ответ |
+| `GET /v1/moderation/questions`, `PATCH /v1/moderation/questions/{questionId}` `{ decision, reason }` | модератор со вторым фактором | Очередь жалоб и решения `hide` / `keep` / `restore` |
+
+### Демо-данные
+
+`npm run seed:demo` при запущенном локальном API заполняет локальную базу тремя синтетическими магазинами Актобе: товары с картинками, оплаченные и завершённые заказы, отзывы, ответы и вопросы. Скрипт отказывается работать с нелокальным адресом API или базы. Пароли демо-аккаунтов записываются в файл из `SMPL_DEMO_ACCOUNTS_FILE` (по умолчанию во временную папку), а не в репозиторий.

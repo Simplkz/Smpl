@@ -18,6 +18,7 @@ import { SellerOrdersModule } from './orders/seller-orders.module';
 import { ProductsModule } from './products/products.module';
 import { RequestOriginGuard } from './request-origin.guard';
 import { ReviewsModule } from './reviews/reviews.module';
+import { QuestionsModule } from './questions/questions.module';
 import { StorefrontsModule } from './storefronts/storefronts.module';
 import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
@@ -46,12 +47,13 @@ const requiredMigrations = [
   '035_seller_report_refunds.sql',
   '036_moderator_mfa.sql',
   '037_moderator_audit.sql',
-  '039_seller_reputation.sql',
+  '039_seller_reputation.sql', '040_product_questions.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
 const localization = readFileSync(join(__dirname, '../../web/localization.js'), 'utf8');
 const sellerReputation = readFileSync(join(__dirname, '../../web/seller-reputation.js'), 'utf8');
+const sellerQuestions = readFileSync(join(__dirname, '../../web/seller-questions.js'), 'utf8');
 const cabinetScripts = [...cabinet.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map(([, script]) => "'sha256-" + createHash('sha256').update(script.replace(/\r\n/g, '\n')).digest('base64') + "'");
 
@@ -71,6 +73,14 @@ class CabinetController {
   @Header('X-Content-Type-Options', 'nosniff')
   sellerReputation() {
     return sellerReputation;
+  }
+
+  @Get('assets/seller-questions.js')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  @Header('X-Content-Type-Options', 'nosniff')
+  sellerQuestions() {
+    return sellerQuestions;
   }
 
   @Get()
@@ -116,7 +126,7 @@ class HealthController {
   imports: [
     DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
     StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule,
-    OrderNotificationsModule, ReviewsModule,
+    OrderNotificationsModule, ReviewsModule, QuestionsModule,
   ],
   controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
