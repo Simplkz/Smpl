@@ -253,7 +253,10 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
             <label>Дата с<input name="from" type="date" required></label>
             <label>Дата по<input name="to" type="date" required></label>
           </div>
-          <button type="submit">Показать отчёт</button>
+          <div class="actions">
+            <button type="submit">Показать отчёт</button>
+            <button id="download-order-report" class="ghost" type="submit">Скачать CSV</button>
+          </div>
         </form>
         <div id="order-report-result" class="order-report-result"></div>
         <p id="order-report-status" class="status" role="status"></p>
@@ -639,6 +642,7 @@ async function openCompanyOrders(company) {
   byId('order-report-result').replaceChildren();
   status(byId('order-report-status'));
   const reportForm = byId('order-report-form');
+  byId('download-order-report').formAction = ordersPath(company) + '/report.csv';
   if (!reportForm.elements.to.value) {
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Oral', dateStyle: 'short' }).format(new Date());
     const start = new Date(today + 'T00:00:00Z');
@@ -652,6 +656,7 @@ async function openCompanyOrders(company) {
 }
 
 byId('order-report-form').addEventListener('submit', (event) => {
+  if (event.submitter === byId('download-order-report')) return;
   event.preventDefault();
   const company = orderCompany;
   if (!company) return;

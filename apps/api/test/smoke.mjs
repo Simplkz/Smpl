@@ -1390,6 +1390,32 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.equal(report.counts.completed, '1');
   assert.equal(report.completedTotalMinor, first.totalMinor);
   assert.deepEqual((await request('GET', reportPath, 200, member)).body, report);
+  const exportPath = firstList + '/report.csv?from=2020-01-01&to=' + reportDate;
+  await request('GET', exportPath, 401);
+  await request('GET', exportPath, 404, stranger);
+  await request('GET', firstList + '/report.csv?from=2020-02-30&to=' + reportDate, 400, owner);
+  async function downloadReport(account) {
+    const response = await fetch(new URL(exportPath, api), { headers: { Cookie: account.cookie } });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/csv\b/);
+    assert.match(response.headers.get('content-disposition'), /attachment; filename="orders-report-/);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    return response.text();
+  }
+  const csv = await downloadReport(owner);
+  assert.equal(await downloadReport(member), csv);
+  const [, ...rows] = csv.trimEnd().split('\r\n').map((line) => line.split(','));
+  assert.equal(rows.length, 7);
+  for (const [from, to, , ,] of rows) assert.deepEqual([from, to], ['2020-01-01', reportDate]);
+  const totals = rows.pop();
+  assert.match(totals[5], /^\d+\.\d{2}$/);
+  assert.equal(BigInt(totals[5].replace('.', '')).toString(), report.completedTotalMinor);
+  assert.deepEqual(
+    Object.fromEntries(rows.map((row) => [row[3], row[4]])),
+    Object.fromEntries(['reserved', 'confirmed', 'cancelled', 'paid', 'shipped', 'completed'].map(
+      (status) => [status, report.counts[status] ?? '0'],
+    )),
+  );
   assert.deepEqual((await request('GET', firstList + '/report?from=2020-01-01&to=2020-01-01', 200, owner)).body,
     { counts: {}, completedTotalMinor: '0' });
   await request('GET', firstList + '/report?from=2020-02-30&to=' + reportDate, 400, owner);
