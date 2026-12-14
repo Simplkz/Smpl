@@ -47,7 +47,8 @@ authenticated=("${tls[@]}" --user "demo:$gate_password" --fail)
   -e SMPL_TEST_ORIGIN="$url" \
   -e "MIGRATION_DATABASE_URL=postgresql://smpl_owner:$PILOT_DB_PASSWORD@db:5432/smpl" \
   api npm run test:smoke
-"${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-A" | grep -q '"sku":"PUBLIC-A"'
+"${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-B" | grep -q '"sku":"PUBLIC-B"'
+"${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-A" | grep -q '"items":\[\]'
 
 cutoff=$(date +%s)
 for attempt in {1..45}; do
