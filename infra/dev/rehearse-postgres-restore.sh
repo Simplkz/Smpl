@@ -31,12 +31,14 @@ UNION ALL SELECT 'orders', count(*), md5(string_agg(to_jsonb(t)::text, ',' ORDER
 UNION ALL SELECT 'payments', count(*), md5(string_agg(to_jsonb(t)::text, ',' ORDER BY t.order_id)) FROM verified_order_payments t
 UNION ALL SELECT 'returns', count(*), md5(string_agg(to_jsonb(t)::text, ',' ORDER BY t.order_id)) FROM order_returns t
 UNION ALL SELECT 'notifications', count(*), md5(string_agg(to_jsonb(t)::text, ',' ORDER BY t.id)) FROM order_notifications t
+UNION ALL SELECT 'moderator_audit', count(*), md5(string_agg(to_jsonb(t)::text, ',' ORDER BY t.id)) FROM moderator_audit t
 ORDER BY 1;
 SQL
 }
 source_snapshot=$(snapshot smpl)
 [[ "$source_snapshot" == "$(snapshot smpl_recovery)" ]]
 [[ "$source_snapshot" =~ returns\|[1-9] ]]
+[[ "$source_snapshot" =~ moderator_audit\|[1-9] ]]
 
 env -u MIGRATION_DATABASE_URL node dist/main.js &
 api_pid=$!

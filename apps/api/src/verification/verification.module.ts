@@ -5,6 +5,7 @@ import {
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { ModeratorMfa } from '../auth/moderator-mfa';
+import { ModeratorAudit } from '../auth/moderator-audit';
 import { DatabaseModule } from '../database';
 import { readPayment } from '../payment-input';
 import { VerificationService } from './verification.service';
@@ -36,7 +37,8 @@ class CompanyVerificationController {
 @Controller('v1/moderation')
 @UseGuards(AuthGuard)
 class ModerationController {
-  constructor(private readonly verification: VerificationService, private readonly mfa: ModeratorMfa) {}
+  constructor(private readonly verification: VerificationService, private readonly mfa: ModeratorMfa,
+    private readonly audit: ModeratorAudit) {}
 
   @Get('access')
   @Header('Cache-Control', 'no-store')
@@ -52,34 +54,39 @@ class ModerationController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() body: unknown,
   ) {
-    return this.verification.verifySubscriptionPayment(request.auth, id, readPayment(body));
+    return this.audit.recordFailure(request.auth.userId, 'subscription_payment', id,
+      () => this.verification.verifySubscriptionPayment(request.auth, id, readPayment(body)));
   }
 
   @Get('company-verifications')
   @Header('Cache-Control', 'no-store')
   queue(@Req() request: AuthenticatedRequest, @Query('status') status: unknown = 'pending') {
-    if (status !== 'pending' && status !== 'approved' && status !== 'rejected') {
-      throw new BadRequestException('Invalid verification status');
-    }
-    return this.verification.queue(request.auth, status);
+    return this.audit.recordFailure(request.auth.userId, 'moderation_queue', null, () => {
+      if (status !== 'pending' && status !== 'approved' && status !== 'rejected') {
+        throw new BadRequestException('Invalid verification status');
+      }
+      return this.verification.queue(request.auth, status);
+    });
   }
 
   @Patch('company-verifications/:id')
   @Header('Cache-Control', 'no-store')
   decide(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      throw new BadRequestException('A JSON object is required');
-    }
-    const { decision, reason } = body as Record<string, unknown>;
-    if (decision !== 'approved' && decision !== 'rejected') {
-      throw new BadRequestException('Decision must be approved or rejected');
-    }
-    if (reason !== undefined && (typeof reason !== 'string' || [...reason].length > 1000 || reason.includes('\0'))) {
-      throw new BadRequestException('Reason must contain at most 1000 characters');
-    }
-    const note = typeof reason === 'string' ? reason.trim() || null : null;
-    if (decision === 'rejected' && note === null) throw new BadRequestException('A rejection reason is required');
-    return this.verification.decide(request.auth, id, decision, note);
+    return this.audit.recordFailure(request.auth.userId, 'company_decision', id, () => {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new BadRequestException('A JSON object is required');
+      }
+      const { decision, reason } = body as Record<string, unknown>;
+      if (decision !== 'approved' && decision !== 'rejected') {
+        throw new BadRequestException('Decision must be approved or rejected');
+      }
+      if (reason !== undefined && (typeof reason !== 'string' || [...reason].length > 1000 || reason.includes('\0'))) {
+        throw new BadRequestException('Reason must contain at most 1000 characters');
+      }
+      const note = typeof reason === 'string' ? reason.trim() || null : null;
+      if (decision === 'rejected' && note === null) throw new BadRequestException('A rejection reason is required');
+      return this.verification.decide(request.auth, id, decision, note);
+    });
   }
 }
 

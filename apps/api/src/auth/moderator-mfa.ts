@@ -6,12 +6,14 @@ import type { PoolClient } from 'pg';
 import { Database } from '../database';
 import { createToken, isToken, tokenHash } from './auth-tokens';
 import type { AuthSession } from './auth.types';
+import { recordModeratorAudit } from './moderator-audit';
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 interface Factor {
   secret: Buffer | null;
   enrollment_hash: Buffer | null;
   setup_session_hash: Buffer | null;
+  setup_source: 'enrollment' | 'recovery' | null;
   enrollment_open: boolean;
   last_step: string | null;
 }
@@ -100,6 +102,7 @@ export class ModeratorMfa {
       const factor = await this.lockFactor(client, auth);
       const session = tokenHash(auth.token);
       if (factor.enrollment_open && factor.setup_session_hash?.equals(session) && factor.secret) {
+        await recordModeratorAudit(client, 'mfa_setup', 'unchanged', auth.userId);
         return { secret: base32(unseal(factor.secret, auth.userId)) };
       }
       if (!isToken(code)) throw new UnauthorizedException('Недействительный код подключения или восстановления.');
@@ -116,11 +119,14 @@ export class ModeratorMfa {
       }
 
       const secret = randomBytes(20);
+      const source = factor.last_step === null ? 'enrollment' : 'recovery';
       await client.query(
         `UPDATE moderator_factors SET secret = $2, enrollment_hash = NULL, last_step = NULL,
-           enrollment_until = now() + interval '30 minutes', setup_session_hash = $3 WHERE user_id = $1`,
-        [auth.userId, seal(secret, auth.userId), session],
+           enrollment_until = now() + interval '30 minutes', setup_session_hash = $3, setup_source = $4 WHERE user_id = $1`,
+        [auth.userId, seal(secret, auth.userId), session, source],
       );
+      await recordModeratorAudit(client, source === 'enrollment' ? 'mfa_enrollment_started' : 'mfa_recovery_started',
+        'succeeded', auth.userId);
       return { secret: base32(secret) };
     });
   }
@@ -144,7 +150,7 @@ export class ModeratorMfa {
         [tokenHash(auth.token), auth.userId, hash],
       );
       if (!rotated.rowCount) throw new UnauthorizedException();
-      await client.query('UPDATE moderator_factors SET last_step = $2, setup_session_hash = NULL WHERE user_id = $1',
+      await client.query('UPDATE moderator_factors SET last_step = $2, setup_session_hash = NULL, setup_source = NULL WHERE user_id = $1',
         [auth.userId, step]);
       await client.query('INSERT INTO moderator_sessions (token_hash, user_id) VALUES ($1, $2)', [hash, auth.userId]);
       const recoveryCodes = initial ? Array.from({ length: 8 }, createToken) : undefined;
@@ -154,6 +160,9 @@ export class ModeratorMfa {
           [auth.userId, recoveryCodes.map(tokenHash)],
         );
       }
+      const completion = initial && factor.setup_source === 'enrollment' ? 'mfa_enrollment_completed'
+        : initial && factor.setup_source === 'recovery' ? 'mfa_recovery_completed' : 'mfa_verify';
+      await recordModeratorAudit(client, completion, 'succeeded', auth.userId);
       return { token, recoveryCodes };
     });
   }
@@ -162,7 +171,7 @@ export class ModeratorMfa {
     const role = await client.query('SELECT user_id FROM platform_moderators');
     if (!role.rowCount) throw new ForbiddenException('Moderator access is required');
     const { rows: [factor] } = await client.query<Factor>(
-      `SELECT secret, enrollment_hash, setup_session_hash, last_step, enrollment_until > now() AS enrollment_open
+      `SELECT secret, enrollment_hash, setup_session_hash, setup_source, last_step, enrollment_until > now() AS enrollment_open
        FROM moderator_factors WHERE user_id = $1 FOR UPDATE`, [auth.userId],
     );
     if (!factor) throw new ConflictException('Запросите код подключения у администратора.');
