@@ -52,3 +52,11 @@ jobs:
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health/live
           curl --fail --show-error http://127.0.0.1:3001/health/ready
           npm run test:smoke
+      - name: Rehearse PostgreSQL backup and restore
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-restore-mail
+          DATABASE_URL: postgresql://smpl_app:smpl_local_app@127.0.0.1:5432/smpl_recovery
+          PORT: '3002'
+          APP_ORIGIN: http://127.0.0.1:3002
+        run: bash ../../infra/dev/rehearse-postgres-restore.sh
