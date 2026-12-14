@@ -238,6 +238,10 @@ button:disabled { opacity: .65; cursor: wait; }
 }
 
 @media (max-width: 360px) {
+  .main-nav { gap: .25rem .65rem; }
+  .main-nav .language-switch { margin-inline-start: 0; }
+  .product-card :is(.primary,.secondary), .order-receipt-action { overflow-wrap: anywhere; }
+  .buyer-order-filters input, .buyer-order-filters select { min-width: 0; width: 100%; }
   .cart-controls { align-items: stretch; }
   .cart-controls > label { flex: 0 0 100%; }
   .order-delivery { grid-template-columns: minmax(0, 1fr); }

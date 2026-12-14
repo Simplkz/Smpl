@@ -1,6 +1,7 @@
 'use strict';
 
 (() => {
+  const t = window.smplLocale.translate;
   const endpoint = '/v1/buyer/favorites';
   const listPage = document.getElementById('buyer-favorites');
   const buttons = [...document.querySelectorAll('[data-favorite-ref]')];
@@ -8,7 +9,7 @@
 
   function setSaved(button, saved) {
     button.dataset.favoriteSaved = String(saved);
-    button.textContent = saved ? 'Убрать из избранного' : 'В избранное';
+    button.textContent = saved ? t('Убрать из избранного') : t('В избранное');
   }
 
   async function loadFavorites() {
@@ -42,20 +43,20 @@
         if (response.status === 401) {
           const signIn = document.createElement('a');
           signIn.href = '/?next=' + encodeURIComponent(location.pathname + location.search);
-          signIn.textContent = 'Войти в Smpl';
-          feedback.replaceChildren('Войдите, чтобы пользоваться избранным. ', signIn);
+          signIn.textContent = t('Войти в Smpl');
+          feedback.replaceChildren(t('Войдите, чтобы пользоваться избранным. '), signIn);
         } else if (response.ok) {
           if (listPage && !save) {
             location.reload();
           } else {
             setSaved(button, save);
-            feedback.textContent = save ? 'Товар сохранён.' : 'Товар убран из избранного.';
+            feedback.textContent = save ? t('Товар сохранён.') : t('Товар убран из избранного.');
           }
         } else {
-          feedback.textContent = response.status === 404 ? 'Товар больше недоступен.' : 'Не удалось обновить избранное.';
+          feedback.textContent = response.status === 404 ? t('Товар больше недоступен.') : t('Не удалось обновить избранное.');
         }
       } catch {
-        feedback.textContent = 'Сервер не ответил. Попробуйте ещё раз.';
+        feedback.textContent = t('Сервер не ответил. Попробуйте ещё раз.');
       } finally {
         button.disabled = false;
       }

@@ -1,6 +1,7 @@
 'use strict';
 
 (() => {
+  const t = window.smplLocale.translate;
   const api = '/v1/notifications';
   const badges = document.querySelectorAll('[data-notification-count]');
   const feed = document.getElementById('notification-feed');
@@ -8,23 +9,21 @@
   const status = document.getElementById('notification-status');
   const more = document.getElementById('notification-more');
   const statuses = {
-    reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен',
-    shipped: 'Отгружен', completed: 'Завершён', cancelled: 'Отменён',
+    reserved: t('Зарезервирован'), confirmed: t('Подтверждён'), paid: t('Оплачен'),
+    shipped: t('Отгружен'), completed: t('Завершён'), cancelled: t('Отменён'),
   };
   const subscriptionNotices = {
-    subscription_ending: { title: 'Подписка скоро закончится', deadlineLabel: 'Оплачено до' },
-    subscription_grace: { title: 'Начался льготный период', deadlineLabel: 'Продажи доступны до' },
-    subscription_paused: { title: 'Продажи приостановлены', deadlineLabel: 'Льготный период закончился' },
+    subscription_ending: { title: t('Подписка скоро закончится'), deadlineLabel: t('Оплачено до') },
+    subscription_grace: { title: t('Начался льготный период'), deadlineLabel: t('Продажи доступны до') },
+    subscription_paused: { title: t('Продажи приостановлены'), deadlineLabel: t('Льготный период закончился') },
   };
   const returnNotices = {
-    return_requested: 'Покупатель запросил возврат',
-    return_received: 'Продавец принял возвращённый товар',
-    return_refunded: 'Продавец подтвердил возврат денег',
+    return_requested: t('Покупатель запросил возврат'),
+    return_received: t('Продавец принял возвращённый товар'),
+    return_refunded: t('Продавец подтвердил возврат денег'),
   };
-  const dateFormat = new Intl.DateTimeFormat('ru-KZ', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Oral',
-  });
-  const countFormat = new Intl.NumberFormat('ru-KZ');
+  const dateFormat = window.smplLocale.dates('Asia/Oral');
+  const { numberFormat: countFormat } = window.smplLocale;
   let countVersion = 0;
   let currentCount = null;
   let nextCursor = null;
@@ -44,7 +43,7 @@
       badge.textContent = value === null ? '' : countFormat.format(value);
       const link = badge.closest('[data-notification-link]');
       if (value === null) link.removeAttribute('aria-label');
-      else link.setAttribute('aria-label', 'Уведомления, непрочитанных ' + countFormat.format(value));
+      else link.setAttribute('aria-label', t('Уведомления, непрочитанных ') + countFormat.format(value));
     }
   }
 
@@ -55,7 +54,7 @@
       ...(write ? { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' } : {}),
     });
     if (!response.ok) {
-      const error = new Error('Не удалось обновить уведомления.');
+      const error = new Error(t('Не удалось обновить уведомления.'));
       error.status = response.status;
       throw error;
     }
@@ -65,11 +64,11 @@
   function showSignIn() {
     showCount(null);
     if (!feed) return;
-    const signIn = element('a', 'Войти в Smpl');
+    const signIn = element('a', t('Войти в Smpl'));
     signIn.href = '/?next=%2Fnotifications';
     list.replaceChildren();
     more.hidden = true;
-    status.replaceChildren('Войдите, чтобы увидеть свои уведомления. ', signIn);
+    status.replaceChildren(t('Войдите, чтобы увидеть свои уведомления. '), signIn);
   }
 
   async function refreshCount() {
@@ -88,8 +87,8 @@
     const summary = element('div');
     const seller = item.kind === 'new_order' || item.kind === 'return_requested';
     const subscription = subscriptionNotices[item.kind];
-    const title = subscription?.title ?? returnNotices[item.kind] ?? (seller ? 'Новый заказ' : 'Статус заказа изменён');
-    const link = element('a', subscription ? item.companyName ?? 'Подписка компании' : 'Заказ ' + item.orderId.slice(0, 8));
+    const title = subscription?.title ?? returnNotices[item.kind] ?? (seller ? t('Новый заказ') : t('Статус заказа изменён'));
+    const link = element('a', subscription ? item.companyName ?? t('Подписка компании') : t('Заказ ') + item.orderId.slice(0, 8));
     if (subscription) {
       link.href = '/?' + new URLSearchParams({ company: item.companyId, subscription: '1' });
     } else if (seller) {
@@ -110,24 +109,24 @@
     }
     summary.append(element('h2', title), info, time);
     const actions = element('div', '', 'notification-entry-actions');
-    const readState = element('span', item.readAt ? 'Прочитано' : 'Непрочитано', 'notification-state');
+    const readState = element('span', item.readAt ? t('Прочитано') : t('Непрочитано'), 'notification-state');
     readState.setAttribute('role', 'status');
     actions.append(readState);
     if (!item.readAt) {
-      const button = element('button', 'Отметить прочитанным', 'secondary');
+      const button = element('button', t('Отметить прочитанным'), 'secondary');
       button.type = 'button';
       button.addEventListener('click', async () => {
         button.disabled = true;
         try {
           await request('/' + encodeURIComponent(item.id) + '/read', true);
           entry.dataset.unread = 'false';
-          readState.textContent = 'Прочитано';
+          readState.textContent = t('Прочитано');
           button.remove();
           if (currentCount !== null) showCount(Math.max(0, currentCount - 1));
           void refreshCount();
         } catch (error) {
           if (error.status === 401) showSignIn();
-          else readState.textContent = 'Не удалось отметить уведомление. Попробуйте ещё раз.';
+          else readState.textContent = t('Не удалось отметить уведомление. Попробуйте ещё раз.');
         } finally {
           button.disabled = false;
         }
@@ -152,10 +151,10 @@
       if (version === countVersion) showCount(unreadCount);
       nextCursor = after;
       more.hidden = !nextCursor;
-      status.textContent = list.childElementCount ? '' : 'Уведомлений пока нет.';
+      status.textContent = list.childElementCount ? '' : t('Уведомлений пока нет.');
     } catch (error) {
       if (error.status === 401) showSignIn();
-      else status.textContent = 'Не удалось загрузить уведомления. Обновите страницу и попробуйте снова.';
+      else status.textContent = t('Не удалось загрузить уведомления. Обновите страницу и попробуйте снова.');
     } finally {
       loading = false;
       more.disabled = false;

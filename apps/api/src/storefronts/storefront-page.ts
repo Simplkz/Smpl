@@ -30,6 +30,7 @@ interface PublicPageOptions {
   search?: URLSearchParams;
   contentHasTitle?: boolean;
   enableFavorites?: boolean;
+  titleIsSellerContent?: boolean;
 }
 
 const styles = readFileSync(join(__dirname, '../../../web/marketplace.css'), 'utf8');
@@ -67,13 +68,13 @@ export function renderProductCards(items: PublicProduct[], heading: 'h2' | 'h3' 
     <li class="product-card">
       ${item.photoUrl ? '<img class="product-photo" src="' + escape(item.photoUrl) + '" alt="" width="320" height="240" loading="lazy" decoding="async">' : ''}
       <div class="product-meta">
-        <span class="sku">${escape(item.sku)}</span>
+        <span class="sku" translate="no">${escape(item.sku)}</span>
         ${availabilityLabel(item.inStock)}
       </div>
-      <${heading}><a class="product-link" href="/products/${encodeURIComponent(item.ref)}">${escape(item.name)}</a></${heading}>
-      ${item.seller ? '<a class="seller" href="' + storefrontUrl(item.seller.slug) + '">' +
+      <${heading}><a class="product-link" translate="no" href="/products/${encodeURIComponent(item.ref)}">${escape(item.name)}</a></${heading}>
+      ${item.seller ? '<a class="seller" translate="no" href="' + storefrontUrl(item.seller.slug) + '">' +
         escape(item.seller.name) + '</a>' : ''}
-      ${item.description ? '<p class="description">' + escape(item.description) + '</p>' : ''}
+      ${item.description ? '<p class="description" translate="no">' + escape(item.description) + '</p>' : ''}
       <div class="offer"><strong>${kzt.format(Number(item.priceMinor) / 100)}</strong></div>
       ${addToCartButton(item)}
       ${favoriteButton(item, saved)}
@@ -85,19 +86,19 @@ export function renderStorefront({ storefront, items, nextCursor }: PublicStoref
   const url = storefrontUrl(storefront.slug);
   return renderPublicPage(storefront.name, `
     <a class="back-link" href="/catalog">← Каталог</a>
-    <div class="store-banner"><p>Витрина продавца</p><h1>${escape(storefront.name)}</h1></div>
+    <div class="store-banner"><p>Витрина продавца</p><h1 translate="no">${escape(storefront.name)}</h1></div>
     <h2>Товары продавца</h2>
     ${renderProductCards(items)}
     ${nextCursor ? '<nav class="pages" aria-label="Страницы товаров"><a href="' + url + '?after=' +
       encodeURIComponent(nextCursor) + '">Следующая страница</a></nav>' : ''}
-  `, { contentHasTitle: true, enableFavorites: items.length > 0 });
+  `, { contentHasTitle: true, enableFavorites: items.length > 0, titleIsSellerContent: true });
 }
 
 export function renderProductPage(item: PublicProduct & { seller: PublicSeller }) {
   return renderPublicPage(item.name, `
     <nav class="product-breadcrumb" aria-label="Путь к товару">
       <a href="/catalog">Каталог</a><span aria-hidden="true">›</span>
-      <a href="${storefrontUrl(item.seller.slug)}">${escape(item.seller.name)}</a>
+      <a translate="no" href="${storefrontUrl(item.seller.slug)}">${escape(item.seller.name)}</a>
     </nav>
     <article class="product-detail">
       <div class="product-detail-summary">
@@ -107,17 +108,17 @@ export function renderProductPage(item: PublicProduct & { seller: PublicSeller }
             '">' + escape(item.category.name) + '</a>' : ''}
           ${availabilityLabel(item.inStock)}
         </div>
-        <h1>${escape(item.name)}</h1>
+        <h1 translate="no">${escape(item.name)}</h1>
         <p class="product-detail-price">${kzt.format(Number(item.priceMinor) / 100)}</p>
         ${item.inStock ? '<div class="product-detail-action">' + addToCartButton(item) + '</div>' : ''}
         ${favoriteButton(item)}
       </div>
       ${item.photoUrl ? '<img class="product-detail-photo" src="' + escape(item.photoUrl) +
         '" width="640" height="560" alt="' + escape(item.name) + '" fetchpriority="high">' : ''}
-      ${item.description ? '<section class="product-detail-description"><h2>Описание</h2><p class="description">' +
+      ${item.description ? '<section class="product-detail-description"><h2>Описание</h2><p class="description" translate="no">' +
         escape(item.description) + '</p></section>' : ''}
     </article>
-  `, { contentHasTitle: true, enableFavorites: true });
+  `, { contentHasTitle: true, enableFavorites: true, titleIsSellerContent: true });
 }
 
 export function renderPublicPage(title: string, content: string, options: PublicPageOptions = {}) {
@@ -135,8 +136,9 @@ export function renderPublicPage(title: string, content: string, options: Public
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f4f4ed">
-<title>${name} · Smpl</title>
+<title${options.titleIsSellerContent ? ' translate="no"' : ''}>${name} · Smpl</title>
 <style>${styles}</style>
+<script src="/assets/localization.js"></script>
 <script src="/assets/cart-actions.js" defer></script>
 <script src="/assets/order-notifications.js" defer></script>
 ${options.enableFavorites ? '<script src="/assets/buyer-favorites.js" defer></script>' : ''}
@@ -161,6 +163,7 @@ ${options.enableFavorites ? '<script src="/assets/buyer-favorites.js" defer></sc
         </a>
         ${nav('/cart', 'Корзина')}
         <a class="cabinet" href="/">Кабинет продавца</a>
+        <a class="language-switch" data-language-switch href="?lang=kk" lang="kk" hreflang="kk">Қазақша</a>
       </nav>
     </div>
   </header>
