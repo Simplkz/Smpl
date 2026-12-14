@@ -13,6 +13,14 @@ type OrderAction = 'confirmed' | 'cancelled' | 'shipped';
 interface OrderReport {
   counts: Partial<Record<OrderStatus, string>>;
   completedTotalMinor: string;
+  refundedTotalMinor: string;
+  netRevenueMinor: string;
+}
+
+function csvAmount(minor: string): string {
+  const amount = BigInt(minor);
+  const absolute = amount < 0n ? -amount : amount;
+  return (amount < 0n ? '-' : '') + (absolute / 100n) + '.' + String(absolute % 100n).padStart(2, '0');
 }
 
 @Injectable()
@@ -153,12 +161,12 @@ class SellerOrdersController {
   ) {
     const { from, to } = readOrderReportPeriod(rawFrom, rawTo);
     const report = await this.orders.report(request.auth.userId, company, from, to);
-    const minor = BigInt(report.completedTotalMinor);
-    const amount = String(minor / 100n) + '.' + String(minor % 100n).padStart(2, '0');
     const lines = [
       'Дата с,Дата по,Показатель,Статус,Количество,Сумма (KZT)',
       ...orderStatuses.map((status) => [from, to, 'Созданные заказы', status, report.counts[status] ?? '0', ''].join(',')),
-      [from, to, 'Завершённые заказы','completed','',amount].join(','),
+      [from, to, 'Завершённые заказы', 'completed', '', csvAmount(report.completedTotalMinor)].join(','),
+      [from, to, 'Фактические возвраты', '', '', csvAmount(report.refundedTotalMinor)].join(','),
+      [from, to, 'Выручка за вычетом возвратов', '', '', csvAmount(report.netRevenueMinor)].join(','),
     ];
     return new StreamableFile(Buffer.from('\ufeff' + lines.join('\r\n') + '\r\n', 'utf8'), {
       type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="orders-report-' + from + '-' + to + '.csv"',

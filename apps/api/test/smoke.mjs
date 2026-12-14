@@ -1289,7 +1289,7 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
   await request('POST', secondPath + '/return/receive', 409, { ...stranger, body: {} });
   assert.deepEqual(await stockForSecond(), beforeRefund);
   const refundUnshipped = () => request('POST', secondPath + '/return/refund', 200, { ...stranger, body: {
-    reference: 'REFUND-UNSHIPPED', amountMinor: second.totalMinor, receivedOn,
+    reference: 'REFUND-UNSHIPPED', amountMinor: second.totalMinor, receivedOn: '2020-01-01',
   } });
   await refundUnshipped();
   await refundUnshipped();
@@ -1302,6 +1302,45 @@ async function verifyPaymentRecording(fixture, owner, stranger, member, firstLis
   assert.equal(secondReturn.receivedAt, null);
   const checkoutAfterRefund = (await request('GET', '/v1/cart/checkouts/' + buyerReceipt, 200, owner)).body;
   assert.deepEqual(checkoutAfterRefund.orders.find(({ id }) => id === second.id).returnInfo, secondReturn);
+  const refundPeriod = '?from=2020-01-01&to=2020-01-01';
+  const secondList = secondPath.slice(0, secondPath.lastIndexOf('/'));
+  const firstReport = (await request('GET', firstList + '/report' + refundPeriod, 200, owner)).body;
+  const secondReport = (await request('GET', secondList + '/report' + refundPeriod, 200, stranger)).body;
+  for (const [report, order] of [[firstReport, first], [secondReport, second]]) {
+    assert.deepEqual(report, {
+      counts: {}, completedTotalMinor: '0', refundedTotalMinor: order.totalMinor, netRevenueMinor: '-' + order.totalMinor,
+    });
+  }
+  await request('GET', secondList + '/report' + refundPeriod, 404, owner);
+  await request('GET', secondList + '/report.csv' + refundPeriod, 404, owner);
+  await request('GET', firstList + '/report.csv' + refundPeriod, 404, stranger);
+  assertCsvReport(await downloadSellerReport(firstList + '/report.csv' + refundPeriod, owner), firstReport);
+  assertCsvReport(await downloadSellerReport(secondList + '/report.csv' + refundPeriod, stranger), secondReport);
+}
+
+async function downloadSellerReport(path, account) {
+  const response = await fetch(new URL(path, api), { headers: { Cookie: account.cookie } });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^text\/csv\b/);
+  assert.match(response.headers.get('content-disposition'), /attachment; filename="orders-report-/);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  return response.text();
+}
+
+function assertCsvReport(csv, report) {
+  const [, ...rows] = csv.trimEnd().split('\r\n').map((line) => line.split(','));
+  assert.equal(rows.length, 9);
+  const dates = rows.map((row) => row.slice(0, 2));
+  const amounts = rows.splice(6).map((row) => row[5]);
+  assert.deepEqual(amounts.map((amount) => {
+    assert.match(amount, /^-?\d+\.\d{2}$/);
+    return BigInt(amount.replace('.', '')).toString();
+  }), [report.completedTotalMinor, report.refundedTotalMinor, report.netRevenueMinor]);
+  assert.deepEqual(Object.fromEntries(rows.map((row) => [row[3], row[4]])),
+    Object.fromEntries(['reserved', 'confirmed', 'cancelled', 'paid', 'shipped', 'completed'].map(
+      (status) => [status, report.counts[status] ?? '0'],
+    )));
+  return dates;
 }
 
 async function verifyShipment(fixture, owner, stranger, member, firstList, shipPath, anotherPath,
@@ -1467,30 +1506,11 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   await request('GET', exportPath, 401);
   await request('GET', exportPath, 404, stranger);
   await request('GET', firstList + '/report.csv?from=2020-02-30&to=' + reportDate, 400, owner);
-  async function downloadReport(account) {
-    const response = await fetch(new URL(exportPath, api), { headers: { Cookie: account.cookie } });
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type'), /^text\/csv\b/);
-    assert.match(response.headers.get('content-disposition'), /attachment; filename="orders-report-/);
-    assert.match(response.headers.get('cache-control'), /no-store/);
-    return response.text();
-  }
-  const csv = await downloadReport(owner);
-  assert.equal(await downloadReport(member), csv);
-  const [, ...rows] = csv.trimEnd().split('\r\n').map((line) => line.split(','));
-  assert.equal(rows.length, 7);
-  for (const [from, to, , ,] of rows) assert.deepEqual([from, to], ['2020-01-01', reportDate]);
-  const totals = rows.pop();
-  assert.match(totals[5], /^\d+\.\d{2}$/);
-  assert.equal(BigInt(totals[5].replace('.', '')).toString(), report.completedTotalMinor);
-  assert.deepEqual(
-    Object.fromEntries(rows.map((row) => [row[3], row[4]])),
-    Object.fromEntries(['reserved', 'confirmed', 'cancelled', 'paid', 'shipped', 'completed'].map(
-      (status) => [status, report.counts[status] ?? '0'],
-    )),
-  );
+  const csv = await downloadSellerReport(exportPath, owner);
+  assert.equal(await downloadSellerReport(exportPath, member), csv);
+  for (const dates of assertCsvReport(csv, report)) assert.deepEqual(dates, ['2020-01-01', reportDate]);
   assert.deepEqual((await request('GET', firstList + '/report?from=2020-01-01&to=2020-01-01', 200, owner)).body,
-    { counts: {}, completedTotalMinor: '0' });
+    { counts: {}, completedTotalMinor: '0', refundedTotalMinor: '0', netRevenueMinor: '0' });
   await request('GET', firstList + '/report?from=2020-02-30&to=' + reportDate, 400, owner);
   const identity = await request('GET', '/v1/auth/me', 200, buyer);
   const { rows: receiptEvents } = await fixture.query(
@@ -1524,6 +1544,7 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const stockAfterReturn = { ...stockAfterShipping, stock: stockAfterShipping.stock + item.quantity };
   assert.deepEqual(await inventory(), stockAfterReturn);
   assert.equal((await read()).returnInfo.status, 'received');
+  assert.deepEqual((await request('GET', reportPath, 200, owner)).body, report);
   await recordRefund(409, { ...refundPayment, amountMinor: (BigInt(first.totalMinor) - 1n).toString() });
   const refunds = await Promise.all([recordRefund(), recordRefund()]);
   assert.deepEqual(refunds[0].body, refunds[1].body);
@@ -1536,6 +1557,11 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   assert.ok(buyerHistory.requestedAt && buyerHistory.receivedAt && buyerHistory.refundedAt);
   const { rows: [returnCount] } = await fixture.query('SELECT count(*)::int AS count FROM order_returns WHERE order_id = $1', [first.id]);
   assert.equal(returnCount.count, 1);
+  const afterRefund = (await request('GET', reportPath, 200, owner)).body;
+  assert.deepEqual(afterRefund, { ...report, refundedTotalMinor: first.totalMinor, netRevenueMinor: '0' });
+  assertCsvReport(await downloadSellerReport(exportPath, owner), afterRefund);
+  const laterPeriod = (await request('GET', firstList + '/report?from=2020-01-02&to=' + reportDate, 200, owner)).body;
+  assert.deepEqual(laterPeriod, report);
 }
 
 function testIban(bban) {
