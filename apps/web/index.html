@@ -737,6 +737,13 @@ function renderOrder(company, order) {
     history.append(orderElement('li', [orderDate(event.at), event.actor === 'buyer' ? 'Покупатель' : 'Продавец',
       event.from ? orderStatusLabel[event.from] + ' → ' + orderStatusLabel[event.to] : orderStatusLabel[event.to]].join(' · ')));
   }
+  if (order.returnInfo) {
+    const result = order.returnInfo;
+    history.append(orderElement('li', orderDate(result.requestedAt) + ' · Покупатель запросил возврат'));
+    if (result.receivedAt) history.append(orderElement('li', orderDate(result.receivedAt) + ' · Возвращённый товар принят'));
+    if (result.refundedAt) history.append(orderElement('li', orderDate(result.refundedAt) +
+      ' · Возврат денег подтверждён: ' + orderMoney(result.refundAmountMinor)));
+  }
   detail.append(orderElement('h4', 'Товары'), lines, orderElement('h4', 'Журнал изменений'), history);
   const documents = orderElement('div', '', 'actions');
   const invoicePath = ordersPath(company, order.id) + '/invoice';
@@ -775,7 +782,8 @@ function renderOrder(company, order) {
   }
   if (documents.childElementCount) detail.append(documents);
   renderOrderPayment(detail, company, order);
-  const options = sellerOrderActions[order.status];
+  if (order.returnInfo && company.role === 'owner') renderOrderReturn(detail, company, order);
+  const options = order.returnInfo ? null : sellerOrderActions[order.status];
   if (company.role === 'owner' && options) {
     const deliveryMethod = orderElement('input');
     const trackingNumber = orderElement('input');
@@ -818,6 +826,55 @@ function renderOrder(company, order) {
     detail.append(buttons);
   }
   detail.hidden = false;
+}
+
+function renderOrderReturn(detail, company, order) {
+  const result = order.returnInfo;
+  if (result.refundedAt) return;
+  const url = ordersPath(company, order.id) + '/return';
+  const refresh = (updated, message) => {
+    if (orderCompany !== company || openOrderId !== order.id) return;
+    renderOrder(company, updated);
+    status(orderStatus, message);
+  };
+  if (result.requiresGoods && !result.receivedAt) {
+    const receive = orderElement('button', 'Подтвердить приём возвращённого товара');
+    receive.type = 'button';
+    receive.addEventListener('click', () => {
+      if (!window.confirm('Подтвердить, что весь товар из заказа получен обратно и доступен для продажи?')) return;
+      void action(receive, orderStatus, async () => {
+        refresh(await request(url + '/receive', 'POST', {}), 'Возвращённый товар принят.');
+      });
+    });
+    detail.append(receive);
+    return;
+  }
+  const form = orderElement('form', '', 'company-editor');
+  form.append(orderElement('h4', 'Сверка возврата денег'),
+    orderElement('p', 'Подтвердите уже выполненный банковский перевод на сумму ' + orderMoney(order.totalMinor) + '.'));
+  for (const [name, label, type] of [
+    ['reference', 'Идентификатор обратного перевода', 'text'], ['receivedOn', 'Дата перевода', 'date'],
+  ]) {
+    const field = orderElement('label', label);
+    const input = orderElement('input');
+    input.name = name;
+    input.type = type;
+    input.required = true;
+    field.append(input);
+    form.append(field);
+  }
+  const save = orderElement('button', 'Записать возврат денег');
+  save.type = 'submit';
+  form.append(save);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(form));
+    void action(save, orderStatus, async () => {
+      const updated = await request(url + '/refund', 'POST', { ...fields, amountMinor: order.totalMinor });
+      refresh(updated, 'Возврат денег записан.');
+    });
+  });
+  detail.append(form);
 }
 
 function renderOrderPayment(detail, company, order) {

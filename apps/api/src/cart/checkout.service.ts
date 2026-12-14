@@ -52,6 +52,7 @@ export class CheckoutService {
       if (typeof error === 'object' && error && 'code' in error) {
         if (error.code === 'SM022') throw new NotFoundException('Заказ не найден.');
         if (error.code === 'SM050') throw new ConflictException('Подтвердить получение можно после отгрузки.');
+        if (error.code === 'SM080') throw new ConflictException('По заказу оформляется возврат.');
       }
       throw error;
     }
@@ -59,7 +60,15 @@ export class CheckoutService {
 
   private async receipt(client: PoolClient, id: string) {
     const { rows: [{ data }] } = await client.query<{ data: object | null }>(
-      'SELECT public.read_cart_checkout($1) AS data', [id],
+      `WITH receipt AS MATERIALIZED (SELECT public.read_cart_checkout($1) AS data)
+       SELECT jsonb_set(data, '{orders}', (
+         SELECT coalesce(jsonb_agg(
+           item || CASE WHEN info IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('returnInfo', info) END
+           ORDER BY position
+         ), '[]'::jsonb)
+         FROM jsonb_array_elements(data->'orders') WITH ORDINALITY AS entry(item, position)
+         CROSS JOIN LATERAL (SELECT public.read_order_return((item->>'id')::uuid) AS info) AS returns
+       )) AS data FROM receipt`, [id],
     );
     if (!data) throw new NotFoundException('Заказы не найдены.');
     return data;

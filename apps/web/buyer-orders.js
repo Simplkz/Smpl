@@ -189,25 +189,23 @@
       }
       details.append(shipment);
     }
-    if (order.status === 'shipped') {
-      const action = node('button', 'Подтвердить получение', 'primary order-receipt-action');
+    function orderAction(label, path, success, className) {
+      const action = node('button', label, className);
       action.type = 'button';
       action.addEventListener('click', async () => {
         action.disabled = true;
-        notice.textContent = 'Подтверждаем получение…';
+        notice.textContent = 'Сохраняем изменения…';
         try {
-          const path = '/v1/cart/checkouts/' + encodeURIComponent(order.checkoutId) + '/orders/' +
-            encodeURIComponent(order.id) + '/receipt';
           const response = await fetch(path, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
             signal: AbortSignal.timeout(10000),
           });
           if (!response.ok) {
             const error = await response.json().catch(() => null);
-            throw new Error(error?.message || 'Не удалось подтвердить получение.');
+            throw new Error(error?.message || 'Не удалось сохранить изменения.');
           }
           renderOrderDetail(await get('/' + encodeURIComponent(order.id)));
-          notice.textContent = 'Получение подтверждено.';
+          notice.textContent = success;
           notice.tabIndex = -1;
           notice.focus();
         } catch (error) {
@@ -216,6 +214,25 @@
         }
       });
       details.append(action);
+    }
+    if (order.returnInfo) {
+      const result = order.returnInfo;
+      const events = node('ol');
+      events.append(node('li', formatDate(result.requestedAt) + ' · Запрошен возврат заказа'));
+      if (result.receivedAt) events.append(node('li', formatDate(result.receivedAt) + ' · Продавец получил товар'));
+      if (result.refundedAt) {
+        events.append(node('li', formatDate(result.refundedAt) + ' · Возврат денег подтверждён: ' + money(result.refundAmountMinor)));
+      }
+      details.append(node('h3', 'История возврата'), events);
+    } else {
+      if (order.status === 'shipped') {
+        orderAction('Подтвердить получение', '/v1/cart/checkouts/' + encodeURIComponent(order.checkoutId) +
+          '/orders/' + encodeURIComponent(order.id) + '/receipt', 'Получение подтверждено.', 'primary order-receipt-action');
+      }
+      if (['paid', 'shipped', 'completed'].includes(order.status)) {
+        orderAction('Запросить возврат заказа', '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/return',
+          'Запрос на возврат отправлен.', 'secondary order-receipt-action');
+      }
     }
     const items = node('ul');
     for (const item of order.items) {
