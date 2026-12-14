@@ -133,7 +133,13 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   const login = async () => cookieFrom(await request('POST', '/v1/auth/sessions', 201,
     { body: { email: moderator.email, password: moderator.password } }));
   let passwordCookie = moderator.cookie;
-  await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+  if (exerciseRecovery) {
+    for (let index = 0; index < 2; index++) {
+      execFileSync(process.execPath, ['dist/moderator.js', 'grant', moderator.email]);
+    }
+  } else {
+    await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+  }
   assert.deepEqual((await request('GET', access, 200, { cookie: passwordCookie })).body, { canModerate: false, mfa: 'setup' });
   await request('GET', queue, 403, { cookie: passwordCookie });
   await request('PATCH', queue + '/' + companyId, 403, { cookie: passwordCookie, body: { decision: 'approved' } });
@@ -171,6 +177,12 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   const runtime = new pg.Client({ connectionString: databaseUrl });
   await runtime.connect();
   try {
+    await assert.rejects(runtime.query('SELECT * FROM moderator_audit'), { code: '42501' });
+    await assert.rejects(runtime.query("UPDATE moderator_audit SET outcome = 'failed'"), { code: '42501' });
+    await assert.rejects(runtime.query('DELETE FROM moderator_audit'), { code: '42501' });
+    await assert.rejects(runtime.query(
+      "INSERT INTO moderator_audit(actor_db_role, action, outcome) VALUES (session_user, 'role_grant', 'succeeded')",
+    ), { code: '42501' });
     await runtime.query('BEGIN');
     await runtime.query(`SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true),
       set_config('smpl.moderation', 'on', true), set_config('smpl.moderator_session', $3, true)`,
@@ -199,6 +211,27 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   moderator.cookie = cookieFrom(recovered);
   await request('GET', queue, 200, moderator);
   await setup(await login(), recoveryCodes[0], 401);
+  const { rows: events } = await fixture.query(
+    'SELECT * FROM moderator_audit WHERE actor_user_id = $1 OR target_id = $1 ORDER BY id', [moderator.userId],
+  );
+  const outcomes = (action) => events.filter((event) => event.action === action).map((event) => event.outcome);
+  assert.deepEqual(outcomes('role_grant'), ['succeeded', 'unchanged']);
+  assert.deepEqual(outcomes('mfa_invite'), ['succeeded']);
+  assert.deepEqual(outcomes('mfa_enrollment_started'), ['succeeded']);
+  assert.deepEqual(outcomes('mfa_enrollment_completed'), ['succeeded']);
+  assert.deepEqual(outcomes('mfa_recovery_started'), ['succeeded']);
+  assert.deepEqual(outcomes('mfa_recovery_completed'), ['succeeded']);
+  assert.deepEqual(outcomes('mfa_verify'), ['denied', 'succeeded']);
+  assert.deepEqual(Object.keys(events[0]).sort(),
+    ['action', 'actor_db_role', 'actor_user_id', 'id', 'occurred_at', 'outcome', 'target_id']);
+  const { rows: [{ principal }] } = await fixture.query('SELECT session_user AS principal');
+  assert.ok(events.every((event) => Number.isFinite(Date.parse(event.occurred_at))));
+  assert.ok(events.filter(({ actor_db_role }) => actor_db_role).every((event) => event.actor_db_role === principal));
+  assert.ok(events.filter(({ actor_user_id }) => actor_user_id).every((event) => event.actor_user_id === moderator.userId));
+  const auditJson = JSON.stringify(events);
+  for (const value of [enrollment, secret, replacement, moderator.password, moderator.cookie.split('=')[1],
+    ...recoveryCodes, ...recovered.body.recoveryCodes]) assert.ok(!auditJson.includes(value));
+  assert.ok(!events.some((event) => Object.values(event).includes(code)));
 }
 
 async function assertDatabaseIsolation(owner, stranger, companyId) {
@@ -421,11 +454,34 @@ async function verifyPublication(owner, stranger, companyId) {
     await request('PATCH', companyPath, 200, { ...ownerOptions, body: { legalName: 'Updated Smpl Test Company' } });
     assert.equal((await submit()).body.status, 'pending');
 
+    await fixture.query("ALTER TABLE moderator_audit ADD CONSTRAINT smpl_test_audit_failure CHECK (action <> 'company_approve') NOT VALID");
+    try {
+      await decide('approved', 500);
+      assert.equal((await request('GET', verificationPath, 200, ownerOptions)).body.status, 'pending');
+    } finally {
+      await fixture.query('ALTER TABLE moderator_audit DROP CONSTRAINT smpl_test_audit_failure');
+    }
     await decide('approved', 200);
     await decide('approved', 409);
     const approved = (await request('GET', verificationPath, 200, ownerOptions)).body;
     assert.equal(approved.status, 'approved');
     assert.equal(approved.reason, null);
+    const { rows: decisions } = await fixture.query(`
+      SELECT action, outcome FROM moderator_audit
+      WHERE actor_user_id = $1 AND target_id = $2 AND action LIKE 'company_%' ORDER BY id`,
+    [moderator.userId, companyId]);
+    assert.deepEqual(decisions, [
+      { action: 'company_decision', outcome: 'denied' },
+      { action: 'company_decision', outcome: 'denied' },
+      { action: 'company_reject', outcome: 'succeeded' },
+      { action: 'company_decision', outcome: 'failed' },
+      { action: 'company_approve', outcome: 'succeeded' },
+      { action: 'company_decision', outcome: 'denied' },
+    ]);
+    assert.equal((await fixture.query(
+      'SELECT count(*)::int AS count FROM moderator_audit a WHERE position($1 in to_jsonb(a)::text) > 0',
+      ['Уточните сведения о компании'],
+    )).rows[0].count, 0);
     await request('GET', publicPath, 404);
     assert.deepEqual(await categoryItems(electronics.slug), []);
     await assertHomeCategoryCount(electronics.slug, 0);
@@ -621,8 +677,16 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.equal(rows[3].actor_id, moderator.userId);
     await request('DELETE', '/v1/auth/sessions/current', 204, moderatorOptions);
   } finally {
-    await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
-    await fixture.end();
+    try {
+      execFileSync(process.execPath, ['dist/moderator.js', 'revoke', moderator.email]);
+      const { rows: [revoke] } = await fixture.query(
+        "SELECT action, outcome, actor_db_role = session_user AS is_operator FROM moderator_audit WHERE action = 'role_revoke' AND target_id = $1",
+        [moderator.userId],
+      );
+      assert.deepEqual(revoke, { action: 'role_revoke', outcome: 'succeeded', is_operator: true });
+    } finally {
+      await fixture.end();
+    }
   }
 }
 
@@ -2062,6 +2126,12 @@ async function verifyManualSubscriptionPayments(owner, stranger) {
     })));
     assert.deepEqual((await request('GET', '/v1/companies/' + self.id + '/subscription/payments', 200,
       { cookie: moderator.cookie })).body, { items: [] });
+    const { rows: paymentAudits } = await fixture.query(`
+      SELECT outcome, position($3 in to_jsonb(a)::text) = 0 AS reference_private
+      FROM moderator_audit a WHERE actor_user_id = $1 AND target_id = $2 AND action = 'subscription_payment'`,
+    [moderator.userId, company.id, payment.reference]);
+    for (const outcome of ['succeeded', 'denied', 'failed']) assert.ok(paymentAudits.some((row) => row.outcome === outcome));
+    assert.ok(paymentAudits.every(({ reference_private }) => reference_private));
   } finally {
     await fixture.query('DELETE FROM platform_moderators WHERE user_id = $1', [moderator.userId]);
     await fixture.end();

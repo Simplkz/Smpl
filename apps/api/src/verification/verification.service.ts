@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { Database } from '../database';
 import { moderatorSessionActive } from '../auth/moderator-mfa';
 import type { AuthSession } from '../auth/auth.types';
+import { recordModeratorAudit } from '../auth/moderator-audit';
 import type { readPayment } from '../payment-input';
 
 type Status = 'draft' | 'pending' | 'approved' | 'rejected';
@@ -90,6 +91,7 @@ export class VerificationService {
            AND NOT EXISTS (SELECT 1 FROM company_members WHERE company_id = companies.id)
          ORDER BY submitted_at, id LIMIT 100`, [status],
       );
+      await recordModeratorAudit(client, 'moderation_queue', 'succeeded', null);
       return { items: rows };
     });
   }
