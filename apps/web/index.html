@@ -83,7 +83,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 <script src="/assets/order-notifications.js" defer></script>
 </head>
 <body>
-<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><a data-language-switch href="/?lang=kk" lang="kk" hreflang="kk">Қазақша</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
+<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><a id="audit-link" href="/audit" hidden>Журнал аудита</a><a data-language-switch href="/?lang=kk" lang="kk" hreflang="kk">Қазақша</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
 <main class="shell">
   <section class="intro" aria-labelledby="title">
     <h1 id="title">Кабинет компании</h1>
@@ -1298,9 +1298,10 @@ async function loadVerification() {
 
 async function loadModeration() {
   const user = currentUser;
-  const { canModerate, mfa } = await request('/v1/moderation/access');
+  const { canModerate, canAudit, mfa } = await request('/v1/moderation/access');
   if (currentUser !== user) return;
   byId('moderation').hidden = !canModerate;
+  byId('audit-link').hidden = !canAudit;
   byId('moderator-mfa').hidden = !mfa;
   byId('moderator-mfa-setup').open = mfa === 'setup' || mfa === 'confirm';
   const form = byId('moderator-mfa-setup-form');
@@ -1511,6 +1512,7 @@ function showUser(user) {
     status(catalogStatus);
     byId('verification').hidden = true;
     byId('moderation').hidden = true;
+    byId('audit-link').hidden = true;
     byId('moderator-mfa').hidden = true;
     byId('moderator-mfa-secret').hidden = true;
     byId('moderator-mfa-key').textContent = '';
