@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readdir, readFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -106,7 +107,98 @@ async function createAccount(label) {
   assert.deepEqual(profile.body, session.body);
   assert.equal(profile.body.user.email, email);
 
-  return { cookie, userId: profile.body.user.id };
+  return { cookie, userId: profile.body.user.id, email, password };
+}
+
+const factorApi = '/v1/auth/moderator-factor';
+const hashToken = (token) => createHash('sha256').update(token).digest();
+const hashCookie = (cookie) => hashToken(cookie.slice(cookie.indexOf('=') + 1));
+const cookieFrom = (response) => response.headers.getSetCookie()[0].split(';', 1)[0];
+
+function authenticatorCode(secret, offset = 0) {
+  const binary = [...secret].map((character) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(character)
+    .toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from(binary.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
+  const hash = createHmac('sha1', key).update(counter).digest();
+  return String((hash.readUInt32BE(hash.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+async function enableModerator(fixture, moderator, companyId, exerciseRecovery = false) {
+  const access = '/v1/moderation/access';
+  const queue = '/v1/moderation/company-verifications';
+  const setup = (cookie, code, expected = 200) => request('POST', factorApi + '/setup', expected, { cookie, body: { code } });
+  const verify = (cookie, code, expected = 200) => request('POST', factorApi + '/verify', expected, { cookie, body: { code } });
+  const login = async () => cookieFrom(await request('POST', '/v1/auth/sessions', 201,
+    { body: { email: moderator.email, password: moderator.password } }));
+  let passwordCookie = moderator.cookie;
+  await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+  assert.deepEqual((await request('GET', access, 200, { cookie: passwordCookie })).body, { canModerate: false, mfa: 'setup' });
+  await request('GET', queue, 403, { cookie: passwordCookie });
+  await request('PATCH', queue + '/' + companyId, 403, { cookie: passwordCookie, body: { decision: 'approved' } });
+  await request('POST', '/v1/moderation/companies/' + companyId + '/subscription-payments', 403, {
+    cookie: passwordCookie, body: { reference: 'MFA-BLOCKED', amountMinor: '690000', receivedOn: '2020-01-01' },
+  });
+  let enrollment;
+  if (exerciseRecovery) {
+    enrollment = execFileSync(process.execPath, ['dist/moderator.js', 'enroll', moderator.email], { encoding: 'utf8' }).trim();
+    await request('GET', '/v1/auth/me', 401, { cookie: passwordCookie });
+    passwordCookie = await login();
+    await setup(passwordCookie, randomBytes(32).toString('base64url'), 401);
+  } else {
+    enrollment = randomBytes(32).toString('base64url');
+    await fixture.query(`INSERT INTO moderator_factors (user_id, enrollment_hash, enrollment_until)
+      VALUES ($1, $2, now() + interval '30 minutes')`, [moderator.userId, hashToken(enrollment)]);
+  }
+  const { body: { secret } } = await setup(passwordCookie, enrollment);
+  assert.deepEqual((await setup(passwordCookie, undefined)).body, { secret });
+  await request('GET', queue, 403, { cookie: passwordCookie });
+  const code = authenticatorCode(secret);
+  const verified = await verify(passwordCookie, code);
+  const recoveryCodes = verified.body.recoveryCodes;
+  assert.equal(recoveryCodes.length, 8);
+  assert.equal(new Set(recoveryCodes).size, 8);
+  moderator.cookie = cookieFrom(verified);
+  await request('GET', '/v1/auth/me', 401, { cookie: passwordCookie });
+  assert.deepEqual((await request('GET', access, 200, moderator)).body, { canModerate: true, mfa: 'verified' });
+  await request('GET', queue, 200, moderator);
+  if (!exerciseRecovery) return;
+
+  const secondSession = await login();
+  assert.deepEqual((await request('GET', access, 200, { cookie: secondSession })).body, { canModerate: false, mfa: 'verify' });
+  await request('GET', queue, 403, { cookie: secondSession });
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await runtime.connect();
+  try {
+    await runtime.query('BEGIN');
+    await runtime.query(`SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true),
+      set_config('smpl.moderation', 'on', true), set_config('smpl.moderator_session', $3, true)`,
+    [moderator.userId, companyId, hashCookie(secondSession).toString('hex')]);
+    assert.equal((await runtime.query('SELECT id FROM companies WHERE id = $1', [companyId])).rowCount, 0);
+    await assert.rejects(runtime.query("SELECT verify_company_subscription_payment('MFA-DIRECT', 690000, '2020-01-01')"),
+      { code: 'SM087' });
+  } finally {
+    await runtime.query('ROLLBACK');
+    await runtime.end();
+  }
+  await verify(secondSession, code, 401);
+  const signedIn = cookieFrom(await verify(secondSession, authenticatorCode(secret, 1)));
+  await request('GET', queue, 200, { cookie: signedIn });
+  await fixture.query("UPDATE moderator_sessions SET verified_at = now() - interval '8 hours' WHERE token_hash = $1",
+    [hashCookie(signedIn)]);
+  await request('GET', queue, 403, { cookie: signedIn });
+  const recoverySession = await login();
+  const { body: { secret: replacement } } = await setup(recoverySession, recoveryCodes[0]);
+  assert.notEqual(replacement, secret);
+  await request('GET', '/v1/auth/me', 401, moderator);
+  await request('GET', '/v1/auth/me', 401, { cookie: signedIn });
+  await request('GET', queue, 403, { cookie: recoverySession });
+  const recovered = await verify(recoverySession, authenticatorCode(replacement));
+  assert.equal(recovered.body.recoveryCodes.length, 8);
+  moderator.cookie = cookieFrom(recovered);
+  await request('GET', queue, 200, moderator);
+  await setup(await login(), recoveryCodes[0], 401);
 }
 
 async function assertDatabaseIsolation(owner, stranger, companyId) {
@@ -206,7 +298,7 @@ async function verifyPublication(owner, stranger, companyId) {
   const fixture = new pg.Client({ connectionString: migrationUrl });
   await fixture.connect();
   try {
-    await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+    await enableModerator(fixture, moderator, companyId, true);
     const ownerOptions = { cookie: owner.cookie };
     const strangerOptions = { cookie: stranger.cookie };
     const moderatorOptions = { cookie: moderator.cookie };
@@ -1899,7 +1991,7 @@ async function verifyManualSubscriptionPayments(owner, stranger) {
   const fixture = new pg.Client({ connectionString: migrationUrl });
   await fixture.connect();
   try {
-    await fixture.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [moderator.userId]);
+    await enableModerator(fixture, moderator, company.id);
     await confirm(403, payment, self.id);
     await confirm(404, payment, randomUUID());
     await confirm(409, { ...payment, amountMinor: '689999' });
@@ -2048,8 +2140,8 @@ async function verifySubscriptionNotifications(fixture, owner, member, moderator
       assert.equal((await fixture.query(
         'SELECT kind FROM due_subscription_notification($1, clock_timestamp())', [renewed.id],
       )).rows[0].kind, 'subscription_ending');
-      await fixture.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
-        [moderator.userId, renewed.id]);
+      await fixture.query(`SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true),
+        set_config('smpl.moderator_session', $3, true)`, [moderator.userId, renewed.id, hashCookie(moderator.cookie).toString('hex')]);
       await fixture.query('SELECT verify_company_subscription_payment($1, 690000, $2)', [
         'PREPAID-' + randomUUID().toUpperCase(), '2020-01-01',
       ]);

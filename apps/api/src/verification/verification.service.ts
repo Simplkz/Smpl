@@ -3,6 +3,8 @@ import {
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
+import { moderatorSessionActive } from '../auth/moderator-mfa';
+import type { AuthSession } from '../auth/auth.types';
 import type { readPayment } from '../payment-input';
 
 type Status = 'draft' | 'pending' | 'approved' | 'rejected';
@@ -49,15 +51,10 @@ export class VerificationService {
     });
   }
 
-  access(userId: string) {
-    return this.inContext(userId, '', false, async (client) => ({
-      canModerate: await this.isModerator(client),
-    }));
-  }
-
-  async verifySubscriptionPayment(userId: string, companyId: string, payment: ReturnType<typeof readPayment>) {
+  async verifySubscriptionPayment(auth: AuthSession, companyId: string, payment: ReturnType<typeof readPayment>) {
     try {
-      return await this.database.withCompanyContext(userId, companyId, async (client) => {
+      return await this.database.withCompanyContext(auth.userId, companyId, async (client) => {
+        await this.requireModerator(client, auth);
         const { rows: [{ data }] } = await client.query(
           'SELECT public.verify_company_subscription_payment($1, $2, $3) AS data',
           [payment.reference, payment.amountMinor, payment.receivedOn],
@@ -67,6 +64,7 @@ export class VerificationService {
     } catch (error) {
       if (typeof error === 'object' && error && 'code' in error) {
         switch (error.code) {
+          case 'SM087': throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
           case 'SM071': throw new ForbiddenException('Оплату может подтвердить модератор, который не состоит в компании.');
           case 'SM072': throw new NotFoundException('Компания не найдена.');
           case 'SM073': throw new ConflictException('Перевод уже сверён с другими данными.');
@@ -82,9 +80,9 @@ export class VerificationService {
     }
   }
 
-  queue(userId: string, status: Exclude<Status, 'draft'>) {
-    return this.inContext(userId, '', true, async (client) => {
-      await this.requireModerator(client);
+  queue(auth: AuthSession, status: Exclude<Status, 'draft'>) {
+    return this.inContext(auth.userId, '', true, async (client) => {
+      await this.requireModerator(client, auth);
       const { rows } = await client.query(
         `SELECT id AS "companyId", legal_name AS "legalName",
            commercial_name AS "commercialName", business_type AS "businessType", ${verificationFields}
@@ -96,9 +94,9 @@ export class VerificationService {
     });
   }
 
-  decide(userId: string, companyId: string, decision: Decision, reason: string | null) {
-    return this.inContext(userId, companyId, true, async (client) => {
-      await this.requireModerator(client);
+  decide(auth: AuthSession, companyId: string, decision: Decision, reason: string | null) {
+    return this.inContext(auth.userId, companyId, true, async (client) => {
+      await this.requireModerator(client, auth);
       const membership = await client.query('SELECT role FROM company_members WHERE company_id = $1', [companyId]);
       if (membership.rowCount) throw new ForbiddenException('Moderators cannot review their own companies');
       const current = await this.find(client, companyId);
@@ -144,13 +142,10 @@ export class VerificationService {
     }
   }
 
-  private async isModerator(client: PoolClient) {
-    const result = await client.query('SELECT user_id FROM platform_moderators');
-    return result.rowCount === 1;
-  }
-
-  private async requireModerator(client: PoolClient) {
-    if (!await this.isModerator(client)) throw new ForbiddenException('Moderator access is required');
+  private async requireModerator(client: PoolClient, auth: AuthSession) {
+    if (!await moderatorSessionActive(client, auth.token)) {
+      throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
+    }
   }
 
   private async inContext<T>(

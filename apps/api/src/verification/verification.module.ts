@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
+import { ModeratorMfa } from '../auth/moderator-mfa';
 import { DatabaseModule } from '../database';
 import { readPayment } from '../payment-input';
 import { VerificationService } from './verification.service';
@@ -35,12 +36,12 @@ class CompanyVerificationController {
 @Controller('v1/moderation')
 @UseGuards(AuthGuard)
 class ModerationController {
-  constructor(private readonly verification: VerificationService) {}
+  constructor(private readonly verification: VerificationService, private readonly mfa: ModeratorMfa) {}
 
   @Get('access')
   @Header('Cache-Control', 'no-store')
   access(@Req() request: AuthenticatedRequest) {
-    return this.verification.access(request.auth.userId);
+    return this.mfa.status(request.auth);
   }
 
   @Post('companies/:id/subscription-payments')
@@ -51,7 +52,7 @@ class ModerationController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() body: unknown,
   ) {
-    return this.verification.verifySubscriptionPayment(request.auth.userId, id, readPayment(body));
+    return this.verification.verifySubscriptionPayment(request.auth, id, readPayment(body));
   }
 
   @Get('company-verifications')
@@ -60,7 +61,7 @@ class ModerationController {
     if (status !== 'pending' && status !== 'approved' && status !== 'rejected') {
       throw new BadRequestException('Invalid verification status');
     }
-    return this.verification.queue(request.auth.userId, status);
+    return this.verification.queue(request.auth, status);
   }
 
   @Patch('company-verifications/:id')
@@ -78,7 +79,7 @@ class ModerationController {
     }
     const note = typeof reason === 'string' ? reason.trim() || null : null;
     if (decision === 'rejected' && note === null) throw new BadRequestException('A rejection reason is required');
-    return this.verification.decide(request.auth.userId, id, decision, note);
+    return this.verification.decide(request.auth, id, decision, note);
   }
 }
 

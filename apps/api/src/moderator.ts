@@ -1,9 +1,10 @@
 import { Client } from 'pg';
+import { createToken, tokenHash } from './auth/auth-tokens';
 
 async function main() {
   const [operation, email, ...extra] = process.argv.slice(2);
-  if ((operation !== 'grant' && operation !== 'revoke') || !email || extra.length) {
-    throw new Error('Usage: npm run moderator -- grant|revoke email');
+  if ((operation !== 'grant' && operation !== 'revoke' && operation !== 'enroll') || !email || extra.length) {
+    throw new Error('Usage: npm run moderator -- grant|revoke|enroll email');
   }
   const connectionString = process.env.MIGRATION_DATABASE_URL;
   if (!connectionString) throw new Error('MIGRATION_DATABASE_URL is required');
@@ -15,8 +16,20 @@ async function main() {
     const values = [result.rows[0].id];
     if (operation === 'grant') {
       await client.query('INSERT INTO platform_moderators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', values);
-    } else {
+    } else if (operation === 'revoke') {
       await client.query('DELETE FROM platform_moderators WHERE user_id = $1', values);
+    } else {
+      const token = createToken();
+      await client.query('BEGIN');
+      const role = await client.query('SELECT user_id FROM platform_moderators WHERE user_id = $1 FOR UPDATE', values);
+      if (!role.rowCount) throw new Error('Grant moderator access before issuing an enrollment code');
+      await client.query('DELETE FROM moderator_factors WHERE user_id = $1', values);
+      await client.query('DELETE FROM sessions WHERE user_id = $1', values);
+      await client.query(`INSERT INTO moderator_factors (user_id, enrollment_hash, enrollment_until)
+        VALUES ($1, $2, now() + interval '30 minutes')`, [values[0], tokenHash(token)]);
+      await client.query('COMMIT');
+      console.log(token);
+      return;
     }
     console.log(operation === 'grant' ? 'Moderator access granted' : 'Moderator access revoked');
   } finally {

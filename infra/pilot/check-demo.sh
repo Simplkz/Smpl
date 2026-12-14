@@ -16,6 +16,7 @@ trap cleanup EXIT
 
 export PILOT_DB_PASSWORD=$(openssl rand -hex 24)
 export PILOT_APP_PASSWORD=$(openssl rand -hex 24)
+export PILOT_MODERATOR_MFA_KEY=$(openssl rand -hex 32)
 export PILOT_ACCOUNTS_FILE="$scratch/accounts.caddy"
 export PILOT_BIND=127.0.0.1 PILOT_HOST=localhost PILOT_PORT=8443
 export PILOT_ORIGIN=https://localhost:8443

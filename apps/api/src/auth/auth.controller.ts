@@ -9,6 +9,7 @@ import { AuthRateLimit } from './auth-rate-limit';
 import { isToken, readSessionCookie, sessionCookie } from './auth-tokens';
 import type { AuthenticatedRequest, AuthRequest } from './auth.types';
 import { verificationLocale } from './verification-mail';
+import { ModeratorMfa } from './moderator-mfa';
 
 interface CookieResponse {
   setHeader(name: string, value: string): void;
@@ -20,7 +21,30 @@ function requestIp(request: AuthRequest): string {
 
 @Controller('v1/auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService, private readonly limits: AuthRateLimit) {}
+  constructor(private readonly auth: AuthService, private readonly limits: AuthRateLimit, private readonly mfa: ModeratorMfa) {}
+
+  @Post('moderator-factor/setup')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async setupModerator(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    await this.limits.check('moderator-mfa', requestIp(request), 90, request.auth.email, 15);
+    return this.mfa.setup(request.auth, requestBody(body).code);
+  }
+
+  @Post('moderator-factor/verify')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async verifyModerator(@Body() body: unknown, @Req() request: AuthenticatedRequest,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    await this.limits.check('moderator-mfa', requestIp(request), 90, request.auth.email, 15);
+    const { code } = requestBody(body);
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new BadRequestException('Введите шестизначный код.');
+    const { token, recoveryCodes } = await this.mfa.verify(request.auth, code);
+    response.setHeader('Set-Cookie', sessionCookie(token));
+    return recoveryCodes ? { recoveryCodes } : {};
+  }
 
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)

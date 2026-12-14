@@ -6,11 +6,12 @@ import { AuthRateLimit } from './auth-rate-limit';
 import { AuthService } from './auth.service';
 import { PasswordHasher } from './password-hasher';
 import { VerificationMail } from './verification-mail';
+import { ModeratorMfa } from './moderator-mfa';
 
 @Module({
   imports: [DatabaseModule],
   controllers: [AuthController],
-  providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail],
-  exports: [AuthGuard, AuthService],
+  providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail, ModeratorMfa],
+  exports: [AuthGuard, AuthService, ModeratorMfa],
 })
 export class AuthModule {}
