@@ -30,8 +30,8 @@ if (process.argv[2] === 'health') {
     return response.ok && (await response.json()).status === 'ready';
   }
 
-  async function backupFresh() {
-    const stamp = Number(await readFile('/backups/last-success', 'utf8')) * 1000;
+  async function fresh(file) {
+    const stamp = Number(await readFile(file, 'utf8')) * 1000;
     return stamp > 0 && Date.now() >= stamp && Date.now() - stamp <= maxBackupAgeMs;
   }
 
@@ -50,8 +50,14 @@ if (process.argv[2] === 'health') {
     });
   }
 
-  const checkNames = { api: 'API', backup: 'резервная копия', gateway: 'HTTPS-шлюз' };
-  const failing = (state) => Object.keys(checkNames).filter((name) => !state[name]);
+  const probes = {
+    api: apiReady,
+    backup: () => fresh('/backups/last-success'),
+    gateway: gatewayListening,
+    ...(process.env.PILOT_OFFSITE_CHECK === 'true' ? { offsite: () => fresh('/backups/offsite-last-success') } : {}),
+  };
+  const checkNames = { api: 'API', backup: 'резервная копия', gateway: 'HTTPS-шлюз', offsite: 'копия вне хоста' };
+  const failing = (state) => Object.keys(probes).filter((name) => !state[name]);
   function alertText(state, reminder) {
     if (state.ok) return 'Smpl pilot ' + host + ': работа восстановлена.';
     const names = failing(state).map((name) => checkNames[name]);
@@ -93,9 +99,11 @@ if (process.argv[2] === 'health') {
   let notified = '';
   let lastAlertAt = 0;
   async function probe() {
-    const checks = await Promise.allSettled([apiReady(), backupFresh(), gatewayListening()]);
-    const [api, backup, gateway] = checks.map((result) => result.status === 'fulfilled' && result.value === true);
-    const state = { api, backup, gateway, ok: api && backup && gateway };
+    const names = Object.keys(probes);
+    const results = await Promise.allSettled(names.map((name) => probes[name]()));
+    const checks = Object.fromEntries(names.map((name, index) =>
+      [name, results[index].status === 'fulfilled' && results[index].value === true]));
+    const state = { ...checks, ok: Object.values(checks).every(Boolean) };
     const serialized = JSON.stringify(state);
     if (serialized !== previous) console.log(JSON.stringify({ ...state, at: new Date().toISOString() }));
     previous = serialized;
@@ -110,7 +118,7 @@ if (process.argv[2] === 'health') {
     if (channels.length && (changed || reminder)) {
       const alert = {
         text: alertText(state, reminder),
-        payload: { status: state.ok ? 'resolved' : 'firing', host, checks: { api, backup, gateway }, at: new Date(now).toISOString() },
+        payload: { status: state.ok ? 'resolved' : 'firing', host, checks, at: new Date(now).toISOString() },
       };
       for (const channel of channels) pending.set(channel, alert);
     }

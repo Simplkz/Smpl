@@ -5,6 +5,7 @@ umask 077
 
 scratch=$(mktemp -d)
 project="smpl-pilot-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
+export COMPOSE_PROFILES=offsite
 compose=(docker compose --project-name "$project")
 cleanup() {
   status=$?
@@ -29,7 +30,15 @@ gate_password=$(openssl rand -hex 24)
 gate_hash=$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext "$gate_password")
 printf 'demo %s\n' "$gate_hash" > "$PILOT_ACCOUNTS_FILE"
 
-"${compose[@]}" up --build -d gateway backup monitor
+# Off-host copies go to a local rclone path in the demo; the age private key stays in the scratch directory.
+"${compose[@]}" build offsite
+docker run --rm smpl-pilot-offsite:local age-keygen > "$scratch/age.key" 2>/dev/null
+recipient=$(sed -n 's/^# public key: //p' "$scratch/age.key")
+[[ "$recipient" == age1* ]]
+export PILOT_OFFSITE_ENV_FILE="$scratch/offsite.env" PILOT_OFFSITE_INTERVAL_SECONDS=30 PILOT_OFFSITE_CHECK=true
+printf 'OFFSITE_RECIPIENT=%s\nOFFSITE_TARGET=/backups/offsite-demo\n' "$recipient" > "$PILOT_OFFSITE_ENV_FILE"
+
+"${compose[@]}" up --build -d gateway backup monitor offsite
 "${compose[@]}" exec -d -T monitor node -e "
   const { appendFileSync } = require('node:fs');
   require('node:http').createServer((request, response) => {
@@ -79,6 +88,17 @@ done
 grep -Eq '^[1-9][0-9]*\|' "$scratch/smpl"
 cmp "$scratch/smpl" "$scratch/smpl_pilot_recovery"
 
+encrypted="/backups/offsite-demo/${archive##*/}.age"
+for attempt in {1..45}; do
+  if "${compose[@]}" exec -T offsite test -s "$encrypted"; then break; fi
+  sleep 2
+done
+"${compose[@]}" exec -T offsite sh -c '! grep -q "PGDMP" "$1"' _ "$encrypted"
+"${compose[@]}" exec -T backup sha256sum "$archive" | cut -d' ' -f1 > "$scratch/plain.sha"
+"${compose[@]}" exec -T offsite sh -c 'cat > /tmp/age.key && age -d -i /tmp/age.key "$1" | sha256sum; rm -f /tmp/age.key' \
+  _ "$encrypted" < "$scratch/age.key" | cut -d' ' -f1 > "$scratch/offsite.sha"
+cmp "$scratch/plain.sha" "$scratch/offsite.sha"
+
 check_monitor() {
   local expected=$1
   for attempt in {1..20}; do
@@ -111,4 +131,4 @@ wait_alert firing false
 check_monitor true
 wait_alert resolved true
 "${authenticated[@]}" "$url/health/ready"
-printf '\nPilot demo passed: TLS trust, access gate, PostgreSQL smoke, scheduled backup, restore, monitor recovery and on-call alerts.\n'
+printf '\nPilot demo passed: TLS trust, access gate, PostgreSQL smoke, scheduled backup, restore, encrypted off-host copy, monitor recovery and on-call alerts.\n'
