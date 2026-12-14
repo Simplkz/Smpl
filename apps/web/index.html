@@ -76,11 +76,14 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 .notification-count{display:inline-block;min-width:1.45em;padding:0 .32em;border-radius:999px;background:var(--blue);color:#fff;font-size:.78rem;font-weight:750;text-align:center}
 @media(max-width:720px){.intro{align-items:flex-start;flex-direction:column;gap:8px;padding:17px;min-height:105px}.intro p{max-width:none}.workspace{grid-template-columns:1fr}}
 @media(max-width:510px){.shell{width:calc(100% - 26px)}.panel{padding:14px}.bar{min-height:60px;justify-content:flex-start;gap:8px 14px}.company-row{align-items:flex-start;flex-direction:column}.subscription-periods{font-size:.82rem;overflow-wrap:anywhere}main{padding-top:18px}}
+.bar [data-language-switch]{font-weight:700}
+@media(max-width:380px){.workspace,.order-report-result dl{grid-template-columns:minmax(0,1fr)}.panel{min-width:0}.order-report-result dd{text-align:start;margin-bottom:5px}}
 </style>
+<script src="/assets/localization.js"></script>
 <script src="/assets/order-notifications.js" defer></script>
 </head>
 <body>
-<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
+<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><a data-language-switch href="/?lang=kk" lang="kk" hreflang="kk">Қазақша</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
 <main class="shell">
   <section class="intro" aria-labelledby="title">
     <h1 id="title">Кабинет компании</h1>
@@ -297,6 +300,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 </main>
 <script>
 'use strict';
+const t = window.smplLocale.translate;
 const byId = (id) => document.getElementById(id);
 const authStatus = byId('auth-status');
 const companiesStatus = byId('companies-status');
@@ -309,33 +313,30 @@ const bankStatus = byId('bank-details-status');
 const productForm = byId('product-form');
 let categoryEditRequest = 0;
 const orderStatusLabel = {
-  reserved: 'Зарезервирован', confirmed: 'Подтверждён', paid: 'Оплачен', shipped: 'Отгружен',
-  completed: 'Завершён', cancelled: 'Отменён',
+  reserved: t('Зарезервирован'), confirmed: t('Подтверждён'), paid: t('Оплачен'), shipped: t('Отгружен'),
+  completed: t('Завершён'), cancelled: t('Отменён'),
 };
 const sellerOrderActions = {
-  reserved: [['confirmed', 'Подтвердить'], ['cancelled', 'Отменить заказ']],
-  confirmed: [['cancelled', 'Отменить заказ']],
-  paid: [['shipped', 'Отгрузить заказ']],
+  reserved: [['confirmed', t('Подтвердить')], ['cancelled', t('Отменить заказ')]],
+  confirmed: [['cancelled', t('Отменить заказ')]],
+  paid: [['shipped', t('Отгрузить заказ')]],
 };
-const sellerActionMessages = { confirmed: 'Заказ подтверждён.', cancelled: 'Заказ отменён. Резерв снят.', shipped: 'Заказ отгружен.' };
-const orderNumberFormat = new Intl.NumberFormat('ru-KZ');
+const sellerActionMessages = { confirmed: t('Заказ подтверждён.'), cancelled: t('Заказ отменён. Резерв снят.'), shipped: t('Заказ отгружен.') };
+const { numberFormat: orderNumberFormat, money: orderMoney, dates } = window.smplLocale;
 const orderStatus = byId('orders-status');
 const importForm = byId('import-form');
 const importStatus = byId('import-status');
 let checkedImport = null;
 const catalogStatus = byId('catalog-status');
-const currency = new Intl.NumberFormat('ru-KZ', { style: 'currency', currency: 'KZT' });
 const localMail = document.documentElement.dataset.localMail === 'true';
 const reviewStatus = byId('review-status');
 const subscriptionPaymentForm = byId('subscription-payment-form');
 const subscriptionPaymentStatus = byId('subscription-payment-status');
-const statusLabels = { draft: 'Черновик', pending: 'На проверке', approved: 'Одобрено', rejected: 'Отклонено' };
-const dateFormat = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeStyle: 'short' });
-const subscriptionDeadlineFormat = new Intl.DateTimeFormat('ru-KZ', {
-  dateStyle: 'long', timeStyle: 'medium', timeZone: 'Asia/Oral',
-});
+const statusLabels = { draft: t('Черновик'), pending: t('На проверке'), approved: t('Одобрено'), rejected: t('Отклонено') };
+const dateFormat = dates();
+const subscriptionDeadlineFormat = dates('Asia/Oral');
 const subscriptionStateLabels = {
-  active: 'Активна', grace: 'Льготный период', paused: 'Продажи приостановлены', inactive: 'Неактивна',
+  active: t('Активна'), grace: t('Льготный период'), paused: t('Продажи приостановлены'), inactive: t('Неактивна'),
 };
 let currentUser = null;
 let editing = null;
@@ -372,12 +373,12 @@ async function request(path, method = 'GET', body) {
         body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
     });
   } catch {
-    throw new Error('Сервер не ответил. Попробуйте ещё раз.');
+    throw new Error(t('Сервер не ответил. Попробуйте ещё раз.'));
   }
 
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new RequestError(response.status, payload?.message || 'Ошибка API, HTTP ' + response.status);
+    throw new RequestError(response.status, t(payload?.message) || t('Ошибка API, HTTP ') + response.status);
   }
   return payload;
 }
@@ -432,7 +433,7 @@ function edit(company = null) {
     companyForm.elements.commercialName.value = company.commercialName ?? '';
     companyForm.elements.businessType.value = company.businessType;
   }
-  byId('company-form-title').textContent = company ? 'Редактирование компании' : 'Новая компания';
+  byId('company-form-title').textContent = company ? t('Редактирование компании') : t('Новая компания');
   companyForm.hidden = false;
   companyForm.elements.legalName.focus();
   status(companiesStatus);
@@ -443,7 +444,7 @@ function renderCompanies(companies) {
   const empty = byId('companies-empty');
   list.hidden = companies.length === 0;
   empty.hidden = companies.length > 0;
-  empty.textContent = currentUser ? 'У этой учётной записи пока нет компаний.' : 'Войдите в учётную запись, чтобы управлять компаниями.';
+  empty.textContent = currentUser ? t('У этой учётной записи пока нет компаний.') : t('Войдите в учётную запись, чтобы управлять компаниями.');
   list.replaceChildren();
   for (const company of companies) {
     const row = document.createElement('li');
@@ -452,7 +453,7 @@ function renderCompanies(companies) {
     const title = document.createElement('strong');
     title.textContent = company.legalName;
     const subtitle = document.createElement('small');
-    subtitle.textContent = [company.businessType === 'IP' ? 'ИП' : 'ТОО', company.commercialName, company.role === 'owner' ? 'Владелец' : 'Участник'].filter(Boolean).join(' · ');
+    subtitle.textContent = [company.businessType === 'IP' ? t('ИП') : t('ТОО'), company.commercialName, company.role === 'owner' ? t('Владелец') : t('Участник')].filter(Boolean).join(' · ');
     text.append(title, subtitle);
     row.append(text);
     const actions = document.createElement('div');
@@ -460,7 +461,7 @@ function renderCompanies(companies) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'ghost';
-    button.textContent = 'Проверка и витрина';
+    button.textContent = t('Проверка и витрина');
     button.addEventListener('click', () => action(button, companiesStatus, async () => {
       if (subscriptionCompany?.id !== company.id) closeSubscription();
       companyForm.hidden = true;
@@ -472,7 +473,7 @@ function renderCompanies(companies) {
     const catalogButton = document.createElement('button');
     catalogButton.type = 'button';
     catalogButton.className = 'ghost';
-    catalogButton.textContent = 'Товары';
+    catalogButton.textContent = t('Товары');
     catalogButton.addEventListener('click', () => action(catalogButton, catalogStatus, async () => {
       if (subscriptionCompany?.id !== company.id) closeSubscription();
       catalogCompany = company;
@@ -488,12 +489,12 @@ function renderCompanies(companies) {
     const ordersButton = document.createElement('button');
     ordersButton.type = 'button';
     ordersButton.className = 'ghost';
-    ordersButton.textContent = 'Заказы';
+    ordersButton.textContent = t('Заказы');
     ordersButton.addEventListener('click', () => action(ordersButton, orderStatus, () => openCompanyOrders(company)));
     const subscriptionButton = document.createElement('button');
     subscriptionButton.type = 'button';
     subscriptionButton.className = 'ghost';
-    subscriptionButton.textContent = 'Подписка';
+    subscriptionButton.textContent = t('Подписка');
     subscriptionButton.setAttribute('aria-controls', 'company-subscription');
     subscriptionButton.addEventListener('click', () => openCompanySubscription(company));
     actions.append(button, catalogButton, ordersButton, subscriptionButton);
@@ -547,7 +548,7 @@ async function loadSubscription() {
   const revision = ++subscriptionRevision;
   const isCurrent = () => currentUser === user && subscriptionCompany === company && subscriptionRevision === revision;
   clearSubscriptionSummary();
-  status(subscriptionStatus, 'Загружаем подписку…');
+  status(subscriptionStatus, t('Загружаем подписку…'));
   try {
     const subscription = await request(verificationPath(company) + '/subscription');
     if (!isCurrent()) return;
@@ -556,36 +557,36 @@ async function loadSubscription() {
     byId('subscription-company-id').textContent = company.id;
     byId('subscription-state').textContent = subscriptionStateLabels[subscription.status];
     if (graceEndsAt) {
-      byId('subscription-grace-end').textContent = subscriptionDeadlineFormat.format(new Date(graceEndsAt)) + ' (время Казахстана)';
+      byId('subscription-grace-end').textContent = subscriptionDeadlineFormat.format(new Date(graceEndsAt)) + t(' (время Казахстана)');
       byId('subscription-grace').hidden = false;
       const sales = byId('subscription-sales-status');
       sales.textContent = subscription.status === 'grace'
-        ? 'Продажи доступны до окончания льготного периода. Подтвердите оплату, чтобы продолжить приём заказов.'
-        : 'Подтвердите оплату, чтобы возобновить приём заказов. Открытые заказы и выгрузка каталога доступны.';
+        ? t('Продажи доступны до окончания льготного периода. Подтвердите оплату, чтобы продолжить приём заказов.')
+        : t('Подтвердите оплату, чтобы возобновить приём заказов. Открытые заказы и выгрузка каталога доступны.');
       sales.hidden = false;
     }
     byId('subscription-export').href = verificationPath(company) + '/products/export.csv';
-    byId('subscription-usage').textContent = orderNumberFormat.format(activeProducts) + ' из ' +
+    byId('subscription-usage').textContent = orderNumberFormat.format(activeProducts) + t(' из ') +
       orderNumberFormat.format(activeProductLimit);
     const meter = byId('subscription-meter');
     meter.max = activeProductLimit;
     meter.value = Math.min(activeProducts, activeProductLimit);
     byId('subscription-help').textContent = activeProducts >= activeProductLimit
-      ? 'Лимит исчерпан. Перенесите активные товары в архив, чтобы освободить место.'
-      : 'Каждый активный товар занимает одно место. Архивирование освобождает место.';
+      ? t('Лимит исчерпан. Перенесите активные товары в архив, чтобы освободить место.')
+      : t('Каждый активный товар занимает одно место. Архивирование освобождает место.');
     const history = byId('subscription-periods');
     for (const period of periods) {
       const row = history.insertRow();
       row.insertCell().textContent = period.plan;
       row.insertCell().textContent = dateFormat.format(new Date(period.startedAt));
-      row.insertCell().textContent = period.endedAt ? dateFormat.format(new Date(period.endedAt)) : 'Текущий период';
+      row.insertCell().textContent = period.endedAt ? dateFormat.format(new Date(period.endedAt)) : t('Текущий период');
     }
     byId('subscription-summary').hidden = false;
     status(subscriptionStatus);
     if (company.role === 'owner') {
       const message = byId('subscription-payment-history-status');
       byId('subscription-payments').hidden = false;
-      status(message, 'Загружаем историю оплат…');
+      status(message, t('Загружаем историю оплат…'));
       try {
         const { items } = await request(verificationPath(company) + '/subscription/payments');
         if (!isCurrent()) return;
@@ -597,7 +598,7 @@ async function loadSubscription() {
           const end = subscriptionDeadlineFormat.format(new Date(payment.endedAt));
           row.insertCell().textContent = payment.plan + ' · ' + start + ' — ' + end;
         }
-        status(message, items.length ? '' : 'Оплат пока нет.');
+        status(message, items.length ? '' : t('Оплат пока нет.'));
       } catch (error) {
         if (isCurrent()) status(message, error.message, true);
       }
@@ -620,15 +621,8 @@ function orderElement(tag, text, className) {
   return node;
 }
 
-function orderMoney(minor) {
-  const amount = BigInt(minor);
-  const absolute = amount < 0n ? -amount : amount;
-  return (amount < 0n ? '−' : '') + orderNumberFormat.format(absolute / 100n) +
-    ',' + String(absolute % 100n).padStart(2, '0') + ' ₸';
-}
-
 function orderDate(date) {
-  return new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date));
+  return dateFormat.format(new Date(date));
 }
 
 function ordersPath(company, id) {
@@ -678,13 +672,13 @@ byId('order-report-form').addEventListener('submit', (event) => {
       }
       const amounts = orderElement('dl');
       for (const [label, amount] of [
-        ['Сумма заказов, завершённых за период', report.completedTotalMinor],
-        ['Фактические возвраты по дате перевода', report.refundedTotalMinor],
-        ['Выручка за вычетом возвратов', report.netRevenueMinor],
+        [t('Сумма заказов, завершённых за период'), report.completedTotalMinor],
+        [t('Фактические возвраты по дате перевода'), report.refundedTotalMinor],
+        [t('Выручка за вычетом возвратов'), report.netRevenueMinor],
       ]) {
         amounts.append(orderElement('dt', label), orderElement('dd', orderMoney(amount)));
       }
-      output.append(orderElement('p', 'Созданные за период заказы по текущему статусу'), list, amounts);
+      output.append(orderElement('p', t('Созданные за период заказы по текущему статусу')), list, amounts);
     } catch (error) {
       if (orderCompany === company && currentUser === user) status(message, error.message, true);
     }
@@ -720,9 +714,9 @@ async function loadOrders(append = false) {
   for (const order of items) {
     const row = orderElement('li', '', 'company-row');
     const text = orderElement('div');
-    text.append(orderElement('strong', 'Заказ ' + order.id.slice(0, 8)),
+    text.append(orderElement('strong', t('Заказ ') + order.id.slice(0, 8)),
       orderElement('small', [orderStatusLabel[order.status], orderMoney(order.totalMinor), orderDate(order.createdAt)].join(' · ')));
-    const button = orderElement('button', 'Открыть', 'ghost');
+    const button = orderElement('button', t('Открыть'), 'ghost');
     button.type = 'button';
     button.addEventListener('click', () => action(button, orderStatus, () => openSellerOrder(company, order.id)));
     row.append(text, button);
@@ -734,7 +728,7 @@ async function loadOrders(append = false) {
 
 function renderOrder(company, order) {
   const detail = byId('order-detail');
-  detail.replaceChildren(orderElement('h3', 'Заказ ' + order.id),
+  detail.replaceChildren(orderElement('h3', t('Заказ ') + order.id),
     orderElement('p', orderStatusLabel[order.status] + ' · ' + orderMoney(order.totalMinor), 'muted'));
   const lines = orderElement('ul');
   for (const item of order.items) {
@@ -742,49 +736,49 @@ function renderOrder(company, order) {
   }
   const history = orderElement('ol');
   for (const event of order.history) {
-    history.append(orderElement('li', [orderDate(event.at), event.actor === 'buyer' ? 'Покупатель' : 'Продавец',
+    history.append(orderElement('li', [orderDate(event.at), event.actor === 'buyer' ? t('Покупатель') : t('Продавец'),
       event.from ? orderStatusLabel[event.from] + ' → ' + orderStatusLabel[event.to] : orderStatusLabel[event.to]].join(' · ')));
   }
   if (order.returnInfo) {
     const result = order.returnInfo;
-    history.append(orderElement('li', orderDate(result.requestedAt) + ' · Покупатель запросил возврат'));
-    if (result.receivedAt) history.append(orderElement('li', orderDate(result.receivedAt) + ' · Возвращённый товар принят'));
+    history.append(orderElement('li', orderDate(result.requestedAt) + t(' · Покупатель запросил возврат')));
+    if (result.receivedAt) history.append(orderElement('li', orderDate(result.receivedAt) + t(' · Возвращённый товар принят')));
     if (result.refundedAt) history.append(orderElement('li', orderDate(result.refundedAt) +
-      ' · Возврат денег подтверждён: ' + orderMoney(result.refundAmountMinor)));
+      t(' · Возврат денег подтверждён: ') + orderMoney(result.refundAmountMinor)));
   }
-  detail.append(orderElement('h4', 'Товары'), lines, orderElement('h4', 'Журнал изменений'), history);
+  detail.append(orderElement('h4', t('Товары')), lines, orderElement('h4', t('Журнал изменений')), history);
   const documents = orderElement('div', '', 'actions');
   const invoicePath = ordersPath(company, order.id) + '/invoice';
   if (order.invoiceNumber) {
-    const invoice = orderElement('a', 'Скачать PDF-счёт ' + order.invoiceNumber);
+    const invoice = orderElement('a', t('Скачать PDF-счёт ') + order.invoiceNumber);
     invoice.href = invoicePath;
     documents.append(invoice);
   } else if (company.role === 'owner' && order.status === 'confirmed') {
-    const issue = orderElement('button', 'Сформировать PDF-счёт', 'ghost');
+    const issue = orderElement('button', t('Сформировать PDF-счёт'), 'ghost');
     issue.type = 'button';
     issue.addEventListener('click', () => action(issue, orderStatus, async () => {
       const invoice = await request(invoicePath, 'POST', {});
       const updated = await request(ordersPath(company, order.id));
       if (orderCompany !== company || openOrderId !== order.id) return;
       renderOrder(company, updated);
-      status(orderStatus, 'Счёт ' + invoice.number + ' сформирован.');
+      status(orderStatus, t('Счёт ') + invoice.number + t(' сформирован.'));
     }));
     documents.append(issue);
   }
   const waybillPath = ordersPath(company, order.id) + '/waybill';
   if (order.waybillNumber) {
-    const waybill = orderElement('a', 'Скачать накладную ' + order.waybillNumber + ' (PDF)');
+    const waybill = orderElement('a', t('Скачать накладную ') + order.waybillNumber + ' (PDF)');
     waybill.href = waybillPath;
     documents.append(waybill);
   } else if (company.role === 'owner' && ['shipped', 'completed'].includes(order.status)) {
-    const issue = orderElement('button', 'Сформировать накладную', 'ghost');
+    const issue = orderElement('button', t('Сформировать накладную'), 'ghost');
     issue.type = 'button';
     issue.addEventListener('click', () => action(issue, orderStatus, async () => {
       const waybill = await request(waybillPath, 'POST', {});
       const updated = await request(ordersPath(company, order.id));
       if (orderCompany !== company || openOrderId !== order.id) return;
       renderOrder(company, updated);
-      status(orderStatus, 'Накладная ' + waybill.number + ' сформирована.');
+      status(orderStatus, t('Накладная ') + waybill.number + t(' сформирована.'));
     }));
     documents.append(issue);
   }
@@ -799,8 +793,8 @@ function renderOrder(company, order) {
       deliveryMethod.maxLength = 80;
       trackingNumber.maxLength = 64;
       trackingNumber.autocapitalize = 'off';
-      const methodLabel = orderElement('label', 'Способ доставки');
-      const trackingLabel = orderElement('label', 'Трек-номер, если есть');
+      const methodLabel = orderElement('label', t('Способ доставки'));
+      const trackingLabel = orderElement('label', t('Трек-номер, если есть'));
       methodLabel.append(deliveryMethod);
       trackingLabel.append(trackingNumber);
       detail.append(methodLabel, trackingLabel);
@@ -814,12 +808,12 @@ function renderOrder(company, order) {
           deliveryMethod: deliveryMethod.value.trim(), trackingNumber: trackingNumber.value.trim() || null,
         } : {};
         if (next === 'shipped' && !shipment.deliveryMethod) {
-          status(orderStatus, 'Укажите способ доставки.', true);
+          status(orderStatus, t('Укажите способ доставки.'), true);
           deliveryMethod.focus();
           return;
         }
-        if (next === 'cancelled' && !window.confirm('Отменить заказ и вернуть зарезервированные товары в доступный остаток?')) return;
-        if (next === 'shipped' && !window.confirm('Отметить заказ отгруженным и списать зарезервированный товар со склада?')) return;
+        if (next === 'cancelled' && !window.confirm(t('Отменить заказ и вернуть зарезервированные товары в доступный остаток?'))) return;
+        if (next === 'shipped' && !window.confirm(t('Отметить заказ отгруженным и списать зарезервированный товар со склада?'))) return;
         for (const control of buttons.children) control.disabled = true;
         void action(button, orderStatus, async () => {
           const updated = await request(ordersPath(company, order.id), 'PATCH', { status: next, ...shipment });
@@ -846,22 +840,22 @@ function renderOrderReturn(detail, company, order) {
     status(orderStatus, message);
   };
   if (result.requiresGoods && !result.receivedAt) {
-    const receive = orderElement('button', 'Подтвердить приём возвращённого товара');
+    const receive = orderElement('button', t('Подтвердить приём возвращённого товара'));
     receive.type = 'button';
     receive.addEventListener('click', () => {
-      if (!window.confirm('Подтвердить, что весь товар из заказа получен обратно и доступен для продажи?')) return;
+      if (!window.confirm(t('Подтвердить, что весь товар из заказа получен обратно и доступен для продажи?'))) return;
       void action(receive, orderStatus, async () => {
-        refresh(await request(url + '/receive', 'POST', {}), 'Возвращённый товар принят.');
+        refresh(await request(url + '/receive', 'POST', {}), t('Возвращённый товар принят.'));
       });
     });
     detail.append(receive);
     return;
   }
   const form = orderElement('form', '', 'company-editor');
-  form.append(orderElement('h4', 'Сверка возврата денег'),
-    orderElement('p', 'Подтвердите уже выполненный банковский перевод на сумму ' + orderMoney(order.totalMinor) + '.'));
+  form.append(orderElement('h4', t('Сверка возврата денег')),
+    orderElement('p', t('Подтвердите уже выполненный банковский перевод на сумму ') + orderMoney(order.totalMinor) + '.'));
   for (const [name, label, type] of [
-    ['reference', 'Идентификатор обратного перевода', 'text'], ['receivedOn', 'Дата перевода', 'date'],
+    ['reference', t('Идентификатор обратного перевода'), 'text'], ['receivedOn', t('Дата перевода'), 'date'],
   ]) {
     const field = orderElement('label', label);
     const input = orderElement('input');
@@ -871,7 +865,7 @@ function renderOrderReturn(detail, company, order) {
     field.append(input);
     form.append(field);
   }
-  const save = orderElement('button', 'Записать возврат денег');
+  const save = orderElement('button', t('Записать возврат денег'));
   save.type = 'submit';
   form.append(save);
   form.addEventListener('submit', (event) => {
@@ -879,7 +873,7 @@ function renderOrderReturn(detail, company, order) {
     const fields = Object.fromEntries(new FormData(form));
     void action(save, orderStatus, async () => {
       const updated = await request(url + '/refund', 'POST', { ...fields, amountMinor: order.totalMinor });
-      refresh(updated, 'Возврат денег записан.');
+      refresh(updated, t('Возврат денег записан.'));
     });
   });
   detail.append(form);
@@ -887,18 +881,18 @@ function renderOrderReturn(detail, company, order) {
 
 function renderOrderPayment(detail, company, order) {
   if (order.payment) {
-    detail.append(orderElement('h4', 'Оплата подтверждена'),
-      orderElement('p', orderMoney(order.payment.amountMinor) + ' · ' + order.payment.receivedOn + ' · Перевод ' + order.payment.reference));
+    detail.append(orderElement('h4', t('Оплата подтверждена')),
+      orderElement('p', orderMoney(order.payment.amountMinor) + ' · ' + order.payment.receivedOn + t(' · Перевод ') + order.payment.reference));
     return;
   }
   if (company.role !== 'owner' || order.status !== 'confirmed' || !order.invoiceNumber || order.totalMinor === '0') return;
 
   const form = orderElement('form', '', 'company-editor');
-  form.append(orderElement('h4', 'Подтвердить поступление по выписке'));
+  form.append(orderElement('h4', t('Подтвердить поступление по выписке')));
   const fields = [
-    { name: 'reference', label: 'Идентификатор перевода', type: 'text', maxLength: 80 },
-    { name: 'amount', label: 'Фактически поступило, ₸', type: 'text', maxLength: 24, inputMode: 'decimal' },
-    { name: 'receivedOn', label: 'Дата поступления', type: 'date' },
+    { name: 'reference', label: t('Идентификатор перевода'), type: 'text', maxLength: 80 },
+    { name: 'amount', label: t('Фактически поступило, ₸'), type: 'text', maxLength: 24, inputMode: 'decimal' },
+    { name: 'receivedOn', label: t('Дата поступления'), type: 'date' },
   ];
   for (const { label, ...attributes } of fields) {
     const input = orderElement('input');
@@ -907,7 +901,7 @@ function renderOrderPayment(detail, company, order) {
     field.append(input);
     form.append(field);
   }
-  const save = orderElement('button', 'Подтвердить оплату');
+  const save = orderElement('button', t('Подтвердить оплату'));
   save.type = 'submit';
   form.append(save);
   form.addEventListener('submit', (event) => {
@@ -915,14 +909,14 @@ function renderOrderPayment(detail, company, order) {
     const fields = Object.fromEntries(new FormData(form));
     void action(save, orderStatus, async () => {
       const money = /^(\d{1,18})(?:[.,](\d{1,2}))?$/.exec(fields.amount.trim());
-      if (!money) throw new Error('Введите поступившую сумму в тенге с точностью до двух знаков.');
+      if (!money) throw new Error(t('Введите поступившую сумму в тенге с точностью до двух знаков.'));
       const amountMinor = String(BigInt(money[1]) * 100n + BigInt((money[2] ?? '').padEnd(2, '0')));
       const updated = await request(ordersPath(company, order.id) + '/payment', 'POST',
         { reference: fields.reference, receivedOn: fields.receivedOn, amountMinor });
       if (orderCompany !== company) return;
       if (openOrderId === order.id) renderOrder(company, updated);
       await loadOrders();
-      status(orderStatus, 'Оплата подтверждена.');
+      status(orderStatus, t('Оплата подтверждена.'));
     });
   });
   detail.append(form);
@@ -967,17 +961,17 @@ async function loadEditorCategories(company, selected) {
   const revision = ++categoryEditRequest;
   const select = productForm.elements.categorySlug;
   select.disabled = true;
-  select.replaceChildren(new Option('Загружаем категории…', ''));
+  select.replaceChildren(new Option(t('Загружаем категории…'), ''));
   try {
     const categories = await request('/v1/categories');
     if (catalogCompany !== company || revision !== categoryEditRequest || productForm.hidden) return;
-    select.replaceChildren(new Option('Без категории', ''),
-      ...categories.map(({ slug, name }) => new Option(name, slug)));
+    select.replaceChildren(new Option(t('Без категории'), ''),
+      ...categories.map(({ slug, name }) => new Option(t(name), slug)));
     select.value = selected ?? '';
     select.disabled = false;
   } catch (error) {
     if (catalogCompany === company && revision === categoryEditRequest && !productForm.hidden) {
-      select.replaceChildren(new Option('Категории недоступны', ''));
+      select.replaceChildren(new Option(t('Категории недоступны'), ''));
       status(catalogStatus, error.message, true);
     }
   }
@@ -996,7 +990,7 @@ function editProduct(product) {
     productForm.elements.price.value = String(minor / 100n) + ',' + String(minor % 100n).padStart(2, '0');
     productForm.elements.stock.value = product.stock;
   }
-  byId('product-form-title').textContent = product ? 'Редактирование товара' : 'Новый товар';
+  byId('product-form-title').textContent = product ? t('Редактирование товара') : t('Новый товар');
   productForm.hidden = false;
   void loadEditorCategories(catalogCompany, product?.categorySlug);
   productForm.elements.sku.focus();
@@ -1031,7 +1025,7 @@ importForm.addEventListener('submit', (event) => {
   clearImport();
   void action(event.submitter, importStatus, async () => {
     if (!company || !file || !/\.xlsx$/i.test(file.name) || file.size > 64 * 1024) {
-      throw new Error('Выберите файл XLSX до 64 КиБ.');
+      throw new Error(t('Выберите файл XLSX до 64 КиБ.'));
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const encoded = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
@@ -1044,17 +1038,17 @@ importForm.addEventListener('submit', (event) => {
       const node = document.createElement('li');
       node.className = 'review-card';
       node.textContent = row.action === 'error'
-        ? 'Строка ' + row.row + ' · Ошибка · ' + row.error
-        : ['Строка ' + row.row, row.product.sku, row.product.name,
-          currency.format(Number(row.product.priceMinor) / 100), 'Остаток: ' + row.product.stock,
-          row.action === 'skip' ? 'Артикул уже есть, строка будет пропущена' : 'Новый товар'].join(' · ');
+        ? t('Строка ') + row.row + t(' · Ошибка · ') + t(row.error)
+        : [t('Строка ') + row.row, row.product.sku, row.product.name,
+          orderMoney(row.product.priceMinor), t('Остаток: ') + row.product.stock,
+          row.action === 'skip' ? t('Артикул уже есть, строка будет пропущена') : t('Новый товар')].join(' · ');
       list.append(node);
     }
     list.hidden = false;
     const summary = byId('import-summary');
     summary.hidden = false;
-    summary.textContent = 'Новые товары: ' + counts.create + ' · Уже в каталоге: ' + counts.skip +
-      ' · Ошибки: ' + counts.error;
+    summary.textContent = t('Новые товары: ') + counts.create + t(' · Уже в каталоге: ') + counts.skip +
+      t(' · Ошибки: ') + counts.error;
     if (!counts.error && counts.create) {
       checkedImport = { company, file: encoded, digest };
       byId('commit-import').hidden = false;
@@ -1072,7 +1066,7 @@ byId('commit-import').addEventListener('click', (event) => {
     if (checkedImport !== preview) return;
     clearImport();
     importForm.reset();
-    status(importStatus, 'Добавлено товаров: ' + created + ' · Пропущено: ' + skipped);
+    status(importStatus, t('Добавлено товаров: ') + created + t(' · Пропущено: ') + skipped);
     byId('catalog-filter').value = 'active';
     await loadCatalog();
   });
@@ -1085,8 +1079,8 @@ function productRow(company, product) {
   const title = document.createElement('strong');
   title.textContent = product.name;
   const details = document.createElement('small');
-  details.textContent = [product.sku, currency.format(Number(product.priceMinor) / 100),
-    'Остаток: ' + product.stock + ' шт.'].join(' · ');
+  details.textContent = [product.sku, orderMoney(product.priceMinor),
+    t('Остаток: ') + product.stock + t(' шт.')].join(' · ');
   info.append(title, details);
   row.append(info);
   if (company.role === 'owner') {
@@ -1095,20 +1089,20 @@ function productRow(company, product) {
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'ghost';
-    edit.textContent = 'Изменить';
+    edit.textContent = t('Изменить');
     edit.addEventListener('click', () => editProduct(product));
     const archive = document.createElement('button');
     archive.type = 'button';
     archive.className = 'ghost';
     const active = product.status === 'active';
-    archive.textContent = active ? 'В архив' : 'Восстановить';
+    archive.textContent = active ? t('В архив') : t('Восстановить');
     archive.addEventListener('click', () => action(archive, catalogStatus, async () => {
       await request(catalogPath(company, product.id), 'PATCH', { status: active ? 'archived' : 'active' });
       refreshSubscriptionFor(company);
       if (catalogCompany !== company) return;
       if (editingProduct === product.id) productForm.hidden = true;
       await loadCatalog();
-      status(catalogStatus, active ? 'Товар перенесён в архив.' : 'Товар восстановлен.');
+      status(catalogStatus, active ? t('Товар перенесён в архив.') : t('Товар восстановлен.'));
     }));
     controls.append(edit, archive);
     row.append(controls);
@@ -1138,7 +1132,7 @@ async function loadCatalog(append = false) {
   list.append(...items.map((item) => productRow(company, item)));
   byId('catalog-more').hidden = !nextCursor;
   empty.hidden = list.childElementCount > 0;
-  empty.textContent = filter === 'archived' ? 'В архиве пока нет товаров.' : 'Активных товаров пока нет.';
+  empty.textContent = filter === 'archived' ? t('В архиве пока нет товаров.') : t('Активных товаров пока нет.');
 }
 
 byId('new-product').addEventListener('click', () => editProduct());
@@ -1164,7 +1158,7 @@ async function changeProductPhoto(method, form) {
     showProductPhoto(company, product);
     await loadCatalog();
     if (catalogCompany === company && editingProduct === id && !productForm.hidden) {
-      status(byId('product-photo-status'), method === 'PUT' ? 'Главное фото сохранено.' : 'Фото удалено.');
+      status(byId('product-photo-status'), method === 'PUT' ? t('Главное фото сохранено.') : t('Фото удалено.'));
     }
   } finally {
     editor.disabled = false;
@@ -1174,8 +1168,8 @@ async function changeProductPhoto(method, form) {
 byId('upload-product-photo').addEventListener('click', (event) => action(
   event.currentTarget, byId('product-photo-status'), async () => {
     const file = byId('product-photo-file').files[0];
-    if (!file) throw new Error('Выберите фотографию.');
-    if (file.size > 5 * 1024 * 1024) throw new Error('Фотография должна занимать до 5 МБ.');
+    if (!file) throw new Error(t('Выберите фотографию.'));
+    if (file.size > 5 * 1024 * 1024) throw new Error(t('Фотография должна занимать до 5 МБ.'));
     const form = new FormData();
     form.set('photo', file);
     await changeProductPhoto('PUT', form);
@@ -1192,7 +1186,7 @@ productForm.addEventListener('submit', (event) => {
   if (!company) return;
   void action(event.submitter, catalogStatus, async () => {
     const price = /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(fields.price.trim());
-    if (!price) throw new Error('Введите цену в тенге с точностью до двух знаков после запятой.');
+    if (!price) throw new Error(t('Введите цену в тенге с точностью до двух знаков после запятой.'));
     const priceMinor = String(BigInt(price[1]) * 100n + BigInt((price[2] ?? '').padEnd(2, '0')));
     try {
       await request(catalogPath(company, id), id ? 'PATCH' : 'POST', {
@@ -1201,7 +1195,7 @@ productForm.addEventListener('submit', (event) => {
       });
     } catch (error) {
       if (error.status === 409 && error.message === 'A product with this SKU already exists in the company') {
-        throw new Error('Такой артикул уже есть в этой компании.');
+        throw new Error(t('Такой артикул уже есть в этой компании.'));
       }
       throw error;
     }
@@ -1210,7 +1204,7 @@ productForm.addEventListener('submit', (event) => {
     productForm.hidden = true;
     if (!id) byId('catalog-filter').value = 'active';
     await loadCatalog();
-    status(catalogStatus, id ? 'Изменения сохранены.' : 'Товар добавлен.');
+    status(catalogStatus, id ? t('Изменения сохранены.') : t('Товар добавлен.'));
   });
 });
 
@@ -1248,7 +1242,7 @@ bankForm.addEventListener('submit', (event) => {
     await request(verificationPath(company) + '/bank-details', 'PUT', values);
     if (selectedCompany !== company) return;
     closeBankDetails();
-    status(bankStatus, 'Реквизиты сохранены.');
+    status(bankStatus, t('Реквизиты сохранены.'));
   });
 });
 
@@ -1259,13 +1253,13 @@ async function loadVerification() {
   if (selectedCompany !== company || !currentUser) return;
   byId('verification').hidden = false;
   byId('verification-title').textContent = company.legalName;
-  const dates = [view.submittedAt && 'Заявка от ' + dateFormat.format(new Date(view.submittedAt)),
-    view.decidedAt && 'Решение от ' + dateFormat.format(new Date(view.decidedAt))].filter(Boolean);
+  const dates = [view.submittedAt && t('Заявка от ') + dateFormat.format(new Date(view.submittedAt)),
+    view.decidedAt && t('Решение от ') + dateFormat.format(new Date(view.decidedAt))].filter(Boolean);
   byId('verification-state').textContent = [statusLabels[view.status],
-    view.storefrontStatus === 'published' ? 'Витрина опубликована' : 'Витрина в черновике', ...dates].join(' · ');
+    view.storefrontStatus === 'published' ? t('Витрина опубликована') : t('Витрина в черновике'), ...dates].join(' · ');
   const reason = byId('verification-reason');
   reason.hidden = !view.reason;
-  reason.textContent = view.reason ? 'Комментарий модератора: ' + view.reason : '';
+  reason.textContent = view.reason ? t('Комментарий модератора: ') + view.reason : '';
   const canSubmit = company.role === 'owner' && ['draft', 'rejected'].includes(view.status);
   byId('submit-verification').hidden = !canSubmit;
   byId('edit-verified-profile').hidden = !canSubmit;
@@ -1292,7 +1286,7 @@ async function loadQueue() {
   if (currentUser !== user || !user) return;
   const queue = byId('review-queue');
   queue.replaceChildren();
-  if (!items.length) queue.textContent = 'Новых заявок нет.';
+  if (!items.length) queue.textContent = t('Новых заявок нет.');
   for (const item of items) {
     const card = document.createElement('form');
     card.className = 'review-card';
@@ -1300,16 +1294,16 @@ async function loadQueue() {
     heading.textContent = item.legalName;
     const details = document.createElement('p');
     details.className = 'muted';
-    details.textContent = [item.businessType === 'IP' ? 'ИП' : 'ТОО', item.commercialName,
+    details.textContent = [item.businessType === 'IP' ? t('ИП') : t('ТОО'), item.commercialName,
       dateFormat.format(new Date(item.submittedAt))].filter(Boolean).join(' · ');
     const note = document.createElement('label');
-    note.append('Комментарий к решению');
+    note.append(t('Комментарий к решению'));
     const reason = document.createElement('textarea');
     reason.maxLength = 1000;
     note.append(reason);
     const buttons = document.createElement('div');
     buttons.className = 'actions';
-    for (const [decision, caption] of [['approved', 'Одобрить'], ['rejected', 'Отклонить']]) {
+    for (const [decision, caption] of [['approved', t('Одобрить')], ['rejected', t('Отклонить')]]) {
       const button = document.createElement('button');
       button.type = 'submit';
       button.value = decision;
@@ -1324,11 +1318,11 @@ async function loadQueue() {
       const text = reason.value.trim();
       for (const button of buttons.children) button.disabled = true;
       void action(event.submitter, reviewStatus, async () => {
-        if (decision === 'rejected' && !text) throw new Error('Укажите причину отклонения.');
+        if (decision === 'rejected' && !text) throw new Error(t('Укажите причину отклонения.'));
         await request('/v1/moderation/company-verifications/' + encodeURIComponent(item.companyId), 'PATCH',
           { decision, ...(text ? { reason: text } : {}) });
         await loadQueue();
-        status(reviewStatus, decision === 'approved' ? 'Компания одобрена.' : 'Заявка отклонена.');
+        status(reviewStatus, decision === 'approved' ? t('Компания одобрена.') : t('Заявка отклонена.'));
       }).finally(() => {
         for (const button of buttons.children) button.disabled = false;
       });
@@ -1344,22 +1338,22 @@ subscriptionPaymentForm.addEventListener('submit', (event) => {
   const fields = Object.fromEntries(new FormData(subscriptionPaymentForm));
   void action(event.submitter, subscriptionPaymentStatus, async () => {
     const money = /^([0-9]{1,18})(?:[,.]([0-9]{1,2}))?$/.exec(fields.amount.trim());
-    if (!money) throw new Error('Укажите сумму в тенге, до двух знаков после запятой.');
+    if (!money) throw new Error(t('Укажите сумму в тенге, до двух знаков после запятой.'));
     const amountMinor = String(BigInt(money[1]) * 100n + BigInt((money[2] ?? '').padEnd(2, '0')));
     const period = await request('/v1/moderation/companies/' +
       encodeURIComponent(fields.companyId) + '/subscription-payments', 'POST',
     { reference: fields.reference, receivedOn: fields.receivedOn, amountMinor });
     if (currentUser !== user) return;
     subscriptionPaymentForm.reset();
-    status(subscriptionPaymentStatus, 'Оплата подтверждена. ' + period.plan + ' с ' +
-      dateFormat.format(new Date(period.startedAt)) + ' до ' + dateFormat.format(new Date(period.endedAt)) + '.');
+    status(subscriptionPaymentStatus, t('Оплата подтверждена. ') + period.plan + t(' с ') +
+      dateFormat.format(new Date(period.startedAt)) + t(' до ') + dateFormat.format(new Date(period.endedAt)) + '.');
   });
 });
 byId('refresh-verification').addEventListener('click', (event) => action(event.currentTarget, companiesStatus, loadVerification));
 byId('edit-verified-profile').addEventListener('click', () => { if (selectedCompany) edit(selectedCompany); });
 for (const [id, suffix, message] of [
-  ['submit-verification', '/verification', 'Заявка отправлена.'],
-  ['publish-storefront', '/storefront/publish', 'Витрина опубликована.'],
+  ['submit-verification', '/verification', t('Заявка отправлена.')],
+  ['publish-storefront', '/storefront/publish', t('Витрина опубликована.')],
 ]) {
   byId(id).addEventListener('click', (event) => action(event.currentTarget, companiesStatus, async () => {
     const company = selectedCompany;
@@ -1460,25 +1454,25 @@ byId('register').addEventListener('submit', (event) => {
   const values = new FormData(event.currentTarget);
   action(event.submitter, authStatus, async () => {
     const email = values.get('email').trim();
-    await request('/v1/auth/register', 'POST', { email });
+    await request('/v1/auth/register', 'POST', { email, locale: window.smplLocale.language });
     byId('verify').elements.email.value = email;
     byId('verify').elements.token.value = '';
     showPanel('verify');
-    status(authStatus, localMail ? 'Запрос принят. Получите токен из локальной почты.' : 'Запрос принят. Проверьте входящую почту.');
+    status(authStatus, localMail ? t('Запрос принят. Получите токен из локальной почты.') : t('Запрос принят. Проверьте входящую почту.'));
   });
 });
 
 byId('read-mail').addEventListener('click', (event) => {
   action(event.currentTarget, authStatus, async () => {
     const email = byId('verify').elements.email;
-    if (!email.value || !email.reportValidity()) throw new Error('Укажите адрес, использованный при регистрации.');
+    if (!email.value || !email.reportValidity()) throw new Error(t('Укажите адрес, использованный при регистрации.'));
     try {
       const { token } = await request('/preview/mail?' + new URLSearchParams({ email: email.value }));
       byId('verify').elements.token.value = token;
       byId('verify').elements.password.focus();
-      status(authStatus, 'Токен получен. Задайте пароль длиной от 12 символов.');
+      status(authStatus, t('Токен получен. Задайте пароль длиной от 12 символов.'));
     } catch (error) {
-      if (error.status === 404) throw new Error('Письмо для этого адреса пока не найдено.');
+      if (error.status === 404) throw new Error(t('Письмо для этого адреса пока не найдено.'));
       throw error;
     }
   });
@@ -1494,7 +1488,7 @@ byId('verify').addEventListener('submit', (event) => {
     byId('login').elements.email.value = email;
     showPanel('login');
     byId('login').elements.password.focus();
-    status(authStatus, 'Почта подтверждена. Теперь можно войти.');
+    status(authStatus, t('Почта подтверждена. Теперь можно войти.'));
   });
 });
 
@@ -1518,7 +1512,7 @@ byId('logout').addEventListener('click', (event) => {
     });
     showUser(null);
     showPanel('login');
-    status(authStatus, 'Вы вышли из учётной записи.');
+    status(authStatus, t('Вы вышли из учётной записи.'));
   });
 });
 
@@ -1541,7 +1535,7 @@ companyForm.addEventListener('submit', (event) => {
     editing = null;
     companyForm.hidden = true;
     await Promise.all([loadCompanies(), loadModeration()]);
-    status(companiesStatus, companyId ? 'Изменения сохранены.' : 'Компания добавлена.');
+    status(companiesStatus, companyId ? t('Изменения сохранены.') : t('Компания добавлена.'));
   });
 });
 
@@ -1549,10 +1543,10 @@ async function start() {
   const health = byId('health');
   try {
     await request('/health/ready');
-    health.textContent = 'API и PostgreSQL доступны';
+    health.textContent = t('API и PostgreSQL доступны');
     health.dataset.state = 'ready';
   } catch {
-    health.textContent = 'API или PostgreSQL недоступны';
+    health.textContent = t('API или PostgreSQL недоступны');
     health.dataset.state = 'error';
     return;
   }

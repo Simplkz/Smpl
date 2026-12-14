@@ -46,11 +46,20 @@ const requiredMigrations = [
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
+const localization = readFileSync(join(__dirname, '../../web/localization.js'), 'utf8');
 const cabinetScripts = [...cabinet.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map(([, script]) => "'sha256-" + createHash('sha256').update(script.replace(/\r\n/g, '\n')).digest('base64') + "'");
 
 @Controller()
 class CabinetController {
+  @Get('assets/localization.js')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  @Header('X-Content-Type-Options', 'nosniff')
+  localization() {
+    return localization;
+  }
+
   @Get()
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-store')

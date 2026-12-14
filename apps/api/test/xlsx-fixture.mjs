@@ -9,8 +9,8 @@ function escapeXml(value) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-export function productWorkbook(rows) {
-  const data = [['Артикул', 'Название', 'Цена', 'Остаток', 'Описание'], ...rows].map((row, index) => {
+export function productWorkbook(rows, headers = ['Артикул', 'Название', 'Цена', 'Остаток', 'Описание']) {
+  const data = [headers, ...rows].map((row, index) => {
     const rowNumber = index + 1;
     const cells = row.map((value, column) => {
       const ref = String.fromCharCode(65 + column) + rowNumber;

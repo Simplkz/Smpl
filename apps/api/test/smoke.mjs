@@ -223,7 +223,8 @@ async function verifyPublication(owner, stranger, companyId) {
     assert.deepEqual(categories.find(({ slug }) => slug === electronics.slug), electronics);
     const categoryItems = async (slug) => (await request('GET', '/v1/catalog?category=' + slug, 200)).body.items;
     // Keep the same imported SKU through publication, checkout, shipment, receipt, and report export.
-    const file = productWorkbook([['PUBLIC-A', 'Опубликованный товар <Smpl>', '14999,01', 1]]);
+    const file = productWorkbook([['PUBLIC-A', 'Опубликованный товар <Smpl>', '14999,01', 1]],
+      ['Артикул', 'Атауы', 'Бағасы', 'Қалдық', 'Сипаттамасы']);
     const { body: preview } = await request('POST', companyPath + '/products/import/preview', 200, {
       ...ownerOptions, body: { file },
     });
@@ -405,7 +406,7 @@ async function verifyPublication(owner, stranger, companyId) {
     }
     await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { description: 'Описание <опубликованного> товара' } });
     const details = await readProductPage(publicProductPath, 200);
-    assert.match(details, /<h1>Опубликованный товар &lt;Smpl&gt;<\/h1>/);
+    assert.match(details, /<h1 translate="no">Опубликованный товар &lt;Smpl&gt;<\/h1>/);
     assert.match(details, /Описание &lt;опубликованного&gt; товара/);
     assert.match(details, /14\s999,01\s₸/);
     assert.match(details, /В наличии/);

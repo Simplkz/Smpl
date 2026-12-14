@@ -12,10 +12,10 @@ const maxRows = 500;
 const maxColumns = 32;
 const titles = new Map([
   ['sku', 'sku'], ['артикул', 'sku'],
-  ['name', 'name'], ['название', 'name'],
-  ['description', 'description'], ['описание', 'description'],
-  ['price', 'price'], ['цена', 'price'], ['цена, ₸', 'price'],
-  ['stock', 'stock'], ['остаток', 'stock'],
+  ['name', 'name'], ['название', 'name'], ['атауы', 'name'],
+  ['description', 'description'], ['описание', 'description'], ['сипаттамасы', 'description'],
+  ['price', 'price'], ['цена', 'price'], ['цена, ₸', 'price'], ['бағасы', 'price'], ['бағасы, ₸', 'price'],
+  ['stock', 'stock'], ['остаток', 'stock'], ['қалдық', 'stock'],
 ]);
 
 type ImportRow = { row: number; product: ProductInput } | { row: number; error: string };
