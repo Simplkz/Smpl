@@ -1,0 +1,20 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+https://{$PILOT_HOST} {
+	tls internal
+	basic_auth {
+		import /etc/caddy/accounts.caddy
+	}
+
+	header {
+		Strict-Transport-Security "max-age=86400"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+	}
+	reverse_proxy api:3001 {
+		header_up -Authorization
+	}
+}

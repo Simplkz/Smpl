@@ -1,0 +1,22 @@
+name: Pilot demo
+
+on:
+  pull_request:
+    paths:
+      - '.dockerignore'
+      - '.github/workflows/pilot.yml'
+      - 'infra/pilot/**'
+      - 'apps/api/**'
+      - 'apps/web/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash infra/pilot/check-demo.sh
