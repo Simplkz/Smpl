@@ -1,0 +1,17 @@
+{
+  "operatorContact": "+7 700 000 00 00 (WhatsApp) — замените на канал оператора, утверждённый на GATE 0",
+  "consents": {
+    "buyer": {
+      "ru": { "version": "buyer-ru-1.0", "file": "consents/buyer-ru.txt" },
+      "kk": { "version": "buyer-kk-1.0", "file": "consents/buyer-kk.txt" }
+    },
+    "supplier": {
+      "ru": { "version": "supplier-ru-1.0", "file": "consents/supplier-ru.txt" },
+      "kk": { "version": "supplier-kk-1.0", "file": "consents/supplier-kk.txt" }
+    }
+  },
+  "rules": {
+    "ru": "rules/pilot-rules-ru.pdf",
+    "kk": "rules/pilot-rules-kk.pdf"
+  }
+}

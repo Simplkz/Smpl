@@ -12,7 +12,7 @@
 <body>
   <a class="skip" href="#main" data-i18n="nav.skip">Перейти к содержимому</a>
 
-  <div class="demo-banner" role="note">
+  <div class="demo-banner" role="note" data-demo>
     <strong data-i18n="demo.title">Демонстрационная версия.</strong>
     <span data-i18n="demo.text">Формы не отправляют и не сохраняют данные. Не вводите настоящие контакты — используйте кнопку «Заполнить примером».</span>
   </div>
@@ -82,7 +82,7 @@
         <form id="buyer-form" class="form" novalidate autocomplete="off">
           <div class="field">
             <label for="b-company" data-i18n="f.company">Название компании</label>
-            <input id="b-company" name="company" type="text" required maxlength="250">
+            <input id="b-company" name="company" type="text" required minlength="2" maxlength="250">
           </div>
           <div class="field">
             <label for="b-category" data-i18n="f.category">Категория</label>
@@ -127,20 +127,29 @@
           </div>
           <div class="field">
             <label for="b-contact" data-i18n="f.contact">Контактное лицо</label>
-            <input id="b-contact" name="contact" type="text" required maxlength="120">
+            <input id="b-contact" name="contact" type="text" required minlength="2" maxlength="120">
           </div>
           <div class="field">
             <label for="b-phone" data-i18n="f.phone">Телефон или email</label>
-            <input id="b-phone" name="phone" type="text" required maxlength="120">
+            <input id="b-phone" name="phone" type="text" required minlength="5" maxlength="120">
           </div>
           <div class="field check">
             <input id="b-consent" name="consent" type="checkbox" required>
             <label for="b-consent" data-i18n="f.consentBuyer">Согласен(на) с правилами пилота и на передачу заявки поставщикам без названия компании и контактов</label>
           </div>
+          <details class="consent-text" data-live data-consent="buyer" hidden>
+            <summary data-i18n="f.consentRead">Текст согласия</summary>
+            <div class="consent-body" data-consent-body></div>
+          </details>
+          <div class="hp" aria-hidden="true">
+            <label for="b-website" data-i18n="f.honeypot">Не заполняйте это поле</label>
+            <input id="b-website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
           <div class="actions">
             <button type="submit" class="btn btn-primary" data-i18n="f.submitBuyer">Отправить заявку</button>
-            <button type="button" class="btn btn-ghost" data-fill="buyer" data-i18n="f.fill">Заполнить примером</button>
+            <button type="button" class="btn btn-ghost" data-fill="buyer" data-demo data-i18n="f.fill">Заполнить примером</button>
           </div>
+          <p class="note" data-no-consent hidden data-i18n="msg.noConsent">Форма на этом языке пока недоступна. Переключите язык или напишите оператору.</p>
           <div class="result" role="status" aria-live="polite" hidden></div>
         </form>
       </div>
@@ -153,7 +162,7 @@
         <form id="supplier-form" class="form" novalidate autocomplete="off">
           <div class="field">
             <label for="s-company" data-i18n="f.company">Название компании</label>
-            <input id="s-company" name="company" type="text" required maxlength="250">
+            <input id="s-company" name="company" type="text" required minlength="2" maxlength="250">
           </div>
           <fieldset class="field">
             <legend data-i18n="f.categories">Категории</legend>
@@ -172,20 +181,29 @@
           </div>
           <div class="field">
             <label for="s-contact" data-i18n="f.contactSupplier">Кто отвечает на запросы</label>
-            <input id="s-contact" name="contact" type="text" required maxlength="120">
+            <input id="s-contact" name="contact" type="text" required minlength="2" maxlength="120">
           </div>
           <div class="field">
             <label for="s-phone" data-i18n="f.phone">Телефон или email</label>
-            <input id="s-phone" name="phone" type="text" required maxlength="120">
+            <input id="s-phone" name="phone" type="text" required minlength="5" maxlength="120">
           </div>
           <div class="field check">
             <input id="s-consent" name="consent" type="checkbox" required>
             <label for="s-consent" data-i18n="f.consentSupplier">Согласен(на) с правилами пилота и на получение запросов по выбранным категориям</label>
           </div>
+          <details class="consent-text" data-live data-consent="supplier" hidden>
+            <summary data-i18n="f.consentRead">Текст согласия</summary>
+            <div class="consent-body" data-consent-body></div>
+          </details>
+          <div class="hp" aria-hidden="true">
+            <label for="s-website" data-i18n="f.honeypot">Не заполняйте это поле</label>
+            <input id="s-website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
           <div class="actions">
             <button type="submit" class="btn btn-primary" data-i18n="f.submitSupplier">Подключиться</button>
-            <button type="button" class="btn btn-ghost" data-fill="supplier" data-i18n="f.fill">Заполнить примером</button>
+            <button type="button" class="btn btn-ghost" data-fill="supplier" data-demo data-i18n="f.fill">Заполнить примером</button>
           </div>
+          <p class="note" data-no-consent hidden data-i18n="msg.noConsent">Форма на этом языке пока недоступна. Переключите язык или напишите оператору.</p>
           <div class="result" role="status" aria-live="polite" hidden></div>
         </form>
       </div>
@@ -194,7 +212,8 @@
     <section class="help-section" id="help" aria-labelledby="help-title">
       <div class="wrap narrow">
         <h2 id="help-title" data-i18n="help.title">Получить помощь</h2>
-        <p data-i18n="help.text">Канал связи с оператором откроется после запуска пилота. Сейчас страница работает в демонстрационном режиме.</p>
+        <p data-live hidden><span data-i18n="help.live">Вопросы по пилоту, исправление или удаление ваших данных и отзыв согласия — у оператора:</span> <strong data-operator-contact></strong></p>
+        <p data-demo data-i18n="help.text">Канал связи с оператором откроется после запуска пилота. Сейчас страница работает в демонстрационном режиме.</p>
       </div>
     </section>
   </main>
@@ -202,7 +221,8 @@
   <footer class="site-footer">
     <div class="wrap">
       <p data-i18n="footer.free">TAP B2B — бесплатный информационный сервис. Не принимает оплату за товары и не является стороной сделки. Сделку, оплату, документы и доставку стороны оформляют напрямую.</p>
-      <p class="muted" data-i18n="footer.draft">Рабочее название. Правовые документы пилота готовятся.</p>
+      <p class="muted" data-live hidden><span data-i18n="footer.live">Пилот проводится по правилам:</span> <a data-rules-link href="#" data-i18n="f.rules">Правила пилота</a></p>
+      <p class="muted" data-demo data-i18n="footer.draft">Рабочее название. Правовые документы пилота готовятся.</p>
     </div>
   </footer>
 

@@ -1,0 +1,38 @@
+{
+	admin off
+}
+
+# No access log: visitor addresses and form traffic are not written anywhere by the gateway.
+{$LAUNCH_HOST} {
+	tls {$LAUNCH_TLS}
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		X-Robots-Tag "noindex, nofollow"
+		# Default only: the API's own "no-store" on intake answers is kept.
+		?Cache-Control "no-cache"
+		-Server
+	}
+
+	# Only the two pilot intake paths reach the API. Caddy replaces any X-Forwarded-For sent by the
+	# visitor with the real address, and the API trusts exactly this one hop (TRUST_PROXY=1).
+	@intake path /v1/pilot/consents /v1/pilot/leads
+	handle @intake {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy api:3001
+	}
+
+	# Everything else is the static live landing; unknown paths are 404 from the files, never the API.
+	handle {
+		root * /srv/landing
+		file_server
+	}
+}
