@@ -4,7 +4,7 @@ import '../globals.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
-import { Nav, LangSwitch } from '@/components/Nav.tsx';
+import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -37,9 +37,10 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
-            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
+            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
             <div className="header-tools">
               <LangSwitch lang={lang} label={t('langLabel')} />
+              <HeaderLogin lang={lang} label={t('loginNav')} />
               <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
             </div>
           </div>

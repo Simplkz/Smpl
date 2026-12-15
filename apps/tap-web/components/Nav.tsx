@@ -7,7 +7,7 @@ import { href } from '@/lib/i18n.ts';
 
 // On narrow screens the links fold into a panel behind a menu button; from 820 px they sit in the header.
 export function Nav({ lang, labels }: {
-  lang: Lang; labels: { home: string; buyer: string; supplier: string; guides: string; open: string; close: string };
+  lang: Lang; labels: { home: string; buyer: string; supplier: string; guides: string; open: string; close: string; login: string };
 }) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
@@ -38,9 +38,19 @@ export function Nav({ lang, labels }: {
         {items.map(([key, label]) => (
           <a key={key} href={href(lang, key)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
         ))}
+        {/* In the header from 820 px; inside the menu panel below that. */}
+        {section !== 'buyer' && section !== 'supplier' &&
+          <a className="nav-login" href={href(lang, 'login')} aria-current={section === 'login' ? 'page' : undefined}>{labels.login}</a>}
       </nav>
     </>
   );
+}
+
+// Inside a cabinet the cabinet bar offers sign-out, so the header does not offer sign-in.
+export function HeaderLogin({ lang, label }: { lang: Lang; label: string }) {
+  const section = (usePathname() ?? '').split('/')[2] ?? '';
+  if (section === 'buyer' || section === 'supplier') return null;
+  return <a className="btn btn-ghost btn-sm header-login" href={href(lang, 'login')}>{label}</a>;
 }
 
 export function LangSwitch({ lang, label }: { lang: Lang; label: string }) {

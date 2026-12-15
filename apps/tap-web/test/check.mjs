@@ -126,8 +126,17 @@ if (existsSync(out)) {
     }
   };
   collect(out);
-  assert.ok(pages.length >= 38, 'Expected every mock-up page in ru and kk, got ' + pages.length);
+  assert.ok(pages.length >= 42, 'Expected every mock-up page in ru and kk, got ' + pages.length);
   for (const lang of ['ru', 'kk']) {
+    // Sign-in mock-up: password managers can fill it, and it posts nowhere (checked for every page below).
+    const login = readFileSync(join(out, lang, 'login', 'index.html'), 'utf8');
+    assert.match(login, /autoComplete="current-password"|autocomplete="current-password"/, `${lang}/login: password autocomplete`);
+    assert.match(login, /type="password"/, `${lang}/login: password field`);
+    assert.ok(existsSync(join(out, lang, 'login', 'reset', 'index.html')), `${lang}/login/reset is built`);
+    // Cabinets show which cabinet is open and a sign-out link.
+    for (const cabinet of ['buyer', 'supplier']) {
+      assert.match(readFileSync(join(out, lang, cabinet, 'index.html'), 'utf8'), /class="cabinet-bar"/, `${lang}/${cabinet}: cabinet bar`);
+    }
     for (const path of ['guides', ...guides.map((g) => 'guides/' + g.slug), ...categoryPages.map((p) => 'categories/' + p.code)]) {
       assert.ok(existsSync(join(out, lang, path, 'index.html')), `${lang}/${path} is built`);
     }
