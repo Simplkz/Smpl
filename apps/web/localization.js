@@ -855,8 +855,9 @@ Smpl не хранит деньги за заказ: оплата идёт на�
     if (!link) return;
     const next = language === 'kk' ? 'ru' : 'kk';
     url.searchParams.set('lang', next);
-    // An email confirmation link (#token=…) is single-use: never carry it into the language switch.
-    link.href = url.pathname + url.search + (/(^#|&)token=/.test(url.hash) ? '' : url.hash);
+    // Email links (#token=… to confirm, #reset=… to reset a password) are secrets: never carry them
+    // into the language switch.
+    link.href = url.pathname + url.search + (/(^#|&)(token|reset)=/.test(url.hash) ? '' : url.hash);
     link.textContent = next === 'kk' ? 'Қазақша' : 'Русский';
     link.lang = next;
     link.hreflang = next;
