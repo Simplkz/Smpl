@@ -1,0 +1,63 @@
+name: Storefront
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  storefront:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: smpl
+          POSTGRES_PASSWORD: smpl
+          POSTGRES_DB: smpl
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smpl -d smpl"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      MIGRATION_DATABASE_URL: postgresql://smpl:smpl@127.0.0.1:5432/smpl
+      DATABASE_URL: postgresql://smpl_app:smpl_local_app@127.0.0.1:5432/smpl
+      APP_ORIGIN: http://127.0.0.1:3001
+      MODERATOR_MFA_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+      AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-mail
+      SMPL_API_URL: http://127.0.0.1:3001
+      SMPL_SITE_URL: http://127.0.0.1:3020
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the API and the storefront
+        run: |
+          npm ci --prefix apps/api
+          npm run build --prefix apps/api
+          npm ci --prefix apps/storefront
+          npm run build --prefix apps/storefront
+      - name: Provision the local database role
+        run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U smpl -d smpl < infra/dev/database-role.sql
+      - run: npm run migrate --prefix apps/api
+      - name: Check storefront pages against demo data
+        env:
+          SMPL_TEST_API_URL: http://127.0.0.1:3001
+          SMPL_TEST_ORIGIN: http://127.0.0.1:3001
+          SMPL_DEMO_ACCOUNTS_FILE: ${{ runner.temp }}/smpl-demo-accounts.json
+        run: |
+          (cd apps/api && node dist/main.js) &
+          api_pid=$!
+          (cd apps/storefront && npx next start --port 3020 --hostname 127.0.0.1) &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health/ready
+          npm run seed:demo --prefix apps/api
+          curl --fail --show-error --retry 20 --retry-connrefused --retry-delay 1 --output /dev/null http://127.0.0.1:3020/ru
+          npm run test:pages --prefix apps/storefront

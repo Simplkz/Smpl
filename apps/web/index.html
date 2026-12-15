@@ -525,7 +525,9 @@ function returnToShop() {
   const shopPath = /^\/(?:catalog|cart|favorites|notifications|stores\/shop-[0-9a-f]{32})$/.test(target.pathname);
   const productPath = /^\/products\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target.pathname);
   const ordersPath = /^\/orders(?:\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})?$/.test(target.pathname);
-  if (target.origin !== location.origin || (!shopPath && !productPath && !ordersPath)) return false;
+  const storefrontPath = /^\/(?:ru|kk)(?:\/(?:catalog|products\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|stores\/shop-[0-9a-f]{32}))?$/i
+    .test(target.pathname);
+  if (target.origin !== location.origin || (!shopPath && !productPath && !ordersPath && !storefrontPath)) return false;
   location.replace(target.pathname + target.search);
   return true;
 }

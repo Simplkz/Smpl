@@ -110,6 +110,29 @@ API использует `POST /v1/companies/{id}/products/import/preview` с `{
 
 API `GET /v1/catalog` принимает `q` (до 100 символов), `minPrice` и `maxPrice` (в тенге, границы включены), `availability` (`all`, `in-stock`, `out-of-stock`) и `cursor`. В ответе до 50 товаров с публичными данными продавца и `nextCursor` для следующей страницы. Передавайте курсор с теми же фильтрами. Сортировка по точности артикула, затем по артикулу и адресу витрины сохраняет отдельные позиции продавцов с одинаковым SKU.
 
+## Витрина на Next.js (M4)
+
+Приложение `apps/storefront` (Next.js 16, React 19, TypeScript) отдаёт публичные страницы на двух языках: `/ru` и `/kk` — главная, `/catalog` с поиском и фильтрами, `/products/{ref}`, `/stores/{slug}`, а также `/sitemap.xml` и `/robots.txt`. Данные читаются только из публичного API без cookies, поэтому приватные данные на витрину не попадают. Кабинет, корзина, заказы, уведомления и старые адреса `/catalog`, `/products`, `/stores` пока работают в прежнем интерфейсе.
+
+Для витрины добавлены публичные запросы: `GET /v1/products/{ref}` (товар с продавцом), `GET /v1/storefronts/{slug}/reputation` и `GET /v1/categories/availability`.
+
+Локально витрина стоит перед API на одном адресе, как за шлюзом пилота: `proxy.ts` отдаёт `/ru` и `/kk` витрине, а остальные пути передаёт API. Поэтому API запускают с `APP_ORIGIN`, равным адресу витрины.
+
+```powershell
+$env:APP_ORIGIN = 'http://127.0.0.1:3020'
+npm run start --prefix apps/api
+```
+
+```powershell
+$env:SMPL_API_URL = 'http://127.0.0.1:3001'
+$env:SMPL_SITE_URL = 'http://127.0.0.1:3020'
+npm ci --prefix apps/storefront
+npm run build --prefix apps/storefront
+npm run start --prefix apps/storefront
+```
+
+`SMPL_SITE_URL` задаёт адрес в canonical, hreflang и sitemap. Пока `SMPL_INDEXING` не равен `on`, `robots.txt` закрывает сайт от поисковиков: пилот закрытый. Проверка страниц на демо-данных: `npm run test:pages --prefix apps/storefront`.
+
 ## Корзина покупателя
 
 Вошедший покупатель добавляет товары из общего каталога или витрины и управляет ими на странице `/cart`. Корзина хранится в PostgreSQL отдельно для каждого аккаунта. Позиции сгруппированы по продавцам. Покупатель видит текущие цены, суммы по продавцам, итог и отметку об изменении цены с момента добавления.

@@ -166,6 +166,35 @@ class StorefrontsController {
     return listProductCategories(this.database);
   }
 
+  @Get('v1/categories/availability')
+  @Header('Cache-Control', 'no-store')
+  async categoryAvailability() {
+    const { rows } = await this.database.pool.query<AvailableCategory>(
+      'SELECT slug, name, available_count::text AS "availableCount" FROM public.read_public_category_availability()',
+    );
+    return rows;
+  }
+
+  @Get('v1/products/:ref')
+  @Header('Cache-Control', 'no-store')
+  async readProduct(@Param('ref') ref: string) {
+    if (!publicRef.test(ref)) throw new NotFoundException('Product not found');
+    const { rows: [{ data }] } = await this.database.pool.query<{ data: (PublicProduct & { seller: PublicSeller }) | null }>(
+      'SELECT public.read_public_product($1) AS data', [ref],
+    );
+    if (!data) throw new NotFoundException('Product not found');
+    return data;
+  }
+
+  @Get('v1/storefronts/:slug/reputation')
+  @Header('Cache-Control', 'no-store')
+  async readReputation(@Param('slug') slug: string) {
+    if (!/^shop-[0-9a-f]{32}$/.test(slug)) throw new NotFoundException('Storefront not found');
+    const data = await this.reputation(slug);
+    if (!data) throw new NotFoundException('Storefront not found');
+    return data;
+  }
+
   @Get('v1/catalog/photos/:id')
   @Header('Cache-Control', 'no-store')
   @Header('Cross-Origin-Resource-Policy', 'same-origin')
