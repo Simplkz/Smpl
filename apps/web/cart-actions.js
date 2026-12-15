@@ -180,7 +180,7 @@ function renderReceipt(receipt, notice = t('Заказы оформлены.')) 
     orderLinks.append(details);
     if (order.invoiceNumber) {
       const invoice = element('a', t('Скачать PDF-счёт ') + order.invoiceNumber);
-      invoice.href = '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice';
+      invoice.href = window.smplLocale.documentUrl('/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice');
       orderLinks.append(invoice);
     }
     section.append(orderLinks);

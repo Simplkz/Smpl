@@ -80,7 +80,21 @@ async function verificationToken(email) {
   assert.fail('Verification message was not delivered to the local mail directory');
 }
 
+// All test accounts come from one address, so the per-address sign-in limit (30 in 15 minutes)
+// would count every scenario together. Each new account starts with a clean limit window;
+// the scenarios that check 429 do so within one account's steps.
+async function resetAuthLimits() {
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    await fixture.query('DELETE FROM auth_rate_limits');
+  } finally {
+    await fixture.end();
+  }
+}
+
 async function createAccount(label) {
+  await resetAuthLimits();
   const email = label + '-' + randomUUID() + '@example.com';
   const password = randomUUID() + '-Aa!';
   const registration = await request('POST', '/v1/auth/register', 202, { body: { email } });
@@ -110,9 +124,108 @@ async function createAccount(label) {
   return { cookie, userId: profile.body.user.id, email, password };
 }
 
+// Standard sign-up: the password is chosen in the form, the emailed link confirms and signs in.
+async function checkStandardSignup() {
+  const email = 'signup-' + randomUUID() + '@example.com';
+  const password = randomUUID() + '-Aa!';
+  await request('POST', '/v1/auth/register', 400, { body: { email, password: 'short' } });
+  const registration = await request('POST', '/v1/auth/register', 202, { body: { email, password } });
+  const token = await verificationToken(email);
+  // The local mail directory mode shows the link in the interface; real SMTP never returns it.
+  assert.equal(registration.body.testVerificationPath, '/#' + new URLSearchParams({ token }));
+
+  await request('POST', '/v1/auth/sessions', 401, { body: { email, password } });
+  await request('POST', '/v1/auth/verify-email', 400, { body: { token, password: password + '-other' } });
+  await request('POST', '/v1/auth/confirm-email', 400, { body: { token: 'not-a-token' } });
+  await request('POST', '/v1/auth/confirm-email', 403, { body: { token }, requestOrigin: 'https://evil.example' });
+  const confirmed = await request('POST', '/v1/auth/confirm-email', 200, { body: { token } });
+  assert.equal(confirmed.body.user.email, email);
+  const cookie = cookieFrom(confirmed);
+  assert.equal((await request('GET', '/v1/auth/me', 200, { cookie })).body.user.email, email);
+  await request('POST', '/v1/auth/confirm-email', 400, { body: { token } });
+  await request('POST', '/v1/auth/sessions', 201, { body: { email, password } });
+
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  let stored;
+  try {
+    ({ rows: [stored] } = await fixture.query('SELECT password_hash FROM users WHERE email = $1', [email]));
+  } finally {
+    await fixture.end();
+  }
+  assert.ok(stored.password_hash.startsWith('argon2id-') && !stored.password_hash.includes(password));
+
+  // A registered address gets neither a new verification nor a link: the answer does not reveal it.
+  const again = await request('POST', '/v1/auth/register', 202, { body: { email, password } });
+  assert.equal(again.body?.testVerificationPath, undefined);
+
+  // The earlier flow (password set after opening the link) cannot be completed without a password.
+  const legacyEmail = 'legacy-' + randomUUID() + '@example.com';
+  const legacy = await request('POST', '/v1/auth/register', 202, { body: { email: legacyEmail } });
+  assert.equal(legacy.body?.testVerificationPath, undefined);
+  const legacyToken = await verificationToken(legacyEmail);
+  await request('POST', '/v1/auth/confirm-email', 400, { body: { token: legacyToken } });
+  await request('POST', '/v1/auth/verify-email', 204, { body: { token: legacyToken, password } });
+}
+
 const factorApi = '/v1/auth/moderator-factor';
 const hashToken = (token) => createHash('sha256').update(token).digest();
 const hashCookie = (cookie) => hashToken(cookie.slice(cookie.indexOf('=') + 1));
+
+async function checkPasswordReset() {
+  const account = await createAccount('reset');
+  const other = await createAccount('reset-other');
+  const password = randomUUID() + '-New!';
+  const path = '/v1/auth/password-reset';
+  const start = (email, expected = 202) => request('POST', path, expected, { body: { email, locale: 'kk' } });
+  const confirm = (token, expected = 200, options = {}) =>
+    request('POST', path + '/confirm', expected, { ...options, body: { token, password } });
+  const unknown = 'missing-' + randomUUID() + '@example.com';
+  assert.deepEqual((await start(unknown)).body, {});
+  for (const name of (await readdir(mailDirectory)).filter((entry) => entry.endsWith('.json'))) {
+    assert.notEqual(JSON.parse(await readFile(join(mailDirectory, name), 'utf8')).email, unknown);
+  }
+  await request('POST', path, 403, { body: { email: account.email }, requestOrigin: 'https://other-origin.example' });
+  const localToken = async () => {
+    const { body } = await start(account.email);
+    const token = await verificationToken(account.email);
+    assert.equal(body.testResetPath, '/#' + new URLSearchParams({ reset: token }));
+    return token;
+  };
+  const expired = await localToken();
+  const sibling = await localToken();
+  const token = await localToken();
+  await start(account.email, 429);
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    const { rows: [stored] } = await fixture.query(
+      'SELECT *, expires_at BETWEEN now() + interval \'29 minutes\' AND now() + interval \'30 minutes\' AS ttl_ok FROM password_resets WHERE token_hash = $1',
+      [hashToken(token)],
+    );
+    assert.equal(stored.ttl_ok, true);
+    assert.equal(stored.user_id, account.userId);
+    assert.deepEqual(stored.token_hash, hashToken(token));
+    assert.ok(!JSON.stringify(stored).includes(token));
+    await fixture.query("UPDATE password_resets SET expires_at = now() - interval '1 second' WHERE token_hash = $1", [hashToken(expired)]);
+  } finally {
+    await fixture.end();
+  }
+  await confirm(expired, 400);
+  await confirm(token, 400, other);
+  await confirm(token, 403, { requestOrigin: 'https://other-origin.example' });
+  const otherSession = cookieFrom(await request('POST', '/v1/auth/sessions', 201,
+    { body: { email: account.email, password: account.password } }));
+  const updated = await confirm(token);
+  assert.deepEqual(updated.body.user, { id: account.userId, email: account.email });
+  await request('GET', '/v1/auth/me', 401, account);
+  await request('GET', '/v1/auth/me', 401, { cookie: otherSession });
+  await request('GET', '/v1/auth/me', 200, { cookie: cookieFrom(updated) });
+  await confirm(token, 400);
+  await confirm(sibling, 400);
+  await request('POST', '/v1/auth/sessions', 401, { body: { email: account.email, password: account.password } });
+  await request('POST', '/v1/auth/sessions', 201, { body: { email: account.email, password } });
+}
 const cookieFrom = (response) => response.headers.getSetCookie()[0].split(';', 1)[0];
 
 function authenticatorCode(secret, offset = 0) {
@@ -169,6 +282,7 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   await request('GET', '/v1/auth/me', 401, { cookie: passwordCookie });
   assert.deepEqual((await request('GET', access, 200, moderator)).body, { canModerate: true, mfa: 'verified' });
   await request('GET', queue, 200, moderator);
+  await request('GET', '/v1/audit/events', 403, moderator);
   if (!exerciseRecovery) return;
 
   const secondSession = await login();
@@ -232,6 +346,132 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   for (const value of [enrollment, secret, replacement, moderator.password, moderator.cookie.split('=')[1],
     ...recoveryCodes, ...recovered.body.recoveryCodes]) assert.ok(!auditJson.includes(value));
   assert.ok(!events.some((event) => Object.values(event).includes(code)));
+
+  const resetPath = '/v1/auth/password-reset';
+  await request('POST', resetPath, 202, { body: { email: moderator.email } });
+  const reset = await request('POST', resetPath + '/confirm', 200, {
+    body: { token: await verificationToken(moderator.email), password: randomUUID() + '-New!' },
+  });
+  await request('GET', queue, 401, moderator);
+  const resetCookie = cookieFrom(reset);
+  assert.deepEqual((await request('GET', access, 200, { cookie: resetCookie })).body,
+    { canModerate: false, mfa: 'verify' });
+  await request('GET', queue, 403, { cookie: resetCookie });
+  moderator.cookie = cookieFrom(await verify(resetCookie, authenticatorCode(replacement, 1)));
+}
+
+async function verifyAuditViewer(seller, buyer) {
+  const auditor = await createAccount('auditor');
+  const accountCommand = (operation) => execFileSync(process.execPath, ['dist/moderator.js', operation, auditor.email],
+    { encoding: 'utf8' }).trim();
+  const path = '/v1/audit/events';
+  const read = (actor, expected, filters = {}) => request('GET', path + '?' + new URLSearchParams(filters), expected, actor);
+  const page = (actor = {}) => fetch(new URL('/audit', api), {
+    headers: actor.cookie ? { Cookie: actor.cookie } : {}, signal: AbortSignal.timeout(8000),
+  });
+  await read({}, 401);
+  const deniedPage = async (actor, status, text) => {
+    const response = await page(actor);
+    assert.equal(response.status, status);
+    assert.match(response.headers.get('content-type'), /^text\/html/);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const html = await response.text();
+    assert.match(html, text);
+    assert.doesNotMatch(html, /id="audit-filters"/);
+  };
+  await deniedPage(undefined, 401, /Войдите в кабинет/);
+  for (const actor of [seller, buyer]) {
+    await read(actor, 403);
+    await deniedPage(actor, 403, /только аудитору/);
+  }
+  accountCommand('grant-auditor');
+  await read(auditor, 403);
+  const enrollment = accountCommand('enroll');
+  auditor.cookie = cookieFrom(await request('POST', '/v1/auth/sessions', 201,
+    { body: { email: auditor.email, password: auditor.password } }));
+  assert.deepEqual((await request('GET', '/v1/moderation/access', 200, auditor)).body,
+    { canModerate: false, canAudit: false, mfa: 'setup' });
+  const { body: { secret } } = await request('POST', factorApi + '/setup', 200, { ...auditor, body: { code: enrollment } });
+  auditor.cookie = cookieFrom(await request('POST', factorApi + '/verify', 200,
+    { ...auditor, body: { code: authenticatorCode(secret) } }));
+  assert.deepEqual((await request('GET', '/v1/moderation/access', 200, auditor)).body,
+    { canModerate: false, canAudit: true, mfa: 'verified' });
+  await request('GET', '/v1/moderation/company-verifications', 403, auditor);
+  const screen = await page(auditor);
+  assert.equal(screen.status, 200);
+  assert.match(screen.headers.get('cache-control'), /no-store/);
+  assert.match(await screen.text(), /id="audit-filters"/);
+  await request('POST', path, 404, { ...auditor, body: {} });
+  await request('PATCH', path, 404, { ...auditor, body: {} });
+  await request('DELETE', path, 404, auditor);
+
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await fixture.connect();
+  await runtime.connect();
+  try {
+    const { rows: [{ role }] } = await fixture.query('SELECT session_user::text AS role');
+    const { rows: markers } = await fixture.query(`
+      INSERT INTO moderator_audit (occurred_at, actor_user_id, action, target_id, outcome)
+      SELECT local_time AT TIME ZONE 'Asia/Oral', $1, 'company_approve', $2, 'succeeded'
+      FROM unnest(ARRAY[
+        TIMESTAMP '2024-07-14 23:59:59.999', TIMESTAMP '2024-07-15 00:00:00',
+        TIMESTAMP '2024-07-15 23:59:59.999', TIMESTAMP '2024-07-16 00:00:00'
+      ]) AS boundaries(local_time)
+      RETURNING id::text AS id`, [seller.userId, buyer.userId]);
+    await fixture.query(`
+      INSERT INTO moderator_audit (occurred_at, actor_user_id, action, target_id, outcome)
+      SELECT TIMESTAMP '2024-07-15 12:00:00' AT TIME ZONE 'Asia/Oral', $1, 'company_approve', $2, 'denied'
+      FROM generate_series(1, 51)`, [seller.userId, buyer.userId]);
+    await fixture.query(`INSERT INTO moderator_audit (occurred_at, actor_db_role, action, target_id, outcome)
+      VALUES (TIMESTAMP '2024-07-15 12:00:00' AT TIME ZONE 'Asia/Oral', session_user, 'auditor_grant', $1, 'unchanged')`,
+    [auditor.userId]);
+    const day = { from: '2024-07-15', to: '2024-07-15' };
+    const filters = { ...day, actor: seller.userId, action: 'company_approve' };
+    const approved = (await read(auditor, 200, { ...filters, outcome: 'succeeded' })).body;
+    assert.deepEqual(approved.items.map(({ id }) => id), [markers[2].id, markers[1].id]);
+    assert.deepEqual(Object.keys(approved.items[0]).sort(),
+      ['action', 'actorDbRole', 'actorUserId', 'id', 'occurredAt', 'outcome', 'targetId']);
+    const grants = (await read(auditor, 200, { ...day, actor: role, action: 'auditor_grant', outcome: 'unchanged' })).body;
+    assert.equal(grants.items.length, 1);
+    assert.equal(grants.items[0].actorDbRole, role);
+    assert.equal(grants.items[0].targetId, auditor.userId);
+    const denied = { ...filters, outcome: 'denied' };
+    const first = (await read(auditor, 200, denied)).body;
+    const second = (await read(auditor, 200, { ...denied, before: first.nextCursor })).body;
+    assert.equal(first.items.length, 50);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map(({ id }) => id)).size, 51);
+    await read(auditor, 400, { from: '2024-02-30' });
+    await read(auditor, 400, { ...day, from: '2024-07-16' });
+    await read(auditor, 400, { before: '9223372036854775808' });
+    await read(auditor, 400, { action: 'unknown' });
+    await read(auditor, 400, { outcome: 'unknown' });
+
+    await runtime.query(`SELECT set_config('smpl.user_id', $1, false),
+      set_config('smpl.moderator_session', $2, false)`, [auditor.userId, hashCookie(auditor.cookie).toString('hex')]);
+    assert.equal((await runtime.query('SELECT auditor_mfa_active() AS allowed')).rows[0].allowed, true);
+    await assert.rejects(runtime.query("UPDATE moderator_audit SET outcome = 'failed'"), { code: '42501' });
+    await assert.rejects(runtime.query('DELETE FROM moderator_audit'), { code: '42501' });
+    await assert.rejects(runtime.query('SELECT id FROM moderator_audit'), { code: '42501' });
+    await assert.rejects(runtime.query(
+      "INSERT INTO moderator_audit(actor_db_role, action, outcome) VALUES (session_user, 'auditor_grant', 'succeeded')",
+    ), { code: '42501' });
+    await assert.rejects(runtime.query("INSERT INTO platform_auditors (user_id) VALUES ($1)", [buyer.userId]), { code: '42501' });
+    await assert.rejects(runtime.query("SELECT verify_company_subscription_payment('AUDITOR', 690000, '2024-07-15')"),
+      { code: 'SM087' });
+    accountCommand('revoke-auditor');
+    await read(auditor, 403);
+    await deniedPage(auditor, 403, /только аудитору/);
+    await assert.rejects(runtime.query('SELECT read_moderator_audit(NULL,NULL,NULL,NULL,NULL,NULL,NULL)'), { code: 'SM088' });
+    accountCommand('grant-auditor');
+    await read(auditor, 403);
+  } finally {
+    await runtime.end();
+    await fixture.end();
+    accountCommand('revoke-auditor');
+  }
 }
 
 async function assertDatabaseIsolation(owner, stranger, companyId) {
@@ -1166,6 +1406,11 @@ async function verifySellerOrders(fixture, owner, stranger, firstProduct, second
   const noBankPDF = await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001');
   await request('PUT', secondBankPath, 200, { ...stranger, body: initialBank });
   assert.ok(noBankPDF.equals(await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice', owner, 'INV-000001')));
+  assertPdfLanguage(noBankPDF, 'ru');
+  const kazakhInvoice = await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice?lang=kk', owner, 'INV-000001');
+  assertPdfLanguage(kazakhInvoice, 'kk');
+  assert.ok(noBankPDF.equals(await downloadOrderPdf('/v1/buyer/orders/' + second.id + '/invoice?lang=ru', owner, 'INV-000001')));
+  await request('GET', '/v1/buyer/orders/' + second.id + '/invoice?lang=en', 400, owner);
   assert.deepEqual((await request('GET', firstBankPath, 200, owner)).body.bankDetails, updatedBank);
   await request('GET', secondOrder + '/invoice', 404, owner);
   assert.equal((await fixture.query(
@@ -1590,6 +1835,11 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const privatePdf = await downloadOrderPdf(buyerWaybillPath, buyer, waybill.number);
   assert.deepEqual(await downloadOrderPdf(waybillPath, owner, waybill.number), privatePdf);
   assert.deepEqual(await downloadOrderPdf(waybillPath, member, waybill.number), privatePdf);
+  assertPdfLanguage(privatePdf, 'ru');
+  const kazakhWaybill = await downloadOrderPdf(buyerWaybillPath + '?lang=kk', buyer, waybill.number);
+  assertPdfLanguage(kazakhWaybill, 'kk');
+  assert.deepEqual(await downloadOrderPdf(waybillPath + '?lang=kk', owner, waybill.number), kazakhWaybill);
+  await request('GET', waybillPath + '?lang=xx', 400, owner);
   const account = (await request('GET', '/v1/auth/me', 200, buyer)).body.user;
   const { rows: [{ legal_name: sellerName }] } = await fixture.query(
     'SELECT c.legal_name FROM companies c JOIN buyer_orders o ON o.company_id = c.id WHERE o.id = $1', [first.id],
@@ -1666,6 +1916,13 @@ async function verifyShipment(fixture, owner, stranger, member, firstList, shipP
   const csv = await downloadSellerReport(exportPath, owner);
   assert.equal(await downloadSellerReport(exportPath, member), csv);
   for (const dates of assertCsvReport(csv, report)) assert.deepEqual(dates, ['2020-01-01', reportDate]);
+  assert.ok(csv.startsWith('Дата с,Дата по,Показатель,'));
+  const kazakhCsv = await downloadSellerReport(exportPath + '&lang=kk', owner);
+  assert.ok(kazakhCsv.startsWith('Басталу күні,Аяқталу күні,Көрсеткіш,Күйі,Саны,Сомасы (KZT)\r\n'));
+  assert.match(kazakhCsv, /,Аяқталған тапсырыстар,completed,/);
+  assertCsvReport(kazakhCsv, report);
+  assert.equal(await downloadSellerReport(exportPath + '&lang=ru', owner), csv);
+  await request('GET', exportPath + '&lang=en', 400, owner);
   assert.deepEqual((await request('GET', firstList + '/report?from=2020-01-01&to=2020-01-01', 200, owner)).body,
     { counts: {}, completedTotalMinor: '0', refundedTotalMinor: '0', netRevenueMinor: '0' });
   await request('GET', firstList + '/report?from=2020-02-30&to=' + reportDate, 400, owner);
@@ -1740,6 +1997,10 @@ async function downloadOrderPdf(path, actor, number) {
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.ok(pdf.length > 3000);
   return pdf;
+}
+
+function assertPdfLanguage(pdf, language) {
+  assert.match(pdf.toString('latin1'), new RegExp('/Lang \\(' + language + '\\)'));
 }
 
 async function verifyCatalog(owner, stranger, companyId) {
@@ -2386,6 +2647,8 @@ assert.match(cabinetHtml, /История тарифных периодов/);
 assert.match(cabinetHtml, /Окончание льготного периода/);
 await request('GET', '/v1/companies', 401);
 
+await checkStandardSignup();
+await checkPasswordReset();
 const owner = await createAccount('owner');
 const stranger = await createAccount('stranger');
 const legalName = 'Smpl Integration Test ' + randomUUID();
@@ -2439,10 +2702,12 @@ await verifyPublication(owner, stranger, publicationCompany.body.id);
 await verifyCatalog(owner, stranger, company.id);
 await verifyFreeSubscription(owner, stranger);
 await verifyManualSubscriptionPayments(owner, stranger);
+await verifyAuditViewer(owner, stranger);
 
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
 await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
+await resetAuthLimits();
 console.log('API smoke passed: identity, tenant isolation, orders, subscriptions and subscription notifications');

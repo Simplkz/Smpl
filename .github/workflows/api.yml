@@ -53,6 +53,7 @@ jobs:
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health/live
           curl --fail --show-error http://127.0.0.1:3001/health/ready
           npm run test:smoke
+          LOAD_DURATION_SECONDS=15 npm run test:load
       - name: Rehearse PostgreSQL backup and restore
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

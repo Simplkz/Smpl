@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-local-mail="false">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -46,6 +46,8 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .status{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .status:not(:empty){border-radius:9px;background:#e7f0e7;color:#103d34;padding:9px 12px;margin-top:14px}
 .status[data-error="true"]:not(:empty){background:#fdeef0;color:#872031}
+.notice{margin:10px 0 0;border:1px dashed #b7791f;border-radius:9px;background:#fff8e6;color:#5c3d06;padding:9px 12px}
+.notice a{display:inline-block;margin-top:6px;font-weight:700}
 .empty{margin:0;padding:23px 17px;background:#f5f7fb;border-radius:11px;color:var(--quiet)}
 .company-list{display:grid;gap:8px;padding:0;margin:0;list-style:none}
 .company-row{border:1px solid var(--line);padding:11px 13px;border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -83,7 +85,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 <script src="/assets/order-notifications.js" defer></script>
 </head>
 <body>
-<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><a data-language-switch href="/?lang=kk" lang="kk" hreflang="kk">Қазақша</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
+<header><div class="shell bar"><span class="brand">Smpl</span><a href="/catalog">Публичный каталог</a><a href="/cart">Корзина</a><a href="/orders">Мои заказы</a><a href="/notifications" data-notification-link>Уведомления <span class="notification-count" data-notification-count hidden></span></a><a id="audit-link" href="/audit" hidden>Журнал аудита</a><a data-language-switch href="/?lang=kk" lang="kk" hreflang="kk">Қазақша</a><span id="health" class="health" role="status">Проверяем API и базу данных</span></div></header>
 <main class="shell">
   <section class="intro" aria-labelledby="title">
     <h1 id="title">Кабинет компании</h1>
@@ -97,25 +99,37 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <div class="switches" role="group" aria-label="Действия с учётной записью">
           <button type="button" class="ghost" data-panel="login" aria-pressed="true">Вход</button>
           <button type="button" class="ghost" data-panel="register" aria-pressed="false">Регистрация</button>
-          <button type="button" class="ghost" data-panel="verify" aria-pressed="false">Подтверждение</button>
         </div>
         <form id="login">
           <label>Электронная почта<input name="email" type="email" required autocomplete="username"></label>
           <label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>
           <button type="submit">Войти</button>
+          <a id="forgot-password" href="#forgot-password">Забыли пароль?</a>
         </form>
         <form id="register" hidden>
           <label>Электронная почта<input name="email" type="email" required autocomplete="email"></label>
-          <button type="submit">Начать регистрацию</button>
+          <label>Пароль<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint"></label>
+          <label>Повторите пароль<input name="passwordRepeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+          <p class="muted" id="password-hint">Не короче 12 символов. После регистрации подтвердите почту по ссылке из письма.</p>
+          <button type="submit">Зарегистрироваться</button>
         </form>
-        <form id="verify" hidden>
-          <label id="local-email" hidden>Электронная почта<input name="email" type="email" autocomplete="email"></label>
-          <label>Токен подтверждения<input name="token" required autocomplete="off"></label>
+        <form id="password-reset" hidden>
+          <label>Электронная почта<input name="email" type="email" required autocomplete="email"></label>
+          <button type="submit">Отправить ссылку для сброса</button>
+          <button type="button" class="ghost" data-reset-back>Вернуться ко входу</button>
+        </form>
+        <form id="password-reset-confirm" hidden>
           <label>Новый пароль<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
-          <div class="actions"><button type="button" id="read-mail" class="ghost" hidden>Получить токен из локальной почты</button><button type="submit">Подтвердить</button></div>
+          <label>Повторите пароль<input name="passwordRepeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+          <button type="submit">Сохранить новый пароль</button>
+          <button type="button" class="ghost" data-reset-back>Вернуться ко входу</button>
         </form>
       </div>
       <div id="auth-status" class="status" role="status"></div>
+      <p id="test-reset" class="notice" hidden>Тестовый режим. Ссылка для восстановления показана здесь.
+        <a id="test-reset-link" href="/">Открыть ссылку для сброса</a></p>
+      <p id="test-confirm" class="notice" hidden>Тестовый режим: письма не отправляются, поэтому ссылка из письма показана здесь.
+        <a id="test-confirm-link" href="/">Подтвердить почту и войти</a></p>
     </section>
     <section class="panel" aria-labelledby="company-title">
       <div class="section-heading"><h2 id="company-title">Мои компании</h2><button type="button" id="new-company" hidden>Добавить компанию</button></div>
@@ -255,6 +269,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <div class="order-report-dates">
             <label>Дата с<input name="from" type="date" required></label>
             <label>Дата по<input name="to" type="date" required></label>
+            <input name="lang" type="hidden" value="ru">
           </div>
           <div class="actions">
             <button type="submit">Показать отчёт</button>
@@ -352,7 +367,6 @@ const importForm = byId('import-form');
 const importStatus = byId('import-status');
 let checkedImport = null;
 const catalogStatus = byId('catalog-status');
-const localMail = document.documentElement.dataset.localMail === 'true';
 const reviewStatus = byId('review-status');
 const subscriptionPaymentForm = byId('subscription-payment-form');
 const subscriptionPaymentStatus = byId('subscription-payment-status');
@@ -375,9 +389,6 @@ let orderVersion = 0;
 let catalogCursor = null;
 let catalogRequest = 0;
 let editingProduct = null;
-
-byId('local-email').hidden = !localMail;
-byId('read-mail').hidden = !localMail;
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -418,6 +429,11 @@ function showPanel(name) {
     button.setAttribute('aria-pressed', String(active));
     byId(button.dataset.panel).hidden = !active;
   }
+  byId('password-reset').hidden = name !== 'password-reset';
+  byId('password-reset-confirm').hidden = name !== 'password-reset-confirm';
+  byId('test-reset').hidden = true;
+  byId('test-reset-link').removeAttribute('href');
+  if (name !== 'password-reset-confirm') resetToken = null;
   status(authStatus);
 }
 
@@ -663,6 +679,7 @@ async function openCompanyOrders(company) {
   status(byId('order-report-status'));
   const reportForm = byId('order-report-form');
   byId('download-order-report').formAction = ordersPath(company) + '/report.csv';
+  reportForm.elements.lang.value = window.smplLocale.language;
   if (!reportForm.elements.to.value) {
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Oral', dateStyle: 'short' }).format(new Date());
     const start = new Date(today + 'T00:00:00Z');
@@ -775,7 +792,7 @@ function renderOrder(company, order) {
   const invoicePath = ordersPath(company, order.id) + '/invoice';
   if (order.invoiceNumber) {
     const invoice = orderElement('a', t('Скачать PDF-счёт ') + order.invoiceNumber);
-    invoice.href = invoicePath;
+    invoice.href = window.smplLocale.documentUrl(invoicePath);
     documents.append(invoice);
   } else if (company.role === 'owner' && order.status === 'confirmed') {
     const issue = orderElement('button', t('Сформировать PDF-счёт'), 'ghost');
@@ -792,7 +809,7 @@ function renderOrder(company, order) {
   const waybillPath = ordersPath(company, order.id) + '/waybill';
   if (order.waybillNumber) {
     const waybill = orderElement('a', t('Скачать накладную ') + order.waybillNumber + ' (PDF)');
-    waybill.href = waybillPath;
+    waybill.href = window.smplLocale.documentUrl(waybillPath);
     documents.append(waybill);
   } else if (company.role === 'owner' && ['shipped', 'completed'].includes(order.status)) {
     const issue = orderElement('button', t('Сформировать накладную'), 'ghost');
@@ -1298,9 +1315,10 @@ async function loadVerification() {
 
 async function loadModeration() {
   const user = currentUser;
-  const { canModerate, mfa } = await request('/v1/moderation/access');
+  const { canModerate, canAudit, mfa } = await request('/v1/moderation/access');
   if (currentUser !== user) return;
   byId('moderation').hidden = !canModerate;
+  byId('audit-link').hidden = !canAudit;
   byId('moderator-mfa').hidden = !mfa;
   byId('moderator-mfa-setup').open = mfa === 'setup' || mfa === 'confirm';
   const form = byId('moderator-mfa-setup-form');
@@ -1511,6 +1529,7 @@ function showUser(user) {
     status(catalogStatus);
     byId('verification').hidden = true;
     byId('moderation').hidden = true;
+    byId('audit-link').hidden = true;
     byId('moderator-mfa').hidden = true;
     byId('moderator-mfa-secret').hidden = true;
     byId('moderator-mfa-key').textContent = '';
@@ -1528,48 +1547,135 @@ function showUser(user) {
 
 for (const button of authTabs) button.addEventListener('click', () => showPanel(button.dataset.panel));
 
-byId('register').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const values = new FormData(event.currentTarget);
-  action(event.submitter, authStatus, async () => {
-    const email = values.get('email').trim();
-    await request('/v1/auth/register', 'POST', { email, locale: window.smplLocale.language });
-    byId('verify').elements.email.value = email;
-    byId('verify').elements.token.value = '';
-    showPanel('verify');
-    status(authStatus, localMail ? t('Запрос принят. Получите токен из локальной почты.') : t('Запрос принят. Проверьте входящую почту.'));
-  });
-});
+const testConfirm = byId('test-confirm');
+const testConfirmLink = byId('test-confirm-link');
+let resetToken = null;
 
-byId('read-mail').addEventListener('click', (event) => {
-  action(event.currentTarget, authStatus, async () => {
-    const email = byId('verify').elements.email;
-    if (!email.value || !email.reportValidity()) throw new Error(t('Укажите адрес, использованный при регистрации.'));
+function authError(error, fallback) {
+  if (error.status === 429) return new Error(t('Слишком много попыток. Подождите немного и попробуйте снова.'));
+  if (error.status === 503) return new Error(t('Отправка писем временно недоступна. Попробуйте позже.'));
+  if (error.status === 400 && fallback) return new Error(fallback);
+  return error;
+}
+
+byId('forgot-password').addEventListener('click', (event) => {
+  event.preventDefault();
+  const form = byId('password-reset');
+  form.elements.email.value = byId('login').elements.email.value;
+  showPanel('password-reset');
+  form.elements.email.focus();
+});
+for (const button of document.querySelectorAll('[data-reset-back]')) {
+  button.addEventListener('click', () => {
+    byId('password-reset-confirm').reset();
+    showPanel('login');
+    byId('auth-guest').hidden = Boolean(currentUser);
+    if (!currentUser) byId('login').elements.email.focus();
+  });
+}
+
+byId('password-reset').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { email } = event.currentTarget.elements;
+  byId('test-reset').hidden = true;
+  byId('test-reset-link').removeAttribute('href');
+  void action(event.submitter, authStatus, async () => {
     try {
-      const { token } = await request('/preview/mail?' + new URLSearchParams({ email: email.value }));
-      byId('verify').elements.token.value = token;
-      byId('verify').elements.password.focus();
-      status(authStatus, t('Токен получен. Задайте пароль длиной от 12 символов.'));
+      const { testResetPath } = await request('/v1/auth/password-reset', 'POST',
+        { email: email.value.trim(), locale: window.smplLocale.language });
+      if (byId('password-reset').hidden) return;
+      status(authStatus, t('Если этот адрес зарегистрирован, мы отправим ссылку для сброса пароля.'));
+      if (testResetPath) {
+        byId('test-reset-link').href = testResetPath;
+        byId('test-reset').hidden = false;
+      }
     } catch (error) {
-      if (error.status === 404) throw new Error(t('Письмо для этого адреса пока не найдено.'));
-      throw error;
+      throw authError(error, t('Проверьте адрес электронной почты.'));
     }
   });
 });
 
-byId('verify').addEventListener('submit', (event) => {
+function openPasswordReset(token) {
+  resetToken = token;
+  byId('auth-guest').hidden = false;
+  byId('password-reset-confirm').reset();
+  showPanel('password-reset-confirm');
+  byId('password-reset-confirm').elements.password.focus();
+}
+
+byId('test-reset-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  const token = new URLSearchParams(new URL(event.currentTarget.href).hash.slice(1)).get('reset');
+  if (token) openPasswordReset(token);
+});
+
+byId('password-reset-confirm').addEventListener('submit', (event) => {
   event.preventDefault();
   const form = event.currentTarget;
-  const { email, token, password } = Object.fromEntries(new FormData(form));
-  action(event.submitter, authStatus, async () => {
-    await request('/v1/auth/verify-email', 'POST', { token: token.trim(), password });
+  const { password, passwordRepeat } = Object.fromEntries(new FormData(form));
+  void action(event.submitter, authStatus, async () => {
+    if (password !== passwordRepeat) {
+      form.elements.passwordRepeat.focus();
+      throw new Error(t('Пароли не совпадают.'));
+    }
+    try {
+      await request('/v1/auth/password-reset/confirm', 'POST', { token: resetToken, password });
+    } catch (error) {
+      throw authError(error, t('Проверьте пароль и ссылку. Ссылка для сброса действует 30 минут и используется один раз.'));
+    }
     form.reset();
-    byId('login').elements.email.value = email;
     showPanel('login');
-    byId('login').elements.password.focus();
-    status(authStatus, t('Почта подтверждена. Теперь можно войти.'));
+    await start();
+    if (currentUser) status(authStatus, t('Пароль обновлён. Вы вошли в кабинет.'));
   });
 });
+
+byId('register').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const { email, password, passwordRepeat } = Object.fromEntries(new FormData(form));
+  action(event.submitter, authStatus, async () => {
+    if (password !== passwordRepeat) {
+      form.elements.passwordRepeat.focus();
+      throw new Error(t('Пароли не совпадают.'));
+    }
+    const address = email.trim();
+    let result;
+    try {
+      result = await request('/v1/auth/register', 'POST', { email: address, password, locale: window.smplLocale.language });
+    } catch (error) {
+      throw authError(error, t('Проверьте адрес почты и пароль: пароль должен быть от 12 до 128 символов.'));
+    }
+    form.reset();
+    byId('login').elements.email.value = address;
+    status(authStatus, t('Мы отправили письмо на ') + address + t('. Откройте ссылку из письма, чтобы подтвердить почту и войти. Если этот адрес уже зарегистрирован, просто войдите.'));
+    testConfirm.hidden = !result?.testVerificationPath;
+    if (result?.testVerificationPath) testConfirmLink.href = result.testVerificationPath;
+  });
+});
+
+testConfirmLink.addEventListener('click', (event) => {
+  event.preventDefault();
+  const token = new URLSearchParams(new URL(testConfirmLink.href).hash.slice(1)).get('token');
+  testConfirm.hidden = true;
+  if (token) void confirmEmail(token).then(start);
+});
+
+async function confirmEmail(token) {
+  status(authStatus, t('Подтверждаем почту…'));
+  try {
+    await request('/v1/auth/confirm-email', 'POST', { token });
+    status(authStatus, t('Почта подтверждена. Вы вошли в кабинет.'));
+  } catch (error) {
+    // The link is single-use: opened again in a browser that is already signed in, it is not an error.
+    if (error.status === 400 && await request('/v1/auth/me').then(() => true, () => false)) {
+      status(authStatus, t('Почта уже подтверждена.'));
+      return;
+    }
+    showPanel('register');
+    status(authStatus, authError(error, t('Ссылка недействительна или устарела: она действует 30 минут и только один раз. Зарегистрируйтесь ещё раз или войдите, если уже подтвердили почту.')).message, true);
+  }
+}
 
 byId('login').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1640,13 +1746,24 @@ async function start() {
   }
 }
 
-const emailToken = new URLSearchParams(location.hash.slice(1)).get('token');
-if (emailToken) {
+const authFragment = new URLSearchParams(location.hash.slice(1));
+const emailToken = authFragment.get('token');
+window.addEventListener('hashchange', () => {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (!fragment.has('reset')) return;
   history.replaceState(null, '', location.pathname + location.search);
-  byId('verify').elements.token.value = emailToken;
-  showPanel('verify');
+  openPasswordReset(fragment.get('reset'));
+});
+if (authFragment.has('reset')) {
+  history.replaceState(null, '', location.pathname + location.search);
+  openPasswordReset(authFragment.get('reset'));
+} else if (emailToken) {
+  // The link from the email: confirm the address, sign in, then load the cabinet as usual.
+  history.replaceState(null, '', location.pathname + location.search);
+  void confirmEmail(emailToken).then(start);
+} else {
+  void start();
 }
-void start();
 </script>
 </body>
 </html>
