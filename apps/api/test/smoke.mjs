@@ -80,7 +80,21 @@ async function verificationToken(email) {
   assert.fail('Verification message was not delivered to the local mail directory');
 }
 
+// All test accounts come from one address, so the per-address sign-in limit (30 in 15 minutes)
+// would count every scenario together. Each new account starts with a clean limit window;
+// the scenarios that check 429 do so within one account's steps.
+async function resetAuthLimits() {
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    await fixture.query('DELETE FROM auth_rate_limits');
+  } finally {
+    await fixture.end();
+  }
+}
+
 async function createAccount(label) {
+  await resetAuthLimits();
   const email = label + '-' + randomUUID() + '@example.com';
   const password = randomUUID() + '-Aa!';
   const registration = await request('POST', '/v1/auth/register', 202, { body: { email } });
@@ -2695,4 +2709,5 @@ await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
 await request('GET', companyPath, 401, { cookie: owner.cookie });
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: stranger.cookie });
 
+await resetAuthLimits();
 console.log('API smoke passed: identity, tenant isolation, orders, subscriptions and subscription notifications');
