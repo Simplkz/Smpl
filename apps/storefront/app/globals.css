@@ -161,7 +161,12 @@ label { display: grid; gap: var(--space-1); font-size: var(--text-sm); font-weig
 
 /* Product page */
 .product-layout { display: grid; gap: var(--space-5); }
-.gallery img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius); }
+.gallery { display: grid; gap: var(--space-2); align-content: start; }
+.gallery img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius); }
+.gallery-thumbs { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.gallery-thumbs button { display: block; padding: 0; border: 2px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; line-height: 0; }
+.gallery-thumbs button[aria-pressed="true"] { border-color: var(--color-brand); }
+.gallery-thumbs img { width: 4rem; border-radius: calc(var(--radius) - 2px); }
 .buy-box { display: grid; gap: var(--space-3); align-content: start; }
 .buy-box .price { font-size: var(--text-2xl); }
 .buy-status { min-height: 1.5em; font-size: var(--text-sm); }

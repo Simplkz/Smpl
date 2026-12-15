@@ -27,9 +27,15 @@ export interface Product {
   priceMinor: string;
   inStock: boolean;
   photoUrl?: string;
+  /** Product page only: every photo, main first. */
+  photos?: string[];
+  /** Product page only: what the seller listed, e.g. «Материал» — «сталь». */
+  attributes?: ProductAttribute[];
   category?: Category;
   seller?: Seller;
 }
+
+export interface ProductAttribute { name: string; value: string }
 
 export interface Page<T> { items: T[]; nextCursor: string | null }
 

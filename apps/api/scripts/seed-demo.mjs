@@ -75,8 +75,11 @@ function iban(bban) {
 }
 
 const palettes = { electronics: ['#1f4e79', '#4f8fc0'], appliances: ['#2e5e4e', '#6fa58b'], home: ['#7a4b26', '#d39a5c'], auto: ['#3b3b58', '#8888b0'], sports: ['#7d2e3a', '#d3707f'] };
-async function picture(name, category) {
-  const [from, to] = palettes[category] ?? ['#40524c', '#8fa39b'];
+// view 0 is the main photo; views 1–2 are extra gallery shots with a caption and a turned palette.
+const views = ['', 'Вид сбоку', 'Комплектация'];
+async function picture(name, category, view = 0) {
+  const palette = palettes[category] ?? ['#40524c', '#8fa39b'];
+  const [from, to] = view % 2 ? [palette[1], palette[0]] : palette;
   const words = name.split(' ');
   const lines = [words.slice(0, 2).join(' '), words.slice(2, 5).join(' ')].filter(Boolean);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900">
@@ -84,7 +87,7 @@ async function picture(name, category) {
     <rect width="900" height="900" fill="url(#g)"/><circle cx="690" cy="230" r="150" fill="#ffffff" opacity=".12"/>
     <rect x="90" y="560" width="720" height="4" fill="#ffffff" opacity=".5"/>
     ${lines.map((line, index) => `<text x="90" y="${640 + index * 70}" font-family="DejaVu Sans, Arial, sans-serif" font-size="56" font-weight="700" fill="#ffffff">${line.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`).join('')}
-    <text x="90" y="170" font-family="DejaVu Sans, Arial, sans-serif" font-size="40" fill="#ffffff" opacity=".8">ДЕМО</text></svg>`;
+    <text x="90" y="170" font-family="DejaVu Sans, Arial, sans-serif" font-size="40" fill="#ffffff" opacity=".8">ДЕМО${view ? ' · ' + views[view] : ''}</text></svg>`;
   return sharp(Buffer.from(svg)).jpeg({ quality: 85 }).toBuffer();
 }
 
@@ -118,6 +121,16 @@ const stores = [
     ],
   },
 ];
+
+// Seller-listed attributes for some demo products; the others show how a product without them looks.
+const attributesBySku = {
+  'DT-PHONE-128': [['Диагональ экрана', '6,5"'], ['Встроенная память', '128 ГБ'], ['SIM-карты', '2 (nano-SIM + eSIM)'], ['Гарантия', '12 месяцев']],
+  'DT-BUDS-02': [['Версия Bluetooth', '5.3'], ['Время работы с кейсом', 'до 24 часов'], ['Разъём зарядки', 'USB-C']],
+  'DT-KETTLE-17': [['Объём', '1,7 л'], ['Мощность', '2200 Вт'], ['Материал корпуса', 'нержавеющая сталь']],
+  'DH-PAN-28': [['Диаметр', '28 см'], ['Покрытие', 'антипригарное'], ['Подходит для плит', 'газовых, электрических, индукционных']],
+  'DA-OIL-5W30': [['Вязкость', '5W-30'], ['Объём', '4 л'], ['Тип', 'синтетическое'], ['Допуск', 'API SP']],
+  'DA-BIKE-26': [['Диаметр колёс', '26"'], ['Материал рамы', 'алюминий'], ['Количество скоростей', '21'], ['Тормоза', 'дисковые механические']],
+};
 
 const reviewTexts = [
   [5, 'Всё пришло вовремя, упаковано хорошо. Товар полностью соответствует описанию.'],
@@ -191,11 +204,16 @@ try {
 
     const refs = [];
     for (const [sku, name, categorySlug, priceMinor, description] of store.products) {
-      const { body: product } = await request('POST', base + '/products', 201, { ...options, body: { sku, name, description, categorySlug, priceMinor: String(priceMinor), stock: 200 } });
-      const form = new FormData();
-      form.append('photo', new Blob([await picture(name, categorySlug)], { type: 'image/jpeg' }), sku + '.jpg');
-      const upload = await fetch(new URL(base + '/products/' + product.id + '/photo', api), { method: 'PUT', body: form, headers: { Origin: origin, Cookie: seller.cookie } });
-      assert.equal(upload.status, 200, 'Фото ' + sku + ': ' + (await upload.text()).slice(0, 200));
+      const attributes = (attributesBySku[sku] ?? []).map(([attributeName, value]) => ({ name: attributeName, value }));
+      const { body: product } = await request('POST', base + '/products', 201, { ...options, body: { sku, name, description, categorySlug, priceMinor: String(priceMinor), stock: 200, attributes } });
+      // The first product of each store gets a three-photo gallery; the first upload becomes the main photo.
+      const photoCount = product.sku === store.products[0][0] ? views.length : 1;
+      for (let view = 0; view < photoCount; view++) {
+        const form = new FormData();
+        form.append('photo', new Blob([await picture(name, categorySlug, view)], { type: 'image/jpeg' }), sku + '-' + view + '.jpg');
+        const upload = await fetch(new URL(base + '/products/' + product.id + '/photos', api), { method: 'POST', body: form, headers: { Origin: origin, Cookie: seller.cookie } });
+        assert.equal(upload.status, 200, 'Фото ' + sku + ': ' + (await upload.text()).slice(0, 200));
+      }
       const { rows: [{ public_ref: ref }] } = await fixture.query('SELECT public_ref FROM products WHERE id = $1', [product.id]);
       refs.push(ref);
     }

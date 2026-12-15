@@ -99,6 +99,39 @@ for (const text of ['Репутация продавца', 'Отзывы', 'Во
 }
 const pageKk = await get(`/kk/products/${product.ref}`);
 assert.ok(pageKk.text.includes('Сатушы беделі'));
+
+// Gallery and seller attributes (M4): the demo gives the first product of each store three photos and attributes.
+const details = await Promise.all(catalog.items.map(async (item) =>
+  (await fetch(new URL(`/v1/products/${item.ref}`, site))).json()));
+for (const item of details) {
+  if (item.photoUrl) assert.equal(item.photos[0], item.photoUrl, 'the main photo comes first');
+  else assert.equal(item.photos, undefined);
+}
+const withGallery = details.find((item) => item.photos?.length > 1 && item.attributes?.length);
+assert.ok(withGallery, 'demo data has a product with a gallery and attributes');
+const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+for (const [locale, label, photoOf] of [
+  ['ru', 'Фото товара', (index, total) => `Фото ${index} из ${total}`],
+  ['kk', 'Тауар фотосуреттері', (index, total) => `Фотосурет ${index} / ${total}`],
+]) {
+  const { text } = await get(`/${locale}/products/${withGallery.ref}`);
+  assert.ok(text.includes(`<ul class="gallery-thumbs" aria-label="${label}">`), `${locale}: thumbnail list`);
+  withGallery.photos.forEach((url, index) => {
+    assert.ok(text.includes(`src="${url}"`), `${locale}: photo ${index + 1} is on the page`);
+    assert.ok(text.includes(`aria-label="${photoOf(index + 1, withGallery.photos.length)}"`), `${locale}: thumbnail ${index + 1} label`);
+  });
+  assert.equal([...text.matchAll(/aria-pressed="true"/g)].length, 1, `${locale}: one photo is selected`);
+  for (const { name, value } of withGallery.attributes) {
+    assert.ok(text.includes(`<dt translate="no">${escapeHtml(name)}</dt><dd translate="no">${escapeHtml(value)}</dd>`),
+      `${locale}: attribute ${name}`);
+  }
+  const photo = await fetch(new URL(withGallery.photos.at(-1), site));
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+}
+const single = details.find((item) => item.photos?.length === 1);
+if (single) assert.doesNotMatch((await get(`/ru/products/${single.ref}`)).text, /gallery-thumbs/, 'one photo, no thumbnails');
+
 await get(`/ru/products/${randomUUID()}`, 404);
 await get('/ru/products/not-a-ref', 404);
 

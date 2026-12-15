@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { cache } from 'react';
+import { cache, Fragment } from 'react';
 import { AddToCart } from '@/components/add-to-cart';
 import { QuestionsSection, ReviewsSection } from '@/components/feedback';
+import { ProductGallery } from '@/components/product-gallery';
 import { RecentlyViewed, TrackView } from '@/components/recently-viewed';
 import { RatingLine, ReputationCard } from '@/components/reputation';
 import { api } from '@/lib/api';
@@ -49,6 +50,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<'/
   const storeHref = `/${locale}/stores/${product.seller.slug}`;
   const categoryName = product.category ? t.categoryNames[product.category.slug] ?? product.category.name : undefined;
   const loginHref = legacyHref(`/?next=${encodeURIComponent(path)}`, locale);
+  const photos = product.photos ?? (product.photoUrl ? [product.photoUrl] : []);
 
   return (
     <>
@@ -63,11 +65,8 @@ export default async function ProductPage({ params, searchParams }: PageProps<'/
       </nav>
 
       <div className="product-layout">
-        <div className="gallery">
-          {product.photoUrl
-            ? <img src={product.photoUrl} alt={product.name} width={640} height={480} fetchPriority="high" decoding="async" />
-            : <div className="product-photo placeholder" aria-hidden="true">Smpl</div>}
-        </div>
+        <ProductGallery photos={photos} name={product.name}
+          labels={{ gallery: t.productPhotos, photoOf: photos.map((_, index) => t.photoOf(index + 1, photos.length)) }} />
         <div className="buy-box">
           <h1 translate="no">{product.name}</h1>
           <p><a href="#reviews"><RatingLine summary={reviews.summary} locale={locale} /></a></p>
@@ -88,6 +87,9 @@ export default async function ProductPage({ params, searchParams }: PageProps<'/
       <section className="section card" aria-labelledby="details-title">
         <h2 id="details-title">{t.details}</h2>
         <dl className="specs">
+          {product.attributes?.map(({ name, value }) => (
+            <Fragment key={name}><dt translate="no">{name}</dt><dd translate="no">{value}</dd></Fragment>
+          ))}
           <dt>{t.sku}</dt><dd className="mono" translate="no">{product.sku}</dd>
           {categoryName ? <><dt>{t.category}</dt><dd>{categoryName}</dd></> : null}
           <dt>{t.availability}</dt><dd>{product.inStock ? t.inStock : t.outOfStock}</dd>

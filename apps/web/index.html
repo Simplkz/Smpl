@@ -52,6 +52,14 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .company-row strong,.company-row small{display:block;overflow-wrap:anywhere}
 .company-row small{color:var(--quiet);margin-top:3px}
 .company-editor{padding-top:17px;margin-top:18px;border-top:1px solid var(--line)}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;list-style:none;margin:0 0 12px;padding:0}
+.photo-grid li{display:grid;gap:6px;align-content:start;border:1px solid var(--line);border-radius:10px;padding:8px}
+.photo-grid img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;border-radius:6px;background:#f1f3ed}
+.photo-grid .actions button{padding:6px 9px;font-size:13px}
+.photo-main{font-size:13px;font-weight:700;color:var(--quiet)}
+.attribute-rows{display:grid;gap:8px;list-style:none;margin:0 0 10px;padding:0}
+.attribute-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:end}
+@media (max-width:560px){.attribute-row{grid-template-columns:minmax(0,1fr)}}
 .subscription-summary{display:grid;gap:10px}
 .subscription-summary dl{display:flex;flex-wrap:wrap;gap:12px 28px;margin:0}
 .subscription-summary dt{color:var(--quiet);font-size:13px}
@@ -235,16 +243,22 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         <label>Описание<textarea name="description" maxlength="5000"></textarea></label>
         <label>Цена, ₸<input name="price" inputmode="decimal" required></label>
         <label>Остаток, шт.<input name="stock" type="number" min="0" max="2147483647" step="1" required></label>
+        <fieldset id="product-attributes">
+          <legend>Характеристики</legend>
+          <p class="muted">Например, «Материал» — «сталь». До 20 строк, сохраняются вместе с товаром.</p>
+          <ol id="attribute-rows" class="attribute-rows"></ol>
+          <button id="add-attribute" type="button" class="ghost">Добавить характеристику</button>
+        </fieldset>
         <div class="actions"><button type="submit">Сохранить товар</button><button id="cancel-product" type="button" class="ghost">Отмена</button></div>
         <fieldset id="product-photo" hidden>
-          <legend>Главное фото</legend>
-          <img id="product-photo-preview" alt="Текущее фото товара" width="144" height="108" style="object-fit: contain" hidden>
+          <legend>Фото товара</legend>
+          <p class="muted">До 8 фото. Главное фото видно в каталоге, остальные — на странице товара.</p>
+          <ul id="product-gallery" class="photo-grid" hidden></ul>
           <label>Файл JPEG, PNG или WebP до 5 МБ
             <input id="product-photo-file" type="file" accept="image/jpeg,image/png,image/webp">
           </label>
           <div class="actions">
-            <button id="upload-product-photo" type="button">Загрузить фото</button>
-            <button id="remove-product-photo" type="button" class="ghost" hidden>Удалить фото</button>
+            <button id="upload-product-photo" type="button">Добавить фото</button>
           </div>
           <div id="product-photo-status" class="status" role="status"></div>
         </fieldset>
@@ -1108,19 +1122,105 @@ function catalogPath(company, productId) {
   return productId ? path + '/' + encodeURIComponent(productId) : path;
 }
 
+const maxProductPhotos = 8;
+const maxAttributes = 20;
+
+// The gallery: the main photo first, then the others in display order. Every change reloads it from the server.
 function showProductPhoto(company, product) {
-  const preview = byId('product-photo-preview');
+  const gallery = byId('product-gallery');
   byId('product-photo').hidden = !product;
-  byId('remove-product-photo').hidden = !product?.hasPhoto;
-  preview.hidden = !product?.hasPhoto;
-  if (product?.hasPhoto) {
-    preview.src = catalogPath(company, product.id) + '/photo?v=' + encodeURIComponent(product.updatedAt);
-  } else {
-    preview.removeAttribute('src');
-  }
   byId('product-photo-file').value = '';
   status(byId('product-photo-status'));
+  gallery.replaceChildren();
+  const path = product ? catalogPath(company, product.id) : '';
+  const photos = product?.hasPhoto ? [
+    { main: true, src: path + '/photo?v=' + encodeURIComponent(product.updatedAt) },
+    ...(product.extraPhotos ?? []).map(({ id }) => ({ id, src: path + '/photos/' + encodeURIComponent(id) })),
+  ] : [];
+  gallery.hidden = !photos.length;
+  photos.forEach((photo, index) => {
+    const item = document.createElement('li');
+    const image = document.createElement('img');
+    Object.assign(image, { src: photo.src, alt: t('Фото товара') + ' ' + (index + 1), width: 144, height: 108, decoding: 'async' });
+    item.append(image);
+    if (photo.main) {
+      const label = document.createElement('span');
+      label.className = 'photo-main';
+      label.textContent = t('Главное фото');
+      item.append(label);
+    }
+    const controls = document.createElement('div');
+    controls.className = 'actions';
+    const photoButton = (text, method, suffix, body, message) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ghost';
+      button.textContent = text;
+      button.addEventListener('click', () => action(button, byId('product-photo-status'),
+        () => changeProductPhoto(method, suffix, body, message)));
+      return button;
+    };
+    if (!photo.main) {
+      controls.append(photoButton(t('Сделать главным'), 'POST', '/photos/' + encodeURIComponent(photo.id) + '/main', {},
+        t('Главное фото изменено.')));
+    }
+    controls.append(photoButton(t('Удалить'), 'DELETE',
+      photo.main ? '/photo' : '/photos/' + encodeURIComponent(photo.id), undefined, t('Фото удалено.')));
+    item.append(controls);
+    gallery.append(item);
+  });
 }
+
+function addAttributeRow(attribute = { name: '', value: '' }) {
+  const rows = byId('attribute-rows');
+  if (rows.childElementCount >= maxAttributes) return;
+  const row = document.createElement('li');
+  row.className = 'attribute-row';
+  const field = (text, key, maxLength) => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    Object.assign(input, { maxLength, value: attribute[key] });
+    input.dataset.attribute = key;
+    label.append(text, input);
+    return label;
+  };
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'ghost';
+  remove.textContent = t('Убрать');
+  remove.addEventListener('click', () => {
+    row.remove();
+    syncAttributeButton();
+    byId('add-attribute').focus();
+  });
+  row.append(field(t('Название'), 'name', 60), field(t('Значение'), 'value', 200), remove);
+  rows.append(row);
+  syncAttributeButton();
+  return row;
+}
+
+function syncAttributeButton() {
+  byId('add-attribute').disabled = byId('attribute-rows').childElementCount >= maxAttributes;
+}
+
+// Rows left completely empty are skipped; a half-filled row or a repeated name stops the save with a message.
+function readAttributeRows() {
+  const seen = new Set();
+  const attributes = [];
+  for (const row of byId('attribute-rows').children) {
+    const name = row.querySelector('[data-attribute="name"]').value.trim();
+    const value = row.querySelector('[data-attribute="value"]').value.trim();
+    if (!name && !value) continue;
+    if (!name || !value) throw new Error(t('Заполните название и значение характеристики.'));
+    const key = name.toLocaleLowerCase('ru');
+    if (seen.has(key)) throw new Error(t('Названия характеристик не должны повторяться.'));
+    seen.add(key);
+    attributes.push({ name, value });
+  }
+  return attributes;
+}
+
+byId('add-attribute').addEventListener('click', () => addAttributeRow()?.querySelector('input').focus());
 
 async function loadEditorCategories(company, selected) {
   const revision = ++categoryEditRequest;
@@ -1147,6 +1247,9 @@ function editProduct(product) {
   editingProduct = product?.id ?? null;
   productForm.reset();
   showProductPhoto(catalogCompany, product);
+  byId('attribute-rows').replaceChildren();
+  for (const attribute of product?.attributes ?? []) addAttributeRow(attribute);
+  syncAttributeButton();
   if (product) {
     productForm.elements.sku.value = product.sku;
     productForm.elements.name.value = product.name;
@@ -1311,19 +1414,19 @@ byId('catalog-filter').addEventListener('change', () => {
   void loadCatalog().catch((error) => status(catalogStatus, error.message, true));
 });
 byId('catalog-more').addEventListener('click', (event) => action(event.currentTarget, catalogStatus, () => loadCatalog(true)));
-async function changeProductPhoto(method, form) {
+async function changeProductPhoto(method, suffix, body, message) {
   const company = catalogCompany;
   const id = editingProduct;
   if (!company || !id || productForm.hidden) return;
   const editor = byId('product-photo');
   editor.disabled = true;
   try {
-    const product = await request(catalogPath(company, id) + '/photo', method, form);
+    const product = await request(catalogPath(company, id) + suffix, method, body);
     if (catalogCompany !== company || editingProduct !== id || productForm.hidden) return;
     showProductPhoto(company, product);
     await loadCatalog();
     if (catalogCompany === company && editingProduct === id && !productForm.hidden) {
-      status(byId('product-photo-status'), method === 'PUT' ? t('Главное фото сохранено.') : t('Фото удалено.'));
+      status(byId('product-photo-status'), message);
     }
   } finally {
     editor.disabled = false;
@@ -1335,13 +1438,13 @@ byId('upload-product-photo').addEventListener('click', (event) => action(
     const file = byId('product-photo-file').files[0];
     if (!file) throw new Error(t('Выберите фотографию.'));
     if (file.size > 5 * 1024 * 1024) throw new Error(t('Фотография должна занимать до 5 МБ.'));
+    if (byId('product-gallery').childElementCount >= maxProductPhotos) {
+      throw new Error(t('У товара может быть до 8 фото. Удалите лишнее, чтобы добавить новое.'));
+    }
     const form = new FormData();
     form.set('photo', file);
-    await changeProductPhoto('PUT', form);
+    await changeProductPhoto('POST', '/photos', form, t('Фото добавлено.'));
   },
-));
-byId('remove-product-photo').addEventListener('click', (event) => action(
-  event.currentTarget, byId('product-photo-status'), () => changeProductPhoto('DELETE'),
 ));
 productForm.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1353,10 +1456,11 @@ productForm.addEventListener('submit', (event) => {
     const price = /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(fields.price.trim());
     if (!price) throw new Error(t('Введите цену в тенге с точностью до двух знаков после запятой.'));
     const priceMinor = String(BigInt(price[1]) * 100n + BigInt((price[2] ?? '').padEnd(2, '0')));
+    const attributes = readAttributeRows();
     try {
       await request(catalogPath(company, id), id ? 'PATCH' : 'POST', {
         sku: fields.sku, name: fields.name, description: fields.description, priceMinor, stock: Number(fields.stock),
-        categorySlug: fields.categorySlug === undefined ? undefined : fields.categorySlug || null,
+        categorySlug: fields.categorySlug === undefined ? undefined : fields.categorySlug || null, attributes,
       });
     } catch (error) {
       if (error.status === 409 && error.message === 'A product with this SKU already exists in the company') {

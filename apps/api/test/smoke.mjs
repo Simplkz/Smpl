@@ -297,6 +297,141 @@ async function uploadPhoto(path, cookie, content, expectedStatus, requestOrigin 
   return response.json();
 }
 
+async function addGalleryPhoto(path, cookie, content, expectedStatus, requestOrigin = origin) {
+  const body = new FormData();
+  body.set('photo', new Blob([content], { type: 'image/png' }), 'photo.png');
+  const response = await fetch(new URL(path, api), { method: 'POST', headers: { Origin: requestOrigin, Cookie: cookie }, body });
+  assert.equal(response.status, expectedStatus, 'Add ' + path);
+  return response.json();
+}
+
+// Gallery and attributes (045), on a published product that has a main photo and no extra ones.
+async function verifyGallery({ companyId, productId, productPath, publicRef, mainPhoto, owner, stranger, ownerOptions, strangerOptions, image }) {
+  const photosPath = productPath + '/photos';
+  const publicProduct = async () => (await request('GET', '/v1/products/' + publicRef, 200)).body;
+  const colors = ['#102030', '#203040', '#304050', '#405060', '#506070', '#607080', '#708090', '#8090a0', '#90a0b0'];
+  const pictures = await Promise.all(colors.map((color) => image(color)));
+
+  assert.deepEqual((await publicProduct()).photos, [mainPhoto]);
+  assert.equal(Object.hasOwn(await publicProduct(), 'attributes'), false);
+  await addGalleryPhoto(photosPath, owner.cookie, pictures[0], 403, 'https://example.com');
+  await addGalleryPhoto(photosPath, stranger.cookie, pictures[0], 404);
+  await addGalleryPhoto(photosPath, owner.cookie, Buffer.from('<svg/>'), 400);
+  let product;
+  for (let index = 0; index < 7; index++) {
+    product = await addGalleryPhoto(photosPath, owner.cookie, pictures[index], 200);
+    assert.equal(product.extraPhotos.length, index + 1);
+    assert.equal(product.hasPhoto, true);
+  }
+  assert.equal((await addGalleryPhoto(photosPath, owner.cookie, pictures[7], 409)).message,
+    'У товара может быть до 8 фото. Удалите лишнее, чтобы добавить новое.');
+  const extraIds = product.extraPhotos.map(({ id }) => id);
+  assert.equal(new Set(extraIds).size, 7);
+
+  const listed = await publicProduct();
+  assert.equal(listed.photoUrl, mainPhoto);
+  assert.deepEqual(listed.photos, [mainPhoto, ...extraIds.map((id) => '/v1/catalog/photos/' + id)]);
+  const firstExtra = await readPhoto(listed.photos[1], 200);
+  assert.equal((await sharp(firstExtra).metadata()).format, 'jpeg');
+  assert.deepEqual(await readPhoto(photosPath + '/' + extraIds[0], 200, owner.cookie), firstExtra);
+  await readPhoto(photosPath + '/' + extraIds[0], 404, stranger.cookie);
+  await readPhoto(photosPath + '/' + extraIds[0], 401);
+  await readPhoto(photosPath + '/' + productId, 404, owner.cookie);
+
+  // The database enforces company isolation on its own: another user cannot see or add gallery rows.
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await runtime.connect();
+  try {
+    await runtime.query('BEGIN');
+    await runtime.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
+      [stranger.userId, companyId]);
+    assert.equal((await runtime.query('SELECT 1 FROM product_photos WHERE product_id = $1', [productId])).rowCount, 0);
+    await assert.rejects(runtime.query(
+      "INSERT INTO product_photos (product_id, company_id, position, content) VALUES ($1, $2, 99, '\\x00')", [productId, companyId],
+    ), { code: '42501' });
+  } finally {
+    await runtime.query('ROLLBACK');
+    await runtime.end();
+  }
+
+  // Making a gallery photo the main one swaps the two; every changed photo gets a new public address.
+  await request('POST', photosPath + '/' + extraIds[2] + '/main', 404, { ...strangerOptions, body: {} });
+  const swapped = (await request('POST', photosPath + '/' + extraIds[2] + '/main', 200, { ...ownerOptions, body: {} })).body;
+  assert.equal(swapped.extraPhotos.length, 7);
+  assert.ok(!swapped.extraPhotos.some(({ id }) => id === extraIds[2]));
+  const afterSwap = await publicProduct();
+  assert.notEqual(afterSwap.photoUrl, mainPhoto);
+  assert.equal(afterSwap.photos[0], afterSwap.photoUrl);
+  assert.equal(afterSwap.photos.length, 8);
+  await readPhoto(mainPhoto, 404);
+  await readPhoto('/v1/catalog/photos/' + extraIds[2], 404);
+  const chosen = await readPhoto(photosPath.replace(/\/photos$/, '/photo'), 200, owner.cookie);
+  assert.deepEqual(await readPhoto(afterSwap.photoUrl, 200), chosen);
+  // The previous main photo keeps the chosen photo's place in the gallery.
+  assert.equal(afterSwap.photos.indexOf('/v1/catalog/photos/' + swapped.extraPhotos[2].id), 3);
+  await request('POST', photosPath + '/' + extraIds[2] + '/main', 404, { ...ownerOptions, body: {} });
+
+  await request('DELETE', photosPath + '/' + extraIds[0], 404, strangerOptions);
+  assert.equal((await request('DELETE', photosPath + '/' + extraIds[0], 200, ownerOptions)).body.extraPhotos.length, 6);
+  await request('DELETE', photosPath + '/' + extraIds[0], 404, ownerOptions);
+  await readPhoto('/v1/catalog/photos/' + extraIds[0], 404);
+
+  // Two uploads at once for the last free place: exactly one wins.
+  const race = await Promise.all([pictures[7], pictures[8]].map(async (content) => {
+    const body = new FormData();
+    body.set('photo', new Blob([content], { type: 'image/png' }), 'photo.png');
+    return (await fetch(new URL(photosPath, api), { method: 'POST', headers: { Origin: origin, Cookie: owner.cookie }, body })).status;
+  }));
+  assert.deepEqual(race.sort(), [200, 409]);
+
+  // Removing the main photo promotes the first gallery photo.
+  const firstInGallery = (await publicProduct()).photos[1];
+  const promotedBytes = await readPhoto(firstInGallery, 200);
+  const promoted = (await request('DELETE', productPath + '/photo', 200, ownerOptions)).body;
+  assert.equal(promoted.hasPhoto, true);
+  assert.equal(promoted.extraPhotos.length, 6);
+  const afterPromotion = await publicProduct();
+  assert.deepEqual(await readPhoto(afterPromotion.photoUrl, 200), promotedBytes);
+  await readPhoto(firstInGallery, 404);
+
+  // An archived product hides its whole gallery.
+  await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'archived' } });
+  for (const url of afterPromotion.photos) await readPhoto(url, 404);
+  await request('PATCH', productPath, 200, { ...ownerOptions, body: { status: 'active' } });
+  await readPhoto(afterPromotion.photos[1], 200);
+
+  // Attributes.
+  const attributes = [{ name: 'Материал', value: 'Сталь <нержавеющая>' }, { name: 'Гарантия', value: '12 месяцев' }];
+  await request('PATCH', productPath, 404, { ...strangerOptions, body: { attributes } });
+  const saved = (await request('PATCH', productPath, 200, {
+    ...ownerOptions, body: { attributes: [{ name: '  Материал ', value: ' Сталь <нержавеющая>' }, attributes[1]] },
+  })).body;
+  assert.deepEqual(saved.attributes, attributes);
+  assert.deepEqual((await publicProduct()).attributes, attributes);
+  for (const invalid of [
+    'Материал: сталь',
+    [{ name: 'Цвет', value: 'синий' }, { name: 'цвет', value: 'красный' }],
+    [{ name: 'Цвет', value: 'синий', note: 'x' }],
+    [{ name: 'Цвет', value: '' }],
+    [{ name: 'Ц'.repeat(61), value: 'синий' }],
+    [{ name: 'Цвет', value: 'с'.repeat(201) }],
+    [{ name: 'Цвет', value: 'синий\nкрасный' }],
+    [{ name: 'Цвет', value: 5 }],
+    Array.from({ length: 21 }, (_, index) => ({ name: 'Поле ' + index, value: 'да' })),
+  ]) {
+    await request('PATCH', productPath, 400, { ...ownerOptions, body: { attributes: invalid } });
+  }
+  assert.deepEqual((await request('GET', productPath, 200, ownerOptions)).body.attributes, attributes);
+  assert.deepEqual((await request('PATCH', productPath, 200, { ...ownerOptions, body: { attributes: [] } })).body.attributes, []);
+  assert.equal(Object.hasOwn(await publicProduct(), 'attributes'), false);
+
+  // Leave the product as it was: one main photo (the original one is gone, so put a fresh one back).
+  for (const { id } of (await request('GET', productPath, 200, ownerOptions)).body.extraPhotos) {
+    await request('DELETE', photosPath + '/' + id, 200, ownerOptions);
+  }
+  assert.deepEqual((await publicProduct()).photos, [(await publicProduct()).photoUrl]);
+}
+
 async function readPhoto(path, expectedStatus, cookie) {
   const response = await fetch(new URL(path, api), { headers: cookie ? { Cookie: cookie } : {} });
   assert.equal(response.status, expectedStatus, 'Read ' + path);
@@ -589,6 +724,8 @@ async function verifyPublication(owner, stranger, companyId) {
     await readPhoto(currentPhoto, 200);
     await assertHomeCategoryCount(electronics.slug, 1);
     assert.ok((await readProductPage(publicProductPath, 200)).includes('src="' + currentPhoto + '"'));
+    await verifyGallery({ companyId, productId: ownProduct.body.id, productPath: firstProductPath, publicRef: public_ref,
+      mainPhoto: currentPhoto, owner, stranger, ownerOptions, strangerOptions, image });
     assert.equal((await categoryItems(electronics.slug))[0].ref, public_ref);
     assert.equal((await request('PATCH', firstProductPath, 200, { ...ownerOptions, body: { categorySlug: 'home' } })).body.categorySlug, 'home');
     assert.deepEqual(await categoryItems(electronics.slug), []);

@@ -23,6 +23,10 @@ export interface PublicProduct {
   priceMinor: string;
   inStock: boolean;
   photoUrl?: string;
+  /** Product page only (045): every photo URL, main first. */
+  photos?: string[];
+  /** Product page only (045): seller-defined attributes, when there are any. */
+  attributes?: { name: string; value: string }[];
   category?: ProductCategory;
   seller?: PublicSeller;
 }

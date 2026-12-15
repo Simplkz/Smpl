@@ -137,6 +137,53 @@ class ProductsController {
     return this.products.writePhoto(request.auth.userId, companyId, id, null);
   }
 
+  // Gallery (045): up to 8 photos per product. The first upload becomes the main photo.
+  @Post(':id/photos')
+  @HttpCode(200)
+  @RequestContentType('multipart/form-data')
+  @UseInterceptors(FileInterceptor('photo', { limits: { fileSize: maxPhotoBytes + 1, files: 1, fields: 0 } }))
+  @Header('Cache-Control', 'no-store')
+  async addPhoto(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string, @UploadedFile() file?: { buffer: Buffer },
+  ) {
+    const userId = request.auth.userId;
+    await this.products.assertOwner(userId, companyId);
+    const photo = await normalizeProductPhoto(file?.buffer);
+    return this.products.addPhoto(userId, companyId, id, photo);
+  }
+
+  @Get(':id/photos/:photoId')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cross-Origin-Resource-Policy', 'same-origin')
+  async galleryPhoto(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string, @Param('photoId', ParseUUIDPipe) photoId: string,
+  ) {
+    const bytes = await this.products.readGalleryPhoto(request.auth.userId, companyId, id, photoId);
+    return new StreamableFile(bytes, { type: 'image/jpeg' });
+  }
+
+  @Delete(':id/photos/:photoId')
+  @Header('Cache-Control', 'no-store')
+  removeGalleryPhoto(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string, @Param('photoId', ParseUUIDPipe) photoId: string,
+  ) {
+    return this.products.removeGalleryPhoto(request.auth.userId, companyId, id, photoId);
+  }
+
+  @Post(':id/photos/:photoId/main')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  makeMainPhoto(
+    @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('id', ParseUUIDPipe) id: string, @Param('photoId', ParseUUIDPipe) photoId: string,
+  ) {
+    return this.products.makeMainPhoto(request.auth.userId, companyId, id, photoId);
+  }
+
   private importBody(body: unknown) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       throw new BadRequestException('Ожидается файл XLSX.');
