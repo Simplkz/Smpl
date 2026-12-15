@@ -1,0 +1,175 @@
+# B1 launch of the TAP B2B pilot: public landing + pilot intake, only after GATE 0.
+# Outside world sees the gateway only: the static live landing and two API paths, /v1/pilot/consents and
+# /v1/pilot/leads. The rest of the API (old Smpl cabinet, sign-in, marketplace) is not reachable.
+# How to run it: infra/launch/README.md. Secrets live in infra/launch/.env, never in Git.
+name: tap-launch
+
+x-api-image: &api-image
+  image: tap-launch-api:local
+  build:
+    context: ../..
+    dockerfile: infra/pilot/Dockerfile
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smpl
+      POSTGRES_USER: smpl_owner
+      POSTGRES_PASSWORD: ${LAUNCH_DB_PASSWORD:?Set a random database password in .env}
+      PILOT_APP_PASSWORD: ${LAUNCH_APP_PASSWORD:?Set a random application password in .env}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ../pilot/init-role.sh:/docker-entrypoint-initdb.d/10-smpl-role.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, smpl_owner, -d, smpl]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [data]
+
+  migrate:
+    <<: *api-image
+    command: [node, dist/migrate.js]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://smpl_owner:${LAUNCH_DB_PASSWORD}@db:5432/smpl
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [data]
+
+  api:
+    <<: *api-image
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      APP_ORIGIN: ${LAUNCH_ORIGIN:?Set the public origin, for example https://pilot.example.kz}
+      DATABASE_URL: postgresql://smpl_app:${LAUNCH_APP_PASSWORD}@db:5432/smpl
+      PILOT_INTAKE: 'on'
+      # One proxy in front (the gateway): the visitor address comes from its X-Forwarded-For.
+      TRUST_PROXY: '1'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+    networks: [edge, data]
+
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      LAUNCH_HOST: ${LAUNCH_HOST:?Set the public host name, for example pilot.example.kz}
+      # "internal" = local self-signed certificate for rehearsals; on the server: the operator e-mail for Let's Encrypt.
+      LAUNCH_TLS: ${LAUNCH_TLS:-internal}
+    ports:
+      - "${LAUNCH_HTTP_BIND:-127.0.0.1:8080}:80"
+      - "${LAUNCH_HTTPS_BIND:-127.0.0.1:8443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${LAUNCH_LANDING_DIR:-../../apps/landing/dist}:/srv/landing:ro
+      - certificates:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    entrypoint: [sh, /pilot/backup.sh]
+    environment:
+      PGHOST: db
+      PGUSER: smpl_owner
+      PGDATABASE: smpl
+      PGPASSWORD: ${LAUNCH_DB_PASSWORD}
+      PGCONNECT_TIMEOUT: '5'
+      BACKUP_INTERVAL_SECONDS: ${LAUNCH_BACKUP_INTERVAL_SECONDS:-21600}
+    volumes:
+      - ../pilot/backup.sh:/pilot/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data]
+
+  # Clears names and contacts of leads older than the approved retention period, once a day.
+  retention:
+    <<: *api-image
+    restart: unless-stopped
+    entrypoint: [sh, -c]
+    command:
+      - |
+        case "$$RETENTION_MONTHS" in ''|*[!0-9]*) echo 'retention_config_invalid' >&2; exit 2 ;; esac
+        while true; do
+          node dist/pilot.js anonymize-expired "$$RETENTION_MONTHS" || echo 'retention_failed' >&2
+          sleep 86400
+        done
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://smpl_owner:${LAUNCH_DB_PASSWORD}@db:5432/smpl
+      RETENTION_MONTHS: ${LAUNCH_RETENTION_MONTHS:?Set the retention period in months approved at GATE 0}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data]
+
+  offsite:
+    profiles: [offsite]
+    image: smpl-pilot-offsite:local
+    build: ../pilot/offsite
+    restart: unless-stopped
+    entrypoint: [sh, /pilot/offsite.sh]
+    env_file:
+      - path: ${LAUNCH_OFFSITE_ENV_FILE:-./secrets/offsite.env}
+        required: false
+    environment:
+      OFFSITE_INTERVAL_SECONDS: ${LAUNCH_OFFSITE_INTERVAL_SECONDS:-600}
+    volumes:
+      - ../pilot/offsite.sh:/pilot/offsite.sh:ro
+      - backups:/backups
+    depends_on:
+      backup:
+        condition: service_started
+    networks: [edge]
+
+  monitor:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    user: node
+    command: [node, /pilot/monitor.mjs]
+    environment:
+      PILOT_HOST: ${LAUNCH_HOST}
+      PILOT_ALERT_WEBHOOK_URL: ${LAUNCH_ALERT_WEBHOOK_URL:-}
+      PILOT_ALERT_TELEGRAM_TOKEN: ${LAUNCH_ALERT_TELEGRAM_TOKEN:-}
+      PILOT_ALERT_TELEGRAM_CHAT_ID: ${LAUNCH_ALERT_TELEGRAM_CHAT_ID:-}
+      PILOT_OFFSITE_CHECK: ${LAUNCH_OFFSITE_CHECK:-false}
+    volumes:
+      - ../pilot/monitor.mjs:/pilot/monitor.mjs:ro
+      - backups:/backups:ro
+    healthcheck:
+      test: [CMD, node, /pilot/monitor.mjs, health]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      gateway:
+        condition: service_started
+      backup:
+        condition: service_started
+    networks: [edge]
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  database:
+  certificates:
+  backups:

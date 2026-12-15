@@ -1,13 +1,16 @@
-// TAP B2B landing — demo mode.
-// Until GATE 0 the forms never send or store anything: no network calls,
-// no cookies, no browser storage. Input lives only in the page and is cleared
-// after the demo confirmation.
+// TAP B2B landing.
+// Demo mode (this folder as is): the forms never send or store anything: no network calls,
+// no cookies, no browser storage. Input lives only in the page and is cleared after the demo confirmation.
+// Live mode exists only in a build made by build.mjs after GATE 0: it adds intake.js, which defines
+// window.TAP_INTAKE and alone talks to the same-origin pilot API. This file never sends anything itself.
 (function () {
   'use strict';
 
   var I18N = window.TAP_I18N;
   var LANGS = ['ru', 'kk'];
+  var INTAKE = window.TAP_INTAKE || null;
   var lang = pickLang();
+  var startedAt = {};
 
   function pickLang() {
     var fromUrl = new URLSearchParams(window.location.search).get('lang');
@@ -39,6 +42,29 @@
     if (lang === 'ru') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     document.querySelectorAll('form').forEach(clearMessages);
+    if (INTAKE) applyLive();
+  }
+
+  function formKind(form) {
+    return form.id === 'buyer-form' ? 'buyer' : 'supplier';
+  }
+
+  // Live mode: approved consent text of the current language, operator contact, pilot rules.
+  // A form whose consent text is not approved in this language stays locked.
+  function applyLive() {
+    document.querySelectorAll('[data-consent]').forEach(function (box) {
+      var consent = (INTAKE.consents[box.getAttribute('data-consent')] || {})[lang];
+      box.querySelector('[data-consent-body]').textContent = consent ? consent.text : '';
+      box.hidden = !consent;
+    });
+    document.querySelectorAll('form').forEach(function (form) {
+      var open = Boolean((INTAKE.consents[formKind(form)] || {})[lang]);
+      form.querySelectorAll('button[type="submit"]').forEach(function (b) { b.disabled = !open; });
+      var note = form.querySelector('[data-no-consent]');
+      note.hidden = open;
+    });
+    document.querySelectorAll('[data-operator-contact]').forEach(function (el) { el.textContent = INTAKE.operatorContact; });
+    document.querySelectorAll('[data-rules-link]').forEach(function (el) { el.setAttribute('href', INTAKE.rules[lang]); });
   }
 
   // Phone numbers, emails and 12-digit BIN/IIN must not appear in free text (section 7.4).
@@ -75,6 +101,7 @@
     var errors = [];
     form.querySelectorAll('input[required], select[required], textarea[required]').forEach(function (f) {
       if (f.type === 'checkbox' ? !f.checked : !f.value.trim()) errors.push(fail(f, 'msg.required'));
+      else if (f.minLength > 0 && f.value.trim().length < f.minLength) errors.push(fail(f, 'msg.tooShort'));
     });
     var need = form.elements.need;
     if (need && need.value.trim() && CONTACT_IN_TEXT.test(need.value)) errors.push(fail(need, 'msg.contactsInText'));
@@ -104,6 +131,76 @@
     return rows;
   }
 
+  function showError(form, key) {
+    var result = form.querySelector('.result');
+    result.textContent = t(key);
+    result.classList.add('is-error');
+    result.hidden = false;
+    result.focus();
+  }
+
+  // What the pilot API accepts (apps/api/src/pilot/pilot-intake.module.ts). The phone/email field is "channel".
+  function payload(form) {
+    var el = form.elements;
+    var data = {
+      kind: formKind(form), lang: lang, company: el.company.value.trim(), contact: el.contact.value.trim(),
+      channel: el.phone.value.trim(), website: el.website.value,
+      elapsedMs: Date.now() - (startedAt[form.id] || Date.now()),
+    };
+    if (data.kind === 'buyer') {
+      data.need = el.need.value.trim();
+      data.category = el.category.value;
+      data.qty = el.qty.value.trim();
+      data.unit = el.unit.value;
+      data.needBy = el.needBy.value;
+    } else {
+      data.categories = Array.prototype.filter.call(form.querySelectorAll('input[name="categories"]'), function (c) { return c.checked; })
+        .map(function (c) { return c.value; });
+      data.stock = el.stock.value;
+    }
+    return data;
+  }
+
+  var FIELD_OF = { channel: 'phone' };
+
+  function sendLive(form) {
+    var buttons = form.querySelectorAll('button[type="submit"]');
+    buttons.forEach(function (b) { b.disabled = true; });
+    form.setAttribute('aria-busy', 'true');
+    var result = form.querySelector('.result');
+    result.textContent = t('msg.sending');
+    result.hidden = false;
+    INTAKE.send(payload(form)).then(function (answer) {
+      form.removeAttribute('aria-busy');
+      buttons.forEach(function (b) { b.disabled = false; });
+      clearMessages(form);
+      if (answer.status === 'ok') {
+        form.reset();
+        applyCityValue(form);
+        delete startedAt[form.id];
+        var done = document.createElement('strong');
+        done.textContent = t(formKind(form) === 'buyer' ? 'msg.sentBuyer' : 'msg.sentSupplier');
+        result.appendChild(done);
+        result.hidden = false;
+        result.focus();
+        return;
+      }
+      if (answer.status === 'field') {
+        var target = form.elements[FIELD_OF[answer.field] || answer.field];
+        if (target && !target.closest && target.length) target = target[0]; // the categories checkboxes
+        if (target && target.closest && target.closest('.field')) {
+          fail(target, 'msg.fieldCheck');
+          showError(form, 'msg.fixErrors');
+          target.focus();
+          return;
+        }
+      }
+      var messages = { consent: 'msg.consentChanged', closed: 'msg.closed', limit: 'msg.limit', network: 'msg.network',
+        noConsent: 'msg.noConsent' };
+      showError(form, messages[answer.status] || 'msg.network');
+    });
+  }
+
   function onSubmit(event) {
     event.preventDefault();
     var form = event.currentTarget;
@@ -115,6 +212,10 @@
       result.classList.add('is-error');
       result.hidden = false;
       errors[0].focus();
+      return;
+    }
+    if (INTAKE) {
+      sendLive(form);
       return;
     }
     var rows = summary(form);
@@ -167,8 +268,14 @@
   });
   document.querySelectorAll('form').forEach(function (form) {
     form.addEventListener('submit', onSubmit);
+    // Time on the form is part of the light anti-spam check; it stays in memory only.
+    form.addEventListener('input', function () { if (!startedAt[form.id]) startedAt[form.id] = Date.now(); });
     form.querySelector('.result').setAttribute('tabindex', '-1');
   });
+  if (INTAKE) {
+    document.querySelectorAll('[data-demo]').forEach(function (el) { el.hidden = true; });
+    document.querySelectorAll('[data-live]').forEach(function (el) { el.hidden = false; });
+  }
   document.querySelectorAll('[data-fill]').forEach(function (btn) {
     btn.addEventListener('click', function () { fillExample(btn.getAttribute('data-fill')); });
   });

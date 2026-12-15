@@ -107,3 +107,13 @@ a { color: var(--brand); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* Hidden elements stay hidden even when a class sets display (demo and live blocks). */
+[hidden] { display: none !important; }
+/* Anti-spam field: people never see it, bots often fill it. */
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.consent-text { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: .92rem; }
+.consent-text summary { cursor: pointer; font-weight: 600; }
+.consent-body { white-space: pre-line; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+.note { margin: 0; color: var(--err); font-size: .92rem; }
+button[disabled] { opacity: .6; cursor: not-allowed; }

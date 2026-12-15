@@ -5,5 +5,7 @@ dist/
 !.env.example
 .smpl-mail/
 infra/pilot/secrets/
+infra/launch/secrets/
+infra/launch/private/
 research/private/
 *.private.*
