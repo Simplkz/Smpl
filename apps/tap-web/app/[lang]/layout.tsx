@@ -36,14 +36,22 @@ export default async function Layout({ children, params }: { children: ReactNode
         <div className="demo-banner" role="note">{t('demoBanner')}</div>
         <header className="site-header">
           <div className="wrap header-row">
-            <a className="logo" href={href(lang)}>TAP <span>B2B</span></a>
+            <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
             <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides') }} />
-            <LangSwitch lang={lang} label={t('langLabel')} />
+            <div className="header-tools">
+              <LangSwitch lang={lang} label={t('langLabel')} />
+              <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
+            </div>
           </div>
         </header>
         <main id="main" className="wrap" tabIndex={-1}>{children}</main>
         <footer className="site-footer">
           <div className="wrap">
+            <div className="footer-top">
+            <div className="footer-brand">
+              <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
+              <p>{t('footTagline')}</p>
+            </div>
             <nav className="footer-cols" aria-label={t('footPlatform')}>
               <div>
                 <h2>{t('footBuyers')}</h2>
@@ -76,11 +84,14 @@ export default async function Layout({ children, params }: { children: ReactNode
                 </ul>
               </div>
             </nav>
-            <p>{t('footer')}</p>
-            <p>
-              <button type="button" className="btn btn-ghost" disabled aria-describedby="help-note">{t('help')}</button>{' '}
-              <span id="help-note" className="small">{t('helpNote')}</span>
-            </p>
+            </div>
+            <div className="footer-bottom">
+              <p>{t('footer')}</p>
+              <p className="help">
+                <button type="button" className="btn btn-ghost btn-sm" disabled aria-describedby="help-note">{t('help')}</button>
+                <span id="help-note" className="small">{t('helpNote')}</span>
+              </p>
+            </div>
           </div>
         </footer>
       </body>

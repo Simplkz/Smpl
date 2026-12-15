@@ -9,8 +9,12 @@ export default async function MyOffers({ params }: { params: Promise<{ lang: Lan
   const mine = offers.filter((offer) => demoSupplierOfferIds.includes(offer.id));
   return (
     <>
-      <h1>{t('myOffersTitle')}</h1>
-      <p className="muted">{t('myOffersNote')}</p>
+      <div className="page-head">
+        <div>
+          <h1>{t('myOffersTitle')}</h1>
+          <p className="muted">{t('myOffersNote')}</p>
+        </div>
+      </div>
       <ul className="list">
         {mine.map((offer) => {
           const request = findRequest(offer.requestId);

@@ -10,8 +10,7 @@ export default async function SupplierHome({ params }: { params: Promise<{ lang:
       <div className="page-head">
         <div>
           <h1>{t('supplierTitle')}</h1>
-          <p className="muted small" style={{ margin: 0 }}>{t('supplierCompany')}</p>
-          <p className="muted small">{t('supplierCats')}</p>
+          <p className="muted">{t('supplierCompany')} · {t('supplierCats')}</p>
         </div>
         <a className="btn btn-secondary" href={href(lang, 'supplier/offers')}>{t('myOffersTitle')}</a>
       </div>

@@ -17,10 +17,10 @@ export default async function BuyerRequest({ params }: { params: Promise<{ lang:
   if (!request) return <p>{t('notFound')}</p>;
   return (
     <>
-      <p><a href={href(lang, 'buyer')}>{t('requestBack')}</a></p>
+      <a className="crumb" href={href(lang, 'buyer')}>{t('requestBack')}</a>
       <div className="page-head">
         <div>
-          <p className="muted small" style={{ margin: 0 }}>{request.publicNo}</p>
+          <p className="kicker">{request.publicNo}</p>
           <h1>{request.title[lang]}</h1>
         </div>
         <StatusBadge lang={lang} status={request.status} />

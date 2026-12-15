@@ -8,8 +8,10 @@ export default async function Guides({ params }: { params: Promise<{ lang: Lang 
   const t = translator(lang);
   return (
     <>
-      <h1>{t('guidesTitle')}</h1>
-      <p className="lead">{t('guidesLead')}</p>
+      <div className="section-head">
+        <h1>{t('guidesTitle')}</h1>
+        <p className="lead">{t('guidesLead')}</p>
+      </div>
       <ul className="value-grid">
         {guides.map((guide) => <GuideCard key={guide.slug} lang={lang} guide={guide} />)}
       </ul>
