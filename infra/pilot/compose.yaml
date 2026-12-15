@@ -95,6 +95,25 @@ services:
         condition: service_completed_successfully
     networks: [data]
 
+  offsite:
+    profiles: [offsite]
+    image: smpl-pilot-offsite:local
+    build: ./offsite
+    restart: unless-stopped
+    entrypoint: [sh, /pilot/offsite.sh]
+    env_file:
+      - path: ${PILOT_OFFSITE_ENV_FILE:-./secrets/offsite.env}
+        required: false
+    environment:
+      OFFSITE_INTERVAL_SECONDS: ${PILOT_OFFSITE_INTERVAL_SECONDS:-600}
+    volumes:
+      - ./offsite.sh:/pilot/offsite.sh:ro
+      - backups:/backups
+    depends_on:
+      backup:
+        condition: service_started
+    networks: [edge]
+
   monitor:
     image: node:24-bookworm-slim
     restart: unless-stopped
@@ -102,6 +121,12 @@ services:
     command: [node, /pilot/monitor.mjs]
     environment:
       PILOT_HOST: ${PILOT_HOST:-localhost}
+      PILOT_ALERT_WEBHOOK_URL: ${PILOT_ALERT_WEBHOOK_URL:-}
+      PILOT_ALERT_TELEGRAM_TOKEN: ${PILOT_ALERT_TELEGRAM_TOKEN:-}
+      PILOT_ALERT_TELEGRAM_CHAT_ID: ${PILOT_ALERT_TELEGRAM_CHAT_ID:-}
+      PILOT_ALERT_CONFIRM_PROBES: ${PILOT_ALERT_CONFIRM_PROBES:-2}
+      PILOT_ALERT_REMINDER_MINUTES: ${PILOT_ALERT_REMINDER_MINUTES:-60}
+      PILOT_OFFSITE_CHECK: ${PILOT_OFFSITE_CHECK:-false}
     volumes:
       - ./monitor.mjs:/pilot/monitor.mjs:ro
       - backups:/backups:ro

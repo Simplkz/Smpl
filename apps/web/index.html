@@ -269,6 +269,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <div class="order-report-dates">
             <label>Дата с<input name="from" type="date" required></label>
             <label>Дата по<input name="to" type="date" required></label>
+            <input name="lang" type="hidden" value="ru">
           </div>
           <div class="actions">
             <button type="submit">Показать отчёт</button>
@@ -678,6 +679,7 @@ async function openCompanyOrders(company) {
   status(byId('order-report-status'));
   const reportForm = byId('order-report-form');
   byId('download-order-report').formAction = ordersPath(company) + '/report.csv';
+  reportForm.elements.lang.value = window.smplLocale.language;
   if (!reportForm.elements.to.value) {
     const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Oral', dateStyle: 'short' }).format(new Date());
     const start = new Date(today + 'T00:00:00Z');
@@ -790,7 +792,7 @@ function renderOrder(company, order) {
   const invoicePath = ordersPath(company, order.id) + '/invoice';
   if (order.invoiceNumber) {
     const invoice = orderElement('a', t('Скачать PDF-счёт ') + order.invoiceNumber);
-    invoice.href = invoicePath;
+    invoice.href = window.smplLocale.documentUrl(invoicePath);
     documents.append(invoice);
   } else if (company.role === 'owner' && order.status === 'confirmed') {
     const issue = orderElement('button', t('Сформировать PDF-счёт'), 'ghost');
@@ -807,7 +809,7 @@ function renderOrder(company, order) {
   const waybillPath = ordersPath(company, order.id) + '/waybill';
   if (order.waybillNumber) {
     const waybill = orderElement('a', t('Скачать накладную ') + order.waybillNumber + ' (PDF)');
-    waybill.href = waybillPath;
+    waybill.href = window.smplLocale.documentUrl(waybillPath);
     documents.append(waybill);
   } else if (company.role === 'owner' && ['shipped', 'completed'].includes(order.status)) {
     const issue = orderElement('button', t('Сформировать накладную'), 'ghost');

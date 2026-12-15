@@ -9,7 +9,7 @@
     shipped: t('Отгружен'), completed: t('Завершён'), cancelled: t('Отменён'),
   };
   const dateTime = window.smplLocale.dates('Asia/Oral');
-  const { money } = window.smplLocale;
+  const { money, documentUrl } = window.smplLocale;
   const params = new URLSearchParams(location.search);
 
   function node(tag, text, className) {
@@ -57,11 +57,13 @@
   }
 
   function invoiceLink(order) {
-    return link(t('Скачать счёт ') + order.invoiceNumber + ' (PDF)', '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice');
+    return link(t('Скачать счёт ') + order.invoiceNumber + ' (PDF)',
+      documentUrl('/v1/buyer/orders/' + encodeURIComponent(order.id) + '/invoice'));
   }
 
   function waybillLink(order) {
-    return link(t('Скачать накладную ') + order.waybillNumber + ' (PDF)', '/v1/buyer/orders/' + encodeURIComponent(order.id) + '/waybill');
+    return link(t('Скачать накладную ') + order.waybillNumber + ' (PDF)',
+      documentUrl('/v1/buyer/orders/' + encodeURIComponent(order.id) + '/waybill'));
   }
 
   function renderOrderList(data, query) {

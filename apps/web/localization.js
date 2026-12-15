@@ -570,7 +570,11 @@ UUID или роль PostgreSQL|UUID немесе PostgreSQL рөлі
     return new Intl.DateTimeFormat('ru-KZ', { ...fields, timeZone });
   }
 
-  window.smplLocale = { language, translate, numberFormat, money, dates };
+  function documentUrl(path) {
+    return language === 'kk' ? path + (path.includes('?') ? '&' : '?') + 'lang=kk' : path;
+  }
+
+  window.smplLocale = { language, translate, numberFormat, money, dates, documentUrl };
   document.addEventListener('DOMContentLoaded', () => {
     if (language === 'kk') {
       const text = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
