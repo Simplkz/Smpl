@@ -110,6 +110,50 @@ async function createAccount(label) {
   return { cookie, userId: profile.body.user.id, email, password };
 }
 
+// Standard sign-up: the password is chosen in the form, the emailed link confirms and signs in.
+async function checkStandardSignup() {
+  const email = 'signup-' + randomUUID() + '@example.com';
+  const password = randomUUID() + '-Aa!';
+  await request('POST', '/v1/auth/register', 400, { body: { email, password: 'short' } });
+  const registration = await request('POST', '/v1/auth/register', 202, { body: { email, password } });
+  const token = await verificationToken(email);
+  // The local mail directory mode shows the link in the interface; real SMTP never returns it.
+  assert.equal(registration.body.testVerificationPath, '/#' + new URLSearchParams({ token }));
+
+  await request('POST', '/v1/auth/sessions', 401, { body: { email, password } });
+  await request('POST', '/v1/auth/verify-email', 400, { body: { token, password: password + '-other' } });
+  await request('POST', '/v1/auth/confirm-email', 400, { body: { token: 'not-a-token' } });
+  await request('POST', '/v1/auth/confirm-email', 403, { body: { token }, requestOrigin: 'https://evil.example' });
+  const confirmed = await request('POST', '/v1/auth/confirm-email', 200, { body: { token } });
+  assert.equal(confirmed.body.user.email, email);
+  const cookie = cookieFrom(confirmed);
+  assert.equal((await request('GET', '/v1/auth/me', 200, { cookie })).body.user.email, email);
+  await request('POST', '/v1/auth/confirm-email', 400, { body: { token } });
+  await request('POST', '/v1/auth/sessions', 201, { body: { email, password } });
+
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  let stored;
+  try {
+    ({ rows: [stored] } = await fixture.query('SELECT password_hash FROM users WHERE email = $1', [email]));
+  } finally {
+    await fixture.end();
+  }
+  assert.ok(stored.password_hash.startsWith('argon2id-') && !stored.password_hash.includes(password));
+
+  // A registered address gets neither a new verification nor a link: the answer does not reveal it.
+  const again = await request('POST', '/v1/auth/register', 202, { body: { email, password } });
+  assert.equal(again.body?.testVerificationPath, undefined);
+
+  // The earlier flow (password set after opening the link) cannot be completed without a password.
+  const legacyEmail = 'legacy-' + randomUUID() + '@example.com';
+  const legacy = await request('POST', '/v1/auth/register', 202, { body: { email: legacyEmail } });
+  assert.equal(legacy.body?.testVerificationPath, undefined);
+  const legacyToken = await verificationToken(legacyEmail);
+  await request('POST', '/v1/auth/confirm-email', 400, { body: { token: legacyToken } });
+  await request('POST', '/v1/auth/verify-email', 204, { body: { token: legacyToken, password } });
+}
+
 const factorApi = '/v1/auth/moderator-factor';
 const hashToken = (token) => createHash('sha256').update(token).digest();
 const hashCookie = (cookie) => hashToken(cookie.slice(cookie.indexOf('=') + 1));
@@ -2386,6 +2430,7 @@ assert.match(cabinetHtml, /История тарифных периодов/);
 assert.match(cabinetHtml, /Окончание льготного периода/);
 await request('GET', '/v1/companies', 401);
 
+await checkStandardSignup();
 const owner = await createAccount('owner');
 const stranger = await createAccount('stranger');
 const legalName = 'Smpl Integration Test ' + randomUUID();

@@ -5,9 +5,12 @@ import { isAbsolute, join } from 'node:path';
 import nodemailer from 'nodemailer';
 
 const messages = {
-  ru: { subject: 'Подтвердите email для Smpl', instructions: 'Откройте ссылку и задайте пароль для Smpl.' },
-  kk: { subject: 'Smpl үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Smpl үшін құпия сөз орнатыңыз.' },
-  en: { subject: 'Verify your email for Smpl', instructions: 'Open the link and set your Smpl password.' },
+  ru: { subject: 'Подтвердите email для Smpl', instructions: 'Откройте ссылку и задайте пароль для Smpl.',
+    confirm: 'Откройте ссылку, чтобы подтвердить почту и войти в Smpl. Ссылка действует 30 минут.' },
+  kk: { subject: 'Smpl үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Smpl үшін құпия сөз орнатыңыз.',
+    confirm: 'Поштаны растап, Smpl-ге кіру үшін сілтемені ашыңыз. Сілтеме 30 минут жарамды.' },
+  en: { subject: 'Verify your email for Smpl', instructions: 'Open the link and set your Smpl password.',
+    confirm: 'Open the link to confirm your email and sign in to Smpl. The link is valid for 30 minutes.' },
 };
 
 export function verificationLocale(value: unknown): keyof typeof messages {
@@ -17,11 +20,14 @@ export function verificationLocale(value: unknown): keyof typeof messages {
 @Injectable()
 export class VerificationMail {
   private readonly logger = new Logger(VerificationMail.name);
-  private send?: (email: string, token: string, locale: keyof typeof messages) => Promise<void>;
+  private send?: (email: string, token: string, locale: keyof typeof messages, confirm: boolean) => Promise<void>;
+  /** Local test mail: messages stay in a directory, so the interface may show the link itself. */
+  readonly testLinks: boolean;
 
   constructor() {
     const directory = process.env.AUTH_MAIL_DIRECTORY;
     const smtpUrl = process.env.AUTH_SMTP_URL;
+    this.testLinks = Boolean(directory);
 
     if (directory) {
       if (smtpUrl || process.env.NODE_ENV === 'production' || !isAbsolute(directory)) {
@@ -72,11 +78,12 @@ export class VerificationMail {
         greetingTimeout: 10000,
         socketTimeout: 15000,
       });
-      this.send = async (email, token, locale) => {
+      this.send = async (email, token, locale, confirm) => {
         const url = new URL(target);
         url.hash = new URLSearchParams({ token }).toString();
-        const { subject, instructions } = messages[locale];
-        await transport.sendMail({ from, to: [{ address: email, name: '' }], subject, text: `${instructions}\n\n${url.href}` });
+        const { subject, instructions, confirm: confirmText } = messages[locale];
+        const text = confirm ? confirmText : instructions;
+        await transport.sendMail({ from, to: [{ address: email, name: '' }], subject, text: `${text}\n\n${url.href}` });
       };
     }
   }
@@ -87,9 +94,9 @@ export class VerificationMail {
     }
   }
 
-  async deliver(email: string, token: string, locale: keyof typeof messages): Promise<void> {
+  async deliver(email: string, token: string, locale: keyof typeof messages, confirm = false): Promise<void> {
     try {
-      await this.send!(email, token, locale);
+      await this.send!(email, token, locale, confirm);
     } catch {
       this.logger.warn('Verification email delivery failed');
       throw new ServiceUnavailableException('Email delivery is temporarily unavailable');
