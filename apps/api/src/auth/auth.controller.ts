@@ -92,6 +92,32 @@ export class AuthController {
     await this.auth.verify(token, readPassword(password));
   }
 
+  @Post('password-reset')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Header('Cache-Control', 'no-store, private')
+  async requestPasswordReset(@Body() body: unknown, @Req() request: AuthRequest) {
+    const input = requestBody(body);
+    const email = readEmail(input.email);
+    await this.limits.check('reset', requestIp(request), 15, email, 3);
+    const token = await this.auth.requestPasswordReset(email, verificationLocale(input.locale));
+    return token ? { testResetPath: '/#' + new URLSearchParams({ reset: token }) } : {};
+  }
+
+  @Post('password-reset/confirm')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, private')
+  async confirmPasswordReset(@Body() body: unknown, @Req() request: AuthRequest,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    await this.limits.check('reset-confirm', requestIp(request), 20);
+    const { token, password } = requestBody(body);
+    if (!isToken(token)) throw new BadRequestException('Invalid or expired password reset link');
+    const { user, token: session } = await this.auth.confirmPasswordReset(
+      token, readPassword(password), readSessionCookie(request.headers.cookie),
+    );
+    response.setHeader('Set-Cookie', sessionCookie(session));
+    return { user };
+  }
+
   @Post('sessions')
   @Header('Cache-Control', 'no-store')
   async login(

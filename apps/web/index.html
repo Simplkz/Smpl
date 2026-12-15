@@ -112,6 +112,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <label>Электронная почта<input name="email" type="email" required autocomplete="username"></label>
           <label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>
           <button type="submit">Войти</button>
+          <a id="forgot-password" href="#forgot-password">Забыли пароль?</a>
         </form>
         <form id="register" hidden>
           <label>Электронная почта<input name="email" type="email" required autocomplete="email"></label>
@@ -120,8 +121,21 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
           <p class="muted" id="password-hint">Не короче 12 символов. После регистрации подтвердите почту по ссылке из письма.</p>
           <button type="submit">Зарегистрироваться</button>
         </form>
+        <form id="password-reset" hidden>
+          <label>Электронная почта<input name="email" type="email" required autocomplete="email"></label>
+          <button type="submit">Отправить ссылку для сброса</button>
+          <button type="button" class="ghost" data-reset-back>Вернуться ко входу</button>
+        </form>
+        <form id="password-reset-confirm" hidden>
+          <label>Новый пароль<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+          <label>Повторите пароль<input name="passwordRepeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+          <button type="submit">Сохранить новый пароль</button>
+          <button type="button" class="ghost" data-reset-back>Вернуться ко входу</button>
+        </form>
       </div>
       <div id="auth-status" class="status" role="status"></div>
+      <p id="test-reset" class="notice" hidden>Тестовый режим. Ссылка для восстановления показана здесь.
+        <a id="test-reset-link" href="/">Открыть ссылку для сброса</a></p>
       <p id="test-confirm" class="notice" hidden>Тестовый режим: письма не отправляются, поэтому ссылка из письма показана здесь.
         <a id="test-confirm-link" href="/">Подтвердить почту и войти</a></p>
     </section>
@@ -511,6 +525,11 @@ function showPanel(name) {
     button.setAttribute('aria-pressed', String(active));
     byId(button.dataset.panel).hidden = !active;
   }
+  byId('password-reset').hidden = name !== 'password-reset';
+  byId('password-reset-confirm').hidden = name !== 'password-reset-confirm';
+  byId('test-reset').hidden = true;
+  byId('test-reset-link').removeAttribute('href');
+  if (name !== 'password-reset-confirm') resetToken = null;
   status(authStatus);
 }
 
@@ -1693,6 +1712,7 @@ for (const button of authTabs) button.addEventListener('click', () => showPanel(
 
 const testConfirm = byId('test-confirm');
 const testConfirmLink = byId('test-confirm-link');
+let resetToken = null;
 
 function authError(error, fallback) {
   if (error.status === 429) return new Error(t('Слишком много попыток. Подождите немного и попробуйте снова.'));
@@ -1700,6 +1720,78 @@ function authError(error, fallback) {
   if (error.status === 400 && fallback) return new Error(fallback);
   return error;
 }
+
+byId('forgot-password').addEventListener('click', (event) => {
+  event.preventDefault();
+  const form = byId('password-reset');
+  form.elements.email.value = byId('login').elements.email.value;
+  showPanel('password-reset');
+  form.elements.email.focus();
+});
+for (const button of document.querySelectorAll('[data-reset-back]')) {
+  button.addEventListener('click', () => {
+    byId('password-reset-confirm').reset();
+    showPanel('login');
+    byId('auth-guest').hidden = Boolean(currentUser);
+    if (!currentUser) byId('login').elements.email.focus();
+  });
+}
+
+byId('password-reset').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const { email } = event.currentTarget.elements;
+  byId('test-reset').hidden = true;
+  byId('test-reset-link').removeAttribute('href');
+  void action(event.submitter, authStatus, async () => {
+    try {
+      const { testResetPath } = await request('/v1/auth/password-reset', 'POST',
+        { email: email.value.trim(), locale: window.smplLocale.language });
+      if (byId('password-reset').hidden) return;
+      status(authStatus, t('Если этот адрес зарегистрирован, мы отправим ссылку для сброса пароля.'));
+      if (testResetPath) {
+        byId('test-reset-link').href = testResetPath;
+        byId('test-reset').hidden = false;
+      }
+    } catch (error) {
+      throw authError(error, t('Проверьте адрес электронной почты.'));
+    }
+  });
+});
+
+function openPasswordReset(token) {
+  resetToken = token;
+  byId('auth-guest').hidden = false;
+  byId('password-reset-confirm').reset();
+  showPanel('password-reset-confirm');
+  byId('password-reset-confirm').elements.password.focus();
+}
+
+byId('test-reset-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  const token = new URLSearchParams(new URL(event.currentTarget.href).hash.slice(1)).get('reset');
+  if (token) openPasswordReset(token);
+});
+
+byId('password-reset-confirm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const { password, passwordRepeat } = Object.fromEntries(new FormData(form));
+  void action(event.submitter, authStatus, async () => {
+    if (password !== passwordRepeat) {
+      form.elements.passwordRepeat.focus();
+      throw new Error(t('Пароли не совпадают.'));
+    }
+    try {
+      await request('/v1/auth/password-reset/confirm', 'POST', { token: resetToken, password });
+    } catch (error) {
+      throw authError(error, t('Проверьте пароль и ссылку. Ссылка для сброса действует 30 минут и используется один раз.'));
+    }
+    form.reset();
+    showPanel('login');
+    await start();
+    if (currentUser) status(authStatus, t('Пароль обновлён. Вы вошли в кабинет.'));
+  });
+});
 
 byId('register').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -1817,8 +1909,18 @@ async function start() {
   }
 }
 
-const emailToken = new URLSearchParams(location.hash.slice(1)).get('token');
-if (emailToken) {
+const authFragment = new URLSearchParams(location.hash.slice(1));
+const emailToken = authFragment.get('token');
+window.addEventListener('hashchange', () => {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  if (!fragment.has('reset')) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  openPasswordReset(fragment.get('reset'));
+});
+if (authFragment.has('reset')) {
+  history.replaceState(null, '', location.pathname + location.search);
+  openPasswordReset(authFragment.get('reset'));
+} else if (emailToken) {
   // The link from the email: confirm the address, sign in, then load the cabinet as usual.
   history.replaceState(null, '', location.pathname + location.search);
   void confirmEmail(emailToken).then(start);
