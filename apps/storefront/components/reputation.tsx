@@ -11,7 +11,7 @@ export function Stars({ rating, locale }: { rating: number; locale: Locale }) {
   );
 }
 
-export function RatingLine({ summary, locale }: { summary: RatingSummary; locale: Locale }) {
+export function RatingLine({ summary, locale }: { summary: Pick<RatingSummary, 'count' | 'average'>; locale: Locale }) {
   const t = dictionary(locale);
   if (!summary.count || !summary.average) return <span className="muted">{t.noRatings}</span>;
   const average = Number(summary.average);

@@ -696,7 +696,9 @@ async function verifyPublicCatalog(fixture, firstId, secondId, firstSlug, second
   )).body;
   const firstProduct = {
     ref: publicRef, sku: 'PUBLIC-A', name: 'Опубликованный товар <Smpl>', description: '', priceMinor: '1499901', inStock: true,
-    seller: { name: 'Витрина Smpl Тест', slug: firstSlug },
+    // A new store: no orders, no reviews (T-002 seller summary on catalog cards).
+    seller: { name: 'Витрина Smpl Тест', slug: firstSlug,
+      reputation: { status: 'insufficient', level: null, ratings: { count: 0, average: null } } },
   };
   assert.deepEqual((await search({ q: 'ОПУБЛИКОВАННЫЙ' })).items, [firstProduct]);
   assert.deepEqual((await search({ q: 'ARCHIVE-A' })).items, []);

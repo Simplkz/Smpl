@@ -6,7 +6,18 @@ const base = process.env.SMPL_API_URL ?? 'http://127.0.0.1:3001';
 
 export interface Category { slug: string; name: string }
 export interface CategoryAvailability extends Category { availableCount: string }
-export interface Seller { slug: string; name: string }
+export interface Seller {
+  slug: string;
+  name: string;
+  /** Catalog cards only: the seller's reputation summary, the same figures as the reputation endpoint. */
+  reputation?: SellerSummary | null;
+}
+
+export interface SellerSummary {
+  status: 'insufficient' | 'rated';
+  level: number | null;
+  ratings: Pick<RatingSummary, 'count' | 'average'>;
+}
 
 export interface Product {
   ref: string;

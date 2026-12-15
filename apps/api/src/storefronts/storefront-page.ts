@@ -5,6 +5,14 @@ import type { ProductCategory } from '../products/product-categories';
 export interface PublicSeller {
   slug: string;
   name: string;
+  /** Catalog cards only (044): the seller's reputation summary, computed once per seller of the page. */
+  reputation?: PublicSellerSummary | null;
+}
+
+export interface PublicSellerSummary {
+  status: 'insufficient' | 'rated';
+  level: number | null;
+  ratings: { count: number; average: string | null };
 }
 
 export interface PublicProduct {

@@ -71,6 +71,23 @@ assert.doesNotMatch(byCategory.text, /noindex/);
 const search = await get(`/kk/catalog?q=${encodeURIComponent(product.sku)}`);
 assert.match(search.text, /noindex/);
 assert.ok(search.text.includes(product.ref), 'search by SKU finds the product');
+// Catalog cards show the seller's rating (T-002): stars and average, the level once rated, else "new seller".
+assert.ok(catalog.items.every((item) => !item.seller || item.seller.reputation), 'every catalog card carries the seller summary');
+const ratedCard = catalog.items.find((item) => item.seller?.reputation?.ratings.count > 0);
+assert.ok(ratedCard, 'demo data has a seller with ratings');
+for (const [locale, intl, levelText, newSeller] of [
+  ['ru', 'ru-KZ', (level) => `Уровень ${level} из 5`, 'Новый продавец'],
+  ['kk', 'kk-KZ', (level) => `${level}-деңгей, 5-тен`, 'Жаңа сатушы'],
+]) {
+  const cards = await get(`/${locale}/catalog?q=${encodeURIComponent(ratedCard.sku)}`);
+  const summary = ratedCard.seller.reputation;
+  const average = Number(summary.ratings.average).toLocaleString(intl);
+  assert.match(cards.text, /class="seller-rating"/, `${locale}: card has a rating line`);
+  assert.ok(cards.text.includes(locale === 'ru' ? `aria-label="${average} из 5"` : `aria-label="5-тен ${average}"`),
+    `${locale}: stars for ${average}`);
+  if (summary.status === 'rated' && summary.level) assert.ok(cards.text.includes(levelText(summary.level)), `${locale}: level`);
+  assert.ok(!cards.text.includes(newSeller), `${locale}: a rated seller is not "new"`);
+}
 const bad = await get('/ru/catalog?sort=unknown');
 assert.match(bad.text, /Проверьте параметры поиска/);
 

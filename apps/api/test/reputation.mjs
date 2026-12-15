@@ -271,6 +271,59 @@ try {
   await request('GET', '/v1/storefronts/shop-' + '0'.repeat(32) + '/reputation', 404);
   await request('GET', '/v1/storefronts/not-a-slug/reputation', 404);
 
+  // Catalog cards (T-002): the seller summary repeats the public reputation, for every card of the seller.
+  const cardSummary = (reputation) => ({
+    status: reputation.status, level: reputation.level,
+    ratings: { count: reputation.ratings.count, average: reputation.ratings.average },
+  });
+  const catalogCards = async (query) => (await request('GET', '/v1/catalog?' + new URLSearchParams(query), 200)).body.items;
+  const ownCards = (await catalogCards({ q: 'REP-' })).filter((item) => item.seller.slug === slug);
+  assert.equal(ownCards.length, 2);
+  for (const card of ownCards) assert.deepEqual(card.seller.reputation, cardSummary(publicReputation));
+  assert.equal(ownCards[0].seller.reputation.ratings.count, 1, 'the seller with a review');
+  assert.match(ownCards[0].seller.reputation.ratings.average, /^[1-5]\.\d$/);
+  assert.equal(ownCards[0].seller.reputation.status, 'insufficient');
+  assert.equal(ownCards[0].seller.reputation.level, null);
+  assert.deepEqual(Object.keys(ownCards[0]).sort(), ['description', 'inStock', 'name', 'priceMinor', 'ref', 'seller', 'sku'],
+    'the rest of the card is unchanged');
+  assert.deepEqual(Object.keys(ownCards[0].seller).sort(), ['name', 'reputation', 'slug']);
+
+  // A new seller: no orders, no reviews.
+  const { body: newCompany } = await request('POST', '/v1/companies', 201, {
+    cookie: other.cookie, body: { legalName: 'Reputation New Seller ' + randomUUID(), businessType: 'TOO' },
+  });
+  const newPath = '/v1/companies/' + newCompany.id;
+  await request('POST', newPath + '/verification', 201, { cookie: other.cookie, body: {} });
+  await request('PATCH', '/v1/moderation/company-verifications/' + newCompany.id, 200, {
+    ...moderatorOptions, body: { decision: 'approved' },
+  });
+  await request('POST', newPath + '/storefront/publish', 201, { cookie: other.cookie, body: {} });
+  await request('POST', newPath + '/products', 201, {
+    cookie: other.cookie, body: { sku: 'REPNEW-ONE', name: 'Товар нового продавца', priceMinor: '90000', stock: 5 },
+  });
+  const { rows: [{ storefront_slug: newSlug }] } = await fixture.query('SELECT storefront_slug FROM companies WHERE id = $1', [newCompany.id]);
+  const [newCard] = (await catalogCards({ q: 'REPNEW-ONE' })).filter((item) => item.seller.slug === newSlug);
+  const newReputation = (await request('GET', '/v1/storefronts/' + newSlug + '/reputation', 200)).body;
+  assert.deepEqual(newCard.seller.reputation, cardSummary(newReputation));
+  assert.deepEqual(newCard.seller.reputation, { status: 'insufficient', level: null, ratings: { count: 0, average: null } });
+
+  // Every seller on the first catalog pages, whatever the other suites left there, in every sort order.
+  const checked = new Set();
+  for (const sort of ['relevance', 'newest', 'price-asc']) {
+    let cursor = null;
+    for (let page = 0; page < 3; page += 1) {
+      const { body } = await request('GET', '/v1/catalog?' + new URLSearchParams({ sort, ...(cursor ? { cursor } : {}) }), 200);
+      for (const item of body.items) {
+        const expected = cardSummary((await request('GET', '/v1/storefronts/' + item.seller.slug + '/reputation', 200)).body);
+        assert.deepEqual(item.seller.reputation, expected, 'catalog summary of ' + item.seller.slug);
+        checked.add(item.seller.slug);
+      }
+      cursor = body.nextCursor;
+      if (!cursor) break;
+    }
+  }
+  assert.ok(checked.size >= 2);
+
   // A paid plan or later handling-time change does not alter recorded deadlines or the level inputs.
   await request('PUT', companyPath + '/shipping-policy', 200, { ...sellerOptions, body: { handlingDays: 10 } });
   assert.equal((await request('GET', completed.path, 200, sellerOptions)).body.shipBy, paid.shipBy);

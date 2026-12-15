@@ -1,4 +1,5 @@
-import type { Product } from '@/lib/api';
+import type { Product, SellerSummary } from '@/lib/api';
+import { RatingLine } from './reputation';
 import { dictionary, type Locale } from '@/lib/i18n';
 import { money } from '@/lib/site';
 
@@ -24,8 +25,32 @@ function ProductCard({ item, locale, heading: Heading, eager }: { item: Product;
         <span className={item.inStock ? 'availability in-stock' : 'availability'}>{item.inStock ? t.inStock : t.outOfStock}</span>
         <Heading><a href={`/${locale}/products/${item.ref}`} translate="no">{item.name}</a></Heading>
         <span className="price">{money(locale, item.priceMinor)}</span>
-        {item.seller ? <span className="seller-name" translate="no">{item.seller.name}</span> : null}
+        {item.seller ? (
+          <div className="seller-line">
+            <span className="seller-name" translate="no">{item.seller.name}</span>
+            {item.seller.reputation !== undefined
+              ? <SellerSummaryLine summary={item.seller.reputation} sellerName={item.seller.name} locale={locale} />
+              : null}
+          </div>
+        ) : null}
       </div>
     </li>
+  );
+}
+
+// Catalog cards: stars and average when buyers have rated the seller, the level once it has enough sales
+// (ADR-002), otherwise "new seller". The figures are those of the seller's reputation page.
+function SellerSummaryLine({ summary, sellerName, locale }: {
+  summary: SellerSummary | null; sellerName: string; locale: Locale;
+}) {
+  const t = dictionary(locale);
+  const level = summary?.status === 'rated' && summary.level ? summary.level : null;
+  const rated = Boolean(summary?.ratings.count && summary.ratings.average);
+  if (!summary || (!rated && !level)) return <span className="seller-rating new-seller">{t.newSeller}</span>;
+  return (
+    <span className="seller-rating" role="group" aria-label={t.sellerRatingLabel(sellerName)}>
+      {rated ? <RatingLine summary={summary.ratings} locale={locale} /> : null}
+      {level ? <span className="seller-level">{t.level(level)}</span> : null}
+    </span>
   );
 }
