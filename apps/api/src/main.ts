@@ -11,6 +11,7 @@ import { CartModule } from './cart/cart.module';
 import { CompaniesModule } from './companies/companies.module';
 import { Database, DatabaseModule } from './database';
 import { InvoicesModule } from './invoices/invoices.module';
+import { frozenPaidRoutes, LEGACY_PAID_ROUTES_ENV, legacyPaidRoutesEnabled } from './legacy-paid-routes';
 import { OrderNotificationsModule } from './notifications/order-notifications.module';
 import { AuditModule } from './audit/audit.module';
 import { BuyerOrdersModule } from './orders/buyer-orders.module';
@@ -118,10 +119,22 @@ class HealthController {
 class AppModule {}
 
 async function bootstrap() {
+  const legacyPaidRoutes = legacyPaidRoutesEnabled();
+  if (legacyPaidRoutes && process.env.NODE_ENV === 'production') {
+    // Checked before anything else, so no other setting can mask this refusal.
+    new ConsoleLogger({ json: true }).error(LEGACY_PAID_ROUTES_ENV + ' must not be enabled in production', 'Bootstrap');
+    process.exitCode = 1;
+    return;
+  }
   const app = await NestFactory.create(AppModule, {
     logger: new ConsoleLogger({ json: true }),
   });
   try {
+    if (legacyPaidRoutes) {
+      Logger.warn('Legacy paid routes are enabled for regression tests only', 'Bootstrap');
+    } else {
+      app.use(frozenPaidRoutes);
+    }
     await app.get(Database).assertRuntimeRole();
     app.enableShutdownHooks();
     await app.listen(Number(process.env.PORT ?? 3001), process.env.HOST ?? '127.0.0.1');
