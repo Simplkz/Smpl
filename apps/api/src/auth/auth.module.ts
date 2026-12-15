@@ -13,6 +13,6 @@ import { ModeratorAudit } from './moderator-audit';
   imports: [DatabaseModule],
   controllers: [AuthController],
   providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail, ModeratorMfa, ModeratorAudit],
-  exports: [AuthGuard, AuthService, ModeratorMfa, ModeratorAudit],
+  exports: [AuthGuard, AuthRateLimit, AuthService, ModeratorMfa, ModeratorAudit],
 })
 export class AuthModule {}

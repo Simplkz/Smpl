@@ -13,6 +13,7 @@ import { Database, DatabaseModule } from './database';
 import { InvoicesModule } from './invoices/invoices.module';
 import { frozenPaidRoutes, LEGACY_PAID_ROUTES_ENV, legacyPaidRoutesEnabled } from './legacy-paid-routes';
 import { OrderNotificationsModule } from './notifications/order-notifications.module';
+import { PilotIntakeModule, pilotIntakeEnabled } from './pilot/pilot-intake.module';
 import { AuditModule } from './audit/audit.module';
 import { BuyerOrdersModule } from './orders/buyer-orders.module';
 import { BuyerFavoritesModule } from './favorites/buyer-favorites.module';
@@ -51,6 +52,7 @@ const requiredMigrations = [
   '042_signup_password.sql',
   '043_password_resets.sql',
   '045_audit_action_check.sql',
+  '046_pilot_intake.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
@@ -112,6 +114,8 @@ class HealthController {
     DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
     StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule,
     OrderNotificationsModule, AuditModule,
+    // Pilot intake routes exist only when switched on (B1, after GATE 0).
+    ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
   ],
   controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],

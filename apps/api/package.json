@@ -13,7 +13,9 @@
     "test:migrations": "node test/migration-compat.mjs",
     "test:load": "node test/load.mjs",
     "test:frozen": "node test/frozen-routes.mjs",
-    "moderator": "node dist/moderator.js"
+    "test:pilot": "node test/pilot-intake.mjs",
+    "moderator": "node dist/moderator.js",
+    "pilot": "node dist/pilot.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
