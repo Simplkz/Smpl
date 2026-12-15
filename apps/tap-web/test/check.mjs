@@ -1,0 +1,132 @@
+// Checks for the TAP B2B mock-ups: comparison rules, texts in ru and kk, and that nothing
+// is sent or stored. Runs after `next build`; uses Node's built-in TypeScript type stripping.
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { assessOffer, compareOffers, offerTotals, parseTenge } from '../lib/compare.ts';
+import { offers, offersFor, requests, findRequest, demoSupplierOfferIds } from '../lib/data.ts';
+import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts';
+import { containsContacts } from '../lib/validate.ts';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// 1. Texts: the same keys in both languages, nothing empty, Kazakh is not a copy of Russian.
+const ruKeys = Object.keys(dictionaries.ru).sort();
+assert.deepEqual(Object.keys(dictionaries.kk).sort(), ruKeys, 'ru and kk must have the same keys');
+for (const lang of ['ru', 'kk']) {
+  for (const key of ruKeys) assert.ok(dictionaries[lang][key].trim(), `${lang}.${key} is empty`);
+}
+const same = ruKeys.filter((key) => dictionaries.ru[key] === dictionaries.kk[key] && !/^(appName)$/.test(key));
+assert.ok(same.length <= 3, 'Too many untranslated kk texts: ' + same.join(', '));
+for (const request of requests) {
+  for (const text of [request.title, request.note, ...request.items.flatMap((item) => [item.title, item.specs])]) {
+    assert.ok(text.ru && text.kk, `${request.id}: every request text needs ru and kk`);
+  }
+}
+
+// 2. Arithmetic: whole tiyn, VAT only for payers, delivery added only when known.
+assert.equal(parseTenge('520'), 52000);
+assert.equal(parseTenge('12 500,5'), 1250050);
+assert.equal(parseTenge('0,07'), 7);
+for (const bad of ['', '1,234', '-5', 'abc', '1.2.3']) assert.equal(parseTenge(bad), null, bad);
+const line = { itemId: 'i1', qty: 3, unit: 'pcs', unitPriceMinor: 100_00, isAnalog: false };
+assert.deepEqual(offerTotals({ lines: [line], vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: 5_00 }),
+  { netMinor: 300_00, vatMinor: 48_00, grossMinor: 348_00, deliveryMinor: 5_00, payableMinor: 353_00 });
+assert.equal(offerTotals({ lines: [line], vatStatus: 'non_payer', deliveryMode: 'to_buyer', deliveryMinor: 0 }).payableMinor, 300_00);
+assert.equal(offerTotals({ lines: [line], vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: null }).payableMinor, null);
+
+// Formatting is hand-made so build (Node) and browser render the same text.
+assert.equal(formatMoney('ru', 120_000_000), '1 200 000 ₸');
+assert.equal(formatMoney('kk', 1_250_050), '12 500,50 ₸');
+assert.equal(formatMoney('ru', 7), '0,07 ₸');
+assert.equal(formatQty('ru', 1234.5), '1 234,5');
+assert.equal(formatDate('ru', '2026-12-14T04:30:00Z', true), '14.12.2026, 09:30');
+assert.equal(formatDate('kk', '2026-12-31T20:00:00Z', true), '01.01.2027, 01:00');
+assert.equal(formatDate('ru', '2026-12-25'), '25.12.2026');
+
+// 3. Comparison rules on the demo request r101.
+const r101 = findRequest('r101');
+const ranked = compareOffers(r101.items, offersFor('r101'));
+const verdict = Object.fromEntries(ranked.map((offer) => [offer.id, offer.assessment]));
+assert.equal(verdict.o1.verdict, 'comparable');
+assert.equal(verdict.o2.verdict, 'comparable');
+assert.equal(verdict.o3.verdict, 'partial');
+assert.equal(verdict.o4.verdict, 'needs_clarification');
+assert.ok(verdict.o4.reasons.includes('delivery_unknown'));
+assert.deepEqual(ranked.filter((offer) => offer.assessment.cheapest).map((offer) => offer.id), ['o2'],
+  'Only the lowest comparable full offer is labelled');
+assert.ok(verdict.o3.payableMinor < verdict.o2.payableMinor, 'Fixture: the partial offer is cheaper on paper');
+assert.equal(verdict.o3.cheapest, false, 'A partial offer never gets the label');
+assert.ok(verdict.o2.hasAnalogs, 'Analogs are flagged');
+assert.equal(ranked.at(-1).id, 'o3', 'Partial offers are ranked after full ones');
+// Other quantity → needs clarification, no label even if cheaper.
+const fewer = assessOffer(r101.items, { ...offersFor('r101')[0].version,
+  lines: offersFor('r101')[0].version.lines.map((l) => ({ ...l, qty: l.qty - 1 })) });
+assert.equal(fewer.verdict, 'needs_clarification');
+assert.ok(fewer.reasons.includes('qty_differs'));
+// A single comparable offer is not labelled "cheapest": there is nothing to compare with.
+assert.equal(compareOffers(r101.items, [offersFor('r101')[0]])[0].assessment.cheapest, false);
+
+// 4. Visibility in the fixture: the demo supplier sees only its own offers; contacts are fictional.
+for (const id of demoSupplierOfferIds) assert.match(offers.find((offer) => offer.id === id).supplier.ru, /Альфа/);
+for (const offer of offers) {
+  assert.match(offer.contact.email, /@example\.invalid$/, 'Demo e-mails must use a reserved domain');
+  assert.match(offer.contact.phone, /^\+7 700 000 00 \d\d$/, 'Demo phones must be obviously fictional');
+}
+
+// 5. Contacts in free text are refused.
+for (const text of ['звоните +7 701 123 45 67', 'mail me a@b.kz', 'www.example.kz', 'сайт shop.kz', 'tg @supplier_kz']) {
+  assert.ok(containsContacts(text), text);
+}
+for (const text of ['Кабель ВВГнг-LS 3×2,5, 500 м', 'ГОСТ 31996-2012', 'Автомат 1P C16 4,5 кА', 'Анкер 10×100, 50 шт']) {
+  assert.equal(containsContacts(text), false, text);
+}
+
+// 6. Source: no network calls, browser storage, cookies or third-party resources.
+const sources = [];
+const walk = (dir) => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) walk(path);
+    else if (/\.(tsx?|css|mjs|html)$/.test(name)) sources.push(path);
+  }
+};
+for (const dir of ['app', 'components', 'lib', 'public']) walk(join(root, dir));
+const forbidden = [/\bfetch\s*\(/, /XMLHttpRequest/, /localStorage/, /sessionStorage/, /document\.cookie/, /sendBeacon/,
+  /next\/font\/google/, /https?:\/\/(?!localhost)/];
+for (const path of sources) {
+  const text = readFileSync(path, 'utf8');
+  for (const pattern of forbidden) assert.doesNotMatch(text, pattern, `${relative(root, path)}: ${pattern}`);
+}
+
+// 7. Built pages (if `next build` ran): both languages, policy and noindex on every page.
+const out = join(root, 'out');
+if (existsSync(out)) {
+  const pages = [];
+  const collect = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) collect(path);
+      else if (name === 'index.html' && path !== join(out, 'index.html')) pages.push(path);
+    }
+  };
+  collect(out);
+  assert.ok(pages.length >= 24, 'Expected every mock-up page in ru and kk, got ' + pages.length);
+  for (const path of pages) {
+    const html = readFileSync(path, 'utf8');
+    const lang = relative(out, path).split(/[\\/]/)[0];
+    assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
+    if (!['ru', 'kk'].includes(lang)) continue; // Next.js default 404 page
+    assert.match(html, new RegExp(`<html lang="${lang}"`), `${relative(out, path)}: lang`);
+    assert.match(html, /http-equiv="Content-Security-Policy"/, `${relative(out, path)}: CSP`);
+    assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);
+    assert.match(html, /<meta name="robots" content="noindex, nofollow"/, `${relative(out, path)}: noindex`);
+    assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
+  }
+  console.log(`Built pages checked: ${pages.length}`);
+} else {
+  console.log('Built pages: NOT CHECKED (run `npm run build` first)');
+}
+
+console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru and kk, comparison rules, no data sending or storage.`);

@@ -1,0 +1,215 @@
+'use client';
+
+import { useId, useRef, useState } from 'react';
+import { compareOffers, lineNetMinor } from '@/lib/compare.ts';
+import type { Assessment } from '@/lib/compare.ts';
+import type { DemoOffer, Lang, RequestStatus } from '@/lib/data.ts';
+import { findRequest, offersFor, units } from '@/lib/data.ts';
+import type { Key } from '@/lib/i18n.ts';
+import { formatDate, formatMoney, formatQty, translator } from '@/lib/i18n.ts';
+
+type Ranked = DemoOffer & { assessment: Assessment };
+const closeReasons = ['supplier_found', 'not_needed', 'no_fit', 'other'] as const;
+const outcomes = ['contacted', 'full', 'partial', 'not_happened', 'unknown'] as const;
+
+export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string }) {
+  const t = translator(lang);
+  const id = useId();
+  const request = findRequest(requestId);
+  const [status, setStatus] = useState<RequestStatus>(request?.status ?? 'open');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [disclosed, setDisclosed] = useState<string[]>([]);
+  const [revoked, setRevoked] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [reason, setReason] = useState<(typeof closeReasons)[number] | ''>('');
+  const [outcome, setOutcome] = useState('');
+  const [outcomeSaved, setOutcomeSaved] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  if (!request) return <p>{t('notFound')}</p>;
+
+  const ranked = compareOffers(request.items, offersFor(request.id)) as Ranked[];
+  const full = ranked.filter((offer) => offer.assessment.coverage === 'full');
+  const partial = ranked.filter((offer) => offer.assessment.coverage === 'partial');
+  const isOpen = status === 'open';
+  const toggle = (offerId: string) =>
+    setSelected((list) => (list.includes(offerId) ? list.filter((item) => item !== offerId) : [...list, offerId]));
+
+  function confirmDisclosure() {
+    setDisclosed((list) => [...new Set([...list, ...selected])]);
+    setRevoked(false);
+    setConsent(false);
+    dialog.current?.close();
+  }
+
+  const renderOffer = (offer: Ranked) => {
+    const a = offer.assessment;
+    const isSelected = selected.includes(offer.id);
+    const unit = (code: string) => units.find((item) => item.code === code)?.name[lang] ?? code;
+    return (
+      <article key={offer.id} className={'offer' + (a.cheapest ? ' is-cheapest' : '') + (isSelected ? ' is-selected' : '')}
+        aria-labelledby={`${id}-${offer.id}`}>
+        <div className="offer-head">
+          <h3 id={`${id}-${offer.id}`} style={{ margin: 0 }}>{offer.supplier[lang]}</h3>
+          <span className="muted small">{t('version')} {offer.versionNo} · {formatDate(lang, offer.submittedAt, true)}</span>
+        </div>
+        <p style={{ margin: '6px 0' }}>
+          {a.cheapest && <span className="badge badge-ok">★ {t('cheapest')}</span>}{' '}
+          <span className={'badge ' + (a.verdict === 'comparable' ? 'badge-brand' : 'badge-warn')}>{t(`verdict_${a.verdict}`)}</span>{' '}
+          {a.hasAnalogs && <span className="badge">{t('analog')}</span>}
+        </p>
+        {a.reasons.length > 0 && (
+          <p className="small muted">{a.reasons.map((code) => t(`reason_${code}` as Key)).join(', ')}</p>
+        )}
+        <div className="row" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 18px', alignItems: 'baseline' }}>
+          <span>{t('colPayable')}: <span className="payable">{a.payableMinor === null ? '—' : formatMoney(lang, a.payableMinor)}</span></span>
+          <span className="small">{t('colDelivery')}: {a.deliveryMinor === null ? t('deliveryUnknown')
+            : a.deliveryMinor === 0 ? t('deliveryIncluded') : formatMoney(lang, a.deliveryMinor)}</span>
+          <span className="small">{offer.leadTimeDays} {t('days')} · {offer.inStock ? t('inStock') : t('onOrder')}</span>
+        </div>
+        <details>
+          <summary>{t('details')}</summary>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>{t('fItemName')}</th><th className="num">{t('fQty')}</th><th className="num">{t('oPrice')}</th><th className="num">{t('colNet')}</th></tr>
+              </thead>
+              <tbody>
+                {offer.version.lines.map((line) => {
+                  const item = request.items.find((candidate) => candidate.id === line.itemId);
+                  return (
+                    <tr key={line.itemId}>
+                      <td>{item?.title[lang]}{line.isAnalog && <> <span className="badge">{t('oAnalog')}</span></>}</td>
+                      <td className="num">{formatQty(lang, line.qty)} {unit(line.unit)}</td>
+                      <td className="num">{formatMoney(lang, line.unitPriceMinor)}</td>
+                      <td className="num">{formatMoney(lang, lineNetMinor(line))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <dl className="facts small" style={{ marginTop: 10 }}>
+            <dt>{t('colNet')}</dt><dd>{formatMoney(lang, a.netMinor)}</dd>
+            <dt>{t('colVat')}</dt><dd>{offer.version.vatStatus === 'non_payer' ? t('nonPayer') : formatMoney(lang, a.vatMinor)}</dd>
+            <dt>{t('payment')}</dt><dd>{offer.paymentTerms[lang]}</dd>
+            <dt>{t('validUntil')}</dt><dd>{formatDate(lang, offer.validUntil)}</dd>
+            {offer.comment[lang] && <><dt>{t('oComment')}</dt><dd>{offer.comment[lang]}</dd></>}
+          </dl>
+        </details>
+        {isOpen && !disclosed.includes(offer.id) && (
+          <div className="actions">
+            <button type="button" className={'btn ' + (isSelected ? 'btn-primary' : 'btn-secondary')} aria-pressed={isSelected}
+              onClick={() => toggle(offer.id)}>
+              {isSelected ? '✓ ' + t('selected') : t('select')}
+            </button>
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  const shown = revoked ? [] : ranked.filter((offer) => disclosed.includes(offer.id));
+
+  return (
+    <>
+      <section className="card" aria-labelledby={`${id}-offers`}>
+        <h2 id={`${id}-offers`}>{t('offersTitle')}</h2>
+        {ranked.length === 0 ? <p>{t('offersNone')}</p> : (
+          <>
+            <p className="small muted">{t('compareNote')}</p>
+            {full.map(renderOffer)}
+            {partial.length > 0 && (
+              <>
+                <h3 className="group-title">{t('verdict_partial')}</h3>
+                {partial.map(renderOffer)}
+              </>
+            )}
+            {isOpen && (
+              <div className="actions" aria-live="polite">
+                <span className="muted">{t('selectedCount')}: <b>{selected.filter((item) => !disclosed.includes(item)).length}</b></span>
+                <button type="button" className="btn btn-primary"
+                  disabled={!selected.some((item) => !disclosed.includes(item))}
+                  onClick={() => dialog.current?.showModal()}>
+                  {t('disclose')}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      <dialog ref={dialog} aria-labelledby={`${id}-consent`} onClose={() => setConsent(false)}>
+        <h2 id={`${id}-consent`}>{t('consentTitle')}</h2>
+        <p>{t('consentText')}</p>
+        <ul>
+          {ranked.filter((offer) => selected.includes(offer.id) && !disclosed.includes(offer.id))
+            .map((offer) => <li key={offer.id}>{offer.supplier[lang]}</li>)}
+        </ul>
+        <label className="check">
+          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+          {t('consentCheck')}
+        </label>
+        <div className="actions">
+          <button type="button" className="btn btn-primary" disabled={!consent} onClick={confirmDisclosure}>{t('confirm')}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => dialog.current?.close()}>{t('cancel')}</button>
+        </div>
+      </dialog>
+
+      {(shown.length > 0 || revoked) && (
+        <section className="card" aria-labelledby={`${id}-contacts`} aria-live="polite">
+          <h2 id={`${id}-contacts`}>{t('contactsTitle')}</h2>
+          {revoked ? <p className="notice notice-info">{t('revoked')}</p> : (
+            <>
+              <p className="small muted">{t('contactsDemo')}</p>
+              <ul className="list">
+                {shown.map((offer) => (
+                  <li key={offer.id}>
+                    <b>{offer.supplier[lang]}</b>
+                    <div className="meta">
+                      <span>{offer.contact.person[lang]}</span>
+                      <span className="nowrap">{offer.contact.phone}</span>
+                      <span>{offer.contact.email}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="actions">
+                <button type="button" className="btn btn-ghost" onClick={() => setRevoked(true)}>{t('revoke')}</button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {isOpen ? (
+        <section className="card" aria-labelledby={`${id}-close`}>
+          <h2 id={`${id}-close`}>{t('closeTitle')}</h2>
+          <div className="field">
+            <label htmlFor={`${id}-reason`}>{t('closeReason')}</label>
+            <select id={`${id}-reason`} value={reason} onChange={(event) => setReason(event.target.value as typeof reason)}>
+              <option value="">—</option>
+              {closeReasons.map((code) => <option key={code} value={code}>{t(`reason_${code}`)}</option>)}
+            </select>
+          </div>
+          <button type="button" className="btn btn-secondary" disabled={!reason} onClick={() => setStatus('closed')}>{t('closeBtn')}</button>
+        </section>
+      ) : (
+        <section className="card" aria-labelledby={`${id}-outcome`}>
+          {status !== request.status && <p className="notice notice-ok" role="status">{t('closed')}</p>}
+          <fieldset>
+            <legend id={`${id}-outcome`}>{t('outcomeTitle')}</legend>
+            {outcomes.map((code) => (
+              <label key={code} className="check" style={{ marginBottom: 6 }}>
+                <input type="radio" name={`${id}-outcome`} value={code} checked={outcome === code}
+                  onChange={() => { setOutcome(code); setOutcomeSaved(false); }} />
+                {t(`outcome_${code}`)}
+              </label>
+            ))}
+          </fieldset>
+          <button type="button" className="btn btn-secondary" disabled={!outcome} onClick={() => setOutcomeSaved(true)}>{t('confirm')}</button>
+          <div aria-live="polite">{outcomeSaved && <p className="notice notice-info">{t('outcomeSaved')}</p>}</div>
+        </section>
+      )}
+    </>
+  );
+}
