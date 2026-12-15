@@ -55,6 +55,7 @@ jobs:
           npm run test:smoke
           npm run test:reputation
           npm run test:questions
+          npm run test:claims
       - name: Rehearse PostgreSQL backup and restore
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

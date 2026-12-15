@@ -12,6 +12,7 @@
     "test:smoke": "node test/smoke.mjs",
     "test:reputation": "node test/reputation.mjs",
     "test:questions": "node test/questions.mjs",
+    "test:claims": "node test/claims.mjs",
     "moderator": "node dist/moderator.js",
     "seed:demo": "node scripts/seed-demo.mjs"
   },

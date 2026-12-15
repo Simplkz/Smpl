@@ -76,6 +76,8 @@ input,select{border:1px solid #bfcadc;border-radius:8px;padding:8px 10px;min-hei
 .reputation-summary dd{margin:3px 0 0;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .seller-review{display:grid;gap:6px;padding:11px 13px;border:1px solid var(--line);border-radius:10px}
 .seller-review p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.claim-photos{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.claim-photos img{display:block;width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .seller-review details summary{cursor:pointer;font-weight:650}
 textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px solid var(--line);border-radius:8px;padding:8px}
 #active-email{overflow-wrap:anywhere}
@@ -325,6 +327,25 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <button id="more-seller-questions" class="ghost" type="button" hidden>Показать ещё</button>
       <div id="questions-status" class="status" role="status"></div>
     </section>
+    <section id="seller-claims" class="panel" aria-labelledby="seller-claims-title" hidden>
+      <div class="section-heading">
+        <div>
+          <h2 id="seller-claims-title">Претензии покупателей</h2>
+          <p id="claims-company" class="muted"></p>
+        </div>
+        <button id="refresh-claims" class="ghost" type="button">Обновить</button>
+      </div>
+      <div class="switches" role="group" aria-label="Фильтр претензий">
+        <button class="ghost" type="button" data-claim-state="active" aria-pressed="true">Открытые</button>
+        <button class="ghost" type="button" data-claim-state="closed" aria-pressed="false">Закрытые</button>
+        <button class="ghost" type="button" data-claim-state="all" aria-pressed="false">Все</button>
+      </div>
+      <p class="muted">На претензию нужно ответить за 2 рабочих дня. Без ответа покупатель может передать её модератору. В репутации учитываются только претензии, решённые модератором в пользу покупателя.</p>
+      <ul id="seller-claim-list" class="company-list"></ul>
+      <p id="seller-claims-empty" class="empty" hidden>Претензий нет.</p>
+      <button id="more-seller-claims" class="ghost" type="button" hidden>Показать ещё</button>
+      <div id="claims-status" class="status" role="status"></div>
+    </section>
     <section id="moderator-mfa" class="panel" aria-labelledby="moderator-mfa-title" hidden>
       <h2 id="moderator-mfa-title">Двухфакторная аутентификация</h2>
       <p id="moderator-mfa-status" role="status"></p>
@@ -378,6 +399,18 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
         </div>
         <div id="question-moderation-list" class="company-list"></div>
         <div id="question-moderation-status" class="status" role="status"></div>
+      </section>
+      <section id="claim-moderation" class="company-editor" aria-labelledby="claim-moderation-title">
+        <div class="section-heading">
+          <h3 id="claim-moderation-title">Претензии покупателей</h3>
+          <button type="button" id="refresh-claim-moderation" class="ghost">Обновить претензии</button>
+        </div>
+        <div class="switches" role="group" aria-label="Очередь претензий">
+          <button class="ghost" type="button" data-claim-queue="escalated" aria-pressed="true">Ждут решения</button>
+          <button class="ghost" type="button" data-claim-queue="awaiting_refund" aria-pressed="false">Возврат не записан</button>
+        </div>
+        <div id="claim-moderation-list" class="company-list"></div>
+        <div id="claim-moderation-status" class="status" role="status"></div>
       </section>
     </section>
   </div>
@@ -597,7 +630,13 @@ function renderCompanies(companies) {
     questionsButton.textContent = t('Вопросы');
     questionsButton.setAttribute('aria-controls', 'seller-questions');
     questionsButton.addEventListener('click', () => action(questionsButton, companiesStatus, () => openCompanyQuestions(company)));
-    actions.append(button, catalogButton, ordersButton, subscriptionButton, reputationButton, questionsButton);
+    const claimsButton = document.createElement('button');
+    claimsButton.type = 'button';
+    claimsButton.className = 'ghost';
+    claimsButton.textContent = t('Претензии');
+    claimsButton.setAttribute('aria-controls', 'seller-claims');
+    claimsButton.addEventListener('click', () => action(claimsButton, companiesStatus, () => openCompanyClaims(company)));
+    actions.append(button, catalogButton, ordersButton, subscriptionButton, reputationButton, questionsButton, claimsButton);
     row.append(actions);
     list.append(row);
   }
@@ -1410,11 +1449,13 @@ async function loadModeration() {
     byId('review-queue').replaceChildren();
     byId('review-moderation-list').replaceChildren();
     byId('question-moderation-list').replaceChildren();
+    byId('claim-moderation-list').replaceChildren();
   }
   if (canModerate && mfa === 'verified') {
     await loadQueue();
     await loadReviewModeration();
     await loadQuestionModeration();
+    await loadClaimModeration();
   } else if (canModerate) {
     await loadQueue();
   }
@@ -1576,6 +1617,13 @@ async function loadCompanies() {
     params.delete('questions');
     history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
     await openCompanyQuestions(company);
+    return;
+  }
+  if (company && params.get('claims') === '1') {
+    params.delete('company');
+    params.delete('claims');
+    history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+    await openCompanyClaims(company);
     return;
   }
   const order = params.get('order') ?? '';
@@ -1767,5 +1815,6 @@ void start();
 </script>
 <script src="/assets/seller-reputation.js"></script>
 <script src="/assets/seller-questions.js"></script>
+<script src="/assets/seller-claims.js"></script>
 </body>
 </html>

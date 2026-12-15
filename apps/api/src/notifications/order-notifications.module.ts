@@ -33,9 +33,10 @@ class SubscriptionNotificationJob implements OnApplicationBootstrap, OnModuleDes
 
   private tick() {
     if (this.running) return;
-    this.running = this.database.pool.query('SELECT generate_subscription_notifications()')
+    // Subscription notices and reminders before shipping and claim-response deadlines.
+    this.running = this.database.pool.query('SELECT generate_subscription_notifications(), generate_order_reminders()')
       .then(() => undefined)
-      .catch(() => this.logger.error('Subscription notification delivery failed'))
+      .catch(() => this.logger.error('Scheduled notification delivery failed'))
       .finally(() => { this.running = undefined; });
   }
 }
@@ -48,7 +49,8 @@ class OrderNotificationsService {
     return this.database.withCompanyContext(userId, '', async (client) => {
       const { rows: [{ data }] } = await client.query(
         `WITH page AS (
-           SELECT id, kind, order_id, company_id, order_status, created_at, read_at, subscription_deadline, question_id
+           SELECT id, kind, order_id, company_id, order_status, created_at, read_at, subscription_deadline, question_id,
+             claim_id
            FROM order_notifications
            WHERE $1::uuid IS NULL OR (created_at, id) < (
              SELECT created_at, id FROM order_notifications WHERE id = $1
@@ -67,6 +69,8 @@ class OrderNotificationsService {
                'companyName', (SELECT legal_name FROM companies WHERE id = visible.company_id)
              ) ELSE '{}'::jsonb END || CASE WHEN question_id IS NOT NULL THEN jsonb_build_object(
                'questionId', question_id, 'product', public.question_notification_product(question_id)
+             ) ELSE '{}'::jsonb END || CASE WHEN claim_id IS NOT NULL THEN jsonb_build_object(
+               'claimId', claim_id
              ) ELSE '{}'::jsonb END
              ORDER BY created_at DESC, id DESC) FROM visible
            ), '[]'::jsonb),

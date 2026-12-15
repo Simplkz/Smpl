@@ -250,7 +250,8 @@ try {
   assert.deepEqual(summary.metrics.cancellations, { count: 3, total: 5 });
   assert.deepEqual(summary.metrics.lateShipments, { count: 1, total: 2 });
   assert.deepEqual(summary.metrics.completion, { count: 0, total: 0 });
-  assert.equal(summary.metrics.claims.measured, false);
+  // One shipped order and no claim decided for the buyer (claims are covered in claims.mjs).
+  assert.deepEqual(summary.metrics.claims, { count: 0, total: 1, measured: true });
   assert.equal(summary.status, 'insufficient');
   assert.equal(summary.level, null);
   assert.equal(summary.handlingDays, 3);

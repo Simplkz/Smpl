@@ -87,6 +87,9 @@ export async function connect() {
   const runtime = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await fixture.connect();
   await runtime.connect();
+  // The suites share one local API and register many accounts from one address: each suite starts
+  // with fresh authentication rate-limit windows. The limits themselves are covered by the smoke test.
+  await fixture.query('DELETE FROM auth_rate_limits');
   return { fixture, runtime };
 }
 
@@ -111,4 +114,35 @@ export async function publishedSeller(fixture, seller, moderator, skus) {
     products.push({ id: product.id, ref });
   }
   return { company, path, products };
+}
+
+// Order steps against one seller company: place (buyer), confirm, invoice and record payment (seller).
+export function orderSteps(companyPath, seller) {
+  const sellerOptions = { cookie: seller.cookie };
+  async function placeOrder(account, ref) {
+    await request('POST', '/v1/cart/items', 201, { cookie: account.cookie, body: { productRef: ref, quantity: 1 } });
+    const { body: cart } = await request('GET', '/v1/cart', 200, { cookie: account.cookie });
+    const items = cart.groups.flatMap(({ items }) => items.map(({ id, quantity, priceMinor }) => ({ id, quantity, priceMinor })));
+    const response = await fetch(new URL('/v1/cart/checkout', api), {
+      method: 'POST', body: JSON.stringify({ items }),
+      headers: { Origin: origin, Cookie: account.cookie, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() },
+    });
+    assert.equal(response.status, 200);
+    const checkout = await response.json();
+    return { checkoutId: checkout.id, id: checkout.orders[0].id, path: companyPath + '/orders/' + checkout.orders[0].id };
+  }
+  const patchOrder = (order, body, expected = 200) => request('PATCH', order.path, expected, { ...sellerOptions, body });
+  async function payOrder(order) {
+    await patchOrder(order, { status: 'confirmed' });
+    await request('POST', order.path + '/invoice', 200, { ...sellerOptions, body: {} });
+    const { body: detail } = await request('GET', order.path, 200, sellerOptions);
+    await request('POST', order.path + '/payment', 200, {
+      ...sellerOptions, body: {
+        reference: 'PAY-' + randomUUID().slice(0, 8).toUpperCase(), amountMinor: detail.totalMinor,
+        receivedOn: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Oral' }),
+      },
+    });
+    return detail.totalMinor;
+  }
+  return { placeOrder, patchOrder, payOrder };
 }

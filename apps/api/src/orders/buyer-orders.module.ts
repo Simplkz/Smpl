@@ -9,6 +9,7 @@ import { renderPublicPage } from '../storefronts/storefront-page';
 import { readDate, readOrderStatusFilter } from './order-status';
 
 const buyerOrdersScript = readFileSync(join(__dirname, '../../../web/buyer-orders.js'), 'utf8');
+const orderClaimsScript = readFileSync(join(__dirname, '../../../web/order-claims.js'), 'utf8');
 
 @Controller()
 class BuyerOrdersPageController {
@@ -18,13 +19,21 @@ class BuyerOrdersPageController {
   @Header('Referrer-Policy', 'no-referrer')
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('X-Robots-Tag', 'noindex, nofollow')
-  @Header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+  @Header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   page(@Param('id') id?: string) {
     return renderPublicPage(id ? 'Заказ' : 'Мои заказы',
       '<section id="buyer-orders" aria-label="Заказы покупателя">' +
       '<p id="buyer-orders-status" role="status">Загружаем заказы…</p><div id="buyer-orders-content"></div>' +
-      '</section><script src="/assets/buyer-orders.js" defer></script>',
+      '</section><script src="/assets/order-claims.js" defer></script><script src="/assets/buyer-orders.js" defer></script>',
     { currentPage: id ? undefined : '/orders' });
+  }
+
+  @Get('assets/order-claims.js')
+  @Header('Content-Type', 'text/javascript; charset=utf-8')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cache-Control', 'no-store')
+  claimsScript() {
+    return orderClaimsScript;
   }
 
   @Get('assets/buyer-orders.js')

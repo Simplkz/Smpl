@@ -248,6 +248,7 @@
     if (order.waybillNumber) links.append(waybillLink(order));
     if (links.childElementCount) details.append(links);
     content.replaceChildren(link(t('К моим заказам'), listUrl(listParams())), details);
+    if (['paid', 'shipped', 'completed'].includes(order.status)) void window.smplOrderClaims?.render(order, details);
     if (order.status === 'completed') void loadReviews(order, details);
   }
 

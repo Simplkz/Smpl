@@ -26,6 +26,12 @@
     question_asked: t('Новый вопрос о товаре'),
     question_answered: t('Продавец ответил на ваш вопрос'),
   };
+  const claimNotices = {
+    claim_opened: t('Покупатель открыл претензию'),
+    claim_escalated: t('Покупатель передал претензию модератору'),
+    claim_due: t('Завтра истекает срок ответа на претензию'),
+    claim_response: t('Продавец ответил на претензию'),
+  };
   const dateFormat = window.smplLocale.dates('Asia/Oral');
   const { numberFormat: countFormat } = window.smplLocale;
   let countVersion = 0;
@@ -89,13 +95,19 @@
     const entry = element('article', '', 'cart-group notification-entry');
     entry.dataset.unread = String(!item.readAt);
     const summary = element('div');
-    const seller = item.kind === 'new_order' || item.kind === 'return_requested';
+    const claim = item.claimId ? (claimNotices[item.kind] ?? (item.companyId ? t('Претензия закрыта') : t('По претензии принято решение'))) : null;
+    const seller = item.kind === 'new_order' || item.kind === 'return_requested' || item.kind === 'ship_due';
     const subscription = subscriptionNotices[item.kind];
     const question = questionNotices[item.kind];
-    const title = question ?? subscription?.title ?? returnNotices[item.kind] ?? (seller ? t('Новый заказ') : t('Статус заказа изменён'));
+    const title = claim ?? question ?? subscription?.title ?? returnNotices[item.kind]
+      ?? (item.kind === 'ship_due' ? t('Завтра истекает срок отправки заказа') : seller ? t('Новый заказ') : t('Статус заказа изменён'));
     const link = element('a', question ? item.product?.name ?? t('Товар')
       : subscription ? item.companyName ?? t('Подписка компании') : t('Заказ ') + item.orderId.slice(0, 8));
-    if (question) {
+    if (claim) {
+      link.href = item.companyId
+        ? '/?' + new URLSearchParams({ company: item.companyId, claims: '1' })
+        : '/orders/' + encodeURIComponent(item.orderId) + '#order-claim';
+    } else if (question) {
       link.translate = false;
       link.href = item.kind === 'question_asked'
         ? '/?' + new URLSearchParams({ company: item.companyId, questions: '1' })
@@ -115,7 +127,7 @@
       const deadline = element('time', dateFormat.format(new Date(item.subscriptionDeadline)));
       deadline.dateTime = item.subscriptionDeadline;
       info.append(' · ' + subscription.deadlineLabel + ' ', deadline);
-    } else if (!seller && statuses[item.orderStatus]) {
+    } else if (!seller && !claim && statuses[item.orderStatus]) {
       info.append(' · ' + statuses[item.orderStatus]);
     }
     summary.append(element('h2', title), info, time);

@@ -146,6 +146,16 @@ const questionSets = [
     ['На какой рост рассчитан велосипед?', null],
   ],
 ];
+const claimSets = [
+  [{ reason: 'incomplete', text: 'В коробке не хватает комплектующих, которые указаны в описании.' }],
+  [],
+  [
+    { reason: 'damaged', text: 'Товар пришёл с трещиной на корпусе, коробка была сильно помята.',
+      response: { offer: 'decline', text: 'Товар отправлен целым, повреждение могло случиться при доставке курьером.' } },
+    { reason: 'not_as_described', text: 'Полученный товар отличается от описания: другая модель.',
+      response: { offer: 'return', text: 'Извините за ошибку, оформили возврат.' } },
+  ],
+];
 const replies = ['Спасибо за отзыв! Рады, что всё понравилось.', 'Спасибо! Учтём замечание по упаковке.', 'Благодарим за покупку, ждём вас снова.'];
 
 const fixture = new pg.Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
@@ -191,6 +201,7 @@ try {
     }
 
     const completedIds = [];
+    const completedOrders = [];
     for (let index = 0; index < store.orders + store.cancelled; index++) {
       const buyer = buyers[(index + storeIndex) % buyers.length];
       const ref = refs[index % refs.length];
@@ -212,6 +223,7 @@ try {
       await request('PATCH', path, 200, { ...options, body: { status: 'shipped', deliveryMethod: 'Курьер по Актобе', trackingNumber: null } });
       await request('POST', '/v1/cart/checkouts/' + checkout.id + '/orders/' + order.id + '/receipt', 200, { cookie: buyer.cookie, body: {} });
       completedIds.push(order.id);
+      completedOrders.push({ id: order.id, buyer });
       if (index % 3 === 2) continue;
       const [rating, text] = reviewTexts[reviewIndex++ % reviewTexts.length];
       const { body: reviews } = await request('POST', '/v1/buyer/orders/' + order.id + '/reviews', 201, { cookie: buyer.cookie, body: { productRef: ref, rating, text } });
@@ -227,6 +239,17 @@ try {
         { cookie: asker.cookie, body: { text: questionText } });
       if (answerText) {
         await request('PUT', base + '/questions/' + question.id + '/answer', 200, { ...options, body: { text: answerText } });
+      }
+    }
+    // Claims on the latest orders: one waiting for the seller, one declined and escalated, one accepted.
+    for (const [offset, { reason, text, response }] of claimSets[storeIndex].entries()) {
+      const { id, buyer } = completedOrders[completedOrders.length - 1 - offset];
+      const claimPath = '/v1/buyer/orders/' + id + '/claim';
+      const { body: claim } = await request('POST', claimPath, 201, { cookie: buyer.cookie, body: { reason, text } });
+      if (!response) continue;
+      await request('PUT', base + '/claims/' + claim.id + '/response', 200, { ...options, body: response });
+      if (response.offer === 'decline') {
+        await request('POST', claimPath + '/escalate', 200, { cookie: buyer.cookie, body: { note: 'Прошу проверить фото упаковки.' } });
       }
     }
     // Spread the history over the last two months so the mature cohort (older than 30 days) exists.

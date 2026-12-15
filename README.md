@@ -212,6 +212,22 @@ API `GET /v1/catalog` принимает `q` (до 100 символов), `minPr
 | `PUT /v1/companies/{id}/questions/{questionId}/answer` `{ text }` | участник компании | Ответить или исправить ответ |
 | `GET /v1/moderation/questions`, `PATCH /v1/moderation/questions/{questionId}` `{ decision, reason }` | модератор со вторым фактором | Очередь жалоб и решения `hide` / `keep` / `restore` |
 
+### Защита покупателя
+
+Претензия по отгруженному или просроченному заказу, ответ продавца, передача модератору и решение. Подробности — в разделе M3 [дорожной карты](docs/marketplace-roadmap.md). Проверка: `npm run test:claims`.
+
+| Запрос | Кто | Назначение |
+|---|---|---|
+| `GET /v1/buyer/orders/{id}/claim` | покупатель | Претензия по заказу и до какого срока её можно открыть |
+| `POST /v1/buyer/orders/{id}/claim` `{ reason, text }` | покупатель | Открыть претензию: `not_received`, `not_as_described`, `damaged`, `incomplete`; 10–2000 символов без контактов |
+| `POST /v1/buyer/orders/{id}/claim/photos` (multipart `photo`) | покупатель | Фото к претензии, до 3, без метаданных |
+| `POST /v1/buyer/orders/{id}/claim/escalate` `{ note? }` | покупатель | Передать модератору после отказа или срока ответа |
+| `POST /v1/buyer/orders/{id}/claim/withdraw` | покупатель | Отозвать претензию |
+| `GET /v1/claims/{claimId}/photos/{photoId}` | покупатель, участник компании | Фото претензии |
+| `GET /v1/companies/{id}/claims?state=active\|closed\|all&before=` | участник компании | Претензии к компании |
+| `PUT /v1/companies/{id}/claims/{claimId}/response` `{ offer, text }` | владелец компании | `return` — принять возврат, `decline` — отклонить с объяснением |
+| `GET /v1/moderation/claims?state=escalated\|awaiting_refund`, `PATCH /v1/moderation/claims/{claimId}` `{ decision, reason }` | модератор со вторым фактором | Решение `buyer` / `seller`; очередь незаписанных возвратов |
+
 ### Демо-данные
 
 `npm run seed:demo` при запущенном локальном API заполняет локальную базу тремя синтетическими магазинами Актобе: товары с картинками, оплаченные и завершённые заказы, отзывы, ответы и вопросы. Скрипт отказывается работать с нелокальным адресом API или базы. Пароли демо-аккаунтов записываются в файл из `SMPL_DEMO_ACCOUNTS_FILE` (по умолчанию во временную папку), а не в репозиторий.
