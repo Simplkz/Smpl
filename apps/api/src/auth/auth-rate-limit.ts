@@ -11,7 +11,7 @@ export class AuthRateLimit {
 
   constructor(private readonly database: Database) {}
 
-  async check(action: 'register' | 'verify' | 'login' | 'moderator-mfa', ip: string, maxIp: number, email?: string, maxEmail?: number) {
+  async check(action: 'register' | 'verify' | 'login' | 'moderator-mfa' | 'reset' | 'reset-confirm', ip: string, maxIp: number, email?: string, maxEmail?: number) {
     const key = (kind: string, value: string) => createHash('sha256')
       .update(`${action}:${kind}:${value}`).digest('hex');
     const limits = new Map([[key('ip', ip), maxIp]]);
@@ -53,6 +53,12 @@ export class AuthRateLimit {
         `DELETE FROM email_verifications WHERE token_hash IN (
            SELECT token_hash FROM email_verifications WHERE expires_at <= now()
            ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+         )`,
+      );
+      await this.database.pool.query(
+        `DELETE FROM password_resets WHERE token_hash IN (
+           SELECT token_hash FROM password_resets WHERE expires_at <= now()
+           ORDER BY expires_at LIMIT 1000
          )`,
       );
       await this.database.pool.query(

@@ -45,6 +45,8 @@ const requiredMigrations = [
   '035_seller_report_refunds.sql',
   '036_moderator_mfa.sql',
   '037_moderator_audit.sql',
+  '042_signup_password.sql',
+  '043_password_resets.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');

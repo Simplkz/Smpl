@@ -168,6 +168,7 @@ export class ModeratorMfa {
   }
 
   private async lockFactor(client: PoolClient, auth: AuthSession) {
+    await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [auth.userId]);
     const role = await client.query('SELECT user_id FROM platform_moderators');
     if (!role.rowCount) throw new ForbiddenException('Moderator access is required');
     const { rows: [factor] } = await client.query<Factor>(
