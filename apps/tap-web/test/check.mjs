@@ -8,6 +8,7 @@ import { assessOffer, compareOffers, offerTotals, parseTenge } from '../lib/comp
 import { offers, offersFor, requests, findRequest, demoSupplierOfferIds } from '../lib/data.ts';
 import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts';
 import { containsContacts } from '../lib/validate.ts';
+import { categoryPages, faq, guides } from '../lib/content.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -24,6 +25,19 @@ for (const request of requests) {
     assert.ok(text.ru && text.kk, `${request.id}: every request text needs ru and kk`);
   }
 }
+
+// Public content (FAQ, guides, category pages): every text in both languages and translated.
+const contentTexts = [
+  ...faq.flatMap((item) => [item.q, item.a]),
+  ...guides.flatMap((guide) => [guide.title, guide.summary, ...guide.sections.flatMap((s) => [s.heading, s.body])]),
+  ...categoryPages.flatMap((page) => [page.intro, ...page.typical, ...page.specify]),
+];
+for (const text of contentTexts) {
+  assert.ok(text.ru?.trim() && text.kk?.trim(), 'Every public text needs ru and kk: ' + JSON.stringify(text));
+  assert.notEqual(text.ru, text.kk, 'Kazakh text is a copy of Russian: ' + text.ru);
+  assert.equal(containsContacts(text.ru) || containsContacts(text.kk), false, 'No contacts in public texts: ' + text.ru);
+}
+assert.deepEqual(categoryPages.map((page) => page.code).sort(), ['electrical', 'fasteners', 'tools'], 'A page per pilot category');
 
 // 2. Arithmetic: whole tiyn, VAT only for payers, delivery added only when known.
 assert.equal(parseTenge('520'), 52000);
@@ -112,7 +126,19 @@ if (existsSync(out)) {
     }
   };
   collect(out);
-  assert.ok(pages.length >= 24, 'Expected every mock-up page in ru and kk, got ' + pages.length);
+  assert.ok(pages.length >= 38, 'Expected every mock-up page in ru and kk, got ' + pages.length);
+  for (const lang of ['ru', 'kk']) {
+    for (const path of ['guides', ...guides.map((g) => 'guides/' + g.slug), ...categoryPages.map((p) => 'categories/' + p.code)]) {
+      assert.ok(existsSync(join(out, lang, path, 'index.html')), `${lang}/${path} is built`);
+    }
+    // Public pages show only totals: no request titles, buyers or budgets.
+    for (const path of ['', 'guides', ...categoryPages.map((p) => 'categories/' + p.code)]) {
+      const html = readFileSync(join(out, lang, path, 'index.html'), 'utf8');
+      for (const request of requests) {
+        assert.ok(!html.includes(request.title[lang]), `${lang}/${path}: request title ${request.id} on a public page`);
+      }
+    }
+  }
   for (const path of pages) {
     const html = readFileSync(path, 'utf8');
     const lang = relative(out, path).split(/[\\/]/)[0];

@@ -138,3 +138,29 @@ dialog::backdrop { background: rgb(20 24 31 / .45); }
 .steps li { counter-increment: step; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px 12px 52px; position: relative; }
 .steps li::before { content: counter(step); position: absolute; left: 14px; top: 12px; width: 26px; height: 26px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
 @media (min-width: 860px) { .steps { grid-template-columns: repeat(3, 1fr); } }
+
+/* Public pages: home sections, guides, categories, footer site map. */
+.eyebrow { text-transform: uppercase; letter-spacing: .06em; font-size: .8rem; font-weight: 700; color: var(--brand); margin-bottom: .5em; }
+.note { border-left: 3px solid var(--brand); padding: 2px 0 2px 12px; color: var(--muted); max-width: 44em; }
+.hero-grid { display: grid; gap: 16px; align-items: start; }
+.hero-grid > * { min-width: 0; }
+@media (min-width: 900px) { .hero-grid { grid-template-columns: minmax(0, 1fr) 320px; } .free-box { margin-top: 40px; } }
+.free-box { border-color: #c4d3f5; background: var(--brand-soft); }
+.section { margin-top: 32px; }
+.value-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.value-grid li { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.value-grid li > :last-child { margin-bottom: 0; }
+@media (min-width: 760px) { .value-grid { grid-template-columns: repeat(3, 1fr); } }
+.faq details { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 16px; }
+.faq details + details { margin-top: 8px; }
+.faq summary { cursor: pointer; font-weight: 600; padding: 12px 0; min-height: 44px; }
+.faq details p { margin-top: 0; }
+.article { max-width: 760px; }
+.article section h2 { margin-top: 1.2em; }
+.article section.card h2 { margin-top: 0; }
+.article ul { padding-left: 1.2em; margin: 0; }
+.footer-cols { display: grid; gap: 16px; margin-bottom: 16px; }
+.footer-cols h2 { font-size: .95rem; color: var(--ink); }
+.footer-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.footer-cols a { color: var(--muted); }
+@media (min-width: 760px) { .footer-cols { grid-template-columns: repeat(3, 1fr); } }

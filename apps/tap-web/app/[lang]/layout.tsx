@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import '../globals.css';
-import { langs } from '@/lib/data.ts';
+import { categories, langs } from '@/lib/data.ts';
+import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { Nav, LangSwitch } from '@/components/Nav.tsx';
 
@@ -36,13 +37,45 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <a className="logo" href={href(lang)}>TAP <span>B2B</span></a>
-            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier') }} />
+            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides') }} />
             <LangSwitch lang={lang} label={t('langLabel')} />
           </div>
         </header>
         <main id="main" className="wrap" tabIndex={-1}>{children}</main>
         <footer className="site-footer">
           <div className="wrap">
+            <nav className="footer-cols" aria-label={t('footPlatform')}>
+              <div>
+                <h2>{t('footBuyers')}</h2>
+                <ul>
+                  <li><a href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a></li>
+                  <li><a href={href(lang, 'buyer')}>{t('buyerTitle')}</a></li>
+                  {guides.filter((g) => g.audience === 'buyer').map((g) => (
+                    <li key={g.slug}><a href={href(lang, `guides/${g.slug}`)}>{g.title[lang]}</a></li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h2>{t('footSuppliers')}</h2>
+                <ul>
+                  <li><a href={href(lang, 'supplier')}>{t('supplierTitle')}</a></li>
+                  <li><a href={href(lang, 'supplier/offers')}>{t('myOffersTitle')}</a></li>
+                  {guides.filter((g) => g.audience === 'supplier').map((g) => (
+                    <li key={g.slug}><a href={href(lang, `guides/${g.slug}`)}>{g.title[lang]}</a></li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h2>{t('footPlatform')}</h2>
+                <ul>
+                  <li><a href={href(lang) + '#faq'}>{t('faqTitle')}</a></li>
+                  <li><a href={href(lang, 'guides')}>{t('navGuides')}</a></li>
+                  {categoryPages.map((page) => (
+                    <li key={page.code}><a href={href(lang, `categories/${page.code}`)}>{categories.find((c) => c.code === page.code)?.name[lang]}</a></li>
+                  ))}
+                </ul>
+              </div>
+            </nav>
             <p>{t('footer')}</p>
             <p>
               <button type="button" className="btn btn-ghost" disabled aria-describedby="help-note">{t('help')}</button>{' '}
