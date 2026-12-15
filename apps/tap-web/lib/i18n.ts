@@ -527,7 +527,270 @@ const kk: Record<Key, string> = {
   logout: 'Шығу',
 };
 
-export const dictionaries: Record<Lang, Record<Key, string>> = { ru, kk };
+// English: for foreign suppliers and partners. Translated by AI; review before real users.
+const en: Record<Key, string> = {
+  appName: 'TAP B2B',
+  demoBanner: 'Mock-up with fictional data. Nothing is sent or saved.',
+  skip: 'Skip to content',
+  navHome: 'Home',
+  navBuyer: 'For buyers',
+  navSupplier: 'For suppliers',
+  langLabel: 'Language',
+  help: 'Get help',
+  helpNote: 'Contact with the operator opens after GATE 0.',
+  footer: 'TAP B2B is a free request-for-quotation platform. It takes no part in payment, delivery or contracts.',
+
+  homeTitle: 'Business purchasing in Aktobe — without calling around',
+  homeLead: 'A buyer posts a request, suppliers send quotes, and the buyer compares them and decides who gets their contacts. Free for both sides.',
+  ctaBuyer: 'Create a request',
+  ctaSupplier: 'Find requests',
+  howTitle: 'How it works',
+  step1: 'Request: what you need, how much and by when. The buyer’s contacts stay hidden.',
+  step2: 'Quotes: suppliers state price, stock, lead time and delivery. They cannot see other quotes.',
+  step3: 'Compare and choose: the buyer sees the total payable and decides whom to share contacts with.',
+  notPlatform: 'Payment, delivery and documents are handled directly between companies, outside the platform.',
+
+  buyerTitle: 'My purchases',
+  buyerCompany: 'Company: “Demo Buyer” (fictional)',
+  newRequest: 'Create a request',
+  colNumber: 'No.',
+  colTitle: 'Request',
+  colStatus: 'Status',
+  colOffers: 'Quotes',
+  colDue: 'Quotes until',
+  open: 'Open',
+  noRequests: 'No requests yet.',
+  status_draft: 'Draft',
+  status_open: 'Open',
+  status_closed: 'Closed',
+  status_cancelled: 'Cancelled',
+  status_expired: 'Expired',
+  statOpen: 'Open requests',
+  statOffers: 'Quotes received',
+  statTwoPlus: 'Requests with 2+ quotes',
+
+  newTitle: 'New request',
+  fTitle: 'What do you need to buy',
+  fTitleHint: 'Briefly, for example: “Cable and breakers for the workshop”.',
+  fCategory: 'Category',
+  fCity: 'City',
+  fItems: 'Items',
+  fItemName: 'Name and specifications',
+  fQty: 'Quantity',
+  fUnit: 'Unit',
+  fAnalogs: 'Equivalents accepted',
+  addItem: 'Add an item',
+  removeItem: 'Remove item',
+  fNeededBy: 'Needed by',
+  fDue: 'Accept quotes until',
+  fDelivery: 'Delivery',
+  delivery_to_buyer: 'Delivery to the buyer',
+  delivery_pickup: 'Pickup',
+  fVat: 'A VAT invoice from the supplier is required',
+  fBudget: 'Budget estimate, ₸ (optional)',
+  fBudgetVisible: 'Show the budget to suppliers',
+  fNote: 'Additional requirements',
+  fNoteHint: 'No phone numbers, e-mails or links: contacts open only after your choice.',
+  publish: 'Publish the request',
+  saveDraft: 'Save draft',
+  errRequired: 'Fill in this field.',
+  errQty: 'Enter a quantity greater than zero.',
+  errDate: 'The quote deadline must be before the delivery date.',
+  errContacts: 'Remove the phone number, e-mail or link from the text.',
+  errBudget: 'Enter an amount in tenge, for example 150000.',
+  errSummary: 'Check the fields marked below.',
+  demoPublished: 'Mock-up: the request was not sent. In the working version it goes to review, then to the suppliers of its category.',
+  demoDraft: 'Mock-up: the draft was not saved.',
+
+  requestBack: '← Back to my purchases',
+  requestInfo: 'Terms',
+  published: 'Published',
+  neededBy: 'Needed by',
+  dueAt: 'Quotes accepted until',
+  budget: 'Budget',
+  budgetHidden: 'hidden from suppliers',
+  budgetShown: 'visible to suppliers',
+  vatNeeded: 'VAT invoice required',
+  yes: 'yes',
+  no: 'no',
+  analogsOk: 'equivalents accepted',
+  offersTitle: 'Quotes and comparison',
+  offersNone: 'No quotes yet.',
+  compareNote: 'Total payable = price with VAT + delivery. Only a complete quote with the same items, quantities and a known delivery cost to you can be marked “Lowest comparable cost”.',
+  colSupplier: 'Supplier',
+  colNet: 'Excl. VAT',
+  colVat: 'VAT',
+  colDelivery: 'Delivery',
+  colPayable: 'Total payable',
+  colTerms: 'Lead time and stock',
+  colVerdict: 'Assessment',
+  verdict_comparable: 'Comparable',
+  verdict_needs_clarification: 'Needs clarification',
+  verdict_partial: 'Partial quote',
+  cheapest: 'Lowest comparable cost',
+  analog: 'Includes equivalents',
+  reason_missing_items: 'not all items',
+  reason_unit_differs: 'different unit',
+  reason_qty_differs: 'different quantity',
+  reason_pickup: 'pickup instead of delivery',
+  reason_delivery_unknown: 'delivery not priced',
+  deliveryUnknown: 'to be confirmed',
+  deliveryIncluded: 'included',
+  nonPayer: 'not a VAT payer',
+  days: 'days',
+  inStock: 'in stock',
+  onOrder: 'on order',
+  version: 'version',
+  validUntil: 'valid until',
+  payment: 'Payment (outside the platform)',
+  details: 'Details',
+  select: 'Select',
+  selected: 'Selected',
+  unselect: 'Undo selection',
+  selectedCount: 'Suppliers selected',
+  disclose: 'Select and exchange contacts',
+  consentTitle: 'Contact exchange',
+  consentText: 'The selected suppliers will see your company name, contact person and phone. You will see their contacts. The action is logged; you can withdraw consent later, which stops further disclosure.',
+  consentCheck: 'I agree to share our contacts with the selected suppliers',
+  confirm: 'Confirm',
+  cancel: 'Cancel',
+  contactsTitle: 'Contacts of the selected suppliers',
+  contactsDemo: 'Fictional contacts, for the mock-up only.',
+  revoke: 'Withdraw consent',
+  revoked: 'Consent withdrawn: further disclosure of contacts has stopped.',
+  closeTitle: 'Close the request',
+  closeReason: 'Reason for closing',
+  reason_supplier_found: 'Supplier found',
+  reason_not_needed: 'Purchase no longer needed',
+  reason_no_fit: 'No suitable quotes',
+  reason_other: 'Other',
+  closeBtn: 'Close the request',
+  closed: 'Mock-up: the request is closed. New quotes are not accepted.',
+  outcomeTitle: 'How did the purchase end? (optional)',
+  outcome_contacted: 'Contacted a supplier',
+  outcome_full: 'Bought everything',
+  outcome_partial: 'Bought part of it',
+  outcome_not_happened: 'The purchase did not happen',
+  outcome_unknown: 'Not known yet',
+  outcomeSaved: 'Mock-up: the answer was not saved. In the working version it is used only for platform statistics.',
+  notFound: 'Request not found.',
+
+  supplierTitle: 'Matching requests',
+  supplierCompany: 'Company: Supplier “Alfa” (fictional)',
+  supplierCats: 'Your categories: electrical, fasteners',
+  filterCategory: 'Category',
+  filterAll: 'All categories',
+  buyer: 'Buyer',
+  buyerHidden: 'Hidden until contacts are exchanged',
+  myOfferSent: 'Your quote has been sent',
+  answer: 'Respond',
+  viewMyOffer: 'My quote',
+  myOffersTitle: 'My quotes',
+  myOffersNote: 'Only your quotes are shown here. You cannot see other suppliers’ quotes.',
+  colRequest: 'Request',
+  colSent: 'Sent',
+  noFeed: 'No open requests in this category.',
+
+  offerTitle: 'Your quote',
+  offerVersionNote: 'Each submission is a new version that cannot be changed. The buyer sees the latest one.',
+  oPrice: 'Unit price excl. VAT, ₸',
+  oQty: 'Quantity',
+  oSkip: 'I do not quote this item',
+  oAnalog: 'Equivalent',
+  oVat: 'VAT status',
+  vat_payer: 'VAT payer',
+  vat_non_payer: 'Not a VAT payer',
+  oDelivery: 'Delivery',
+  oDeliveryCost: 'Delivery cost, ₸',
+  oDeliveryUnknown: 'Cost not known yet',
+  oLead: 'Lead time, days',
+  oStock: 'Everything in stock',
+  oValid: 'Quote valid until',
+  oPayment: 'Payment terms (payment outside the platform)',
+  oComment: 'Comment',
+  oTotals: 'Calculated total',
+  submitOffer: 'Send the quote',
+  resubmit: 'Send a new version',
+  errPrice: 'Enter a price in tenge, for example 520 or 520.50.',
+  errNoLines: 'Quote at least one item.',
+  demoSent: 'Mock-up: version {n} was not sent. In the working version the buyer gets a notification.',
+  versions: 'Versions',
+  partialHint: 'A quote that does not cover all items is shown to the buyer as partial.',
+
+  navGuides: 'Guides',
+  eyebrow: 'Free request-for-quotation platform · Aktobe',
+  homeNote: 'You can see how requests and comparison work without signing up. During the pilot the operator connects companies.',
+  freeTitle: 'Free for suppliers',
+  freeText: 'No plans or commission. Buyer requests in your categories, price and terms in one form. Contacts open only with the buyer’s consent.',
+  freeCta: 'See requests',
+  activityTitle: 'Platform activity',
+  activityNote: 'Mock-up figures based on fictional data.',
+  actOpen: 'open requests',
+  actOffers: 'quotes received',
+  actCategories: 'pilot categories',
+  valBuyerTitle: 'Find suppliers',
+  valBuyerText: 'One request instead of a round of calls: suppliers in the right categories send quotes.',
+  valSupplierTitle: 'Receive requests',
+  valSupplierText: 'Answer real needs of Aktobe companies without cold calls or paid listings.',
+  valCompareTitle: 'Compare fairly',
+  valCompareText: 'Total payable with VAT and delivery; partial and incomplete quotes are marked.',
+  categoriesTitle: 'Pilot categories',
+  catTypical: 'Typical requests',
+  catSpecify: 'What to include in a request',
+  catCta: 'Create a request',
+  backHome: '← Home',
+  faqTitle: 'Questions and answers',
+  guidesTitle: 'Guides for buyers and suppliers',
+  guidesLead: 'Short practical advice on purchasing and answering requests.',
+  guidesAll: 'All guides',
+  guideRead: 'Read',
+  guideForBuyer: 'For buyers',
+  guideForSupplier: 'For suppliers',
+  guidesBack: '← All guides',
+  footBuyers: 'For buyers',
+  footSuppliers: 'For suppliers',
+  footPlatform: 'Platform',
+  freeCheck1: 'No plans, subscriptions or commission',
+  freeCheck2: 'Requests only in your categories',
+  freeCheck3: 'Contacts only with the buyer’s consent',
+  valuesTitle: 'Why TAP B2B',
+  valuesLead: 'One platform for both sides of a purchase — no intermediaries, no paid listings.',
+  howLead: 'Three steps from a need to a chosen supplier.',
+  faqLead: 'A short overview of how the platform works.',
+  ctaTitle: 'Need to buy for your company?',
+  ctaText: 'Describe the need once — quotes come from Aktobe suppliers.',
+  footTagline: 'Free request-for-quotation platform for Aktobe businesses.',
+  menuOpen: 'Menu',
+  menuClose: 'Close',
+  loginNav: 'Sign in',
+  loginTitle: 'Sign in to your account',
+  loginLead: 'One sign-in for buyers and suppliers. Choose an account and enter your e-mail and password.',
+  loginRole: 'Account',
+  roleBuyer: 'Buyer',
+  roleSupplier: 'Supplier',
+  roleBuyerHint: 'Requests, quotes and comparison',
+  roleSupplierHint: 'Matching requests and your quotes',
+  fEmail: 'E-mail',
+  fPassword: 'Password',
+  showPassword: 'Show password',
+  hidePassword: 'Hide password',
+  forgot: 'Forgot your password?',
+  errEmail: 'Check the e-mail address.',
+  loginDemo: 'Mock-up: no sign-in happens, the e-mail and password were not sent anywhere. Opening the demo account…',
+  noAccount: 'No access?',
+  noAccountText: 'During the pilot the operator connects companies. Self sign-up opens after the pilot.',
+  resetTitle: 'Reset your password',
+  resetLead: 'Enter the e-mail your account uses. We will send a link to set a new password.',
+  resetSubmit: 'Get a link',
+  resetDemo: 'If the address is connected, the link arrives within a few minutes. Mock-up: no e-mail is sent.',
+  resetBack: '← Back to sign-in',
+  cabBuyer: 'Buyer account',
+  cabSupplier: 'Supplier account',
+  switchCabinet: 'Switch account',
+  logout: 'Sign out',
+};
+
+export const dictionaries: Record<Lang, Record<Key, string>> = { ru, kk, en };
 
 export function translator(lang: Lang) {
   const dictionary = dictionaries[lang];
@@ -535,32 +798,38 @@ export function translator(lang: Lang) {
     dictionary[key].replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? ''));
 }
 
-export const isLang = (value: string): value is Lang => value === 'ru' || value === 'kk';
+export const isLang = (value: string): value is Lang => value === 'ru' || value === 'kk' || value === 'en';
 
 // Numbers and dates are formatted by hand, not with Intl: the page is rendered in Node at build time
 // and again in the browser, and their ICU data differ (separators, kk-KZ patterns), which breaks hydration.
-// ru and kk both write "1 200 000,50" and "25.12.2026, 17:00".
-const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// ru and kk write "1 200 000,50" and "25.12.2026, 17:00"; en writes "1,200,000.50" and "25 Dec 2026, 17:00".
+const marks = (lang: Lang) => (lang === 'en' ? { group: ',', decimal: '.' } : { group: ' ', decimal: ',' });
+const group = (digits: string, separator: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
 
-export function formatMoney(_lang: Lang, minor: number) {
+export function formatMoney(lang: Lang, minor: number) {
+  const { group: g, decimal } = marks(lang);
   const sign = minor < 0 ? '−' : '';
   const abs = Math.abs(Math.round(minor));
   const tiyn = abs % 100;
-  return sign + group(String(Math.floor(abs / 100))) + (tiyn ? ',' + String(tiyn).padStart(2, '0') : '') + ' ₸';
+  return sign + group(String(Math.floor(abs / 100)), g) + (tiyn ? decimal + String(tiyn).padStart(2, '0') : '') + ' ₸';
 }
 
-export function formatQty(_lang: Lang, qty: number) {
+export function formatQty(lang: Lang, qty: number) {
+  const { group: g, decimal } = marks(lang);
   const [whole, fraction] = String(Math.round(qty * 1000) / 1000).split('.');
-  return group(whole) + (fraction ? ',' + fraction : '');
+  return group(whole, g) + (fraction ? decimal + fraction : '');
 }
 
 // Aktobe is UTC+5 all year (no daylight saving), so the offset is fixed.
 const AQTOBE_OFFSET_MS = 5 * 60 * 60 * 1000;
 const two = (n: number) => String(n).padStart(2, '0');
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function formatDate(_lang: Lang, iso: string, withTime = false) {
+export function formatDate(lang: Lang, iso: string, withTime = false) {
   const local = iso.length === 10 ? new Date(iso + 'T00:00:00Z') : new Date(Date.parse(iso) + AQTOBE_OFFSET_MS);
-  const date = `${two(local.getUTCDate())}.${two(local.getUTCMonth() + 1)}.${local.getUTCFullYear()}`;
+  const date = lang === 'en'
+    ? `${local.getUTCDate()} ${MONTHS_EN[local.getUTCMonth()]} ${local.getUTCFullYear()}`
+    : `${two(local.getUTCDate())}.${two(local.getUTCMonth() + 1)}.${local.getUTCFullYear()}`;
   return withTime ? `${date}, ${two(local.getUTCHours())}:${two(local.getUTCMinutes())}` : date;
 }
 

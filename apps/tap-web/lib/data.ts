@@ -2,24 +2,24 @@
 // no real client data may be added to this file (AGENTS.md, PRIVACY_AND_COMPLIANCE.md).
 import type { DeliveryMode, OfferVersion, RequestItem, Unit, VatStatus } from './compare.ts';
 
-export type Lang = 'ru' | 'kk';
-export const langs: Lang[] = ['ru', 'kk'];
+export type Lang = 'ru' | 'kk' | 'en';
+export const langs: Lang[] = ['ru', 'kk', 'en'];
 export type Text = Record<Lang, string>;
 
 export type RequestStatus = 'draft' | 'open' | 'closed' | 'cancelled' | 'expired';
 export type CategoryCode = 'electrical' | 'fasteners' | 'tools';
 
 export const categories: Array<{ code: CategoryCode; name: Text }> = [
-  { code: 'electrical', name: { ru: 'Электротехника', kk: 'Электротехника' } },
-  { code: 'fasteners', name: { ru: 'Крепёж и расходники', kk: 'Бекіткіштер мен шығын материалдары' } },
-  { code: 'tools', name: { ru: 'Инструмент', kk: 'Құрал-саймандар' } },
+  { code: 'electrical', name: { ru: 'Электротехника', kk: 'Электротехника', en: 'Electrical' } },
+  { code: 'fasteners', name: { ru: 'Крепёж и расходники', kk: 'Бекіткіштер мен шығын материалдары', en: 'Fasteners and consumables' } },
+  { code: 'tools', name: { ru: 'Инструмент', kk: 'Құрал-саймандар', en: 'Tools' } },
 ];
 
 export const units: Array<{ code: Unit; name: Text }> = [
-  { code: 'pcs', name: { ru: 'шт', kk: 'дана' } },
-  { code: 'm', name: { ru: 'м', kk: 'м' } },
-  { code: 'kg', name: { ru: 'кг', kk: 'кг' } },
-  { code: 'pack', name: { ru: 'уп', kk: 'қаптама' } },
+  { code: 'pcs', name: { ru: 'шт', kk: 'дана', en: 'pcs' } },
+  { code: 'm', name: { ru: 'м', kk: 'м', en: 'm' } },
+  { code: 'kg', name: { ru: 'кг', kk: 'кг', en: 'kg' } },
+  { code: 'pack', name: { ru: 'уп', kk: 'қаптама', en: 'pack' } },
 ];
 
 export interface DemoRequest {
@@ -57,13 +57,13 @@ export interface DemoOffer {
   contact: { person: Text; phone: string; email: string };
 }
 
-const aktobe: Text = { ru: 'Актобе', kk: 'Ақтөбе' };
+const aktobe: Text = { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' };
 
 export const requests: DemoRequest[] = [
   {
     id: 'r101',
     publicNo: 'TAP-2026-000101',
-    title: { ru: 'Кабель и автоматические выключатели для цеха', kk: 'Цехқа арналған кабель мен автоматты ажыратқыштар' },
+    title: { ru: 'Кабель и автоматические выключатели для цеха', kk: 'Цехқа арналған кабель мен автоматты ажыратқыштар', en: 'Cable and circuit breakers for the workshop' },
     category: 'electrical',
     city: aktobe,
     status: 'open',
@@ -77,17 +77,18 @@ export const requests: DemoRequest[] = [
     note: {
       ru: 'Доставка до склада в промзоне. Нужны сертификаты соответствия.',
       kk: 'Өнеркәсіптік аймақтағы қоймаға дейін жеткізу. Сәйкестік сертификаттары қажет.',
+      en: 'Delivery to a warehouse in the industrial zone. Certificates of conformity required.',
     },
     items: [
       {
         id: 'i1', name: 'cable', qty: 500, unit: 'm', analogsAllowed: false,
-        title: { ru: 'Кабель ВВГнг-LS 3×2,5', kk: 'ВВГнг-LS 3×2,5 кабелі' },
-        specs: { ru: 'ГОСТ, бухты по 100 м', kk: 'МЕМСТ, 100 м орамдар' },
+        title: { ru: 'Кабель ВВГнг-LS 3×2,5', kk: 'ВВГнг-LS 3×2,5 кабелі', en: 'Cable VVGng-LS 3×2.5' },
+        specs: { ru: 'ГОСТ, бухты по 100 м', kk: 'МЕМСТ, 100 м орамдар', en: 'GOST, 100 m coils' },
       },
       {
         id: 'i2', name: 'breaker', qty: 40, unit: 'pcs', analogsAllowed: true,
-        title: { ru: 'Автоматический выключатель 1P C16', kk: '1P C16 автоматты ажыратқышы' },
-        specs: { ru: 'Отключающая способность 4,5 кА', kk: 'Ажырату қабілеті 4,5 кА' },
+        title: { ru: 'Автоматический выключатель 1P C16', kk: '1P C16 автоматты ажыратқышы', en: 'Circuit breaker 1P C16' },
+        specs: { ru: 'Отключающая способность 4,5 кА', kk: 'Ажырату қабілеті 4,5 кА', en: 'Breaking capacity 4.5 kA' },
       },
     ],
     mine: true,
@@ -95,7 +96,7 @@ export const requests: DemoRequest[] = [
   {
     id: 'r102',
     publicNo: 'TAP-2026-000102',
-    title: { ru: 'Анкерные болты для монтажа стеллажей', kk: 'Сөрелерді орнатуға арналған анкерлік бұрандамалар' },
+    title: { ru: 'Анкерные болты для монтажа стеллажей', kk: 'Сөрелерді орнатуға арналған анкерлік бұрандамалар', en: 'Anchor bolts for installing shelving' },
     category: 'fasteners',
     city: aktobe,
     status: 'open',
@@ -106,12 +107,12 @@ export const requests: DemoRequest[] = [
     budgetVisible: false,
     deliveryWanted: 'to_buyer',
     vatInvoiceNeeded: false,
-    note: { ru: 'Можно частями.', kk: 'Бөліп жеткізуге болады.' },
+    note: { ru: 'Можно частями.', kk: 'Бөліп жеткізуге болады.', en: 'Partial deliveries are fine.' },
     items: [
       {
         id: 'i1', name: 'anchor', qty: 30, unit: 'pack', analogsAllowed: true,
-        title: { ru: 'Анкерный болт 10×100, упаковка 50 шт', kk: '10×100 анкерлік бұрандама, 50 дана қаптама' },
-        specs: { ru: 'Оцинкованный', kk: 'Мырышталған' },
+        title: { ru: 'Анкерный болт 10×100, упаковка 50 шт', kk: '10×100 анкерлік бұрандама, 50 дана қаптама', en: 'Anchor bolt 10×100, pack of 50' },
+        specs: { ru: 'Оцинкованный', kk: 'Мырышталған', en: 'Galvanised' },
       },
     ],
     mine: true,
@@ -119,7 +120,7 @@ export const requests: DemoRequest[] = [
   {
     id: 'r103',
     publicNo: 'TAP-2026-000097',
-    title: { ru: 'Перфоратор и буры для ремонта', kk: 'Жөндеуге арналған перфоратор мен бұрғылар' },
+    title: { ru: 'Перфоратор и буры для ремонта', kk: 'Жөндеуге арналған перфоратор мен бұрғылар', en: 'Rotary hammer and drill bits for renovation' },
     category: 'tools',
     city: aktobe,
     status: 'closed',
@@ -130,12 +131,12 @@ export const requests: DemoRequest[] = [
     budgetVisible: false,
     deliveryWanted: 'pickup',
     vatInvoiceNeeded: false,
-    note: { ru: 'Самовывоз.', kk: 'Өзі алып кету.' },
+    note: { ru: 'Самовывоз.', kk: 'Өзі алып кету.', en: 'Pickup.' },
     items: [
       {
         id: 'i1', name: 'hammer', qty: 2, unit: 'pcs', analogsAllowed: true,
-        title: { ru: 'Перфоратор SDS-plus 800 Вт', kk: 'SDS-plus 800 Вт перфораторы' },
-        specs: { ru: 'С кейсом', kk: 'Кейсімен' },
+        title: { ru: 'Перфоратор SDS-plus 800 Вт', kk: 'SDS-plus 800 Вт перфораторы', en: 'Rotary hammer SDS-plus 800 W' },
+        specs: { ru: 'С кейсом', kk: 'Кейсімен', en: 'With case' },
       },
     ],
     mine: true,
@@ -143,7 +144,7 @@ export const requests: DemoRequest[] = [
   {
     id: 'r201',
     publicNo: 'TAP-2026-000105',
-    title: { ru: 'Светодиодные светильники для офиса', kk: 'Кеңсеге арналған жарықдиодты шамдар' },
+    title: { ru: 'Светодиодные светильники для офиса', kk: 'Кеңсеге арналған жарықдиодты шамдар', en: 'LED light fittings for the office' },
     category: 'electrical',
     city: aktobe,
     status: 'open',
@@ -154,12 +155,12 @@ export const requests: DemoRequest[] = [
     budgetVisible: true,
     deliveryWanted: 'to_buyer',
     vatInvoiceNeeded: true,
-    note: { ru: 'Монтаж не нужен.', kk: 'Орнату қажет емес.' },
+    note: { ru: 'Монтаж не нужен.', kk: 'Орнату қажет емес.', en: 'No installation needed.' },
     items: [
       {
         id: 'i1', name: 'panel', qty: 60, unit: 'pcs', analogsAllowed: true,
-        title: { ru: 'Светильник LED 600×600, 36 Вт', kk: 'LED 600×600 шамы, 36 Вт' },
-        specs: { ru: '4000 K, IP40', kk: '4000 K, IP40' },
+        title: { ru: 'Светильник LED 600×600, 36 Вт', kk: 'LED 600×600 шамы, 36 Вт', en: 'LED panel 600×600, 36 W' },
+        specs: { ru: '4000 K, IP40', kk: '4000 K, IP40', en: '4000 K, IP40' },
       },
     ],
     mine: false,
@@ -167,7 +168,7 @@ export const requests: DemoRequest[] = [
   {
     id: 'r202',
     publicNo: 'TAP-2026-000106',
-    title: { ru: 'Саморезы и дюбели для отделки', kk: 'Әрлеуге арналған өздігінен бұралатын шегелер мен дюбельдер' },
+    title: { ru: 'Саморезы и дюбели для отделки', kk: 'Әрлеуге арналған өздігінен бұралатын шегелер мен дюбельдер', en: 'Screws and wall plugs for finishing work' },
     category: 'fasteners',
     city: aktobe,
     status: 'open',
@@ -178,27 +179,27 @@ export const requests: DemoRequest[] = [
     budgetVisible: false,
     deliveryWanted: 'pickup',
     vatInvoiceNeeded: false,
-    note: { ru: 'Заберём сами.', kk: 'Өзіміз алып кетеміз.' },
+    note: { ru: 'Заберём сами.', kk: 'Өзіміз алып кетеміз.', en: 'We will collect it ourselves.' },
     items: [
       {
         id: 'i1', name: 'screws', qty: 25, unit: 'kg', analogsAllowed: true,
-        title: { ru: 'Саморез по дереву 3,5×35', kk: 'Ағашқа арналған 3,5×35 өздігінен бұралатын шеге' },
-        specs: { ru: 'Жёлтый цинк', kk: 'Сары мырыш' },
+        title: { ru: 'Саморез по дереву 3,5×35', kk: 'Ағашқа арналған 3,5×35 өздігінен бұралатын шеге', en: 'Wood screw 3.5×35' },
+        specs: { ru: 'Жёлтый цинк', kk: 'Сары мырыш', en: 'Yellow zinc' },
       },
     ],
     mine: false,
   },
 ];
 
-const person = (ru: string, kk: string): Text => ({ ru, kk });
+const person = (ru: string, kk: string, en: string): Text => ({ ru, kk, en });
 
 export const offers: DemoOffer[] = [
   {
     id: 'o1', requestId: 'r101', versionNo: 2,
-    supplier: { ru: 'Поставщик «Альфа» (демо)', kk: '«Альфа» жеткізушісі (демо)' }, supplierCity: aktobe,
+    supplier: { ru: 'Поставщик «Альфа» (демо)', kk: '«Альфа» жеткізушісі (демо)', en: 'Supplier “Alfa” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T05:40:00Z', validUntil: '2026-12-29', leadTimeDays: 3, inStock: true,
-    paymentTerms: { ru: '50 % предоплата, остаток после поставки', kk: '50 % алдын ала төлем, қалғаны жеткізгеннен кейін' },
-    comment: { ru: 'Сертификаты приложим к поставке.', kk: 'Сертификаттарды жеткізілімге қоса береміз.' },
+    paymentTerms: { ru: '50 % предоплата, остаток после поставки', kk: '50 % алдын ала төлем, қалғаны жеткізгеннен кейін', en: '50% prepayment, balance after delivery' },
+    comment: { ru: 'Сертификаты приложим к поставке.', kk: 'Сертификаттарды жеткізілімге қоса береміз.', en: 'Certificates will come with the delivery.' },
     version: {
       vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: 1_500_000,
       lines: [
@@ -206,14 +207,14 @@ export const offers: DemoOffer[] = [
         { itemId: 'i2', qty: 40, unit: 'pcs', unitPriceMinor: 185_000, isAnalog: false },
       ],
     },
-    contact: { person: person('Айгерим (вымышленное лицо)', 'Айгерім (ойдан шығарылған тұлға)'), phone: '+7 700 000 00 01', email: 'alpha@example.invalid' },
+    contact: { person: person('Айгерим (вымышленное лицо)', 'Айгерім (ойдан шығарылған тұлға)', 'Aigerim (fictional person)'), phone: '+7 700 000 00 01', email: 'alpha@example.invalid' },
   },
   {
     id: 'o2', requestId: 'r101', versionNo: 1,
-    supplier: { ru: 'Поставщик «Бета» (демо)', kk: '«Бета» жеткізушісі (демо)' }, supplierCity: aktobe,
+    supplier: { ru: 'Поставщик «Бета» (демо)', kk: '«Бета» жеткізушісі (демо)', en: 'Supplier “Beta” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T07:05:00Z', validUntil: '2026-12-24', leadTimeDays: 5, inStock: true,
-    paymentTerms: { ru: 'Оплата по факту поставки', kk: 'Жеткізу фактісі бойынша төлем' },
-    comment: { ru: 'Не плательщик НДС. Автоматы — аналог другого бренда.', kk: 'ҚҚС төлеушісі емес. Ажыратқыштар — басқа брендтің баламасы.' },
+    paymentTerms: { ru: 'Оплата по факту поставки', kk: 'Жеткізу фактісі бойынша төлем', en: 'Payment on delivery' },
+    comment: { ru: 'Не плательщик НДС. Автоматы — аналог другого бренда.', kk: 'ҚҚС төлеушісі емес. Ажыратқыштар — басқа брендтің баламасы.', en: 'Not a VAT payer. The breakers are an equivalent from another brand.' },
     version: {
       vatStatus: 'non_payer', deliveryMode: 'to_buyer', deliveryMinor: 0,
       lines: [
@@ -221,26 +222,26 @@ export const offers: DemoOffer[] = [
         { itemId: 'i2', qty: 40, unit: 'pcs', unitPriceMinor: 190_000, isAnalog: true },
       ],
     },
-    contact: { person: person('Ерлан (вымышленное лицо)', 'Ерлан (ойдан шығарылған тұлға)'), phone: '+7 700 000 00 02', email: 'beta@example.invalid' },
+    contact: { person: person('Ерлан (вымышленное лицо)', 'Ерлан (ойдан шығарылған тұлға)', 'Yerlan (fictional person)'), phone: '+7 700 000 00 02', email: 'beta@example.invalid' },
   },
   {
     id: 'o3', requestId: 'r101', versionNo: 1,
-    supplier: { ru: 'Поставщик «Гамма» (демо)', kk: '«Гамма» жеткізушісі (демо)' }, supplierCity: aktobe,
+    supplier: { ru: 'Поставщик «Гамма» (демо)', kk: '«Гамма» жеткізушісі (демо)', en: 'Supplier “Gamma” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T08:15:00Z', validUntil: '2026-12-22', leadTimeDays: 2, inStock: true,
-    paymentTerms: { ru: '100 % предоплата', kk: '100 % алдын ала төлем' },
-    comment: { ru: 'Есть только кабель.', kk: 'Тек кабель бар.' },
+    paymentTerms: { ru: '100 % предоплата', kk: '100 % алдын ала төлем', en: '100% prepayment' },
+    comment: { ru: 'Есть только кабель.', kk: 'Тек кабель бар.', en: 'Only the cable is available.' },
     version: {
       vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: 800_000,
       lines: [{ itemId: 'i1', qty: 500, unit: 'm', unitPriceMinor: 47_000, isAnalog: false }],
     },
-    contact: { person: person('Марат (вымышленное лицо)', 'Марат (ойдан шығарылған тұлға)'), phone: '+7 700 000 00 03', email: 'gamma@example.invalid' },
+    contact: { person: person('Марат (вымышленное лицо)', 'Марат (ойдан шығарылған тұлға)', 'Marat (fictional person)'), phone: '+7 700 000 00 03', email: 'gamma@example.invalid' },
   },
   {
     id: 'o4', requestId: 'r101', versionNo: 1,
-    supplier: { ru: 'Поставщик «Дельта» (демо)', kk: '«Дельта» жеткізушісі (демо)' }, supplierCity: aktobe,
+    supplier: { ru: 'Поставщик «Дельта» (демо)', kk: '«Дельта» жеткізушісі (демо)', en: 'Supplier “Delta” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T09:00:00Z', validUntil: '2026-12-25', leadTimeDays: 7, inStock: false,
-    paymentTerms: { ru: 'Обсуждается', kk: 'Талқыланады' },
-    comment: { ru: 'Стоимость доставки уточним после расчёта.', kk: 'Жеткізу құнын есептегеннен кейін нақтылаймыз.' },
+    paymentTerms: { ru: 'Обсуждается', kk: 'Талқыланады', en: 'Negotiable' },
+    comment: { ru: 'Стоимость доставки уточним после расчёта.', kk: 'Жеткізу құнын есептегеннен кейін нақтылаймыз.', en: 'We will confirm the delivery cost once it is calculated.' },
     version: {
       vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: null,
       lines: [
@@ -248,19 +249,19 @@ export const offers: DemoOffer[] = [
         { itemId: 'i2', qty: 40, unit: 'pcs', unitPriceMinor: 170_000, isAnalog: false },
       ],
     },
-    contact: { person: person('Динара (вымышленное лицо)', 'Динара (ойдан шығарылған тұлға)'), phone: '+7 700 000 00 04', email: 'delta@example.invalid' },
+    contact: { person: person('Динара (вымышленное лицо)', 'Динара (ойдан шығарылған тұлға)', 'Dinara (fictional person)'), phone: '+7 700 000 00 04', email: 'delta@example.invalid' },
   },
   {
     id: 'o5', requestId: 'r102', versionNo: 1,
-    supplier: { ru: 'Поставщик «Альфа» (демо)', kk: '«Альфа» жеткізушісі (демо)' }, supplierCity: aktobe,
+    supplier: { ru: 'Поставщик «Альфа» (демо)', kk: '«Альфа» жеткізушісі (демо)', en: 'Supplier “Alfa” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T09:30:00Z', validUntil: '2026-12-26', leadTimeDays: 1, inStock: true,
-    paymentTerms: { ru: 'Оплата по факту поставки', kk: 'Жеткізу фактісі бойынша төлем' },
-    comment: { ru: '', kk: '' },
+    paymentTerms: { ru: 'Оплата по факту поставки', kk: 'Жеткізу фактісі бойынша төлем', en: 'Payment on delivery' },
+    comment: { ru: '', kk: '', en: '' },
     version: {
       vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: 500_000,
       lines: [{ itemId: 'i1', qty: 30, unit: 'pack', unitPriceMinor: 420_000, isAnalog: false }],
     },
-    contact: { person: person('Айгерим (вымышленное лицо)', 'Айгерім (ойдан шығарылған тұлға)'), phone: '+7 700 000 00 01', email: 'alpha@example.invalid' },
+    contact: { person: person('Айгерим (вымышленное лицо)', 'Айгерім (ойдан шығарылған тұлға)', 'Aigerim (fictional person)'), phone: '+7 700 000 00 01', email: 'alpha@example.invalid' },
   },
 ];
 

@@ -154,10 +154,24 @@ try {
     assert.equal(row.lang, 'kk');
   });
 
+  await check('the English form opens only with its own consent text', async () => {
+    const english = { ...buyer, lang: 'en', consentVersion: 'buyer-en-' + runId, company: `Test LLP ${runId}` };
+    assert.equal((await post(english)).status, 503);
+    const file = join(folder, 'consent-en.txt');
+    await writeFile(file, 'Synthetic consent text for a test ' + runId);
+    assert.match(await pilot('register-consent', 'buyer', 'en', english.consentVersion, file), /buyer form in en/);
+    assert.equal((await post(english)).status, 202);
+    const row = (await leads()).find((lead) => lead.lang === 'en');
+    assert.equal(row.consent_version, english.consentVersion);
+    // Keep the later checks' counts: this lead was only needed to prove the language is stored.
+    await owner.query('DELETE FROM pilot_consents WHERE lead_id = $1', [row.id]);
+    await owner.query('DELETE FROM pilot_leads WHERE id = $1', [row.id]);
+  });
+
   await check('invalid fields are rejected with the field name', async () => {
     const cases = [
       [{ consentVersion: 'old-version' }, 'consent'],
-      [{ lang: 'en' }, 'form'],
+      [{ lang: 'de' }, 'form'],
       [{ need: 'Кабель, звоните +7 701 123 45 67' }, 'need'],
       [{ need: 'Кабель, пишите test@example.invalid' }, 'need'],
       [{ need: 'Смотрите www.example.invalid/spec' }, 'need'],

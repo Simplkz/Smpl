@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import type { Lang } from '@/lib/data.ts';
+import { langs, type Lang } from '@/lib/data.ts';
 import { href } from '@/lib/i18n.ts';
 
 // On narrow screens the links fold into a panel behind a menu button; from 820 px they sit in the header.
@@ -55,12 +55,14 @@ export function HeaderLogin({ lang, label }: { lang: Lang; label: string }) {
 
 export function LangSwitch({ lang, label }: { lang: Lang; label: string }) {
   const path = usePathname() ?? `/${lang}/`;
-  const target = (to: Lang) => path.replace(/^\/(ru|kk)(?=\/|$)/, '/' + to);
+  const target = (to: Lang) => path.replace(/^\/(ru|kk|en)(?=\/|$)/, '/' + to);
+  const names: Record<Lang, [string, string]> = { ru: ['РУС', 'Русский'], kk: ['ҚАЗ', 'Қазақша'], en: ['ENG', 'English'] };
   return (
     <div className="lang" role="group" aria-label={label}>
-      {(['ru', 'kk'] as const).map((code) => (
-        <a key={code} href={target(code)} hrefLang={code} lang={code} aria-current={code === lang ? 'true' : undefined}>
-          {code === 'ru' ? 'РУС' : 'ҚАЗ'}
+      {langs.map((code) => (
+        <a key={code} href={target(code)} hrefLang={code} lang={code} title={names[code][1]}
+          aria-current={code === lang ? 'true' : undefined}>
+          <abbr title={names[code][1]}>{names[code][0]}</abbr>
         </a>
       ))}
     </div>

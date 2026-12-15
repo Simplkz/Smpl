@@ -105,7 +105,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
         <div className="field">
           <label htmlFor={field('city')}>{t('fCity')}</label>
           <select id={field('city')} defaultValue="aktobe" disabled>
-            <option value="aktobe">{lang === 'kk' ? 'Ақтөбе' : 'Актобе'}</option>
+            <option value="aktobe">{({ ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' } as const)[lang]}</option>
           </select>
         </div>
       </div>

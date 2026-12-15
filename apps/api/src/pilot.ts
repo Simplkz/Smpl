@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 
 const usage = `Usage: npm run pilot -- <command>
-  register-consent buyer|supplier ru|kk <version> <text-file>   current consent text for a form
+  register-consent buyer|supplier ru|kk|en <version> <text-file> current consent text for a form
   list [new|accepted|rejected]                                   leads with contacts (operator only)
   set-status P-000001 accepted|rejected
   withdraw P-000001                                              consent withdrawn: clear personal data
@@ -29,7 +29,7 @@ async function main() {
     switch (command) {
       case 'register-consent': {
         const [kind, lang, version, file, ...extra] = args;
-        if (!['buyer', 'supplier'].includes(kind) || !['ru', 'kk'].includes(lang) || !version || !file || extra.length) {
+        if (!['buyer', 'supplier'].includes(kind) || !['ru', 'kk', 'en'].includes(lang) || !version || !file || extra.length) {
           throw new Error(usage);
         }
         const digest = createHash('sha256').update(readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim()).digest();

@@ -7,7 +7,7 @@
   'use strict';
 
   var I18N = window.TAP_I18N;
-  var LANGS = ['ru', 'kk'];
+  var LANGS = ['ru', 'kk', 'en'];
   var INTAKE = window.TAP_INTAKE || null;
   var lang = pickLang();
   var startedAt = {};
@@ -20,6 +20,14 @@
   function t(key) {
     var dict = I18N[lang] || I18N.ru;
     return Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : I18N.ru[key];
+  }
+
+  // 2026-12-29 → 29.12.2026 (ru, kk) or 29 Dec 2026 (en); built by hand like in the mock-ups.
+  var MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function showDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return iso;
+    return lang === 'en' ? Number(m[3]) + ' ' + MONTHS_EN[Number(m[2]) - 1] + ' ' + m[1] : m[3] + '.' + m[2] + '.' + m[1];
   }
 
   function applyLang(next) {
@@ -121,7 +129,7 @@
     if (form.id === 'buyer-form') {
       rows.push(['sum.category', t('cat.' + form.elements.category.value)]);
       rows.push(['sum.qty', form.elements.qty.value + ' ' + t('unit.' + form.elements.unit.value)]);
-      rows.push(['sum.needBy', form.elements.needBy.value]);
+      rows.push(['sum.needBy', showDate(form.elements.needBy.value)]);
     } else {
       var cats = Array.prototype.filter.call(form.querySelectorAll('input[name="categories"]'), function (c) { return c.checked; })
         .map(function (c) { return t('cat.' + c.value); });

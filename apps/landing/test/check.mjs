@@ -41,7 +41,14 @@ for (const prefix of ['cat.', 'unit.', 'stock.']) {
   const values = [...html.matchAll(new RegExp(`data-i18n="${prefix.replace('.', '\\.')}([^"]+)"`, 'g'))].map((m) => m[1]);
   check(values.length > 0, `no ${prefix} options found`);
 }
-for (const lang of ['ru', 'kk']) {
+const en = sandbox.window.TAP_I18N.en ?? {};
+const enKeys = Object.keys(en).sort();
+check(JSON.stringify(ruKeys) === JSON.stringify(enKeys),
+  `ru and en keys differ: ${ruKeys.filter((k) => !en[k]).concat(enKeys.filter((k) => !ru[k])).join(', ')}`);
+const cyrillicInEn = enKeys.filter((k) => /[Ѐ-ӿ]/.test(en[k]));
+check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn.join(', ')}`);
+check(/data-lang="en"/.test(html), 'no English language button');
+for (const lang of ['ru', 'kk', 'en']) {
   for (const kind of ['buyer', 'supplier']) {
     try {
       const ex = JSON.parse(sandbox.window.TAP_I18N[lang][`example.${kind}`]);
@@ -102,7 +109,7 @@ try {
     const digest = createHash('sha256').update(consentText).digest('hex');
     check(build.stdout.includes(`buyer ru test-buyer-ru-1 sha256 ${digest}`),
       'live build: printed hash must match `npm run pilot -- register-consent`');
-    check(/buyer:kk, supplier:kk/.test(build.stdout), 'live build: must warn about forms without an approved text');
+    check(/buyer:kk, buyer:en, supplier:kk, supplier:en/.test(build.stdout), 'live build: must warn about forms without an approved text');
 
     const builtIntake = readFileSync(join(out, 'intake.js'), 'utf8');
     check(!builtIntake.includes('/*TAP_INTAKE_CONFIG*/'), 'live intake.js: config placeholder left');
@@ -164,4 +171,4 @@ if (failures.length) {
   console.error(`Landing checks failed (${failures.length}):\n- ${failures.join('\n- ')}`);
   process.exit(1);
 }
-console.log(`Landing checks passed: ${used.size} text keys in ru and kk, no data sending or storage in the demo, live build and intake.`);
+console.log(`Landing checks passed: ${used.size} text keys in ru, kk and en, no data sending or storage in the demo, live build and intake.`);
