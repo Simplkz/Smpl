@@ -76,9 +76,9 @@ function aktobeDate(offsetDays) {
   return new Date(Date.now() + 5 * 3600_000 + offsetDays * 86400_000).toISOString().slice(0, 10);
 }
 
-async function resetRateLimit() {
-  const hash = createHash('sha256').update('pilot-lead:ip:127.0.0.1').digest('hex');
-  await owner.query('DELETE FROM auth_rate_limits WHERE identity_hash = $1', [hash]);
+async function resetRateLimit(addresses = []) {
+  const hashes = ['127.0.0.1', ...addresses].map((ip) => createHash('sha256').update('pilot-lead:ip:' + ip).digest('hex'));
+  await owner.query('DELETE FROM auth_rate_limits WHERE identity_hash = ANY($1)', [hashes]);
 }
 
 async function leads() {
@@ -251,6 +251,46 @@ try {
     for (let i = 0; i < 10; i += 1) assert.equal((await post({ ...buyer, website: 'bot' })).status, 202);
     assert.equal((await post(buyer)).status, 429);
     await resetRateLimit();
+  });
+
+  await check('without TRUST_PROXY a forged X-Forwarded-For does not bypass the limit', async () => {
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal((await post({ ...buyer, website: 'bot' }, { 'X-Forwarded-For': `198.51.100.${i + 1}` })).status, 202);
+    }
+    assert.equal((await post(buyer, { 'X-Forwarded-For': '198.51.100.99' })).status, 429);
+    await resetRateLimit();
+  });
+
+  await check('with TRUST_PROXY=1 each visitor behind the proxy has its own limit', async () => {
+    const visitors = ['203.0.113.7', '203.0.113.8'];
+    await resetRateLimit(visitors);
+    await stopApi(api);
+    api = await startApi({ PILOT_INTAKE: 'on', TRUST_PROXY: '1' });
+    try {
+      const from = (ip) => ({ 'X-Forwarded-For': ip });
+      for (let i = 0; i < 10; i += 1) assert.equal((await post({ ...buyer, website: 'bot' }, from(visitors[0]))).status, 202);
+      assert.equal((await post(buyer, from(visitors[0]))).status, 429);
+      assert.equal((await post({ ...buyer, website: 'bot' }, from(visitors[1]))).status, 202);
+      // The proxy's own address was not counted.
+      assert.equal((await post({ ...buyer, website: 'bot' })).status, 202);
+    } finally {
+      await resetRateLimit(visitors);
+    }
+  });
+
+  await check('an invalid TRUST_PROXY value stops the API at startup', async () => {
+    await stopApi(api);
+    const child = spawn(process.execPath, ['dist/main.js'], {
+      env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, PILOT_INTAKE: 'on', TRUST_PROXY: 'true' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    const code = await new Promise((resolve) => child.once('exit', resolve));
+    assert.equal(code, 1);
+    assert.match(output, /TRUST_PROXY must be the number of proxy hops/);
+    api = await startApi({ PILOT_INTAKE: 'on' });
   });
 
   await check('API logs hold no submitted personal data', async () => {

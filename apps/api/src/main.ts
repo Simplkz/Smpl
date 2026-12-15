@@ -6,6 +6,7 @@ import {
   ConsoleLogger, Controller, Get, Header, Logger, Module, ServiceUnavailableException,
 } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CompaniesModule } from './companies/companies.module';
@@ -122,7 +123,24 @@ class HealthController {
 })
 class AppModule {}
 
+// Behind a reverse proxy (infra/launch: Caddy) the socket address is the proxy's, so every visitor would share
+// one rate limit. TRUST_PROXY=<hops> (1-3) takes the client address from X-Forwarded-For instead; unset, the
+// header is ignored, so it cannot be spoofed when the API is reached directly.
+function trustedProxyHops(value = process.env.TRUST_PROXY) {
+  if (value === undefined || value === '') return undefined;
+  if (!/^[1-3]$/.test(value)) throw new Error('TRUST_PROXY must be the number of proxy hops: 1, 2 or 3');
+  return Number(value);
+}
+
 async function bootstrap() {
+  let proxyHops: number | undefined;
+  try {
+    proxyHops = trustedProxyHops();
+  } catch (error) {
+    new ConsoleLogger({ json: true }).error((error as Error).message, 'Bootstrap');
+    process.exitCode = 1;
+    return;
+  }
   const legacyPaidRoutes = legacyPaidRoutesEnabled();
   if (legacyPaidRoutes && process.env.NODE_ENV === 'production') {
     // Checked before anything else, so no other setting can mask this refusal.
@@ -130,10 +148,11 @@ async function bootstrap() {
     process.exitCode = 1;
     return;
   }
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: new ConsoleLogger({ json: true }),
   });
   try {
+    if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
     if (legacyPaidRoutes) {
       Logger.warn('Legacy paid routes are enabled for regression tests only', 'Bootstrap');
     } else {
