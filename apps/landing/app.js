@@ -11,6 +11,9 @@
   var INTAKE = window.TAP_INTAKE || null;
   var lang = pickLang();
   var startedAt = {};
+  var langPicker = document.querySelector('.lang-picker');
+  var langToggle = langPicker && langPicker.querySelector('.lang-toggle');
+  var langList = langPicker && langPicker.querySelector('.lang-list');
 
   function pickLang() {
     var fromUrl = new URLSearchParams(window.location.search).get('lang');
@@ -43,9 +46,16 @@
         if (parts[0] === 'value') el.value = t(parts[1]);
       });
     });
+    var current = null;
     document.querySelectorAll('.lang-btn').forEach(function (btn) {
-      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-lang') === lang));
+      var on = btn.getAttribute('data-lang') === lang;
+      btn.setAttribute('aria-pressed', String(on));
+      if (on) current = btn;
     });
+    if (langToggle && current) {
+      langToggle.querySelector('.lang-current').textContent = current.querySelector('.lang-code').textContent;
+      langToggle.setAttribute('aria-label', t('nav.lang') + ': ' + current.querySelector('.lang-name').textContent);
+    }
     var url = new URL(window.location.href);
     if (lang === 'ru') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
@@ -271,8 +281,27 @@
     }
   }
 
+  // Language pop-up: the button opens the list; Escape, a click outside or leaving it with Tab closes it.
+  function setLangOpen(open, refocus) {
+    if (!langToggle) return;
+    langToggle.setAttribute('aria-expanded', String(open));
+    langList.hidden = !open;
+    if (!open && refocus) langToggle.focus();
+  }
+  if (langToggle) {
+    langToggle.addEventListener('click', function () { setLangOpen(langList.hidden); });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !langList.hidden) setLangOpen(false, true);
+    });
+    document.addEventListener('pointerdown', function (event) {
+      if (!langList.hidden && !langPicker.contains(event.target)) setLangOpen(false);
+    });
+    langPicker.addEventListener('focusout', function (event) {
+      if (!langPicker.contains(event.relatedTarget)) setLangOpen(false);
+    });
+  }
   document.querySelectorAll('.lang-btn').forEach(function (btn) {
-    btn.addEventListener('click', function () { applyLang(btn.getAttribute('data-lang')); });
+    btn.addEventListener('click', function () { applyLang(btn.getAttribute('data-lang')); setLangOpen(false, true); });
   });
   document.querySelectorAll('form').forEach(function (form) {
     form.addEventListener('submit', onSubmit);
