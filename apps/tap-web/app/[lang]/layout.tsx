@@ -37,7 +37,7 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
-            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides') }} />
+            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
             <div className="header-tools">
               <LangSwitch lang={lang} label={t('langLabel')} />
               <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>

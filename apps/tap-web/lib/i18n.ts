@@ -233,6 +233,8 @@ const ru = {
   ctaTitle: 'Нужно закупить для компании?',
   ctaText: 'Опишите потребность один раз — предложения придут от поставщиков Актобе.',
   footTagline: 'Бесплатная площадка запросов цен для бизнеса Актобе.',
+  menuOpen: 'Меню',
+  menuClose: 'Закрыть',
 };
 
 export type Key = keyof typeof ru;
@@ -469,6 +471,8 @@ const kk: Record<Key, string> = {
   ctaTitle: 'Компанияға сатып алу керек пе?',
   ctaText: 'Қажеттілікті бір рет сипаттаңыз — ұсыныстар Ақтөбе жеткізушілерінен келеді.',
   footTagline: 'Ақтөбе бизнесіне арналған баға сұраудың тегін алаңы.',
+  menuOpen: 'Мәзір',
+  menuClose: 'Жабу',
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { ru, kk };
