@@ -4,10 +4,12 @@ import { usePathname } from 'next/navigation';
 import type { Lang } from '@/lib/data.ts';
 import { href } from '@/lib/i18n.ts';
 
-export function Nav({ lang, labels }: { lang: Lang; labels: { home: string; buyer: string; supplier: string } }) {
+export function Nav({ lang, labels }: {
+  lang: Lang; labels: { home: string; buyer: string; supplier: string; guides: string };
+}) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
-  const items = [['', labels.home], ['buyer', labels.buyer], ['supplier', labels.supplier]] as const;
+  const items = [['', labels.home], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
   return (
     <nav className="nav" aria-label="TAP B2B">
       {items.map(([key, label]) => (
