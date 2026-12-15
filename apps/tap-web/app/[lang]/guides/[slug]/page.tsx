@@ -16,17 +16,17 @@ export default async function GuidePage({ params }: { params: Promise<{ lang: La
   const cta = guide.audience === 'buyer' ? ['buyer/new', t('ctaBuyer')] : ['supplier', t('ctaSupplier')];
   return (
     <article className="article">
-      <p><a href={href(lang, 'guides')}>{t('guidesBack')}</a></p>
-      <p className="eyebrow">{guide.audience === 'buyer' ? t('guideForBuyer') : t('guideForSupplier')}</p>
+      <a className="crumb" href={href(lang, 'guides')}>{t('guidesBack')}</a>
+      <p className="eyebrow plain">{guide.audience === 'buyer' ? t('guideForBuyer') : t('guideForSupplier')}</p>
       <h1>{guide.title[lang]}</h1>
       <p className="lead">{guide.summary[lang]}</p>
       {guide.sections.map((section) => (
-        <section key={section.heading.ru}>
+        <section key={section.heading.ru} className="card" style={{ marginTop: 16 }}>
           <h2>{section.heading[lang]}</h2>
           <p>{section.body[lang]}</p>
         </section>
       ))}
-      <p className="actions"><a className="btn btn-primary" href={href(lang, cta[0])}>{cta[1]}</a></p>
+      <p className="actions"><a className="btn btn-primary btn-lg" href={href(lang, cta[0])}>{cta[1]}</a></p>
     </article>
   );
 }

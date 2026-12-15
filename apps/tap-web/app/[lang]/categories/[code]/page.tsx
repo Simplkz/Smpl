@@ -14,9 +14,9 @@ export default async function CategoryPage({ params }: { params: Promise<{ lang:
   const page = findCategoryPage(code);
   if (!page) return <p>{t('notFound')}</p>;
   return (
-    <article className="article">
-      <p><a href={href(lang) + '#categories-title'}>{t('backHome')}</a></p>
-      <p className="eyebrow">{t('categoriesTitle')}</p>
+    <article className="article article-wide">
+      <a className="crumb" href={href(lang) + '#categories-title'}>{t('backHome')}</a>
+      <p className="eyebrow plain">{t('categoriesTitle')}</p>
       <h1>{categories.find((category) => category.code === page.code)?.name[lang]}</h1>
       <p className="lead">{page.intro[lang]}</p>
       <div className="grid-2">

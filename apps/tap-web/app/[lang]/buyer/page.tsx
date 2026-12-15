@@ -13,7 +13,7 @@ export default async function BuyerHome({ params }: { params: Promise<{ lang: La
       <div className="page-head">
         <div>
           <h1>{t('buyerTitle')}</h1>
-          <p className="muted small">{t('buyerCompany')}</p>
+          <p className="muted">{t('buyerCompany')}</p>
         </div>
         <a className="btn btn-primary" href={href(lang, 'buyer/new')}>{t('newRequest')}</a>
       </div>

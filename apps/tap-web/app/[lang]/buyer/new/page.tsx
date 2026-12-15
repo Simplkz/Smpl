@@ -7,7 +7,7 @@ export default async function NewRequest({ params }: { params: Promise<{ lang: L
   const t = translator(lang);
   return (
     <>
-      <h1>{t('newTitle')}</h1>
+      <div className="page-head"><h1>{t('newTitle')}</h1></div>
       <NewRequestForm lang={lang} />
     </>
   );

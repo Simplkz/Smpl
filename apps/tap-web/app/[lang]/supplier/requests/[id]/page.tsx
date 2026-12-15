@@ -16,9 +16,13 @@ export default async function SupplierRequest({ params }: { params: Promise<{ la
   if (!request) return <p>{t('notFound')}</p>;
   return (
     <>
-      <p><a href={href(lang, 'supplier')}>← {t('supplierTitle')}</a></p>
-      <p className="muted small" style={{ margin: 0 }}>{request.publicNo}</p>
-      <h1>{request.title[lang]}</h1>
+      <a className="crumb" href={href(lang, 'supplier')}>← {t('supplierTitle')}</a>
+      <div className="page-head">
+        <div>
+          <p className="kicker">{request.publicNo}</p>
+          <h1>{request.title[lang]}</h1>
+        </div>
+      </div>
       <div className="grid-2">
         <div><RequestFacts lang={lang} request={request} forSupplier /></div>
         <div><OfferForm lang={lang} requestId={request.id} /></div>
