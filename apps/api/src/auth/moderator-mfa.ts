@@ -72,10 +72,22 @@ function matchingStep(secret: Buffer, code: string, previous: number) {
   throw new UnauthorizedException('Код недействителен или уже использован.');
 }
 
-export async function moderatorSessionActive(client: PoolClient, token: string) {
+export async function setPrivilegedSession(client: PoolClient, token: string) {
   await client.query("SELECT set_config('smpl.moderator_session', $1, true)", [tokenHash(token).toString('hex')]);
+}
+
+export async function moderatorSessionActive(client: PoolClient, token: string) {
+  await setPrivilegedSession(client, token);
   const { rows: [{ verified }] } = await client.query<{ verified: boolean }>('SELECT public.moderator_mfa_active() AS verified');
   return verified;
+}
+
+async function privilegedRoles(client: PoolClient) {
+  const { rows: [roles] } = await client.query<{ moderator: boolean; auditor: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM platform_moderators) AS moderator,
+            EXISTS (SELECT 1 FROM platform_auditors) AS auditor`,
+  );
+  return roles;
 }
 
 @Injectable()
@@ -84,16 +96,19 @@ export class ModeratorMfa {
 
   status(auth: AuthSession) {
     return this.database.withCompanyContext(auth.userId, '', async (client) => {
-      const role = await client.query('SELECT user_id FROM platform_moderators');
-      if (!role.rowCount) return { canModerate: false };
-      if (await moderatorSessionActive(client, auth.token)) return { canModerate: true, mfa: 'verified' };
+      const { moderator, auditor } = await privilegedRoles(client);
+      if (!moderator && !auditor) return { canModerate: false };
+      await setPrivilegedSession(client, auth.token);
+      const { rows: [{ verified }] } = await client.query<{ verified: boolean }>('SELECT public.privileged_mfa_active() AS verified');
+      const access = { canModerate: moderator && verified, ...(auditor ? { canAudit: verified } : {}) };
+      if (verified) return { ...access, mfa: 'verified' };
       const { rows: [factor] } = await client.query<Factor>(
         `SELECT last_step, setup_session_hash, enrollment_hash, enrollment_until > now() AS enrollment_open
          FROM moderator_factors WHERE user_id = $1`, [auth.userId],
       );
       const mfa = factor?.last_step != null ? 'verify'
         : factor?.enrollment_open && factor.setup_session_hash?.equals(tokenHash(auth.token)) ? 'confirm' : 'setup';
-      return { canModerate: false, mfa };
+      return { ...access, mfa };
     });
   }
 
@@ -169,8 +184,8 @@ export class ModeratorMfa {
 
   private async lockFactor(client: PoolClient, auth: AuthSession) {
     await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [auth.userId]);
-    const role = await client.query('SELECT user_id FROM platform_moderators');
-    if (!role.rowCount) throw new ForbiddenException('Moderator access is required');
+    const { moderator, auditor } = await privilegedRoles(client);
+    if (!moderator && !auditor) throw new ForbiddenException('Privileged access is required');
     const { rows: [factor] } = await client.query<Factor>(
       `SELECT secret, enrollment_hash, setup_session_hash, setup_source, last_step, enrollment_until > now() AS enrollment_open
        FROM moderator_factors WHERE user_id = $1 FOR UPDATE`, [auth.userId],

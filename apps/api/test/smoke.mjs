@@ -268,6 +268,7 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   await request('GET', '/v1/auth/me', 401, { cookie: passwordCookie });
   assert.deepEqual((await request('GET', access, 200, moderator)).body, { canModerate: true, mfa: 'verified' });
   await request('GET', queue, 200, moderator);
+  await request('GET', '/v1/audit/events', 403, moderator);
   if (!exerciseRecovery) return;
 
   const secondSession = await login();
@@ -343,6 +344,120 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
     { canModerate: false, mfa: 'verify' });
   await request('GET', queue, 403, { cookie: resetCookie });
   moderator.cookie = cookieFrom(await verify(resetCookie, authenticatorCode(replacement, 1)));
+}
+
+async function verifyAuditViewer(seller, buyer) {
+  const auditor = await createAccount('auditor');
+  const accountCommand = (operation) => execFileSync(process.execPath, ['dist/moderator.js', operation, auditor.email],
+    { encoding: 'utf8' }).trim();
+  const path = '/v1/audit/events';
+  const read = (actor, expected, filters = {}) => request('GET', path + '?' + new URLSearchParams(filters), expected, actor);
+  const page = (actor = {}) => fetch(new URL('/audit', api), {
+    headers: actor.cookie ? { Cookie: actor.cookie } : {}, signal: AbortSignal.timeout(8000),
+  });
+  await read({}, 401);
+  const deniedPage = async (actor, status, text) => {
+    const response = await page(actor);
+    assert.equal(response.status, status);
+    assert.match(response.headers.get('content-type'), /^text\/html/);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const html = await response.text();
+    assert.match(html, text);
+    assert.doesNotMatch(html, /id="audit-filters"/);
+  };
+  await deniedPage(undefined, 401, /Войдите в кабинет/);
+  for (const actor of [seller, buyer]) {
+    await read(actor, 403);
+    await deniedPage(actor, 403, /только аудитору/);
+  }
+  accountCommand('grant-auditor');
+  await read(auditor, 403);
+  const enrollment = accountCommand('enroll');
+  auditor.cookie = cookieFrom(await request('POST', '/v1/auth/sessions', 201,
+    { body: { email: auditor.email, password: auditor.password } }));
+  assert.deepEqual((await request('GET', '/v1/moderation/access', 200, auditor)).body,
+    { canModerate: false, canAudit: false, mfa: 'setup' });
+  const { body: { secret } } = await request('POST', factorApi + '/setup', 200, { ...auditor, body: { code: enrollment } });
+  auditor.cookie = cookieFrom(await request('POST', factorApi + '/verify', 200,
+    { ...auditor, body: { code: authenticatorCode(secret) } }));
+  assert.deepEqual((await request('GET', '/v1/moderation/access', 200, auditor)).body,
+    { canModerate: false, canAudit: true, mfa: 'verified' });
+  await request('GET', '/v1/moderation/company-verifications', 403, auditor);
+  const screen = await page(auditor);
+  assert.equal(screen.status, 200);
+  assert.match(screen.headers.get('cache-control'), /no-store/);
+  assert.match(await screen.text(), /id="audit-filters"/);
+  await request('POST', path, 404, { ...auditor, body: {} });
+  await request('PATCH', path, 404, { ...auditor, body: {} });
+  await request('DELETE', path, 404, auditor);
+
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  const runtime = new pg.Client({ connectionString: databaseUrl });
+  await fixture.connect();
+  await runtime.connect();
+  try {
+    const { rows: [{ role }] } = await fixture.query('SELECT session_user::text AS role');
+    const { rows: markers } = await fixture.query(`
+      INSERT INTO moderator_audit (occurred_at, actor_user_id, action, target_id, outcome)
+      SELECT local_time AT TIME ZONE 'Asia/Oral', $1, 'company_approve', $2, 'succeeded'
+      FROM unnest(ARRAY[
+        TIMESTAMP '2024-07-14 23:59:59.999', TIMESTAMP '2024-07-15 00:00:00',
+        TIMESTAMP '2024-07-15 23:59:59.999', TIMESTAMP '2024-07-16 00:00:00'
+      ]) AS boundaries(local_time)
+      RETURNING id::text AS id`, [seller.userId, buyer.userId]);
+    await fixture.query(`
+      INSERT INTO moderator_audit (occurred_at, actor_user_id, action, target_id, outcome)
+      SELECT TIMESTAMP '2024-07-15 12:00:00' AT TIME ZONE 'Asia/Oral', $1, 'company_approve', $2, 'denied'
+      FROM generate_series(1, 51)`, [seller.userId, buyer.userId]);
+    await fixture.query(`INSERT INTO moderator_audit (occurred_at, actor_db_role, action, target_id, outcome)
+      VALUES (TIMESTAMP '2024-07-15 12:00:00' AT TIME ZONE 'Asia/Oral', session_user, 'auditor_grant', $1, 'unchanged')`,
+    [auditor.userId]);
+    const day = { from: '2024-07-15', to: '2024-07-15' };
+    const filters = { ...day, actor: seller.userId, action: 'company_approve' };
+    const approved = (await read(auditor, 200, { ...filters, outcome: 'succeeded' })).body;
+    assert.deepEqual(approved.items.map(({ id }) => id), [markers[2].id, markers[1].id]);
+    assert.deepEqual(Object.keys(approved.items[0]).sort(),
+      ['action', 'actorDbRole', 'actorUserId', 'id', 'occurredAt', 'outcome', 'targetId']);
+    const grants = (await read(auditor, 200, { ...day, actor: role, action: 'auditor_grant', outcome: 'unchanged' })).body;
+    assert.equal(grants.items.length, 1);
+    assert.equal(grants.items[0].actorDbRole, role);
+    assert.equal(grants.items[0].targetId, auditor.userId);
+    const denied = { ...filters, outcome: 'denied' };
+    const first = (await read(auditor, 200, denied)).body;
+    const second = (await read(auditor, 200, { ...denied, before: first.nextCursor })).body;
+    assert.equal(first.items.length, 50);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.nextCursor, null);
+    assert.equal(new Set([...first.items, ...second.items].map(({ id }) => id)).size, 51);
+    await read(auditor, 400, { from: '2024-02-30' });
+    await read(auditor, 400, { ...day, from: '2024-07-16' });
+    await read(auditor, 400, { before: '9223372036854775808' });
+    await read(auditor, 400, { action: 'unknown' });
+    await read(auditor, 400, { outcome: 'unknown' });
+
+    await runtime.query(`SELECT set_config('smpl.user_id', $1, false),
+      set_config('smpl.moderator_session', $2, false)`, [auditor.userId, hashCookie(auditor.cookie).toString('hex')]);
+    assert.equal((await runtime.query('SELECT auditor_mfa_active() AS allowed')).rows[0].allowed, true);
+    await assert.rejects(runtime.query("UPDATE moderator_audit SET outcome = 'failed'"), { code: '42501' });
+    await assert.rejects(runtime.query('DELETE FROM moderator_audit'), { code: '42501' });
+    await assert.rejects(runtime.query('SELECT id FROM moderator_audit'), { code: '42501' });
+    await assert.rejects(runtime.query(
+      "INSERT INTO moderator_audit(actor_db_role, action, outcome) VALUES (session_user, 'auditor_grant', 'succeeded')",
+    ), { code: '42501' });
+    await assert.rejects(runtime.query("INSERT INTO platform_auditors (user_id) VALUES ($1)", [buyer.userId]), { code: '42501' });
+    await assert.rejects(runtime.query("SELECT verify_company_subscription_payment('AUDITOR', 690000, '2024-07-15')"),
+      { code: 'SM087' });
+    accountCommand('revoke-auditor');
+    await read(auditor, 403);
+    await deniedPage(auditor, 403, /только аудитору/);
+    await assert.rejects(runtime.query('SELECT read_moderator_audit(NULL,NULL,NULL,NULL,NULL,NULL,NULL)'), { code: 'SM088' });
+    accountCommand('grant-auditor');
+    await read(auditor, 403);
+  } finally {
+    await runtime.end();
+    await fixture.end();
+    accountCommand('revoke-auditor');
+  }
 }
 
 async function assertDatabaseIsolation(owner, stranger, companyId) {
@@ -2552,6 +2667,7 @@ await verifyPublication(owner, stranger, publicationCompany.body.id);
 await verifyCatalog(owner, stranger, company.id);
 await verifyFreeSubscription(owner, stranger);
 await verifyManualSubscriptionPayments(owner, stranger);
+await verifyAuditViewer(owner, stranger);
 
 await request('DELETE', '/v1/auth/sessions/current', 204, { cookie: owner.cookie });
 await request('GET', '/v1/auth/me', 401, { cookie: owner.cookie });
