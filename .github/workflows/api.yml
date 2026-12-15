@@ -78,6 +78,10 @@ jobs:
           trap 'kill "$api_pid" 2>/dev/null || true' EXIT
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3003/health/live
           npm run test:frozen
+      - name: Check pilot intake (B1, synthetic data; the test starts its own API)
+        env:
+          SMPL_PILOT_TEST_PORT: '3005'
+        run: npm run test:pilot
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production
