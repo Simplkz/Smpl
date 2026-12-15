@@ -1,0 +1,10 @@
+item,type,label,unit_price_kzt,low_45d,base_45d,high_45d,low_90d,base_90d,high_90d,source
+legal_review,one_time,hypothesis,20000,20000,20000,20000,20000,20000,20000,master prompt section 18 estimate
+domain_kz,one_time,fact,9580,9580,9580,9580,9580,9580,9580,https://hoster.kz/cloud/vps/ (15.12.2026)
+server_month1_landing_2gb,recurring,fact,4800,4800,4800,4800,4800,4800,4800,https://hoster.kz/cloud/vps/ Cloud 1-2-50
+server_p0_core_months2_3,recurring,fact,4800/9600,4800,9600,9600,9600,19200,19200,https://hoster.kz/cloud/vps/ Cloud 1-2-50 / 2-4-100
+backup_copy_second_provider,recurring,fact,1700,1700,1700,1700,3400,3400,3400,https://www.ps.kz/hosting/vps IPv6 Only
+trips_and_communication,recurring,hypothesis,5000/10000/15000 per month,7500,15000,22500,15000,30000,45000,assumption
+promotion_after_organic_check,one_time,hypothesis,15000,0,0,15000,0,0,15000,master prompt section 18 estimate
+total,,,,48380,60680,83180,62380,86980,116980,
+remaining_of_100000,,,,51620,39320,16820,37620,13020,-16980,
