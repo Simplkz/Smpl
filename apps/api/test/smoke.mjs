@@ -157,6 +157,61 @@ async function checkStandardSignup() {
 const factorApi = '/v1/auth/moderator-factor';
 const hashToken = (token) => createHash('sha256').update(token).digest();
 const hashCookie = (cookie) => hashToken(cookie.slice(cookie.indexOf('=') + 1));
+
+async function checkPasswordReset() {
+  const account = await createAccount('reset');
+  const other = await createAccount('reset-other');
+  const password = randomUUID() + '-New!';
+  const path = '/v1/auth/password-reset';
+  const start = (email, expected = 202) => request('POST', path, expected, { body: { email, locale: 'kk' } });
+  const confirm = (token, expected = 200, options = {}) =>
+    request('POST', path + '/confirm', expected, { ...options, body: { token, password } });
+  const unknown = 'missing-' + randomUUID() + '@example.com';
+  assert.deepEqual((await start(unknown)).body, {});
+  for (const name of (await readdir(mailDirectory)).filter((entry) => entry.endsWith('.json'))) {
+    assert.notEqual(JSON.parse(await readFile(join(mailDirectory, name), 'utf8')).email, unknown);
+  }
+  await request('POST', path, 403, { body: { email: account.email }, requestOrigin: 'https://other-origin.example' });
+  const localToken = async () => {
+    const { body } = await start(account.email);
+    const token = await verificationToken(account.email);
+    assert.equal(body.testResetPath, '/#' + new URLSearchParams({ reset: token }));
+    return token;
+  };
+  const expired = await localToken();
+  const sibling = await localToken();
+  const token = await localToken();
+  await start(account.email, 429);
+  const fixture = new pg.Client({ connectionString: migrationUrl });
+  await fixture.connect();
+  try {
+    const { rows: [stored] } = await fixture.query(
+      'SELECT *, expires_at BETWEEN now() + interval \'29 minutes\' AND now() + interval \'30 minutes\' AS ttl_ok FROM password_resets WHERE token_hash = $1',
+      [hashToken(token)],
+    );
+    assert.equal(stored.ttl_ok, true);
+    assert.equal(stored.user_id, account.userId);
+    assert.deepEqual(stored.token_hash, hashToken(token));
+    assert.ok(!JSON.stringify(stored).includes(token));
+    await fixture.query("UPDATE password_resets SET expires_at = now() - interval '1 second' WHERE token_hash = $1", [hashToken(expired)]);
+  } finally {
+    await fixture.end();
+  }
+  await confirm(expired, 400);
+  await confirm(token, 400, other);
+  await confirm(token, 403, { requestOrigin: 'https://other-origin.example' });
+  const otherSession = cookieFrom(await request('POST', '/v1/auth/sessions', 201,
+    { body: { email: account.email, password: account.password } }));
+  const updated = await confirm(token);
+  assert.deepEqual(updated.body.user, { id: account.userId, email: account.email });
+  await request('GET', '/v1/auth/me', 401, account);
+  await request('GET', '/v1/auth/me', 401, { cookie: otherSession });
+  await request('GET', '/v1/auth/me', 200, { cookie: cookieFrom(updated) });
+  await confirm(token, 400);
+  await confirm(sibling, 400);
+  await request('POST', '/v1/auth/sessions', 401, { body: { email: account.email, password: account.password } });
+  await request('POST', '/v1/auth/sessions', 201, { body: { email: account.email, password } });
+}
 const cookieFrom = (response) => response.headers.getSetCookie()[0].split(';', 1)[0];
 
 function authenticatorCode(secret, offset = 0) {
@@ -276,6 +331,18 @@ async function enableModerator(fixture, moderator, companyId, exerciseRecovery =
   for (const value of [enrollment, secret, replacement, moderator.password, moderator.cookie.split('=')[1],
     ...recoveryCodes, ...recovered.body.recoveryCodes]) assert.ok(!auditJson.includes(value));
   assert.ok(!events.some((event) => Object.values(event).includes(code)));
+
+  const resetPath = '/v1/auth/password-reset';
+  await request('POST', resetPath, 202, { body: { email: moderator.email } });
+  const reset = await request('POST', resetPath + '/confirm', 200, {
+    body: { token: await verificationToken(moderator.email), password: randomUUID() + '-New!' },
+  });
+  await request('GET', queue, 401, moderator);
+  const resetCookie = cookieFrom(reset);
+  assert.deepEqual((await request('GET', access, 200, { cookie: resetCookie })).body,
+    { canModerate: false, mfa: 'verify' });
+  await request('GET', queue, 403, { cookie: resetCookie });
+  moderator.cookie = cookieFrom(await verify(resetCookie, authenticatorCode(replacement, 1)));
 }
 
 async function assertDatabaseIsolation(owner, stranger, companyId) {
@@ -2431,6 +2498,7 @@ assert.match(cabinetHtml, /Окончание льготного периода/
 await request('GET', '/v1/companies', 401);
 
 await checkStandardSignup();
+await checkPasswordReset();
 const owner = await createAccount('owner');
 const stranger = await createAccount('stranger');
 const legalName = 'Smpl Integration Test ' + randomUUID();

@@ -17,10 +17,17 @@ export function verificationLocale(value: unknown): keyof typeof messages {
   return value === 'kk' || value === 'en' ? value : 'ru';
 }
 
+const resetMessages = {
+  ru: { subject: 'Восстановление пароля Smpl', text: 'Откройте ссылку и задайте новый пароль. Ссылка действует 30 минут. Если вы не запрашивали сброс, проигнорируйте это письмо.' },
+  kk: { subject: 'Smpl құпиясөзін қалпына келтіру', text: 'Сілтемені ашып, жаңа құпиясөз орнатыңыз. Сілтеме 30 минут жарамды. Қалпына келтіруді сұрамаған болсаңыз, бұл хатты елемеңіз.' },
+  en: { subject: 'Reset your Smpl password', text: 'Open the link to set a new password. The link is valid for 30 minutes. If you did not request a reset, ignore this email.' },
+};
+type MailPurpose = boolean | 'reset';
+
 @Injectable()
 export class VerificationMail {
   private readonly logger = new Logger(VerificationMail.name);
-  private send?: (email: string, token: string, locale: keyof typeof messages, confirm: boolean) => Promise<void>;
+  private send?: (email: string, token: string, locale: keyof typeof messages, confirm: MailPurpose) => Promise<void>;
   /** Local test mail: messages stay in a directory, so the interface may show the link itself. */
   readonly testLinks: boolean;
 
@@ -80,6 +87,12 @@ export class VerificationMail {
       });
       this.send = async (email, token, locale, confirm) => {
         const url = new URL(target);
+        if (confirm === 'reset') {
+          url.hash = new URLSearchParams({ reset: token }).toString();
+          const { subject, text } = resetMessages[locale];
+          await transport.sendMail({ from, to: [{ address: email, name: '' }], subject, text: `${text}\n\n${url.href}` });
+          return;
+        }
         url.hash = new URLSearchParams({ token }).toString();
         const { subject, instructions, confirm: confirmText } = messages[locale];
         const text = confirm ? confirmText : instructions;
@@ -91,6 +104,17 @@ export class VerificationMail {
   requireTransport(): void {
     if (!this.send) {
       throw new ServiceUnavailableException('Email delivery is not configured');
+    }
+  }
+
+  async deliverReset(email: string, token: string, locale: keyof typeof messages): Promise<boolean> {
+    try {
+      this.requireTransport();
+      await this.send!(email, token, locale, 'reset');
+      return true;
+    } catch {
+      this.logger.warn('Password reset email delivery failed');
+      return false;
     }
   }
 

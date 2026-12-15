@@ -90,6 +90,52 @@ export class AuthService {
     }
   }
 
+  async requestPasswordReset(email: string, locale: ReturnType<typeof verificationLocale>): Promise<string | null> {
+    const token = createToken();
+    const result = await this.database.pool.query(
+      'INSERT INTO password_resets (token_hash, user_id) SELECT $1, id FROM users WHERE email = $2',
+      [tokenHash(token), email],
+    );
+    if (!result.rowCount) return null;
+    const delivery = this.mail.deliverReset(email, token, locale);
+    return this.mail.testLinks && await delivery ? token : null;
+  }
+
+  async confirmPasswordReset(token: string, password: string, currentToken: string | null) {
+    const invalid = () => new BadRequestException('Invalid or expired password reset link');
+    const hash = tokenHash(token);
+    const { rows: [candidate] } = await this.database.pool.query<{ user_id: string }>(
+      'SELECT user_id FROM password_resets WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()', [hash],
+    );
+    if (!candidate) throw invalid();
+    const passwordHash = await this.passwords.hash(password);
+    return this.database.withCompanyContext(candidate.user_id, '', async (client) => {
+      const { rows: [account] } = await client.query<AuthUser>('SELECT id, email FROM users WHERE id = $1 FOR UPDATE',
+        [candidate.user_id]);
+      if (!account) throw invalid();
+      if (currentToken) {
+        const { rows: [current] } = await client.query<{ user_id: string }>(
+          'SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > clock_timestamp()', [tokenHash(currentToken)],
+        );
+        if (current && current.user_id !== account.id) throw invalid();
+      }
+      const claimed = await client.query(
+        `UPDATE password_resets SET consumed_at = clock_timestamp() WHERE token_hash = $1 AND user_id = $2
+         AND consumed_at IS NULL AND expires_at > clock_timestamp()`, [hash, account.id],
+      );
+      if (!claimed.rowCount) throw invalid();
+      await client.query('UPDATE password_resets SET consumed_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NULL', [account.id]);
+      await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [account.id, passwordHash]);
+      await client.query('DELETE FROM sessions WHERE user_id = $1', [account.id]);
+      const session = createToken();
+      await client.query(
+        'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))',
+        [tokenHash(session), account.id, sessionLifetimeSeconds],
+      );
+      return { token: session, user: account };
+    });
+  }
+
   async createSession(email: string, password: string, oldToken: string | null) {
     const { rows: [account] } = await this.database.pool.query<AuthUser & { password_hash: string }>(
       'SELECT id, email, password_hash FROM users WHERE email = $1',
@@ -101,12 +147,16 @@ export class AuthService {
     }
 
     const token = createToken();
-    await this.database.pool.query(
-      `WITH old_session AS (DELETE FROM sessions WHERE token_hash = $4)
-       INSERT INTO sessions (token_hash, user_id, expires_at)
-       VALUES ($1, $2, now() + make_interval(secs => $3))`,
-      [tokenHash(token), account.id, sessionLifetimeSeconds, oldToken ? tokenHash(oldToken) : null],
-    );
+    await this.database.withCompanyContext(account.id, '', async (client) => {
+      const current = await client.query('SELECT 1 FROM users WHERE id = $1 AND password_hash = $2 FOR UPDATE',
+        [account.id, account.password_hash]);
+      if (!current.rowCount) throw new UnauthorizedException('Invalid email or password');
+      if (oldToken) await client.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash(oldToken)]);
+      await client.query(
+        'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))',
+        [tokenHash(token), account.id, sessionLifetimeSeconds],
+      );
+    });
     return { token, user: { id: account.id, email: account.email } };
   }
 
