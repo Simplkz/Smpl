@@ -41,6 +41,17 @@ jobs:
       - run: npm run build
       - name: Provision the local database role
         run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U smpl -d smpl < ../../infra/dev/database-role.sql
+      # T-003: upgrade databases migrated by PR #50 (039-043 without 038) and PR #49 (first 038).
+      - name: Check migration compatibility with earlier branches
+        run: |
+          legacy="$RUNNER_TEMP/legacy"
+          for set in pr50:da252905a6979aa0aa8f6a8a450ad54a4ca9e98b pr49:b61512125b864c61e8bedda474b32f5feb8d89e4; do
+            name="${set%%:*}"; sha="${set#*:}"
+            git fetch --quiet --depth=1 origin "$sha"
+            mkdir -p "$legacy/$name"
+            git archive "$sha" migrations | tar -x -C "$legacy/$name"
+          done
+          SMPL_LEGACY_SETS="pr50=$legacy/pr50/migrations;pr49=$legacy/pr49/migrations" npm run test:migrations
       - run: npm run migrate
       - run: npm run migrate
       - name: Check HTTP health, identity, and tenant isolation (legacy paid routes on for regression)

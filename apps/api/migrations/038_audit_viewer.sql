@@ -27,14 +27,30 @@ CREATE TRIGGER moderator_factor_on_revoke AFTER DELETE ON platform_moderators
 CREATE TRIGGER auditor_factor_on_revoke AFTER DELETE ON platform_auditors
   FOR EACH ROW EXECUTE FUNCTION drop_inactive_privileged_factor();
 
-ALTER TABLE moderator_audit DROP CONSTRAINT moderator_audit_check1,
-  ADD CONSTRAINT moderator_audit_action_check CHECK (
-    (actor_db_role IS NOT NULL AND action IN ('role_grant', 'role_revoke', 'auditor_grant', 'auditor_revoke', 'mfa_invite'))
-    OR (actor_user_id IS NOT NULL AND action IN (
-      'mfa_setup', 'mfa_enrollment_started', 'mfa_enrollment_completed', 'mfa_recovery_started', 'mfa_recovery_completed',
-      'mfa_verify', 'moderation_queue', 'company_decision', 'company_approve', 'company_reject', 'subscription_payment'
-    ))
-  );
+-- The action check is found by its content, not by name: databases migrated from the marketplace
+-- branches (039-041 applied without 038) already renamed it to moderator_audit_action_check and
+-- hold review, question and claim decisions, so those actions stay allowed. See 045.
+DO $$
+DECLARE
+  constraint_name text;
+BEGIN
+  FOR constraint_name IN
+    SELECT conname FROM pg_constraint
+    WHERE conrelid = 'public.moderator_audit'::regclass AND contype = 'c'
+      AND pg_get_constraintdef(oid) LIKE '%mfa_invite%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.moderator_audit DROP CONSTRAINT %I', constraint_name);
+  END LOOP;
+END
+$$;
+ALTER TABLE moderator_audit ADD CONSTRAINT moderator_audit_action_check CHECK (
+  (actor_db_role IS NOT NULL AND action IN ('role_grant', 'role_revoke', 'auditor_grant', 'auditor_revoke', 'mfa_invite'))
+  OR (actor_user_id IS NOT NULL AND action IN (
+    'mfa_setup', 'mfa_enrollment_started', 'mfa_enrollment_completed', 'mfa_recovery_started', 'mfa_recovery_completed',
+    'mfa_verify', 'moderation_queue', 'company_decision', 'company_approve', 'company_reject', 'subscription_payment',
+    'review_queue', 'review_decision', 'question_queue', 'question_decision', 'claim_queue', 'claim_decision'
+  ))
+);
 
 CREATE FUNCTION audit_auditor_role_change() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
