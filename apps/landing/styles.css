@@ -101,10 +101,25 @@ a:hover { color: var(--brand-hover); }
   background: linear-gradient(135deg, #0b6f6a 0%, #0f8f88 55%, #1d4ed8 140%); box-shadow: 0 4px 12px rgb(11 111 106 / .28); }
 .logo:hover { color: var(--ink); }
 .logo span { color: var(--brand); }
-.lang { display: inline-flex; padding: 3px; gap: 2px; background: var(--bg-alt); border: 1px solid var(--line); border-radius: 999px; }
-.lang-btn { font: inherit; font-size: .82rem; font-weight: 700; letter-spacing: .02em; min-width: 46px; min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
-.lang-btn:hover { color: var(--ink); }
-.lang-btn[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+/* Language: a button with the current language opens a small pop-up list (same as the mock-ups). */
+.lang-picker { position: relative; }
+.lang-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; font-size: .85rem; letter-spacing: .02em; cursor: pointer; transition: background .15s, border-color .15s; }
+.lang-toggle:hover { background: var(--bg-alt); }
+.lang-toggle .icon { width: 18px; height: 18px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lang-toggle .lang-chevron { width: 16px; height: 16px; transition: transform .2s; }
+.lang-toggle[aria-expanded="true"] { border-color: var(--brand); }
+.lang-toggle[aria-expanded="true"] .lang-chevron { transform: rotate(180deg); }
+.lang-list { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; min-width: 200px; margin: 0; padding: 6px; list-style: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-lg); animation: lang-pop .14s ease-out; }
+.lang-btn { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.lang-btn:hover { background: var(--bg-alt); }
+.lang-btn[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); }
+.lang-code { margin-left: auto; color: var(--muted); font-size: .78rem; font-weight: 700; letter-spacing: .04em; }
+.lang-btn[aria-pressed="true"] .lang-code { color: var(--brand); }
+.lang-btn[aria-pressed="true"] .lang-code::after { content: " \2713"; }
+@keyframes lang-pop { from { opacity: 0; transform: translateY(-4px); } }
 
 /* Hero */
 .hero { padding: 48px 0 52px; background: var(--hero-bg);
@@ -197,12 +212,14 @@ button[disabled], .btn[disabled] { opacity: .55; cursor: not-allowed; transform:
 @media (max-width: 400px) {
   .logo { font-size: 1.05rem; }
   .logo::before { width: 30px; height: 30px; }
-  .lang-btn { min-width: 38px; padding: 0 6px; }
+  .lang-toggle { padding: 0 8px; gap: 4px; }
+  .lang-toggle .icon:first-child { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   * { transition: none !important; }
+  .lang-list { animation: none; }
 }
 
 /* Hidden elements stay hidden even when a class sets display (demo and live blocks). */

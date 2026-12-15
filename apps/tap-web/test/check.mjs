@@ -164,6 +164,10 @@ if (existsSync(out)) {
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
     if (!LANGS.includes(lang)) continue; // Next.js default 404 page
     assert.match(html, new RegExp(`<html lang="${lang}"`), `${relative(out, path)}: lang`);
+    // Language choice is a pop-up: a closed toggle and a hidden list linking to the page in all three languages.
+    assert.match(html, /class="lang-toggle" aria-expanded="false"/, `${relative(out, path)}: language toggle`);
+    assert.match(html, /class="lang-list" hidden=""/, `${relative(out, path)}: language list hidden`);
+    for (const other of LANGS) assert.match(html, new RegExp(`hrefLang="${other}"|hreflang="${other}"`), `${relative(out, path)}: link to ${other}`);
     assert.match(html, /http-equiv="Content-Security-Policy"/, `${relative(out, path)}: CSP`);
     assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);
     assert.match(html, /<meta name="robots" content="noindex, nofollow"/, `${relative(out, path)}: noindex`);

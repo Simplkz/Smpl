@@ -48,6 +48,8 @@ check(JSON.stringify(ruKeys) === JSON.stringify(enKeys),
 const cyrillicInEn = enKeys.filter((k) => /[Ѐ-ӿ]/.test(en[k]));
 check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn.join(', ')}`);
 check(/data-lang="en"/.test(html), 'no English language button');
+check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
+  'language choice must be a pop-up: a toggle button and a list hidden by default');
 for (const lang of ['ru', 'kk', 'en']) {
   for (const kind of ['buyer', 'supplier']) {
     try {

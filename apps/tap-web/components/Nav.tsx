@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { langs, type Lang } from '@/lib/data.ts';
 import { href } from '@/lib/i18n.ts';
+import { Icon } from '@/components/Icons.tsx';
 
 // On narrow screens the links fold into a panel behind a menu button; from 820 px they sit in the header.
 export function Nav({ lang, labels }: {
@@ -53,18 +54,55 @@ export function HeaderLogin({ lang, label }: { lang: Lang; label: string }) {
   return <a className="btn btn-ghost btn-sm header-login" href={href(lang, 'login')}>{label}</a>;
 }
 
+// Language choice as a pop-up list: a button with the current language opens links to the same page
+// in each language. Escape, a click outside or moving focus out of it closes the list.
 export function LangSwitch({ lang, label }: { lang: Lang; label: string }) {
   const path = usePathname() ?? `/${lang}/`;
   const target = (to: Lang) => path.replace(/^\/(ru|kk|en)(?=\/|$)/, '/' + to);
   const names: Record<Lang, [string, string]> = { ru: ['РУС', 'Русский'], kk: ['ҚАЗ', 'Қазақша'], en: ['ENG', 'English'] };
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        document.getElementById(`${id}-button`)?.focus();
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (!box.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open, id]);
+
   return (
-    <div className="lang" role="group" aria-label={label}>
-      {langs.map((code) => (
-        <a key={code} href={target(code)} hrefLang={code} lang={code} title={names[code][1]}
-          aria-current={code === lang ? 'true' : undefined}>
-          <abbr title={names[code][1]}>{names[code][0]}</abbr>
-        </a>
-      ))}
+    <div className="lang-picker" ref={box}
+      onBlur={(event) => { if (!box.current?.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
+      <button type="button" id={`${id}-button`} className="lang-toggle" aria-expanded={open} aria-controls={`${id}-list`}
+        aria-label={`${label}: ${names[lang][1]}`} onClick={() => setOpen((value) => !value)}>
+        <Icon name="globe" />
+        <span>{names[lang][0]}</span>
+        <Icon name="chevron" className="icon lang-chevron" />
+      </button>
+      <ul id={`${id}-list`} className="lang-list" hidden={!open} aria-label={label}>
+        {langs.map((code) => (
+          <li key={code}>
+            <a href={target(code)} hrefLang={code} lang={code} aria-current={code === lang ? 'true' : undefined}>
+              <span className="lang-name">{names[code][1]}</span>
+              <span className="lang-code" aria-hidden="true">{names[code][0]}</span>
+              {code === lang && <Icon name="check" className="icon lang-check" />}
+            </a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
