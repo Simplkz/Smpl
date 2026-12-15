@@ -1,10 +1,11 @@
 import {
   ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable, Module,
-  NotFoundException, Param, ParseUUIDPipe, Post, Req, StreamableFile, UseGuards,
+  NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, StreamableFile, UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
+import { readDocumentLanguage, type DocumentLanguage } from '../document-language';
 import { renderWaybill, type WaybillSnapshot } from './waybill-pdf';
 
 @Injectable()
@@ -16,9 +17,9 @@ class WaybillsService {
     return { number, issuedAt };
   }
 
-  async download(userId: string, companyId: string, orderId: string) {
+  async download(userId: string, companyId: string, orderId: string, language: DocumentLanguage) {
     const document = await this.snapshot(userId, companyId, orderId, false);
-    return new StreamableFile(await renderWaybill(document), {
+    return new StreamableFile(await renderWaybill(document, language), {
       type: 'application/pdf', disposition: 'attachment; filename="' + document.number + '.pdf"',
     });
   }
@@ -67,16 +68,18 @@ class WaybillsController {
   @Header('X-Content-Type-Options', 'nosniff')
   downloadForSeller(
     @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) companyId: string,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUUIDPipe) id: string, @Query('lang') language: unknown,
   ) {
-    return this.waybills.download(request.auth.userId, companyId, id);
+    return this.waybills.download(request.auth.userId, companyId, id, readDocumentLanguage(language));
   }
 
   @Get('v1/buyer/orders/:id/waybill')
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  downloadForBuyer(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return this.waybills.download(request.auth.userId, '', id);
+  downloadForBuyer(
+    @Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('lang') language: unknown,
+  ) {
+    return this.waybills.download(request.auth.userId, '', id, readDocumentLanguage(language));
   }
 }
 

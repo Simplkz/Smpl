@@ -1,10 +1,11 @@
 import {
   ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable, Module,
-  NotFoundException, Param, ParseUUIDPipe, Post, Req, StreamableFile, UseGuards,
+  NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, StreamableFile, UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
+import { readDocumentLanguage, type DocumentLanguage } from '../document-language';
 import { renderInvoice, type InvoiceSnapshot } from './invoice-pdf';
 
 @Injectable()
@@ -16,9 +17,9 @@ class InvoicesService {
     return { number: invoice.number, issuedAt: invoice.issuedAt };
   }
 
-  async download(userId: string, company: string, orderId: string) {
+  async download(userId: string, company: string, orderId: string, language: DocumentLanguage) {
     const invoice = await this.invoice(userId, company, orderId, false);
-    return new StreamableFile(await renderInvoice(invoice), {
+    return new StreamableFile(await renderInvoice(invoice, language), {
       type: 'application/pdf', disposition: 'attachment; filename="' + invoice.number + '.pdf"',
     });
   }
@@ -67,16 +68,18 @@ class InvoicesController {
   @Header('X-Content-Type-Options', 'nosniff')
   downloadForSeller(
     @Req() request: AuthenticatedRequest, @Param('companyId', ParseUUIDPipe) company: string,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', ParseUUIDPipe) id: string, @Query('lang') language: unknown,
   ) {
-    return this.invoices.download(request.auth.userId, company, id);
+    return this.invoices.download(request.auth.userId, company, id, readDocumentLanguage(language));
   }
 
   @Get('v1/buyer/orders/:id/invoice')
   @Header('Cache-Control', 'no-store')
   @Header('X-Content-Type-Options', 'nosniff')
-  downloadForBuyer(@Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return this.invoices.download(request.auth.userId, '', id);
+  downloadForBuyer(
+    @Req() request: AuthenticatedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('lang') language: unknown,
+  ) {
+    return this.invoices.download(request.auth.userId, '', id, readDocumentLanguage(language));
   }
 }
 

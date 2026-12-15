@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { documentLocale, type DocumentLanguage } from '../document-language';
 
 export interface WaybillSnapshot {
   number: string;
@@ -12,11 +13,19 @@ export interface WaybillSnapshot {
 
 const regular = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
 const bold = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
-const dateFormat = new Intl.DateTimeFormat('ru-KZ', {
-  dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Oral',
-});
 const quantityFormat = new Intl.NumberFormat('ru-KZ');
-const title = 'Накладная на отгрузку';
+const texts = {
+  ru: {
+    title: 'Накладная на отгрузку', order: 'Заказ', shippedAt: 'Дата отгрузки', issuedAt: 'Дата оформления',
+    seller: 'Продавец', buyer: 'Покупатель', item: 'Товар / артикул', quantity: 'Кол-во, шт.',
+    lines: 'Позиций', units: 'Всего', unit: 'шт.',
+  },
+  kk: {
+    title: 'Жөнелтуге арналған жүкқұжат', order: 'Тапсырыс', shippedAt: 'Жөнелтілген күні', issuedAt: 'Рәсімделген күні',
+    seller: 'Сатушы', buyer: 'Сатып алушы', item: 'Тауар / артикул', quantity: 'Саны, дана',
+    lines: 'Позициялар', units: 'Барлығы', unit: 'дана',
+  },
+} satisfies Record<DocumentLanguage, Record<string, string>>;
 const ink = '#17271e';
 const accent = '#215842';
 const muted = '#526156';
@@ -27,10 +36,15 @@ function singleParagraph(value: string) {
   return value.replace(/\s+/gu, ' ').trim();
 }
 
-export async function renderWaybill(snapshot: WaybillSnapshot): Promise<Buffer> {
+export async function renderWaybill(snapshot: WaybillSnapshot, language: DocumentLanguage = 'ru'): Promise<Buffer> {
+  const text = texts[language];
+  const title = text.title;
+  const dateFormat = new Intl.DateTimeFormat(documentLocale(language), {
+    dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Oral',
+  });
   const issuedAt = new Date(snapshot.issuedAt);
   const doc = new PDFDocument({
-    size: 'A4', margin: 44, bufferPages: true,
+    size: 'A4', margin: 44, bufferPages: true, lang: language,
     info: { Title: title + ' ' + snapshot.number, Author: 'Smpl', CreationDate: issuedAt, ModDate: issuedAt },
   });
   const completed = new Promise<Buffer>((resolve, reject) => {
@@ -60,8 +74,8 @@ export async function renderWaybill(snapshot: WaybillSnapshot): Promise<Buffer> 
     doc.roundedRect(left, y, width, 24, 4).fill(shaded);
     doc.fillColor(ink).font(bold).fontSize(9);
     doc.text('№', left + 10, y + 6, { lineBreak: false });
-    doc.text('Товар / артикул', nameX, y + 6, { lineBreak: false });
-    doc.text('Кол-во, шт.', quantityX, y + 6, { width: quantityWidth, align: 'right' });
+    doc.text(text.item, nameX, y + 6, { lineBreak: false });
+    doc.text(text.quantity, quantityX, y + 6, { width: quantityWidth, align: 'right' });
     return y + 26;
   }
 
@@ -75,17 +89,17 @@ export async function renderWaybill(snapshot: WaybillSnapshot): Promise<Buffer> 
   doc.fillColor(ink).font(bold).fontSize(26).text(title, left, doc.y + 11, { width });
   doc.fontSize(14).text('№ ' + snapshot.number, left, doc.y + 3, { width });
   doc.fillColor(muted).font(regular).fontSize(9)
-    .text('Заказ ' + snapshot.orderId, left, doc.y + 6, { width });
+    .text(text.order + ' ' + snapshot.orderId, left, doc.y + 6, { width });
 
   const datesY = doc.y + 17;
   const datesBottom = Math.max(
-    field('Дата отгрузки', dateFormat.format(new Date(snapshot.shippedAt)), left, datesY, halfWidth),
-    field('Дата оформления', dateFormat.format(issuedAt), right - halfWidth, datesY, halfWidth),
+    field(text.shippedAt, dateFormat.format(new Date(snapshot.shippedAt)), left, datesY, halfWidth),
+    field(text.issuedAt, dateFormat.format(issuedAt), right - halfWidth, datesY, halfWidth),
   );
   const partiesY = datesBottom + 15;
   const partiesBottom = Math.max(
-    field('Продавец', singleParagraph(snapshot.sellerName), left, partiesY, halfWidth),
-    field('Покупатель', snapshot.buyerEmail, right - halfWidth, partiesY, halfWidth),
+    field(text.seller, singleParagraph(snapshot.sellerName), left, partiesY, halfWidth),
+    field(text.buyer, snapshot.buyerEmail, right - halfWidth, partiesY, halfWidth),
   );
 
   let y = tableHeader(partiesBottom + 18);
@@ -111,8 +125,8 @@ export async function renderWaybill(snapshot: WaybillSnapshot): Promise<Buffer> 
 
   doc.roundedRect(left, y + 12, width, 32, 4).fill(shaded);
   doc.fillColor(ink).font(bold).fontSize(10)
-    .text('Позиций · ' + quantityFormat.format(snapshot.items.length), left + 10, y + 22, { width: halfWidth });
-  doc.text('Всего · ' + quantityFormat.format(units) + ' шт.', right - halfWidth - 10, y + 22,
+    .text(text.lines + ' · ' + quantityFormat.format(snapshot.items.length), left + 10, y + 22, { width: halfWidth });
+  doc.text(text.units + ' · ' + quantityFormat.format(units) + ' ' + text.unit, right - halfWidth - 10, y + 22,
     { width: halfWidth, align: 'right' });
 
   const pages = doc.bufferedPageRange();

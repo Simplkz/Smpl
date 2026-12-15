@@ -3,14 +3,16 @@ import { createToken, tokenHash } from './auth/auth-tokens';
 
 async function main() {
   const [operation, email, ...extra] = process.argv.slice(2);
-  if ((operation !== 'grant' && operation !== 'revoke' && operation !== 'enroll') || !email || extra.length) {
-    throw new Error('Usage: npm run moderator -- grant|revoke|enroll email');
+  const actions = { grant: 'role_grant', revoke: 'role_revoke', enroll: 'mfa_invite',
+    'grant-auditor': 'auditor_grant', 'revoke-auditor': 'auditor_revoke' } as const;
+  if (!Object.hasOwn(actions, operation) || !email || extra.length) {
+    throw new Error('Usage: npm run moderator -- grant|revoke|grant-auditor|revoke-auditor|enroll email');
   }
   const connectionString = process.env.MIGRATION_DATABASE_URL;
   if (!connectionString) throw new Error('MIGRATION_DATABASE_URL is required');
   const client = new Client({ connectionString });
   await client.connect();
-  const action = operation === 'grant' ? 'role_grant' : operation === 'revoke' ? 'role_revoke' : 'mfa_invite';
+  const action = actions[operation as keyof typeof actions];
   let userId: string | null = null;
   let denied = false;
   const audit = (outcome: 'succeeded' | 'unchanged' | 'denied' | 'failed') =>
@@ -18,25 +20,30 @@ async function main() {
       VALUES (session_user, $1, $2, $3)`, [action, userId, outcome]);
   try {
     await client.query('BEGIN');
-    const result = await client.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email.trim().toLowerCase()]);
+    const result = await client.query<{ id: string }>('SELECT id FROM users WHERE email = $1 FOR UPDATE', [email.trim().toLowerCase()]);
     if (!result.rowCount) {
       denied = true;
       throw new Error('An account with a confirmed email is required');
     }
     userId = result.rows[0].id;
     const values = [userId];
-    if (operation === 'grant') {
-      const change = await client.query('INSERT INTO platform_moderators (user_id) VALUES ($1) ON CONFLICT DO NOTHING', values);
+    const auditor = operation.endsWith('-auditor');
+    const table = auditor ? 'platform_auditors' : 'platform_moderators';
+    if (operation === 'grant' || operation === 'grant-auditor') {
+      const change = await client.query(`INSERT INTO ${table} (user_id) VALUES ($1) ON CONFLICT DO NOTHING`, values);
       if (!change.rowCount) await audit('unchanged');
-    } else if (operation === 'revoke') {
-      const change = await client.query('DELETE FROM platform_moderators WHERE user_id = $1', values);
+    } else if (operation === 'revoke' || operation === 'revoke-auditor') {
+      const change = await client.query(`DELETE FROM ${table} WHERE user_id = $1`, values);
       if (!change.rowCount) await audit('unchanged');
     } else {
       const token = createToken();
-      const role = await client.query('SELECT user_id FROM platform_moderators WHERE user_id = $1 FOR UPDATE', values);
+      const role = await client.query(
+        'SELECT user_id FROM platform_moderators WHERE user_id = $1 UNION ALL SELECT user_id FROM platform_auditors WHERE user_id = $1',
+        values,
+      );
       if (!role.rowCount) {
         denied = true;
-        throw new Error('Grant moderator access before issuing an enrollment code');
+        throw new Error('Grant moderator or auditor access before issuing an enrollment code');
       }
       await client.query('DELETE FROM moderator_factors WHERE user_id = $1', values);
       await client.query('DELETE FROM sessions WHERE user_id = $1', values);
@@ -48,7 +55,7 @@ async function main() {
       return;
     }
     await client.query('COMMIT');
-    console.log(operation === 'grant' ? 'Moderator access granted' : 'Moderator access revoked');
+    console.log(operation.startsWith('grant') ? 'Access granted' : 'Access revoked');
   } catch (error) {
     try {
       await client.query('ROLLBACK');

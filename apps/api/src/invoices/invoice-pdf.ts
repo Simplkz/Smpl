@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import type { BankDetails } from '../companies/company-bank-details';
+import { documentLocale, type DocumentLanguage } from '../document-language';
 
 export interface InvoiceSnapshot {
   number: string;
@@ -15,18 +16,34 @@ export interface InvoiceSnapshot {
 const regular = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf');
 const bold = require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans-Bold.ttf');
 const moneyFormat = new Intl.NumberFormat('ru-KZ');
-const issueDateFormat = new Intl.DateTimeFormat('ru-KZ', { dateStyle: 'long', timeZone: 'Asia/Oral' });
+
+const texts = {
+  ru: {
+    title: 'Счёт на оплату', currency: 'Валюта KZT', order: 'Заказ', seller: 'Продавец', buyer: 'Покупатель',
+    bankDetails: 'Банковские реквизиты продавца', bank: 'Банк', iban: 'ИИК (IBAN)', bic: 'БИК (BIC)',
+    item: 'Наименование / артикул', quantity: 'Кол-во', price: 'Цена, ₸', amount: 'Сумма, ₸', total: 'К оплате',
+    noBankDetails: 'Запросите банковские реквизиты у продавца перед оплатой.',
+  },
+  kk: {
+    title: 'Төлемге арналған шот', currency: 'Валюта KZT', order: 'Тапсырыс', seller: 'Сатушы', buyer: 'Сатып алушы',
+    bankDetails: 'Сатушының банк деректемелері', bank: 'Банк', iban: 'ЖСК (IBAN)', bic: 'БСК (BIC)',
+    item: 'Атауы / артикулы', quantity: 'Саны', price: 'Бағасы, ₸', amount: 'Сомасы, ₸', total: 'Төлеуге',
+    noBankDetails: 'Төлем алдында сатушыдан банк деректемелерін сұраңыз.',
+  },
+} satisfies Record<DocumentLanguage, Record<string, string>>;
 
 function money(amount: string | bigint) {
   const minor = BigInt(amount);
   return moneyFormat.format(minor / 100n) + ',' + String(minor % 100n).padStart(2, '0');
 }
 
-export async function renderInvoice(snapshot: InvoiceSnapshot): Promise<Buffer> {
+export async function renderInvoice(snapshot: InvoiceSnapshot, language: DocumentLanguage = 'ru'): Promise<Buffer> {
+  const text = texts[language];
+  const issueDateFormat = new Intl.DateTimeFormat(documentLocale(language), { dateStyle: 'long', timeZone: 'Asia/Oral' });
   const issueDate = new Date(snapshot.issuedAt);
   const doc = new PDFDocument({
-    size: 'A4', margin: 44, bufferPages: true,
-    info: { Title: 'Счёт на оплату ' + snapshot.number, Author: 'Smpl', CreationDate: issueDate, ModDate: issueDate },
+    size: 'A4', margin: 44, bufferPages: true, lang: language,
+    info: { Title: text.title + ' ' + snapshot.number, Author: 'Smpl', CreationDate: issueDate, ModDate: issueDate },
   });
   const completed = new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -45,10 +62,10 @@ export async function renderInvoice(snapshot: InvoiceSnapshot): Promise<Buffer> 
   const line = '#dce3ec';
   const columns = [
     { x: left + 6, width: 22, title: '№' },
-    { x: left + 32, width: width - 276, title: 'Наименование / артикул' },
-    { x: right - 230, width: 36, title: 'Кол-во' },
-    { x: right - 189, width: 85, title: 'Цена, ₸' },
-    { x: right - 99, width: 93, title: 'Сумма, ₸' },
+    { x: left + 32, width: width - 276, title: text.item },
+    { x: right - 230, width: 36, title: text.quantity },
+    { x: right - 189, width: 85, title: text.price },
+    { x: right - 99, width: 93, title: text.amount },
   ];
 
   const tableHeader = (y: number) => {
@@ -62,25 +79,25 @@ export async function renderInvoice(snapshot: InvoiceSnapshot): Promise<Buffer> 
 
   const newPage = () => {
     doc.addPage();
-    doc.fillColor(accent).font(bold).fontSize(14).text('Счёт на оплату ' + snapshot.number, left, 44, { width });
+    doc.fillColor(accent).font(bold).fontSize(14).text(text.title + ' ' + snapshot.number, left, 44, { width });
     return 74;
   };
 
   doc.fillColor(accent).font(bold).fontSize(14).text('Smpl', left, 45);
-  doc.fillColor(ink).font(bold).fontSize(25).text('Счёт на оплату', left, 73, { width });
+  doc.fillColor(ink).font(bold).fontSize(25).text(text.title, left, 73, { width });
   doc.font(bold).fontSize(13).text(snapshot.number, left, doc.y + 4, { width });
   doc.fillColor(muted).font(regular).fontSize(9)
-    .text(issueDateFormat.format(issueDate) + '  ·  Валюта KZT', left, doc.y + 4, { width });
-  doc.text('Заказ ' + snapshot.orderId, left, doc.y + 4, { width });
-  for (const [label, value] of [['Продавец', snapshot.sellerName], ['Покупатель', snapshot.buyerEmail]]) {
+    .text(issueDateFormat.format(issueDate) + '  ·  ' + text.currency, left, doc.y + 4, { width });
+  doc.text(text.order + ' ' + snapshot.orderId, left, doc.y + 4, { width });
+  for (const [label, value] of [[text.seller, snapshot.sellerName], [text.buyer, snapshot.buyerEmail]]) {
     doc.fillColor(muted).font(bold).fontSize(8.5).text(label, left, doc.y + 12, { width });
     doc.fillColor(ink).font(regular).fontSize(10).text(value, left, doc.y + 2, { width });
   }
   if (snapshot.bankDetails) {
     const { bankName, iban, bic } = snapshot.bankDetails;
-    doc.fillColor(muted).font(bold).fontSize(8.5).text('Банковские реквизиты продавца', left, doc.y + 12, { width });
+    doc.fillColor(muted).font(bold).fontSize(8.5).text(text.bankDetails, left, doc.y + 12, { width });
     for (const [label, value] of [
-      ['Банк', bankName], ['ИИК (IBAN)', iban.replace(/(.{4})(?=.)/g, '$1 ')], ['БИК (BIC)', bic],
+      [text.bank, bankName], [text.iban, iban.replace(/(.{4})(?=.)/g, '$1 ')], [text.bic, bic],
     ]) {
       const position = doc.y + 3;
       doc.fillColor(muted).font(regular).fontSize(9).text(label, left, position, { width: 82 });
@@ -119,11 +136,11 @@ export async function renderInvoice(snapshot: InvoiceSnapshot): Promise<Buffer> 
 
   if (y + totalSpace > bottom) y = newPage();
   doc.roundedRect(right - 254, y + 14, 254, 33, 4).fill('#edf2f8');
-  doc.fillColor(ink).font(bold).fontSize(11).text('К оплате', right - 242, y + 24, { width: 60 });
+  doc.fillColor(ink).font(bold).fontSize(11).text(text.total, right - 242, y + 24, { width: 60, lineBreak: false });
   doc.text(money(snapshot.totalMinor) + ' ₸', right - 179, y + 24, { width: 167, align: 'right' });
   if (!snapshot.bankDetails) {
     doc.fillColor(muted).font(regular).fontSize(9)
-      .text('Запросите банковские реквизиты у продавца перед оплатой.', left, y + 60, { width });
+      .text(text.noBankDetails, left, y + 60, { width });
   }
 
   const pages = doc.bufferedPageRange();

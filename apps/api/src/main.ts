@@ -13,6 +13,7 @@ import { Database, DatabaseModule } from './database';
 import { InvoicesModule } from './invoices/invoices.module';
 import { frozenPaidRoutes, LEGACY_PAID_ROUTES_ENV, legacyPaidRoutesEnabled } from './legacy-paid-routes';
 import { OrderNotificationsModule } from './notifications/order-notifications.module';
+import { AuditModule } from './audit/audit.module';
 import { BuyerOrdersModule } from './orders/buyer-orders.module';
 import { BuyerFavoritesModule } from './favorites/buyer-favorites.module';
 import { SellerOrdersModule } from './orders/seller-orders.module';
@@ -46,6 +47,9 @@ const requiredMigrations = [
   '035_seller_report_refunds.sql',
   '036_moderator_mfa.sql',
   '037_moderator_audit.sql',
+  '038_audit_viewer.sql',
+  '042_signup_password.sql',
+  '043_password_resets.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
@@ -106,7 +110,7 @@ class HealthController {
   imports: [
     DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
     StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule,
-    OrderNotificationsModule,
+    OrderNotificationsModule, AuditModule,
   ],
   controllers: [HealthController, CabinetController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],

@@ -55,11 +55,29 @@ export class AuthController {
   @Post('register')
   @HttpCode(HttpStatus.ACCEPTED)
   @Header('Cache-Control', 'no-store')
-  async register(@Body() body: unknown, @Req() request: AuthRequest): Promise<void> {
+  async register(@Body() body: unknown, @Req() request: AuthRequest) {
     const input = requestBody(body);
     const email = readEmail(input.email);
+    const password = input.password === undefined ? undefined : readPassword(input.password);
     await this.limits.check('register', requestIp(request), 15, email, 3);
-    await this.auth.register(email, verificationLocale(input.locale));
+    const testToken = await this.auth.register(email, verificationLocale(input.locale), password);
+    // Only without real email delivery (AUTH_MAIL_DIRECTORY, never in production).
+    return testToken ? { testVerificationPath: '/#' + new URLSearchParams({ token: testToken }).toString() } : {};
+  }
+
+  @Post('confirm-email')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  async confirm(@Body() body: unknown, @Req() request: AuthRequest,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    const { token } = requestBody(body);
+    if (!isToken(token)) {
+      throw new BadRequestException('Invalid or expired verification link');
+    }
+    await this.limits.check('verify', requestIp(request), 20);
+    const { user, token: session } = await this.auth.confirm(token);
+    response.setHeader('Set-Cookie', sessionCookie(session));
+    return { user };
   }
 
   @Post('verify-email')
@@ -72,6 +90,32 @@ export class AuthController {
     }
     await this.limits.check('verify', requestIp(request), 20);
     await this.auth.verify(token, readPassword(password));
+  }
+
+  @Post('password-reset')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Header('Cache-Control', 'no-store, private')
+  async requestPasswordReset(@Body() body: unknown, @Req() request: AuthRequest) {
+    const input = requestBody(body);
+    const email = readEmail(input.email);
+    await this.limits.check('reset', requestIp(request), 15, email, 3);
+    const token = await this.auth.requestPasswordReset(email, verificationLocale(input.locale));
+    return token ? { testResetPath: '/#' + new URLSearchParams({ reset: token }) } : {};
+  }
+
+  @Post('password-reset/confirm')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, private')
+  async confirmPasswordReset(@Body() body: unknown, @Req() request: AuthRequest,
+    @Res({ passthrough: true }) response: CookieResponse) {
+    await this.limits.check('reset-confirm', requestIp(request), 20);
+    const { token, password } = requestBody(body);
+    if (!isToken(token)) throw new BadRequestException('Invalid or expired password reset link');
+    const { user, token: session } = await this.auth.confirmPasswordReset(
+      token, readPassword(password), readSessionCookie(request.headers.cookie),
+    );
+    response.setHeader('Set-Cookie', sessionCookie(session));
+    return { user };
   }
 
   @Post('sessions')
