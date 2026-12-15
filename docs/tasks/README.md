@@ -24,4 +24,4 @@
 | Задача | Исполнитель | Статус |
 |---|---|---|
 | [T-003 Совместимость миграций журнала аудита](T-003-audit-migration-compat.md) | Claude | review |
-| [T-004 Приём заявок пилота (B1)](T-004-pilot-intake.md) | Claude | in-progress |
+| [T-004 Приём заявок пилота (B1)](T-004-pilot-intake.md) | Claude | review |
