@@ -2,11 +2,18 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="refresh" content="0; url=/ru/">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
   <title>TAP B2B</title>
+  <noscript><meta http-equiv="refresh" content="0; url=/ru/"></noscript>
+  <!-- The app starts here: the page opens in the device language (kk, en, otherwise ru). -->
+  <script src="/start.js"></script>
 </head>
 <body>
-  <p><a href="/ru/">Русский</a> · <a href="/kk/" lang="kk">Қазақша</a></p>
+  <p><a href="/ru/">Русский</a> · <a href="/kk/" lang="kk">Қазақша</a> · <a href="/en/" lang="en">English</a></p>
 </body>
 </html>

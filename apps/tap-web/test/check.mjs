@@ -172,10 +172,62 @@ if (existsSync(out)) {
     assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);
     assert.match(html, /<meta name="robots" content="noindex, nofollow"/, `${relative(out, path)}: noindex`);
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
+    // Installable app: every page links the manifest and the iPhone icon, the policy allows the service worker.
+    assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest"/, `${relative(out, path)}: manifest`);
+    assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon.png"/, `${relative(out, path)}: apple icon`);
+    assert.match(html, /worker-src 'self'; manifest-src 'self'/, `${relative(out, path)}: CSP for the app`);
+    assert.match(html, /viewport-fit=cover/, `${relative(out, path)}: viewport under the notch`);
+  }
+  for (const file of ['sw.js', 'start.js', 'offline.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']) {
+    assert.ok(existsSync(join(out, file)), `out/${file} is built`);
   }
   console.log(`Built pages checked: ${pages.length}`);
 } else {
   console.log('Built pages: NOT CHECKED (run `npm run build` first)');
 }
 
-console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage.`);
+// 8. Installable app (PWA): manifest, icons and what the service worker caches.
+const manifest = JSON.parse(readFileSync(join(root, 'public', 'manifest.webmanifest'), 'utf8'));
+assert.equal(manifest.display, 'standalone');
+assert.equal(manifest.scope, '/');
+assert.ok(manifest.start_url.startsWith('/'), 'start_url is on this site');
+const pngSize = (file) => { const b = readFileSync(join(root, 'public', file)); assert.equal(b.toString('hex', 1, 4), '504e47', `${file} is a PNG`); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+for (const icon of manifest.icons) {
+  const [w, h] = pngSize(icon.src.slice(1));
+  assert.equal(`${w}x${h}`, icon.sizes, `${icon.src}: size`);
+}
+assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'maskable 512 icon');
+assert.ok(manifest.icons.some((i) => i.sizes === '192x192' && i.purpose === 'any'), '192 icon');
+assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
+
+// The service worker on stand-ins for the browser: it caches only this site's GET responses,
+// never form data or other hosts, serves the saved copy without a network and the offline page for unknown pages.
+{
+  const store = new Map();
+  const cache = { put: async (req, res) => store.set(typeof req === 'string' ? req : req.url, res), addAll: async (urls) => urls.forEach((u) => store.set('https://app.test' + u, ok('shell ' + u))) };
+  const ok = (body) => ({ ok: true, type: 'basic', body, clone() { return this; } });
+  let online = true;
+  const listeners = {};
+  const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
+  const caches = {
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v1'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
+  };
+  const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
+  new Function('self', 'caches', 'fetch', 'Response', readFileSync(join(root, 'public', 'sw.js'), 'utf8'))(self, caches, fetch, { error: () => 'error' });
+  const run = async (type, extra = {}) => { let result; let wait; listeners[type]({ ...extra, waitUntil: (p) => { wait = p; }, respondWith: (p) => { result = p; } }); await wait; return result && (await result); };
+  await run('install');
+  assert.ok(store.has('https://app.test/offline.html') && store.has('https://app.test/ru/'), 'install saves the start pages and the offline page');
+  await run('activate');
+  const req = (url, method = 'GET', mode = 'navigate') => ({ url, method, mode });
+  assert.equal(await run('fetch', { request: req('https://app.test/ru/buyer/', 'POST') }), undefined, 'POST is not handled');
+  assert.equal(await run('fetch', { request: req('https://other.test/x.js') }), undefined, 'other hosts are not handled');
+  assert.equal((await run('fetch', { request: req('https://app.test/ru/guides/') })).body, 'net https://app.test/ru/guides/', 'network first');
+  online = false;
+  assert.equal((await run('fetch', { request: req('https://app.test/ru/guides/?x=1') })).body, 'net https://app.test/ru/guides/', 'saved copy without a network');
+  assert.equal((await run('fetch', { request: req('https://app.test/kk/buyer/') })).body, 'shell /offline.html', 'offline page for a page never opened');
+  assert.equal(await run('fetch', { request: req('https://app.test/data.txt', 'GET', 'no-cors') }), 'error', 'a missing file fails as usual');
+  assert.ok(![...store.keys()].some((k) => !k.startsWith('https://app.test/')), 'nothing from other hosts is saved');
+}
+
+console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage, installable app.`);

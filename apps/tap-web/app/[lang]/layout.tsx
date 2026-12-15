@@ -1,10 +1,11 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import '../globals.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
+import { InstallButton, PwaRegister } from '@/components/Pwa.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -13,13 +14,31 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { lang } = await params;
-  return { title: lang === 'en' ? 'TAP B2B — mock-up' : 'TAP B2B — макет', robots: { index: false, follow: false } };
+  return {
+    title: lang === 'en' ? 'TAP B2B — mock-up' : 'TAP B2B — макет',
+    robots: { index: false, follow: false },
+    // Installable app (PWA): manifest, icons and the iPhone home-screen settings.
+    manifest: '/manifest.webmanifest',
+    icons: { icon: [{ url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
+    appleWebApp: { capable: true, title: 'TAP B2B', statusBarStyle: 'default' },
+  };
 }
+
+// In the installed app the page reaches under the iPhone notch and home bar; globals.css pads content clear of them.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#131c2b' },
+  ],
+};
 
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
 // scripts and styles; nothing may be loaded from or sent to another origin, and forms post nowhere.
 const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'";
+  "img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'";
 
 export default async function Layout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
   const { lang: raw } = await params;
@@ -92,9 +111,11 @@ export default async function Layout({ children, params }: { children: ReactNode
                 <button type="button" className="btn btn-ghost btn-sm" disabled aria-describedby="help-note">{t('help')}</button>
                 <span id="help-note" className="small">{t('helpNote')}</span>
               </p>
+              <p className="install"><InstallButton label={t('installApp')} iosHint={t('installIos')} /></p>
             </div>
           </div>
         </footer>
+        <PwaRegister />
       </body>
     </html>
   );

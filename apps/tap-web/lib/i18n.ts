@@ -261,6 +261,8 @@ const ru = {
   cabSupplier: 'Кабинет поставщика',
   switchCabinet: 'Сменить кабинет',
   logout: 'Выйти',
+  installApp: 'Установить приложение',
+  installIos: 'Чтобы установить приложение на iPhone: «Поделиться» → «На экран „Домой“».',
 };
 
 export type Key = keyof typeof ru;
@@ -525,6 +527,8 @@ const kk: Record<Key, string> = {
   cabSupplier: 'Жеткізуші кабинеті',
   switchCabinet: 'Кабинетті ауыстыру',
   logout: 'Шығу',
+  installApp: 'Қолданбаны орнату',
+  installIos: 'iPhone-ға орнату үшін: «Бөлісу» → «Басты экранға».',
 };
 
 // English: for foreign suppliers and partners. Translated by AI; review before real users.
@@ -788,6 +792,8 @@ const en: Record<Key, string> = {
   cabSupplier: 'Supplier account',
   switchCabinet: 'Switch account',
   logout: 'Sign out',
+  installApp: 'Install the app',
+  installIos: 'To install the app on iPhone: Share → Add to Home Screen.',
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { ru, kk, en };

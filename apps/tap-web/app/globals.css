@@ -382,6 +382,18 @@ dialog::backdrop { background: rgb(15 27 45 / .5); backdrop-filter: blur(2px); }
 .footer-bottom p { margin: 0; }
 .site-footer .btn-ghost { background: transparent; color: #e7ebf1; border-color: rgb(255 255 255 / .25); }
 .site-footer .help { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.site-footer .install { margin: 12px 0 0; }
+.install-hint { display: inline-flex; gap: 6px; align-items: center; color: #c5cdd8; }
+
+/* Installed app (PWA): in standalone mode the page reaches under the iPhone notch and home bar. */
+@media (display-mode: standalone) {
+  .site-header { padding-top: env(safe-area-inset-top); }
+  .site-footer { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  .site-footer .install { display: none; }
+}
+/* Phones in landscape: keep content clear of the notch at the sides. */
+@supports (padding: max(0px)) { .wrap { width: min(1160px, 100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); } }
 @media (min-width: 760px) { .footer-cols { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 1000px) { .footer-top { grid-template-columns: minmax(220px, 1fr) 2.4fr; gap: 48px; } }
 
