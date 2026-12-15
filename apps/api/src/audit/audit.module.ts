@@ -1,12 +1,14 @@
 import {
-  BadRequestException, Controller, ForbiddenException, Get, Header, Module, Query, Req, UseGuards,
+  BadRequestException, Controller, ForbiddenException, Get, Header, Module, Query, Req, Res, UseGuards,
 } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
+import { AuthService } from '../auth/auth.service';
+import { readSessionCookie } from '../auth/auth-tokens';
 import { setPrivilegedSession } from '../auth/moderator-mfa';
-import type { AuthSession } from '../auth/auth.types';
+import type { AuthRequest, AuthSession } from '../auth/auth.types';
 import { Database, DatabaseModule } from '../database';
 import { readDate } from '../orders/order-status';
 import { escape, renderPublicPage } from '../storefronts/storefront-page';
@@ -54,22 +56,25 @@ function readFilters(query: Record<string, unknown>) {
 
 @Controller()
 class AuditController {
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database, private readonly auth: AuthService) {}
 
   @Get('audit')
-  @UseGuards(AuthGuard)
   @Header('Cache-Control', 'no-store, private')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('X-Robots-Tag', 'noindex, nofollow')
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Referrer-Policy', 'no-referrer')
   @Header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-  async page(@Req() request: AuthenticatedRequest) {
-    await this.database.withCompanyContext(request.auth.userId, '', async (client) => {
-      await setPrivilegedSession(client, request.auth.token);
-      const { rows: [{ allowed }] } = await client.query<{ allowed: boolean }>('SELECT public.auditor_mfa_active() AS allowed');
-      if (!allowed) throw this.accessDenied();
-    });
+  async page(@Req() request: AuthRequest, @Res({ passthrough: true }) response: { status(code: number): void }) {
+    const token = readSessionCookie(request.headers.cookie);
+    const session = token ? await this.auth.getSession(token) : null;
+    if (!session || !await this.auditorActive(session)) {
+      response.status(session ? 403 : 401);
+      const message = session ? 'Журнал доступен только аудитору после подтверждения второго фактора в кабинете.'
+        : 'Войдите в кабинет, чтобы открыть журнал аудита.';
+      return renderPublicPage('Журнал аудита',
+        `<div class="empty-state"><p>${message}</p><a href="/">Перейти в кабинет</a></div>`);
+    }
     return renderPublicPage('Журнал аудита', `
       <section id="audit-feed" aria-label="Журнал аудита">
         <p>Даты отбора и время событий указаны по времени Казахстана.</p>
@@ -104,6 +109,14 @@ class AuditController {
   @Header('Cache-Control', 'no-store, private')
   events(@Req() request: AuthenticatedRequest, @Query() query: Record<string, unknown>) {
     return this.read(request.auth, query);
+  }
+
+  private auditorActive(auth: AuthSession) {
+    return this.database.withCompanyContext(auth.userId, '', async (client) => {
+      await setPrivilegedSession(client, auth.token);
+      const { rows: [{ allowed }] } = await client.query<{ allowed: boolean }>('SELECT public.auditor_mfa_active() AS allowed');
+      return allowed;
+    });
   }
 
   private read(auth: AuthSession, query: Record<string, unknown>) {

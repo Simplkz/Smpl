@@ -245,10 +245,19 @@ async function verifyAuditViewer(seller, buyer) {
     headers: actor.cookie ? { Cookie: actor.cookie } : {}, signal: AbortSignal.timeout(8000),
   });
   await read({}, 401);
-  assert.equal((await page()).status, 401);
+  const deniedPage = async (actor, status, text) => {
+    const response = await page(actor);
+    assert.equal(response.status, status);
+    assert.match(response.headers.get('content-type'), /^text\/html/);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const html = await response.text();
+    assert.match(html, text);
+    assert.doesNotMatch(html, /id="audit-filters"/);
+  };
+  await deniedPage(undefined, 401, /Войдите в кабинет/);
   for (const actor of [seller, buyer]) {
     await read(actor, 403);
-    assert.equal((await page(actor)).status, 403);
+    await deniedPage(actor, 403, /только аудитору/);
   }
   accountCommand('grant-auditor');
   await read(auditor, 403);
@@ -329,7 +338,7 @@ async function verifyAuditViewer(seller, buyer) {
       { code: 'SM087' });
     accountCommand('revoke-auditor');
     await read(auditor, 403);
-    assert.equal((await page(auditor)).status, 403);
+    await deniedPage(auditor, 403, /только аудитору/);
     await assert.rejects(runtime.query('SELECT read_moderator_audit(NULL,NULL,NULL,NULL,NULL,NULL,NULL)'), { code: 'SM088' });
     accountCommand('grant-auditor');
     await read(auditor, 403);
