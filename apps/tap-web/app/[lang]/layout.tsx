@@ -11,10 +11,10 @@ export function generateStaticParams() {
   return langs.map((lang) => ({ lang }));
 }
 
-export const metadata: Metadata = {
-  title: 'TAP B2B — макет',
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
+  const { lang } = await params;
+  return { title: lang === 'en' ? 'TAP B2B — mock-up' : 'TAP B2B — макет', robots: { index: false, follow: false } };
+}
 
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
 // scripts and styles; nothing may be loaded from or sent to another origin, and forms post nowhere.

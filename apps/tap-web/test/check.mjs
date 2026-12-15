@@ -1,4 +1,4 @@
-// Checks for the TAP B2B mock-ups: comparison rules, texts in ru and kk, and that nothing
+// Checks for the TAP B2B mock-ups: comparison rules, texts in ru, kk and en, and that nothing
 // is sent or stored. Runs after `next build`; uses Node's built-in TypeScript type stripping.
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -12,17 +12,22 @@ import { categoryPages, faq, guides } from '../lib/content.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// 1. Texts: the same keys in both languages, nothing empty, Kazakh is not a copy of Russian.
+// 1. Texts: the same keys in every language, nothing empty, Kazakh and English are not copies of Russian.
 const ruKeys = Object.keys(dictionaries.ru).sort();
-assert.deepEqual(Object.keys(dictionaries.kk).sort(), ruKeys, 'ru and kk must have the same keys');
-for (const lang of ['ru', 'kk']) {
+const LANGS = ['ru', 'kk', 'en'];
+const cyrillic = /[Ѐ-ӿ]/;
+for (const lang of LANGS) assert.deepEqual(Object.keys(dictionaries[lang]).sort(), ruKeys, `ru and ${lang} must have the same keys`);
+for (const lang of LANGS) {
   for (const key of ruKeys) assert.ok(dictionaries[lang][key].trim(), `${lang}.${key} is empty`);
 }
 const same = ruKeys.filter((key) => dictionaries.ru[key] === dictionaries.kk[key] && !/^(appName)$/.test(key));
 assert.ok(same.length <= 3, 'Too many untranslated kk texts: ' + same.join(', '));
+const russianInEn = ruKeys.filter((key) => cyrillic.test(dictionaries.en[key]));
+assert.deepEqual(russianInEn, [], 'English texts must not contain Cyrillic');
 for (const request of requests) {
   for (const text of [request.title, request.note, ...request.items.flatMap((item) => [item.title, item.specs])]) {
-    assert.ok(text.ru && text.kk, `${request.id}: every request text needs ru and kk`);
+    assert.ok(text.ru && text.kk && text.en, `${request.id}: every request text needs ru, kk and en`);
+    assert.doesNotMatch(text.en, cyrillic, `${request.id}: English text in Cyrillic: ${text.en}`);
   }
 }
 
@@ -33,9 +38,10 @@ const contentTexts = [
   ...categoryPages.flatMap((page) => [page.intro, ...page.typical, ...page.specify]),
 ];
 for (const text of contentTexts) {
-  assert.ok(text.ru?.trim() && text.kk?.trim(), 'Every public text needs ru and kk: ' + JSON.stringify(text));
+  assert.ok(text.ru?.trim() && text.kk?.trim() && text.en?.trim(), 'Every public text needs ru, kk and en: ' + JSON.stringify(text));
   assert.notEqual(text.ru, text.kk, 'Kazakh text is a copy of Russian: ' + text.ru);
-  assert.equal(containsContacts(text.ru) || containsContacts(text.kk), false, 'No contacts in public texts: ' + text.ru);
+  assert.doesNotMatch(text.en, cyrillic, 'English text in Cyrillic: ' + text.en);
+  assert.equal(LANGS.some((lang) => containsContacts(text[lang])), false, 'No contacts in public texts: ' + text.ru);
 }
 assert.deepEqual(categoryPages.map((page) => page.code).sort(), ['electrical', 'fasteners', 'tools'], 'A page per pilot category');
 
@@ -58,6 +64,10 @@ assert.equal(formatQty('ru', 1234.5), '1 234,5');
 assert.equal(formatDate('ru', '2026-12-14T04:30:00Z', true), '14.12.2026, 09:30');
 assert.equal(formatDate('kk', '2026-12-31T20:00:00Z', true), '01.01.2027, 01:00');
 assert.equal(formatDate('ru', '2026-12-25'), '25.12.2026');
+assert.equal(formatMoney('en', 1_250_050), '12,500.50' + String.fromCharCode(0xa0) + '₸');
+assert.equal(formatQty('en', 1234.5), '1,234.5');
+assert.equal(formatDate('en', '2026-12-31T20:00:00Z', true), '1 Jan 2027, 01:00');
+assert.equal(formatDate('en', '2026-12-25'), '25 Dec 2026');
 
 // 3. Comparison rules on the demo request r101.
 const r101 = findRequest('r101');
@@ -126,8 +136,8 @@ if (existsSync(out)) {
     }
   };
   collect(out);
-  assert.ok(pages.length >= 42, 'Expected every mock-up page in ru and kk, got ' + pages.length);
-  for (const lang of ['ru', 'kk']) {
+  assert.ok(pages.length >= 63, 'Expected every mock-up page in ru, kk and en, got ' + pages.length);
+  for (const lang of LANGS) {
     // Sign-in mock-up: password managers can fill it, and it posts nowhere (checked for every page below).
     const login = readFileSync(join(out, lang, 'login', 'index.html'), 'utf8');
     assert.match(login, /autoComplete="current-password"|autocomplete="current-password"/, `${lang}/login: password autocomplete`);
@@ -152,7 +162,7 @@ if (existsSync(out)) {
     const html = readFileSync(path, 'utf8');
     const lang = relative(out, path).split(/[\\/]/)[0];
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
-    if (!['ru', 'kk'].includes(lang)) continue; // Next.js default 404 page
+    if (!LANGS.includes(lang)) continue; // Next.js default 404 page
     assert.match(html, new RegExp(`<html lang="${lang}"`), `${relative(out, path)}: lang`);
     assert.match(html, /http-equiv="Content-Security-Policy"/, `${relative(out, path)}: CSP`);
     assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);
@@ -164,4 +174,4 @@ if (existsSync(out)) {
   console.log('Built pages: NOT CHECKED (run `npm run build` first)');
 }
 
-console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru and kk, comparison rules, no data sending or storage.`);
+console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage.`);

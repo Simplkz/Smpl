@@ -7,7 +7,7 @@
   'use strict';
 
   var I18N = window.TAP_I18N;
-  var LANGS = ['ru', 'kk'];
+  var LANGS = ['ru', 'kk', 'en'];
   var INTAKE = window.TAP_INTAKE || null;
   var lang = pickLang();
   var startedAt = {};

@@ -44,7 +44,7 @@ if (contact.length < 5 || contact.length > 120 || /[<>]/.test(contact)) {
 const consents = {};
 const registered = [];
 for (const kind of ['buyer', 'supplier']) {
-  for (const lang of ['ru', 'kk']) {
+  for (const lang of ['ru', 'kk', 'en']) {
     const entry = config.consents?.[kind]?.[lang];
     if (!entry) continue;
     if (typeof entry.version !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,39}$/.test(entry.version)) {
@@ -63,10 +63,10 @@ if (!registered.length) fail('no consent text: at least one form and language is
 const versions = registered.map((r) => r.version);
 if (new Set(versions).size !== versions.length) fail('every form and language needs its own consent version');
 
-// Pilot rules: a PDF, HTML or text file per language; Kazakh falls back to Russian.
+// Pilot rules: a PDF, HTML or text file per language; Kazakh and English fall back to Russian.
 const rules = {};
 const copies = [];
-for (const lang of ['ru', 'kk']) {
+for (const lang of ['ru', 'kk', 'en']) {
   const file = config.rules?.[lang];
   if (!file) continue;
   const source = fromConfig(file);
@@ -78,6 +78,7 @@ for (const lang of ['ru', 'kk']) {
 }
 if (!rules.ru) fail('rules.ru is required');
 rules.kk ??= rules.ru;
+rules.en ??= rules.ru;
 
 let html = readFileSync(join(here, 'index.html'), 'utf8');
 function replaceOnce(from, to) {
@@ -107,7 +108,7 @@ for (const r of registered) {
   console.log(`  ${r.kind} ${r.lang} ${r.version} sha256 ${r.sha256}`);
   console.log(`    npm run pilot -- register-consent ${r.kind} ${r.lang} ${r.version} "${r.file}"`);
 }
-const missing = ['buyer:ru', 'buyer:kk', 'supplier:ru', 'supplier:kk'].filter((key) => {
+const missing = ['buyer:ru', 'buyer:kk', 'buyer:en', 'supplier:ru', 'supplier:kk', 'supplier:en'].filter((key) => {
   const [kind, lang] = key.split(':');
   return !consents[kind]?.[lang];
 });
