@@ -309,7 +309,7 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
       <div class="section-heading"><h2 id="moderation-title">Проверка компаний</h2><button type="button" id="refresh-moderation" class="ghost">Обновить очередь</button></div>
       <div id="review-queue" class="company-list"></div>
       <div id="review-status" class="status" role="status"></div>
-      <form id="subscription-payment-form" class="company-editor" aria-labelledby="subscription-payment-title">
+      <form id="subscription-payment-form" class="company-editor" aria-labelledby="subscription-payment-title" hidden>
         <h3 id="subscription-payment-title">Ручная сверка оплаты подписки</h3>
         <p class="muted">Месячный тариф START. Сверьте перевод по банковской выписке.</p>
         <label>ID компании <input name="companyId" required pattern="[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}" spellcheck="false"></label>
@@ -326,6 +326,9 @@ textarea{font:inherit;width:100%;resize:vertical;min-height:3rem;border:1px soli
 'use strict';
 const t = window.smplLocale.translate;
 const byId = (id) => document.getElementById(id);
+// TAP B2B is free: subscriptions, bank details, invoices, payments, refunds and
+// waybills are frozen (the API answers 404). Their screens stay in code, hidden.
+const paidFeaturesFrozen = true;
 const authStatus = byId('auth-status');
 const companiesStatus = byId('companies-status');
 const authTabs = [...document.querySelectorAll('[data-panel]')];
@@ -521,7 +524,8 @@ function renderCompanies(companies) {
     subscriptionButton.textContent = t('Подписка');
     subscriptionButton.setAttribute('aria-controls', 'company-subscription');
     subscriptionButton.addEventListener('click', () => openCompanySubscription(company));
-    actions.append(button, catalogButton, ordersButton, subscriptionButton);
+    actions.append(button, catalogButton, ordersButton);
+    if (!paidFeaturesFrozen) actions.append(subscriptionButton);
     row.append(actions);
     list.append(row);
   }
@@ -806,7 +810,7 @@ function renderOrder(company, order) {
     }));
     documents.append(issue);
   }
-  if (documents.childElementCount) detail.append(documents);
+  if (documents.childElementCount && !paidFeaturesFrozen) detail.append(documents);
   renderOrderPayment(detail, company, order);
   if (order.returnInfo && company.role === 'owner') renderOrderReturn(detail, company, order);
   const options = order.returnInfo ? null : sellerOrderActions[order.status];
@@ -875,6 +879,7 @@ function renderOrderReturn(detail, company, order) {
     detail.append(receive);
     return;
   }
+  if (paidFeaturesFrozen) return;
   const form = orderElement('form', '', 'company-editor');
   form.append(orderElement('h4', t('Сверка возврата денег')),
     orderElement('p', t('Подтвердите уже выполненный банковский перевод на сумму ') + orderMoney(order.totalMinor) + '.'));
@@ -904,6 +909,7 @@ function renderOrderReturn(detail, company, order) {
 }
 
 function renderOrderPayment(detail, company, order) {
+  if (paidFeaturesFrozen) return;
   if (order.payment) {
     detail.append(orderElement('h4', t('Оплата подтверждена')),
       orderElement('p', orderMoney(order.payment.amountMinor) + ' · ' + order.payment.receivedOn + t(' · Перевод ') + order.payment.reference));
@@ -1287,7 +1293,7 @@ async function loadVerification() {
   const canSubmit = company.role === 'owner' && ['draft', 'rejected'].includes(view.status);
   byId('submit-verification').hidden = !canSubmit;
   byId('edit-verified-profile').hidden = !canSubmit;
-  byId('open-bank-details').hidden = company.role !== 'owner';
+  byId('open-bank-details').hidden = paidFeaturesFrozen || company.role !== 'owner';
   byId('publish-storefront').hidden = company.role !== 'owner' || view.status !== 'approved' ||
     view.storefrontStatus === 'published';
   const publicLink = byId('open-storefront');

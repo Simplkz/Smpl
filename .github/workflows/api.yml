@@ -43,9 +43,10 @@ jobs:
         run: docker exec -i ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U smpl -d smpl < ../../infra/dev/database-role.sql
       - run: npm run migrate
       - run: npm run migrate
-      - name: Check HTTP health, identity, and tenant isolation
+      - name: Check HTTP health, identity, and tenant isolation (legacy paid routes on for regression)
         env:
           AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-mail
+          SMPL_LEGACY_PAID_ROUTES: 'on'
         run: |
           node dist/main.js &
           api_pid=$!
@@ -53,6 +54,30 @@ jobs:
           curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3001/health/live
           curl --fail --show-error http://127.0.0.1:3001/health/ready
           npm run test:smoke
+      - name: Check that paid and document routes are frozen (TAP B2B)
+        env:
+          AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-frozen-mail
+          PORT: '3003'
+          APP_ORIGIN: http://127.0.0.1:3003
+          SMPL_TEST_API_URL: http://127.0.0.1:3003
+        run: |
+          node dist/main.js &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+          curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3003/health/live
+          npm run test:frozen
+      - name: Refuse legacy paid routes in production
+        env:
+          NODE_ENV: production
+          SMPL_LEGACY_PAID_ROUTES: 'on'
+          PORT: '3004'
+          APP_ORIGIN: http://127.0.0.1:3004
+        run: |
+          if timeout 20 node dist/main.js > "$RUNNER_TEMP/legacy-production.log" 2>&1; then
+            echo 'API started in production with legacy paid routes enabled' >&2
+            exit 1
+          fi
+          grep -q 'SMPL_LEGACY_PAID_ROUTES must not be enabled in production' "$RUNNER_TEMP/legacy-production.log"
       - name: Rehearse PostgreSQL backup and restore
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
