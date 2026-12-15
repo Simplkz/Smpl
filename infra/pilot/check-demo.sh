@@ -8,7 +8,7 @@ project="smpl-pilot-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 compose=(docker compose --project-name "$project")
 cleanup() {
   status=$?
-  if (( status )); then "${compose[@]}" logs --tail 80 gateway api monitor backup db >&2 || true; fi
+  if (( status )); then "${compose[@]}" logs --tail 80 gateway api storefront monitor backup db >&2 || true; fi
   "${compose[@]}" down --volumes --remove-orphans || true
   rm -rf -- "$scratch"
 }
@@ -51,6 +51,28 @@ authenticated=("${tls[@]}" --user "demo:$gate_password" --fail)
 "${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-B" | grep -q '"sku":"PUBLIC-B"'
 "${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-A" | grep -q '"items":\[\]'
 
+# The gateway sends /ru, /kk, /_next, /sitemap.xml and /robots.txt to the storefront and the rest to the API.
+status() { "${tls[@]}" --user "demo:$gate_password" --output /dev/null --write-out '%{http_code}' "$url$1"; }
+[[ "$("${tls[@]}" --output /dev/null --write-out '%{http_code}' "$url/ru")" == 401 ]]
+"${authenticated[@]}" --dump-header "$scratch/ru.headers" --output "$scratch/ru.html" "$url/ru"
+grep -q '<html lang="ru"' "$scratch/ru.html"
+grep -qi "^content-security-policy:.*'nonce-" "$scratch/ru.headers"
+asset=$(grep -o '/_next/static/[^"]*\.js' "$scratch/ru.html" | head -n 1)
+[[ -n "$asset" && "$(status "$asset")" == 200 ]]
+ref=$("${authenticated[@]}" "$url/v1/catalog?q=PUBLIC-B" | grep -o '"ref":"[0-9a-f-]*"' | head -n 1 | cut -d'"' -f4)
+[[ -n "$ref" ]]
+"${authenticated[@]}" --output "$scratch/kk-catalog.html" "$url/kk/catalog?q=PUBLIC-B"
+grep -q "/kk/products/$ref" "$scratch/kk-catalog.html"
+"${authenticated[@]}" --output "$scratch/product.html" "$url/ru/products/$ref"
+grep -q 'Репутация продавца' "$scratch/product.html"
+[[ "$(status /ru/products/00000000-0000-4000-8000-000000000000)" == 404 ]]
+"${authenticated[@]}" --output "$scratch/sitemap.xml" "$url/sitemap.xml"
+grep -q "$url/ru/products/$ref" "$scratch/sitemap.xml"
+"${authenticated[@]}" "$url/robots.txt" | grep -q '^Disallow: /$'
+"${authenticated[@]}" --output "$scratch/cabinet.html" "$url/"
+grep -q 'Кабинет компании' "$scratch/cabinet.html"
+[[ "$(status /catalog)" == 200 && "$(status /de)" == 404 ]]
+
 cutoff=$(date +%s)
 for attempt in {1..45}; do
   archive=$("${compose[@]}" exec -T backup sh -c 'ls -1t /backups/smpl-*.dump 2>/dev/null | head -n 1')
@@ -73,7 +95,7 @@ check_monitor() {
   local expected=$1
   for attempt in {1..20}; do
     if "${compose[@]}" exec -T monitor node -e \
-      "const s=require('/tmp/smpl-monitor.json'); process.exit(s.api === $expected && s.backup && s.gateway ? 0 : 1)"; then
+      "const s=require('/tmp/smpl-monitor.json'); process.exit(s.api === $expected && s.storefront && s.backup && s.gateway ? 0 : 1)"; then
       return 0
     fi
     sleep 2
@@ -86,4 +108,4 @@ check_monitor false
 "${compose[@]}" start api
 check_monitor true
 "${authenticated[@]}" "$url/health/ready"
-printf '\nPilot demo passed: TLS trust, access gate, PostgreSQL smoke, scheduled backup, restore and monitor recovery.\n'
+printf '\nPilot demo passed: TLS trust, access gate, PostgreSQL smoke, storefront routing, scheduled backup, restore and monitor recovery.\n'

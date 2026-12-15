@@ -14,6 +14,11 @@ if (process.argv[2] === 'health') {
     return response.ok && (await response.json()).status === 'ready';
   }
 
+  async function storefrontServing() {
+    const response = await fetch('http://storefront:3020/robots.txt', { signal: AbortSignal.timeout(4000) });
+    return response.ok;
+  }
+
   async function backupFresh() {
     const stamp = Number(await readFile('/backups/last-success', 'utf8')) * 1000;
     return stamp > 0 && Date.now() >= stamp && Date.now() - stamp <= maxBackupAgeMs;
@@ -36,9 +41,9 @@ if (process.argv[2] === 'health') {
 
   let previous;
   async function probe() {
-    const checks = await Promise.allSettled([apiReady(), backupFresh(), gatewayListening()]);
-    const [api, backup, gateway] = checks.map((result) => result.status === 'fulfilled' && result.value === true);
-    const state = { api, backup, gateway, ok: api && backup && gateway };
+    const checks = await Promise.allSettled([apiReady(), storefrontServing(), backupFresh(), gatewayListening()]);
+    const [api, storefront, backup, gateway] = checks.map((result) => result.status === 'fulfilled' && result.value === true);
+    const state = { api, storefront, backup, gateway, ok: api && storefront && backup && gateway };
     const serialized = JSON.stringify(state);
     if (serialized !== previous) console.log(JSON.stringify({ ...state, at: new Date().toISOString() }));
     previous = serialized;

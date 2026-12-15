@@ -8,6 +8,7 @@ on:
       - 'infra/pilot/**'
       - 'apps/api/**'
       - 'apps/web/**'
+      - 'apps/storefront/**'
   workflow_dispatch:
 
 permissions:

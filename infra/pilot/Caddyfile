@@ -14,7 +14,18 @@ https://{$PILOT_HOST} {
 		Referrer-Policy "no-referrer"
 		X-Content-Type-Options "nosniff"
 	}
-	reverse_proxy api:3001 {
-		header_up -Authorization
+
+	# The Next.js storefront (D-009) owns only these paths; everything else stays with the API.
+	@storefront path /ru /ru/* /kk /kk/* /_next/* /sitemap.xml /robots.txt
+	handle @storefront {
+		reverse_proxy storefront:3020 {
+			header_up -Authorization
+		}
+	}
+
+	handle {
+		reverse_proxy api:3001 {
+			header_up -Authorization
+		}
 	}
 }
