@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 export class InputError extends Error {}
 const fail = (message) => { throw new InputError(message); };
@@ -81,7 +82,12 @@ function toTime(value, withTime) {
 
 function checkCell(table, line, column, type, raw) {
   const value = raw.trim();
-  const where = `${table}.csv line ${line}, column ${column}`;
+  const where = `${table} line ${line}, column ${column}`;
+  const base0 = typeof type === 'string' ? type.replace('?', '') : '';
+  if ((base0 === 'date' || base0 === 'datetime') && /^\d+(\.\d+)?$/.test(value)) {
+    const t = fromSerial(Number(value));
+    return base0 === 'date' ? t - (t % DAY_MS) : t;
+  }
   if (/@/.test(value) || (value.match(/\d/g) ?? []).length >= 7 && !/^\d{4}-\d{2}-\d{2}/.test(value)) {
     fail(`${where}: looks like an e-mail or phone number. Only pseudonyms (B-001, S-001) and codes are allowed`);
   }
@@ -121,19 +127,121 @@ function checkCell(table, line, column, type, raw) {
   }
 }
 
-export function readTables(folder) {
-  const tables = {};
-  for (const [name, { required, columns }] of Object.entries(SCHEMA)) {
-    const file = join(folder, `${name}.csv`);
+// ---------- the journal workbook (.xlsx), read without packages ----------
+
+function unzip(buffer) {
+  let eocd = -1;
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i--) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) fail('the workbook is not a valid .xlsx file');
+  const count = buffer.readUInt16LE(eocd + 10);
+  let p = buffer.readUInt32LE(eocd + 16);
+  const files = new Map();
+  for (let n = 0; n < count; n++) {
+    if (buffer.readUInt32LE(p) !== 0x02014b50) fail('the workbook is damaged');
+    const method = buffer.readUInt16LE(p + 10);
+    const size = buffer.readUInt32LE(p + 20);
+    const nameLen = buffer.readUInt16LE(p + 28), extraLen = buffer.readUInt16LE(p + 30), commentLen = buffer.readUInt16LE(p + 32);
+    const local = buffer.readUInt32LE(p + 42);
+    const name = buffer.toString('utf8', p + 46, p + 46 + nameLen);
+    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+    const raw = buffer.subarray(start, start + size);
+    files.set(name, () => (method === 0 ? raw : method === 8 ? inflateRawSync(raw) : fail('unsupported compression in the workbook')).toString('utf8'));
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+
+const unxml = (s) => s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (_, e) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e.toLowerCase()]
+  ?? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))));
+const texts = (xml) => [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => unxml(m[1])).join('');
+const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+
+function readWorkbookSheets(file) {
+  const files = unzip(readFileSync(file));
+  const get = (name) => files.get(name)?.() ?? fail(`the workbook has no ${name}`);
+  const shared = files.has('xl/sharedStrings.xml')
+    ? [...get('xl/sharedStrings.xml').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => texts(m[1])) : [];
+  const rels = new Map([...get('xl/_rels/workbook.xml.rels').matchAll(/<Relationship\b[^>]*>/g)]
+    .map((m) => [attr(m[0], 'Id'), attr(m[0], 'Target')]));
+  const sheets = new Map();
+  for (const [tag] of get('xl/workbook.xml').matchAll(/<sheet\b[^>]*>/g)) {
+    const target = rels.get(attr(tag, 'r:id')) ?? '';
+    const path = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
+    sheets.set(unxml(attr(tag, 'name') ?? ''), () => {
+      const rows = [];
+      for (const [, body] of get(path).matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+        const row = [];
+        for (const [, cAttrs, inner = ''] of (body ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+          const ref = attr(cAttrs, 'r') ?? '';
+          const col = [...ref.replace(/\d+/g, '')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+          const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
+          const type = attr(cAttrs, 't');
+          const value = type === 's' ? shared[Number(v)] ?? ''
+            : type === 'inlineStr' ? texts(inner)
+            : type === 'b' ? (v === '1' ? 'TRUE' : 'FALSE')
+            : v === undefined ? '' : unxml(v);
+          if (col >= 0) row[col] = value;
+        }
+        rows.push(Array.from(row, (c) => c ?? ''));
+      }
+      return rows;
+    });
+  }
+  return sheets;
+}
+
+// Excel keeps dates as day numbers since 1899-12-30; convert to the same wall-clock time as the CSV text.
+const fromSerial = (serial) => Math.round(((serial - 25569) * DAY_MS) / 60000) * 60000;
+const DAY_MS = 24 * 3600 * 1000;
+
+function rawTables(source) {
+  const raw = {};
+  if (/\.xlsx$/i.test(source)) {
+    if (!existsSync(source)) fail(`${source} not found`);
+    const sheets = readWorkbookSheets(source);
+    for (const [name, { required }] of Object.entries(SCHEMA)) {
+      const sheet = [...sheets.keys()].find((s) => s.trim().toLowerCase() === name || s.trim().toLowerCase().endsWith(`(${name})`));
+      if (!sheet) {
+        if (required) fail(`the workbook has no sheet "${name}" (a name like "Заявки (${name})")`);
+        raw[name] = null;
+      } else {
+        raw[name] = sheets.get(sheet)().filter((r) => r.some((c) => c.trim() !== ''));
+      }
+    }
+    return raw;
+  }
+  for (const [name, { required }] of Object.entries(SCHEMA)) {
+    const file = join(source, `${name}.csv`);
     if (!existsSync(file)) {
-      if (required) fail(`${name}.csv not found in ${folder}`);
+      if (required) fail(`${name}.csv not found in ${source}`);
+      raw[name] = null;
+    } else {
+      raw[name] = parseCsv(readFileSync(file, 'utf8'), name);
+    }
+  }
+  return raw;
+}
+
+// `source` is a folder with the CSV tables or the journal workbook (.xlsx).
+export function readTables(source) {
+  const tables = {};
+  const raw = rawTables(source);
+  for (const [name, { columns }] of Object.entries(SCHEMA)) {
+    if (raw[name] === null) {
       tables[name] = null;
       continue;
     }
-    const [header = [], ...rows] = parseCsv(readFileSync(file, 'utf8'), name);
+    const [header = [], ...rows] = raw[name];
     const names = header.map((h) => h.trim().toLowerCase());
+    while (names.length && names.at(-1) === '') names.pop();
     const unknown = names.filter((h) => !(h in columns));
-    if (unknown.length) fail(`${name}.csv: unknown column(s) ${unknown.join(', ')}. Personal data columns are not accepted`);
+    if (unknown.length) fail(`${name}: unknown column(s) ${unknown.map((h) => h || '(empty header)').join(', ')}. Personal data columns are not accepted`);
+    rows.forEach((cells, i) => {
+      if (cells.slice(names.length).some((c) => c.trim() !== '')) fail(`${name} line ${i + 2}: a value outside the named columns`);
+      cells.length = Math.min(cells.length, names.length);
+    });
     const missing = Object.keys(columns).filter((c) => !names.includes(c));
     if (missing.length) fail(`${name}.csv: missing column(s) ${missing.join(', ')}`);
     tables[name] = rows.map((cells, i) => {
