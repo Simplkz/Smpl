@@ -38,7 +38,7 @@ export const viewport: Viewport = {
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
 // scripts and styles; nothing may be loaded from or sent to another origin, and forms post nowhere.
 const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'";
+  "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'";
 
 export default async function Layout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
   const { lang: raw } = await params;

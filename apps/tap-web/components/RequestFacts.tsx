@@ -2,6 +2,7 @@ import type { DemoRequest, Lang } from '@/lib/data.ts';
 import { units } from '@/lib/data.ts';
 import { formatDate, formatMoney, formatQty, translator } from '@/lib/i18n.ts';
 import { categoryName } from '@/components/Badges.tsx';
+import { PhotoStrip } from '@/components/PhotoPicker.tsx';
 
 // The same card for both sides; `forSupplier` applies the visibility rules of the supplier projection.
 export function RequestFacts({ lang, request, forSupplier }: { lang: Lang; request: DemoRequest; forSupplier: boolean }) {
@@ -34,6 +35,7 @@ export function RequestFacts({ lang, request, forSupplier }: { lang: Lang; reque
           <li key={item.id}>
             <b>{item.title[lang]}</b> — {formatQty(lang, item.qty)} {unit(item.unit)}
             <span className="muted small"> · {item.specs[lang]}{item.analogsAllowed ? ' · ' + t('analogsOk') : ''}</span>
+            {item.photos && <PhotoStrip photos={item.photos} alt={t('buyerPhotoAlt', { name: item.title[lang] })} />}
           </li>
         ))}
       </ol>

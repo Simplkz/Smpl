@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Drawing: square LED panel">
+  <!-- Fictional drawing for the mock-up, not a photo of a real product. -->
+  <rect width="240" height="240" fill="#eef4fb"/>
+  <polygon points="40,90 150,50 210,110 100,150" fill="#ffffff" stroke="#9aa8bc" stroke-width="3"/>
+  <polygon points="52,91 149,57 198,108 101,142" fill="#f4fbff"/>
+  <polygon points="40,90 100,150 100,162 40,102" fill="#c9d3e0"/>
+  <polygon points="100,150 210,110 210,122 100,162" fill="#d9e1ec"/>
+  <ellipse cx="125" cy="100" rx="70" ry="26" fill="#fff6c8" opacity=".55" transform="rotate(-20 125 100)"/>
+  <text x="120" y="206" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700" fill="#33445e">600×600 · 4000 K</text>
+</svg>

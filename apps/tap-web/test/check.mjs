@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { assessOffer, compareOffers, offerTotals, parseTenge } from '../lib/compare.ts';
 import { offers, offersFor, requests, findRequest, demoSupplierOfferIds } from '../lib/data.ts';
 import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts';
-import { containsContacts } from '../lib/validate.ts';
+import { checkPhoto, containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 
@@ -114,6 +114,26 @@ for (const notice of notices) {
   }
 }
 
+// Photos: only JPG, PNG and WebP up to 10 MB; demo photos exist; every analog line says what is offered instead.
+assert.equal(checkPhoto('image/jpeg', 1024), null);
+assert.equal(checkPhoto('image/webp', 10 * 1024 * 1024), null);
+assert.equal(checkPhoto('image/png', 10 * 1024 * 1024 + 1), 'errPhotoSize');
+for (const type of ['image/svg+xml', 'application/pdf', 'text/html', '']) assert.equal(checkPhoto(type, 10), 'errPhotoType', type);
+const demoPhotos = [...requests.flatMap((r) => r.items.flatMap((i) => i.photos ?? [])),
+  ...offers.flatMap((o) => Object.values(o.analogs ?? {}).flatMap((a) => a.photos))];
+assert.ok(demoPhotos.length >= 3, 'demo photos are used');
+for (const src of demoPhotos) assert.ok(existsSync(join(root, 'public', src)), `${src} exists`);
+for (const offer of offers) {
+  for (const line of offer.version.lines.filter((l) => l.isAnalog)) {
+    const analog = offer.analogs?.[line.itemId];
+    assert.ok(analog, `${offer.id}/${line.itemId}: an analog line names what is offered instead`);
+    for (const lang of LANGS) {
+      assert.ok(analog.name[lang].trim(), `${offer.id}/${line.itemId}: analog name in ${lang}`);
+      assert.equal(containsContacts(analog.name[lang]), false, `${offer.id}/${line.itemId}: no contacts in the analog name`);
+    }
+  }
+}
+
 // 5. Contacts in free text are refused.
 for (const text of ['звоните +7 701 123 45 67', 'mail me a@b.kz', 'www.example.kz', 'сайт shop.kz', 'tg @supplier_kz']) {
   assert.ok(containsContacts(text), text);
@@ -180,6 +200,12 @@ if (existsSync(out)) {
     assert.match(home, /id="app-steps"[\s\S]*data-os="ios"[\s\S]*data-os="android"/, `${lang}/: app banner has install steps for iOS and Android`);
   assert.ok(home.includes(dictionaries[lang].appPoint3), `${lang}/: app banner states the beta terms`);
   assert.match(home, /href="#app-steps"/, `${lang}/: app banner button leads to the install steps`);
+    // Photos and analogs on the built pages.
+    const buyerR101 = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
+    assert.ok(buyerR101.includes('/demo/breaker-request.svg') && buyerR101.includes('/demo/breaker-analog.svg'), `${lang}/buyer/r101: buyer photo and analog photo`);
+    assert.ok(buyerR101.includes(offers.find((o) => o.id === 'o2').analogs.i2.name[lang]), `${lang}/buyer/r101: the analog name is shown`);
+    assert.ok(readFileSync(join(out, lang, 'supplier', 'requests', 'r201', 'index.html'), 'utf8').includes('/demo/led-panel-request.svg'), `${lang}/supplier/r201: the supplier sees the buyer's photo`);
+    assert.match(readFileSync(join(out, lang, 'buyer', 'new', 'index.html'), 'utf8'), /type="file" accept="image\/jpeg,image\/png,image\/webp"/, `${lang}/buyer/new: photo input`);
     // Public pages show only totals: no request titles, buyers or budgets.
     for (const path of ['', 'guides', ...categoryPages.map((p) => 'categories/' + p.code)]) {
       const html = readFileSync(join(out, lang, path, 'index.html'), 'utf8');
@@ -206,6 +232,8 @@ if (existsSync(out)) {
     assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest"/, `${relative(out, path)}: manifest`);
     assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon.png"/, `${relative(out, path)}: apple icon`);
     assert.match(html, /worker-src 'self'; manifest-src 'self'/, `${relative(out, path)}: CSP for the app`);
+    assert.match(html, /script-src 'self' 'unsafe-inline'; style-src/, `${relative(out, path)}: blob: is allowed for image previews only`);
+    assert.match(html, /img-src 'self' data: blob:;/, `${relative(out, path)}: local photo previews`);
     assert.match(html, /viewport-fit=cover/, `${relative(out, path)}: viewport under the notch`);
   }
   for (const file of ['sw.js', 'start.js', 'offline.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']) {

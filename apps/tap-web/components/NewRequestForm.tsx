@@ -9,6 +9,7 @@ import { categories, units } from '@/lib/data.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
+import { PhotoPicker } from '@/components/PhotoPicker.tsx';
 
 interface ItemDraft { key: number; name: string; qty: string; unit: Unit; analogs: boolean }
 type Errors = Record<string, Key>;
@@ -141,6 +142,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
                 {t('fAnalogs')}
               </label>
             </div>
+            <PhotoPicker lang={lang} label={t('photoLabel')} max={3} />
             {items.length > 1 && (
               <button type="button" className="btn btn-ghost"
                 onClick={() => setItems((list) => list.filter((other) => other.key !== item.key))}>

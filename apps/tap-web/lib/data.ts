@@ -37,7 +37,7 @@ export interface DemoRequest {
   deliveryWanted: DeliveryMode;
   vatInvoiceNeeded: boolean;
   note: Text;
-  items: Array<RequestItem & { title: Text; specs: Text; analogsAllowed: boolean }>;
+  items: Array<RequestItem & { title: Text; specs: Text; analogsAllowed: boolean; photos?: string[] }>; // photos: how the product should look
   mine: boolean; // belongs to the demo buyer company
 }
 
@@ -55,6 +55,8 @@ export interface DemoOffer {
   comment: Text;
   version: OfferVersion & { vatStatus: VatStatus };
   contact: { person: Text; phone: string; email: string };
+  // For each line offered as an analog: what exactly is offered instead, and optional photos.
+  analogs?: Partial<Record<string, { name: Text; photos: string[] }>>;
 }
 
 const aktobe: Text = { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' };
@@ -89,6 +91,7 @@ export const requests: DemoRequest[] = [
         id: 'i2', name: 'breaker', qty: 40, unit: 'pcs', analogsAllowed: true,
         title: { ru: 'Автоматический выключатель 1P C16', kk: '1P C16 автоматты ажыратқышы', en: 'Circuit breaker 1P C16' },
         specs: { ru: 'Отключающая способность 4,5 кА', kk: 'Ажырату қабілеті 4,5 кА', en: 'Breaking capacity 4.5 kA' },
+        photos: ['/demo/breaker-request.svg'],
       },
     ],
     mine: true,
@@ -161,6 +164,7 @@ export const requests: DemoRequest[] = [
         id: 'i1', name: 'panel', qty: 60, unit: 'pcs', analogsAllowed: true,
         title: { ru: 'Светильник LED 600×600, 36 Вт', kk: 'LED 600×600 шамы, 36 Вт', en: 'LED panel 600×600, 36 W' },
         specs: { ru: '4000 K, IP40', kk: '4000 K, IP40', en: '4000 K, IP40' },
+        photos: ['/demo/led-panel-request.svg'],
       },
     ],
     mine: false,
@@ -223,6 +227,16 @@ export const offers: DemoOffer[] = [
       ],
     },
     contact: { person: person('Ерлан (вымышленное лицо)', 'Ерлан (ойдан шығарылған тұлға)', 'Yerlan (fictional person)'), phone: '+7 700 000 00 02', email: 'beta@example.invalid' },
+    analogs: {
+      i2: {
+        name: {
+          ru: 'Автоматический выключатель 1P C16, 6 кА, другой производитель',
+          kk: '1P C16 автоматты ажыратқышы, 6 кА, басқа өндіруші',
+          en: 'Circuit breaker 1P C16, 6 kA, another manufacturer',
+        },
+        photos: ['/demo/breaker-analog.svg'],
+      },
+    },
   },
   {
     id: 'o3', requestId: 'r101', versionNo: 1,
