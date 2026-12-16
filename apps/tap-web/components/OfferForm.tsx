@@ -9,8 +9,9 @@ import { demoSupplierOfferIds, findRequest, offers, units } from '@/lib/data.ts'
 import type { Key } from '@/lib/i18n.ts';
 import { formatMoney, formatQty, translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
+import { PhotoPicker } from '@/components/PhotoPicker.tsx';
 
-interface LineDraft { itemId: string; price: string; qty: string; skip: boolean; analog: boolean }
+interface LineDraft { itemId: string; price: string; qty: string; skip: boolean; analog: boolean; analogName: string }
 
 const tenge = (minor: number) => (minor / 100).toString().replace('.', ',');
 
@@ -23,7 +24,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
   const [lines, setLines] = useState<LineDraft[]>(() => (request?.items ?? []).map((item) => {
     const line = existing?.version.lines.find((candidate) => candidate.itemId === item.id);
     return { itemId: item.id, price: line ? tenge(line.unitPriceMinor) : '', qty: String(line?.qty ?? item.qty),
-      skip: Boolean(existing && !line), analog: line?.isAnalog ?? false };
+      skip: Boolean(existing && !line), analog: line?.isAnalog ?? false, analogName: existing?.analogs?.[item.id]?.name[lang] ?? '' };
   }));
   const [vatStatus, setVatStatus] = useState<VatStatus>(existing?.version.vatStatus ?? 'payer');
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>(existing?.version.deliveryMode ?? request?.deliveryWanted ?? 'to_buyer');
@@ -65,6 +66,8 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
       if (line.skip) continue;
       if (parseTenge(line.price) === null) found[`price-${line.itemId}`] = 'errPrice';
       if (!(Number(line.qty.replace(',', '.')) > 0)) found[`qty-${line.itemId}`] = 'errQty';
+      if (line.analog && !line.analogName.trim()) found[`analog-${line.itemId}`] = 'errRequired';
+      else if (line.analog && containsContacts(line.analogName)) found[`analog-${line.itemId}`] = 'errContacts';
     }
     if (lines.every((line) => line.skip)) found.lines = 'errNoLines';
     if (deliveryMode === 'to_buyer' && !deliveryUnknown && parseTenge(deliveryCost) === null) found.delivery = 'errPrice';
@@ -126,6 +129,20 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
                       {t('oAnalog')}
                     </label>
                   )}
+                </div>
+              )}
+              {!line.skip && line.analog && (
+                <div className="analog-box">
+                  <div className="field">
+                    <label htmlFor={field(`analog-${item.id}`)}>{t('oAnalogName')}</label>
+                    <span id={field(`analog-${item.id}-hint`)} className="hint">{t('oAnalogNameHint')}</span>
+                    <input id={field(`analog-${item.id}`)} value={line.analogName} maxLength={200}
+                      onChange={(event) => update(item.id, { analogName: event.target.value })}
+                      aria-invalid={errors[`analog-${item.id}`] ? true : undefined}
+                      aria-describedby={[field(`analog-${item.id}-hint`), errors[`analog-${item.id}`] ? field(`analog-${item.id}`) + '-error' : ''].filter(Boolean).join(' ')} />
+                    {err(`analog-${item.id}`)}
+                  </div>
+                  <PhotoPicker lang={lang} label={t('oAnalogPhoto')} max={3} />
                 </div>
               )}
             </div>

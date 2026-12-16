@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Drawing: modular circuit breaker">
+  <!-- Fictional drawing for the mock-up, not a photo of a real product. -->
+  <rect width="240" height="240" fill="#eef4fb"/>
+  <rect x="20" y="104" width="200" height="32" rx="4" fill="#c9d3e0"/>
+  <rect x="78" y="34" width="84" height="172" rx="10" fill="#f3f0e8" stroke="#9aa8bc" stroke-width="3"/>
+  <rect x="78" y="34" width="84" height="26" rx="10" fill="#d9e1ec"/>
+  <rect x="78" y="180" width="84" height="26" rx="10" fill="#d9e1ec"/>
+  <rect x="104" y="86" width="32" height="46" rx="6" fill="#33445e"/>
+  <rect x="108" y="90" width="24" height="18" rx="4" fill="#f5b83d"/>
+  <text x="120" y="160" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#33445e">C16</text>
+  <circle cx="98" cy="47" r="5" fill="#9aa8bc"/><circle cx="142" cy="47" r="5" fill="#9aa8bc"/>
+  <circle cx="98" cy="193" r="5" fill="#9aa8bc"/><circle cx="142" cy="193" r="5" fill="#9aa8bc"/>
+</svg>

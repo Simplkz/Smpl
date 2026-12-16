@@ -8,3 +8,14 @@ const messenger = /(?:^|\s)@[a-z0-9_]{4,}/i;
 export function containsContacts(text: string): boolean {
   return email.test(text) || link.test(text) || phone.test(text) || messenger.test(text);
 }
+
+// Photos of a product: only common picture formats and a sensible size. The server repeats these checks,
+// re-encodes the picture and drops its metadata (location, device) before anyone else sees it.
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
+export function checkPhoto(type: string, size: number): 'errPhotoType' | 'errPhotoSize' | null {
+  if (!PHOTO_TYPES.includes(type)) return 'errPhotoType';
+  if (size > PHOTO_MAX_BYTES) return 'errPhotoSize';
+  return null;
+}

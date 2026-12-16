@@ -1,5 +1,7 @@
 'use client';
 
+import { PhotoStrip } from '@/components/PhotoPicker.tsx';
+import { Icon } from '@/components/Icons.tsx';
 import { useId, useRef, useState } from 'react';
 import { compareOffers, lineNetMinor } from '@/lib/compare.ts';
 import type { Assessment } from '@/lib/compare.ts';
@@ -78,7 +80,16 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
                   const item = request.items.find((candidate) => candidate.id === line.itemId);
                   return (
                     <tr key={line.itemId}>
-                      <td>{item?.title[lang]}{line.isAnalog && <> <span className="badge">{t('oAnalog')}</span></>}</td>
+                      <td>
+                        {item?.title[lang]}{line.isAnalog && <> <span className="badge">{t('oAnalog')}</span></>}
+                        {line.isAnalog && offer.analogs?.[line.itemId] && (
+                          <span className="analog-offered">
+                            <span><Icon name="swap" /><b>{t('analogOffered')}:</b> {offer.analogs[line.itemId]?.name[lang]}</span>
+                            <PhotoStrip photos={offer.analogs[line.itemId]?.photos ?? []}
+                              alt={t('analogPhotoAlt', { name: offer.analogs[line.itemId]?.name[lang] ?? '' })} />
+                          </span>
+                        )}
+                      </td>
                       <td className="num">{formatQty(lang, line.qty)} {unit(line.unit)}</td>
                       <td className="num">{formatMoney(lang, line.unitPriceMinor)}</td>
                       <td className="num">{formatMoney(lang, lineNetMinor(line))}</td>
