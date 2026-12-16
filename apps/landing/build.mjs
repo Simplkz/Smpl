@@ -99,7 +99,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'index.html'), html);
 writeFileSync(join(out, 'intake.js'), template.replace(marker, payload));
-for (const name of ['app.js', 'i18n.js', 'styles.css']) copyFileSync(join(here, name), join(out, name));
+for (const name of ['app.js', 'i18n.js', 'styles.css', 'theme.js']) copyFileSync(join(here, name), join(out, name));
 for (const [source, name] of copies) copyFileSync(source, join(out, name));
 
 console.log(`Live landing built in ${out}`);

@@ -119,8 +119,11 @@ const walk = (dir) => {
 for (const dir of ['app', 'components', 'lib', 'public']) walk(join(root, dir));
 const forbidden = [/\bfetch\s*\(/, /XMLHttpRequest/, /localStorage/, /sessionStorage/, /document\.cookie/, /sendBeacon/,
   /next\/font\/google/, /https?:\/\/(?!localhost)/];
+// The one exception: the theme choice, only under the key 'tap-theme' and only in components/Theme.tsx.
+const themeStorage = /localStorage\.(getItem\('tap-theme'\)|setItem\('tap-theme', next\))/g;
 for (const path of sources) {
-  const text = readFileSync(path, 'utf8');
+  let text = readFileSync(path, 'utf8');
+  if (relative(root, path).replace(/\\/g, '/') === 'components/Theme.tsx') text = text.replace(themeStorage, 'THEME_CHOICE');
   for (const pattern of forbidden) assert.doesNotMatch(text, pattern, `${relative(root, path)}: ${pattern}`);
 }
 
@@ -153,8 +156,10 @@ if (existsSync(out)) {
     // Design v3: the home page carries the free-for-suppliers banner, leading to the supplier cabinet.
     const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
     assert.match(home, /class="section promo reveal"/, `${lang}/: promo banner`);
-    assert.ok(home.includes(dictionaries[lang].promoTitle.replace(/'/g, '&#x27;')) || home.includes(dictionaries[lang].promoTitle), `${lang}/: promo title`);
-    assert.match(home, new RegExp(`href="/${lang}/supplier/">${dictionaries[lang].promoCta}`), `${lang}/: promo button leads to the supplier cabinet`);
+    assert.ok(home.includes(dictionaries[lang].appTitle.replace(/'/g, '&#x27;')) || home.includes(dictionaries[lang].appTitle), `${lang}/: app banner title`);
+    assert.match(home, /id="app-steps"[\s\S]*data-os="ios"[\s\S]*data-os="android"/, `${lang}/: app banner has install steps for iOS and Android`);
+  assert.ok(home.includes(dictionaries[lang].appPoint3), `${lang}/: app banner states the beta terms`);
+  assert.match(home, /href="#app-steps"/, `${lang}/: app banner button leads to the install steps`);
     // Public pages show only totals: no request titles, buyers or budgets.
     for (const path of ['', 'guides', ...categoryPages.map((p) => 'categories/' + p.code)]) {
       const html = readFileSync(join(out, lang, path, 'index.html'), 'utf8');
@@ -215,7 +220,7 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const listeners = {};
   const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
   const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v2'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v3'], delete: async (key) => { assert.equal(key, 'old'); return true; },
     match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
   };
   const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
