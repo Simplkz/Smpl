@@ -9,9 +9,9 @@ export const faq: Faq[] = [
     id: 'free',
     q: { ru: 'Сколько это стоит?', kk: 'Бұл қанша тұрады?', en: 'How much does it cost?' },
     a: {
-      ru: 'Ничего. Площадка бесплатна для покупателей и поставщиков: нет тарифов, подписок и комиссии со сделки.',
-      kk: 'Ештеңе. Алаң сатып алушыларға да, жеткізушілерге де тегін: тариф, жазылым және мәміледен комиссия жоқ.',
-      en: 'Nothing. The platform is free for buyers and suppliers: no plans, subscriptions or commission on deals.',
+      ru: 'На время бета-тестирования — ничего: нет комиссий со сделок и платных подписок ни для покупателей, ни для поставщиков.',
+      kk: 'Бета-тестілеу кезінде — ештеңе: сатып алушыларға да, жеткізушілерге де мәміледен комиссия және ақылы жазылым жоқ.',
+      en: 'During the beta, nothing: no commission on deals and no paid subscriptions, for buyers and suppliers alike.',
     },
   },
   {

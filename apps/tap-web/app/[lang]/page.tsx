@@ -5,6 +5,7 @@ import { categoryPages, faq, guides } from '@/lib/content.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { categoryIcon, Icon, type IconName } from '@/components/Icons.tsx';
+import { AppInstall } from '@/components/Pwa.tsx';
 
 export default async function Home({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
@@ -71,32 +72,50 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
       <section className="section promo reveal" aria-labelledby="promo-title">
         <div className="promo-inner">
           <div className="promo-copy">
-            <p className="eyebrow"><Icon name="sparkle" />{t('promoKicker')}</p>
-            <h2 id="promo-title">{t('promoTitle')}</h2>
-            <p>{t('promoText')}</p>
+            <p className="eyebrow"><Icon name="phone" />{t('appKicker')}</p>
+            <h2 id="promo-title">{t('appTitle')}</h2>
+            <p>{t('appText')}</p>
             <ul className="promo-points">
-              <li><Icon name="percent" />{t('freeCheck1')}</li>
-              <li><Icon name="layers" />{t('freeCheck2')}</li>
-              <li><Icon name="lock" />{t('freeCheck3')}</li>
+              <li><Icon name="phone" />{t('appPoint1')}</li>
+              <li><Icon name="download" />{t('appPoint2')}</li>
+              <li className="is-beta"><Icon name="percent" />{t('appPoint3')}</li>
             </ul>
+            <div className="store-row" id="app-steps">
+              <div className="store" data-os="ios"><Icon name="share" /><span><b>{t('appIosTitle')}</b><small>{t('appIosStep')}</small></span></div>
+              <div className="store" data-os="android"><Icon name="menu" /><span><b>{t('appAndroidTitle')}</b><small>{t('appAndroidStep')}</small></span></div>
+            </div>
             <div className="actions">
-              <a className="btn btn-primary btn-lg" href={href(lang, 'supplier')}>{t('promoCta')} <Icon name="arrow" /></a>
-              <a className="btn btn-secondary btn-lg" href={href(lang, 'guides/answer-requests')}>{t('guideRead')}</a>
+              <AppInstall label={t('appCta')} howLabel={t('appHow')} installedLabel={t('appInstalled')} />
+              <a className="btn btn-secondary btn-lg" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
             </div>
           </div>
+          {/* Illustration only: two phones with an abstract app screen, no real data. */}
           <div className="promo-art" aria-hidden="true">
-            <svg viewBox="0 0 340 260">
-              <circle className="net-ring" cx="170" cy="130" r="118" />
-              <circle className="net-ring" cx="170" cy="130" r="84" />
-              <path className="net-line" d="M40 60 170 130 300 40M30 200 170 130 310 210M170 12 170 130 170 250" />
-              <circle className="net-node" cx="40" cy="60" r="5" />
-              <circle className="net-node v" cx="300" cy="40" r="5" />
-              <circle className="net-node" cx="310" cy="210" r="5" />
-              <circle className="net-node v" cx="30" cy="200" r="5" />
-              <circle className="net-node" cx="170" cy="12" r="4" />
-              <circle className="net-node v" cx="170" cy="250" r="4" />
-            </svg>
-            <span className="promo-zero">0 ₸<small>{t('promoFree')}</small></span>
+            <div className="phone phone-back">
+              <div className="phone-screen">
+                <span className="punch" />
+                <div className="ps-head"><i>T</i>TAP B2B</div>
+                <div className="ps-card"><b>{t('appScreenNew')}</b><span className="ps-line" /><span className="ps-line short" /></div>
+                <div className="ps-card"><span className="ps-line" /><span className="ps-line short" /></div>
+                <div className="ps-btn" />
+              </div>
+            </div>
+            <div className="phone phone-front">
+              <div className="phone-screen">
+                <span className="island" />
+                <div className="ps-head"><i>T</i>{t('appScreenTitle')}</div>
+                <div className="ps-card">
+                  <b>{t('heroCardTitle')}</b>
+                  <div className="ps-offer"><span className="ps-av" /><span className="ps-bar" /><span className="ps-tag">{t('heroBest')}</span></div>
+                  <div className="ps-offer"><span className="ps-av" /><span className="ps-bar b2" /></div>
+                  <div className="ps-offer"><span className="ps-av" /><span className="ps-bar b3" /></div>
+                </div>
+                <div className="ps-card"><span className="ps-line" /><span className="ps-line short" /></div>
+                <div className="ps-btn" />
+              </div>
+            </div>
+            <span className="app-toast"><Icon name="bell" />{t('appScreenNew')}</span>
+            <span className="os-chips"><span><Icon name="phone" />iOS</span><span><Icon name="phone" />Android</span></span>
           </div>
         </div>
       </section>

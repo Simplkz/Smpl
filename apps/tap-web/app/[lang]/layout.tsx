@@ -6,6 +6,7 @@ import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
 import { InstallButton, PwaRegister } from '@/components/Pwa.tsx';
+import { ThemeToggle, themeInitScript } from '@/components/Theme.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
     // Installable app (PWA): manifest, icons and the iPhone home-screen settings.
     manifest: '/manifest.webmanifest',
     icons: { icon: [{ url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
-    appleWebApp: { capable: true, title: 'TAP B2B', statusBarStyle: 'black-translucent' },
+    appleWebApp: { capable: true, title: 'TAP B2B', statusBarStyle: 'default' },
   };
 }
 
@@ -29,9 +30,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  // One dark neon theme (design v3), whatever the system setting.
-  themeColor: '#060a14',
-  colorScheme: 'dark',
+  // Light theme by default; the theme button switches to dark (components/Theme.tsx updates this colour).
+  themeColor: '#f4f7fb',
+  colorScheme: 'light dark',
 };
 
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
@@ -44,10 +45,11 @@ export default async function Layout({ children, params }: { children: ReactNode
   const lang = isLang(raw) ? raw : 'ru';
   const t = translator(lang);
   return (
-    <html lang={lang}>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         {process.env.NODE_ENV === 'production' && <meta httpEquiv="Content-Security-Policy" content={csp} />}
         <meta name="referrer" content="no-referrer" />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
         <a className="skip" href="#main">{t('skip')}</a>
@@ -57,6 +59,7 @@ export default async function Layout({ children, params }: { children: ReactNode
             <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
             <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
             <div className="header-tools">
+              <ThemeToggle label={t('themeDark')} />
               <LangSwitch lang={lang} label={t('langLabel')} />
               <HeaderLogin lang={lang} label={t('loginNav')} />
               <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>

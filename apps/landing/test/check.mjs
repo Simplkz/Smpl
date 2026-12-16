@@ -15,6 +15,7 @@ const read = (name) => readFileSync(join(root, name), 'utf8');
 const html = read('index.html');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
+const themeJs = read('theme.js');
 
 const failures = [];
 const check = (ok, message) => { if (!ok) failures.push(message); };
@@ -50,9 +51,15 @@ check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn
 check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
-// Design v3: the free-for-suppliers banner links to the supplier form; the page policy allows no inline styles.
-check(/class="promo-section" aria-labelledby="promo-title"/.test(html) && /data-i18n="promo\.cta"/.test(html) && /class="btn btn-primary" href="#supplier"><span data-i18n="promo\.cta"/.test(html),
-  'the promo banner for suppliers is missing or does not lead to the supplier form');
+// The app banner: install steps for iOS and Android, the beta terms, and buttons to the two forms; the page policy allows no inline styles.
+check(/class="promo-section" aria-labelledby="promo-title"/.test(html) && /class="btn btn-primary" href="#buyer"><span data-i18n="promo\.cta"/.test(html) && /href="#supplier" data-i18n="promo\.ctaSupplier"/.test(html),
+  'the app banner is missing or its buttons do not lead to the forms');
+check(/data-os="ios"[\s\S]*data-os="android"/.test(html) && /data-i18n="promo\.p3"/.test(html) && /data-i18n="promo\.note"/.test(html),
+  'the app banner must show install steps for iOS and Android, the beta terms and the note that installation opens with the beta');
+for (const lang of ['ru', 'kk', 'en']) {
+  const words = { ru: /бета/i, kk: /бета/i, en: /beta/i }[lang];
+  for (const key of ['promo.p3', 'paths.b1', 'footer.free', 'hero.eyebrow']) check(words.test(sandbox.window.TAP_I18N[lang][key]), ` : must say the terms hold during the beta`);
+}
 check(!/\sstyle="/.test(html), 'inline style attributes are blocked by the page CSP (style-src \'self\')');
 for (const lang of ['ru', 'kk', 'en']) {
   for (const kind of ['buyer', 'supplier']) {
@@ -68,7 +75,11 @@ for (const lang of ['ru', 'kk', 'en']) {
 // 2. No way to send or store data
 const forbidden = [/\bfetch\s*\(/, /XMLHttpRequest/, /sendBeacon/, /localStorage/, /sessionStorage/,
   /document\.cookie/, /WebSocket/, /EventSource/, /indexedDB/, /\.submit\s*\(/];
-for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
+// The one exception: theme.js keeps the theme choice, only under the key 'tap-theme'.
+const themeOnly = themeJs.replace(/localStorage\.(getItem\('tap-theme'\)|setItem\('tap-theme', next\))/g, 'THEME_CHOICE');
+check(/<script src="theme\.js"><\/script>\s*<\/head>/.test(html), 'index.html: theme.js must load in <head>, before the page paints');
+check(/class="theme-toggle" aria-pressed="false"/.test(html), 'index.html: theme button missing');
+for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs], ['theme.js', themeOnly]]) {
   for (const pattern of forbidden) check(!pattern.test(source), `${name}: forbidden ${pattern}`);
 }
 check(!/<form[^>]*\baction=/i.test(html), 'index.html: forms must not have action');
