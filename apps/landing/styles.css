@@ -1,7 +1,7 @@
-/* TAP B2B landing: the same design system as the mock-ups (apps/tap-web/app/globals.css, v4): light (default) and dark themes.
+/* Offerme landing: the same design system as the mock-ups (apps/tap-web/app/globals.css, v4): light (default) and dark themes.
    No web fonts and nothing from other origins (CSP: no inline styles either); text contrast checked against WCAG 2.1 AA.
    Motion: background drift, hover glow, reveal on scroll; all of it stops with prefers-reduced-motion. */
-/* Two themes. Light is the default; dark is chosen with the theme button and kept as html[data-theme="dark"].
+/* Two themes. Dark is the default (html[data-theme="dark"]); light is chosen with the theme button.
    Text contrast (WCAG 2.1 AA), light: ink 17.5:1, ink-2 9.9:1, muted 5.6:1 on --bg, brand 4.8:1 on --bg and 5.2:1 on white;
    dark: muted 7.1:1 on --surface, brand 11:1. Neon buttons keep dark ink in both themes (7.1–11.7:1). */
 :root {
@@ -189,12 +189,20 @@ a:hover { color: var(--brand-hover); }
 .site-header::after { content: ""; position: absolute; inset: auto 0 -1px 0; height: 1px; background: var(--neon); opacity: .35; }
 .header-row { display: flex; align-items: center; justify-content: space-between; min-height: 66px; gap: 12px; }
 .header-tools { display: flex; align-items: center; gap: 8px; }
-.logo { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; color: var(--ink); text-decoration: none; letter-spacing: .02em; }
-.logo::before { content: "T"; width: 36px; height: 36px; margin-right: 4px; border-radius: 11px; display: grid; place-items: center; color: var(--brand-ink); font-size: 1rem; font-weight: 900;
-  background: var(--neon); box-shadow: 0 0 18px rgb(45 226 208 / .45), inset 0 1px 0 rgb(255 255 255 / .5); transition: transform .3s var(--ease), box-shadow .3s; }
+/* Offerme logo: gradient tile with a dark glyph + wordmark (same drawing as apps/tap-web/components/Logo.tsx). */
+.logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; color: var(--ink);
+  text-decoration: none; letter-spacing: -.01em; line-height: 1; }
 .logo:hover { color: var(--ink); }
-.logo:hover::before { transform: rotate(-8deg) scale(1.06); box-shadow: 0 0 26px rgb(45 226 208 / .7); }
-.logo span { background: var(--neon-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo-mark { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: #05131c;
+  background: linear-gradient(135deg, #2de2d0 0%, #5aa8ff 52%, #a98bff 100%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .14) inset, 0 6px 18px rgb(45 226 208 / .28); transition: transform .3s var(--ease), box-shadow .3s; }
+.logo-mark svg { width: 80%; height: 80%; display: block; }
+.logo:hover .logo-mark { transform: rotate(-6deg) scale(1.05); box-shadow: 0 0 0 1px rgb(255 255 255 / .2) inset, 0 8px 26px rgb(45 226 208 / .45); }
+.logo-word { white-space: nowrap; }
+.logo-me { background: linear-gradient(100deg, #0b8f84, #3b6cf0 55%, #7a5af5); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-theme="dark"] .logo-me { background-image: linear-gradient(100deg, #2de2d0, #5aa8ff 55%, #a98bff); }
+@media (prefers-reduced-motion: reduce) { .logo:hover .logo-mark { transform: none; } }
+.ps-head i svg { width: 80%; height: 80%; }
 /* Language: a button with the current language opens a small pop-up list (same as the mock-ups). */
 .lang-picker { position: relative; }
 .lang-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--line-strong);
@@ -442,8 +450,8 @@ button[disabled], .btn[disabled] { opacity: .5; cursor: not-allowed; transform: 
 @media (min-width: 980px) { .hero-grid { grid-template-columns: minmax(0, 1.12fr) minmax(360px, .88fr); gap: 56px; } }
 @media (max-width: 520px) { .hero-visual { min-height: 320px; } .chip-1 { top: 0; } .chip-2 { bottom: 0; } }
 @media (max-width: 400px) {
-  .logo { font-size: 1.05rem; }
-  .logo::before { width: 32px; height: 32px; }
+  .logo { font-size: 1.08rem; }
+  .logo-mark { width: 32px; height: 32px; border-radius: 10px; }
   .lang-toggle { padding: 0 8px; gap: 4px; }
   .lang-toggle .icon:first-child { display: none; }
 }

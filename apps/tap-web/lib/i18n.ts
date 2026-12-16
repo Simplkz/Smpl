@@ -2,7 +2,7 @@
 import type { Lang } from './data.ts';
 
 const ru = {
-  appName: 'TAP B2B',
+  appName: 'Offerme',
   demoBanner: 'Макет на вымышленных данных. Ничего не отправляется и не сохраняется.',
   skip: 'Перейти к содержимому',
   navHome: 'Главная',
@@ -11,7 +11,7 @@ const ru = {
   langLabel: 'Язык',
   help: 'Получить помощь',
   helpNote: 'Связь с оператором появится после GATE 0.',
-  footer: 'TAP B2B — площадка запросов цен. На время бета-тестирования нет комиссий и платных подписок. Платформа не участвует в оплате, доставке и договорах.',
+  footer: 'Offerme — площадка запросов цен. На время бета-тестирования нет комиссий и платных подписок. Платформа не участвует в оплате, доставке и договорах.',
 
   homeTitle: 'Закупки для бизнеса Актобе — без звонков по кругу',
   homeLead: 'Покупатель публикует заявку, поставщики присылают предложения, покупатель сравнивает и сам выбирает, с кем обменяться контактами. На время бета-тестирования — без комиссий и платных подписок для обеих сторон.',
@@ -226,7 +226,7 @@ const ru = {
   freeCheck1: 'Бета-тест: без комиссий и платных подписок',
   freeCheck2: 'Заявки только по вашим категориям',
   freeCheck3: 'Контакты — только с согласия покупателя',
-  valuesTitle: 'Почему TAP B2B',
+  valuesTitle: 'Почему Offerme',
   valuesLead: 'Одна площадка для обеих сторон закупки — без посредников и платного размещения.',
   howLead: 'Три шага от потребности до выбора поставщика.',
   faqLead: 'Коротко о том, как устроена площадка.',
@@ -268,7 +268,7 @@ const ru = {
   heroChipFree: 'Бета: 0 % комиссии',
   heroChipConsent: 'Контакты — по согласию',
   appKicker: 'Мобильное приложение · бета',
-  appTitle: 'TAP B2B всегда под рукой — на iPhone и Android',
+  appTitle: 'Offerme всегда под рукой — на iPhone и Android',
   appText: 'Публикуйте заявки, отвечайте на запросы и сравнивайте предложения с телефона. Приложение устанавливается прямо с сайта — без App Store и Google Play.',
   appPoint1: 'iOS и Android',
   appPoint2: 'Установка с сайта за минуту',
@@ -346,7 +346,7 @@ const ru = {
 export type Key = keyof typeof ru;
 
 const kk: Record<Key, string> = {
-  appName: 'TAP B2B',
+  appName: 'Offerme',
   demoBanner: 'Ойдан шығарылған деректердегі макет. Ештеңе жіберілмейді және сақталмайды.',
   skip: 'Мазмұнға өту',
   navHome: 'Басты бет',
@@ -355,7 +355,7 @@ const kk: Record<Key, string> = {
   langLabel: 'Тіл',
   help: 'Көмек алу',
   helpNote: 'Операторпен байланыс GATE 0-ден кейін пайда болады.',
-  footer: 'TAP B2B — баға сұрау алаңы. Бета-тестілеу кезінде комиссия да, ақылы жазылым да жоқ. Платформа төлемге, жеткізуге және шарттарға қатыспайды.',
+  footer: 'Offerme — баға сұрау алаңы. Бета-тестілеу кезінде комиссия да, ақылы жазылым да жоқ. Платформа төлемге, жеткізуге және шарттарға қатыспайды.',
 
   homeTitle: 'Ақтөбе бизнесіне арналған сатып алу — шексіз қоңыраусыз',
   homeLead: 'Сатып алушы өтінім жариялайды, жеткізушілер ұсыныс жібереді, сатып алушы салыстырып, кіммен байланыс алмасатынын өзі таңдайды. Бета-тестілеу кезінде екі тарапқа да комиссиясыз және ақылы жазылымсыз.',
@@ -570,7 +570,7 @@ const kk: Record<Key, string> = {
   freeCheck1: 'Бета-тест: комиссиясыз және ақылы жазылымсыз',
   freeCheck2: 'Өтінімдер тек сіздің санаттарыңыз бойынша',
   freeCheck3: 'Байланыстар — тек сатып алушының келісімімен',
-  valuesTitle: 'Неге TAP B2B',
+  valuesTitle: 'Неге Offerme',
   valuesLead: 'Сатып алудың екі тарапына арналған бір алаң — делдалсыз және ақылы орналастырусыз.',
   howLead: 'Қажеттіліктен жеткізушіні таңдауға дейін үш қадам.',
   faqLead: 'Алаң қалай жұмыс істейтіні туралы қысқаша.',
@@ -612,7 +612,7 @@ const kk: Record<Key, string> = {
   heroChipFree: 'Бета: 0 % комиссия',
   heroChipConsent: 'Байланыс — келісіммен',
   appKicker: 'Мобильді қосымша · бета',
-  appTitle: 'TAP B2B әрдайым қолыңызда — iPhone мен Android-та',
+  appTitle: 'Offerme әрдайым қолыңызда — iPhone мен Android-та',
   appText: 'Өтінім жариялаңыз, сұраныстарға жауап беріңіз және ұсыныстарды телефоннан салыстырыңыз. Қосымша тікелей сайттан орнатылады — App Store мен Google Play-сіз.',
   appPoint1: 'iOS және Android',
   appPoint2: 'Сайттан бір минутта орнату',
@@ -689,7 +689,7 @@ const kk: Record<Key, string> = {
 
 // English: for foreign suppliers and partners. Translated by AI; review before real users.
 const en: Record<Key, string> = {
-  appName: 'TAP B2B',
+  appName: 'Offerme',
   demoBanner: 'Mock-up with fictional data. Nothing is sent or saved.',
   skip: 'Skip to content',
   navHome: 'Home',
@@ -698,7 +698,7 @@ const en: Record<Key, string> = {
   langLabel: 'Language',
   help: 'Get help',
   helpNote: 'Contact with the operator opens after GATE 0.',
-  footer: 'TAP B2B is a request-for-quotation platform. During the beta there are no commissions and no paid subscriptions. It takes no part in payment, delivery or contracts.',
+  footer: 'Offerme is a request-for-quotation platform. During the beta there are no commissions and no paid subscriptions. It takes no part in payment, delivery or contracts.',
 
   homeTitle: 'Business purchasing in Aktobe — without calling around',
   homeLead: 'A buyer posts a request, suppliers send quotes, and the buyer compares them and decides who gets their contacts. During the beta: no commissions and no paid subscriptions for either side.',
@@ -913,7 +913,7 @@ const en: Record<Key, string> = {
   freeCheck1: 'Beta: no commissions or paid subscriptions',
   freeCheck2: 'Requests only in your categories',
   freeCheck3: 'Contacts only with the buyer’s consent',
-  valuesTitle: 'Why TAP B2B',
+  valuesTitle: 'Why Offerme',
   valuesLead: 'One platform for both sides of a purchase — no intermediaries, no paid listings.',
   howLead: 'Three steps from a need to a chosen supplier.',
   faqLead: 'A short overview of how the platform works.',
@@ -955,7 +955,7 @@ const en: Record<Key, string> = {
   heroChipFree: 'Beta: 0% commission',
   heroChipConsent: 'Contacts by consent',
   appKicker: 'Mobile app · beta',
-  appTitle: 'TAP B2B in your pocket — on iPhone and Android',
+  appTitle: 'Offerme in your pocket — on iPhone and Android',
   appText: 'Post requests, answer them and compare quotes from your phone. The app installs straight from the site — no App Store or Google Play.',
   appPoint1: 'iOS and Android',
   appPoint2: 'Installs from the site in a minute',

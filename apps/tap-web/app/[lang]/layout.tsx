@@ -7,6 +7,7 @@ import { isLang, translator, href } from '@/lib/i18n.ts';
 import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
 import { InstallButton, PwaRegister } from '@/components/Pwa.tsx';
 import { ThemeToggle, themeInitScript } from '@/components/Theme.tsx';
+import { Logo } from '@/components/Logo.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -16,12 +17,12 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { lang } = await params;
   return {
-    title: lang === 'en' ? 'TAP B2B — mock-up' : 'TAP B2B — макет',
+    title: lang === 'en' ? 'Offerme — mock-up' : 'Offerme — макет',
     robots: { index: false, follow: false },
     // Installable app (PWA): manifest, icons and the iPhone home-screen settings.
     manifest: '/manifest.webmanifest',
-    icons: { icon: [{ url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
-    appleWebApp: { capable: true, title: 'TAP B2B', statusBarStyle: 'default' },
+    icons: { icon: [{ url: '/icons/logo.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
+    appleWebApp: { capable: true, title: 'Offerme', statusBarStyle: 'black-translucent' },
   };
 }
 
@@ -30,8 +31,8 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  // Light theme by default; the theme button switches to dark (components/Theme.tsx updates this colour).
-  themeColor: '#f4f7fb',
+  // Dark theme by default; the theme button switches to light (components/Theme.tsx updates this colour).
+  themeColor: '#060a14',
   colorScheme: 'light dark',
 };
 
@@ -45,7 +46,7 @@ export default async function Layout({ children, params }: { children: ReactNode
   const lang = isLang(raw) ? raw : 'ru';
   const t = translator(lang);
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} data-theme="dark" suppressHydrationWarning>
       <head>
         {process.env.NODE_ENV === 'production' && <meta httpEquiv="Content-Security-Policy" content={csp} />}
         <meta name="referrer" content="no-referrer" />
@@ -56,7 +57,7 @@ export default async function Layout({ children, params }: { children: ReactNode
         <div className="demo-banner" role="note">{t('demoBanner')}</div>
         <header className="site-header">
           <div className="wrap header-row">
-            <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
+            <Logo href={href(lang)} />
             <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
             <div className="header-tools">
               <ThemeToggle label={t('themeDark')} />
@@ -71,7 +72,7 @@ export default async function Layout({ children, params }: { children: ReactNode
           <div className="wrap">
             <div className="footer-top">
             <div className="footer-brand">
-              <a className="logo" href={href(lang)}><span className="logo-mark" aria-hidden="true">T</span>TAP <span>B2B</span></a>
+              <Logo href={href(lang)} />
               <p>{t('footTagline')}</p>
             </div>
             <nav className="footer-cols" aria-label={t('footPlatform')}>

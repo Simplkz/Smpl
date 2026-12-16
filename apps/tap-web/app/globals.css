@@ -224,12 +224,20 @@ a:hover { color: var(--brand-hover); }
 .site-header { position: sticky; top: 0; z-index: 20; background: var(--header-bg); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--line); }
 .site-header::after { content: ""; position: absolute; inset: auto 0 -1px 0; height: 1px; background: var(--neon); opacity: .35; }
 .header-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 66px; padding-block: 8px; }
-.logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; color: var(--ink); text-decoration: none; letter-spacing: .02em; margin-right: auto; }
+/* Offerme logo (components/Logo.tsx): gradient tile with a dark glyph + wordmark. The tile and glyph do not change with the theme;
+   the word uses the text colour, "me" the brand gradient, so it reads on light, dark and the always-dark footer. */
+.logo { display: inline-flex; align-items: center; gap: 10px; font-family: "TAP Unbounded", var(--font-display); font-weight: 700; font-size: 1.2rem;
+  color: var(--ink); text-decoration: none; letter-spacing: -.015em; line-height: 1; margin-right: auto; }
 .logo:hover { color: var(--ink); }
-.logo-mark { position: relative; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--brand-ink); font-size: 1rem; font-weight: 900;
-  background: var(--neon); box-shadow: 0 0 18px rgb(45 226 208 / .45), inset 0 1px 0 rgb(255 255 255 / .5); transition: transform .3s var(--ease), box-shadow .3s; }
-.logo:hover .logo-mark { transform: rotate(-8deg) scale(1.06); box-shadow: 0 0 26px rgb(45 226 208 / .7); }
-.logo span:not(.logo-mark) { background: var(--neon-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo-mark { position: relative; flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: #05131c;
+  background: linear-gradient(135deg, #2de2d0 0%, #5aa8ff 52%, #a98bff 100%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .14) inset, 0 6px 18px rgb(45 226 208 / .28); transition: transform .3s var(--ease), box-shadow .3s; }
+.logo-mark svg { width: 80%; height: 80%; display: block; }
+.logo:hover .logo-mark { transform: rotate(-6deg) scale(1.05); box-shadow: 0 0 0 1px rgb(255 255 255 / .2) inset, 0 8px 26px rgb(45 226 208 / .45); }
+.logo-word { white-space: nowrap; }
+.logo-me { background: linear-gradient(100deg, #0b8f84, #3b6cf0 55%, #7a5af5); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root[data-theme="dark"] .logo-me, .footer-brand .logo-me { background-image: linear-gradient(100deg, #2de2d0, #5aa8ff 55%, #a98bff); }
+@media (prefers-reduced-motion: reduce) { .logo:hover .logo-mark { transform: none; } }
 /* Mobile: links fold into a panel under the header, opened by the menu button. */
 .nav { display: none; order: 4; width: 100%; flex-direction: column; gap: 2px; padding: 8px 0 12px; border-top: 1px solid var(--line); margin-top: 4px; }
 .nav.is-open { display: flex; animation: rise .25s var(--ease); }
@@ -247,7 +255,7 @@ a:hover { color: var(--brand-hover); }
 @media (max-width: 400px) {
   .header-row { column-gap: 8px; }
   .header-tools { gap: 6px; }
-  .logo { gap: 8px; font-size: 1.05rem; }
+  .logo { gap: 8px; font-size: 1.08rem; }
   .logo-mark { width: 32px; height: 32px; border-radius: 10px; }
 }
 @media (max-width: 380px) { .menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .menu-toggle { padding: 0 11px; } }
@@ -525,7 +533,8 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
 .island { position: absolute; top: 9px; left: 50%; translate: -50% 0; width: 58px; height: 17px; border-radius: 99px; background: #05070c; }
 .punch { position: absolute; top: 9px; left: 50%; translate: -50% 0; width: 10px; height: 10px; border-radius: 50%; background: #05070c; }
 .ps-head { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 11px; }
-.ps-head i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 900; color: #04121a; background: var(--neon); }
+.ps-head i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; color: #05131c; background: linear-gradient(135deg, #2de2d0, #5aa8ff 52%, #a98bff); }
+.ps-head i svg { width: 80%; height: 80%; }
 .ps-card { display: grid; gap: 6px; padding: 9px; border-radius: 12px; background: var(--screen-card); box-shadow: 0 1px 2px rgb(16 36 72 / .08); border: 1px solid var(--screen-line); }
 .ps-card b { font-size: 10px; }
 .ps-line { display: block; height: 6px; border-radius: 99px; background: var(--screen-line); }

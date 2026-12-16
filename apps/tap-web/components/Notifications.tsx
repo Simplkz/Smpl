@@ -137,7 +137,7 @@ export function NotificationSettings({ lang, role }: { lang: Lang; role: Role })
         <div className="push-card">
           <span className="push-app" aria-hidden="true">T</span>
           <span className="push-text">
-            <span className="push-top"><b>TAP B2B</b><span>{t('ntfNow')}</span></span>
+            <span className="push-top"><b>Offerme</b><span>{t('ntfNow')}</span></span>
             <b>{preview.title}</b>
             <span>{preview.body}</span>
           </span>

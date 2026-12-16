@@ -6,6 +6,7 @@ import { href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { categoryIcon, Icon, type IconName } from '@/components/Icons.tsx';
 import { AppInstall } from '@/components/Pwa.tsx';
+import { LogoGlyph } from '@/components/Logo.tsx';
 
 export default async function Home({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
@@ -94,7 +95,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
             <div className="phone phone-back">
               <div className="phone-screen">
                 <span className="punch" />
-                <div className="ps-head"><i>T</i>TAP B2B</div>
+                <div className="ps-head"><i><LogoGlyph /></i>Offerme</div>
                 <div className="ps-card"><b>{t('appScreenNew')}</b><span className="ps-line" /><span className="ps-line short" /></div>
                 <div className="ps-card"><span className="ps-line" /><span className="ps-line short" /></div>
                 <div className="ps-btn" />
@@ -122,7 +123,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
 
       <section className="section reveal" aria-labelledby="values-title">
         <div className="section-head">
-          <p className="kicker">01 · TAP B2B</p>
+          <p className="kicker">01 · Offerme</p>
           <h2 id="values-title">{t('valuesTitle')}</h2>
           <p>{t('valuesLead')}</p>
         </div>

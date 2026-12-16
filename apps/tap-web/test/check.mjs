@@ -251,9 +251,19 @@ assert.equal(manifest.scope, '/');
 assert.ok(manifest.start_url.startsWith('/'), 'start_url is on this site');
 const pngSize = (file) => { const b = readFileSync(join(root, 'public', file)); assert.equal(b.toString('hex', 1, 4), '504e47', `${file} is a PNG`); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 for (const icon of manifest.icons) {
+  if (icon.type === 'image/svg+xml') {
+    // The scalable logo: a plain drawing, no scripts and no links to other sites.
+    const svg = readFileSync(join(root, 'public', icon.src.slice(1)), 'utf8');
+    assert.ok(svg.startsWith('<svg') && !/<script|href=|on\w+=/i.test(svg), `${icon.src}: plain SVG`);
+    continue;
+  }
   const [w, h] = pngSize(icon.src.slice(1));
   assert.equal(`${w}x${h}`, icon.sizes, `${icon.src}: size`);
 }
+// Product name and default theme: Offerme, dark first (the page starts dark; a stored 'light' choice switches it).
+assert.equal(manifest.short_name, 'Offerme');
+assert.equal(manifest.theme_color, '#060a14');
+assert.doesNotMatch(JSON.stringify(manifest), /Р[ -¿Ђ-Џђ-џ]|вЂ/, 'manifest text is not double-encoded');
 assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'maskable 512 icon');
 assert.ok(manifest.icons.some((i) => i.sizes === '192x192' && i.purpose === 'any'), '192 icon');
 assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
@@ -270,7 +280,7 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {},
     clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url) => { opened.push(url); } } };
   const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v5'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v6'], delete: async (key) => { assert.equal(key, 'old'); return true; },
     match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
   };
   const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
@@ -320,6 +330,13 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const css = readFileSync(join(root, 'app', 'globals.css'), 'utf8');
   assert.match(css, /:root:lang\(kk\) \{ --font-display: "TAP Inter"/, 'Kazakh headings in Inter');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
+  // Every page starts in the dark theme and carries the Offerme logo; the old name is gone from the pages.
+  for (const lang of ['ru', 'kk', 'en']) {
+    const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
+    assert.match(home, /<html lang="(ru|kk|en)" data-theme="dark"/, `${lang}: dark by default`);
+    assert.match(home, /class="logo-word">Offer<span class="logo-me">me<\/span>/, `${lang}: Offerme logo`);
+    assert.ok(!home.includes('TAP B2B'), `${lang}: no old product name`);
+  }
 }
 
 console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage, installable app.`);

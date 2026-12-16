@@ -1,4 +1,4 @@
-// TAP B2B landing.
+// Offerme landing.
 // Demo mode (this folder as is): the forms never send or store anything: no network calls,
 // no cookies, no browser storage. Input lives only in the page and is cleared after the demo confirmation.
 // Live mode exists only in a build made by build.mjs after GATE 0: it adds intake.js, which defines
