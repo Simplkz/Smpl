@@ -2,7 +2,7 @@
 
 > Черновой перевод ИИ с русского проекта [PILOT_RULES.md](PILOT_RULES.md) от 16.12.2026. Не публиковать и не отправлять участникам до закрытия GATE 0. Нужен, только если на пилоте открывается английская форма (TAP-013). Если юрист меняет русский текст, английский переводится заново. Какой язык считается основным при расхождении, решает юрист (чек-лист GATE 0, пункт 11). Поля в квадратных скобках заполняет основатель.
 
-**Pilot operator:** [legal form and name: sole proprietor / LLP / individual], [Aktobe], [contact for requests].
+**Pilot operator:** sole proprietor (individual entrepreneur) Simpl, IIN [IIN — given in the participants' copy, not kept in Git], [Aktobe], [contact for requests].
 **Pilot period:** from [date] to [date].
 **Scope:** the city of Aktobe and [agreed categories].
 
