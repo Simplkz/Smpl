@@ -1,0 +1,11 @@
+id,buyer,category,received,status,sent_at,quotes_due,reason,selected,contact,purchase,operator_min
+R-001,B-001,Стройматериалы,2026-12-01,closed,2026-12-01 10:00,2026-12-03,,yes,yes,yes,40
+R-002,B-002,Стройматериалы,2026-12-02,closed,2026-12-02 09:00,,,yes,yes,unknown,30
+R-003,B-003,Спецодежда,2026-12-03,closed,2026-12-03 12:00,,price,no,no,no,25
+R-004,B-001,Спецодежда,2026-12-05,cancelled,2026-12-05 11:00,,buyer_cancelled,no,no,no,15
+R-005,B-004,Хозтовары,2026-12-08,closed,2026-12-08 10:00,,no_quotes,no,no,no,35
+R-006,B-005,Стройматериалы,2026-12-10,closed,2026-12-10 10:00,,,yes,unknown,partial,20
+R-007,B-002,Хозтовары,2026-12-19,sent,2026-12-19 10:00,,,,,,10
+R-008,B-006,Стройматериалы,2026-12-11,rejected,,,prohibited,,,,5
+R-009,B-001,Стройматериалы,2026-12-12,test,,,,,,,
+R-010,B-006,Хозтовары,2026-12-14,new,,,,,,,

@@ -1,0 +1,5 @@
+id,role,date,problem
+I-001,buyer,2026-11-25,yes
+I-002,buyer,2026-11-26,partial
+I-003,supplier,2026-11-27,yes
+I-004,supplier,2026-11-28,no
