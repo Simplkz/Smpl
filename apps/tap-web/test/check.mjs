@@ -135,10 +135,10 @@ for (const offer of offers) {
 }
 
 // 5. Contacts in free text are refused.
-for (const text of ['звоните +7 701 123 45 67', 'mail me a@b.kz', 'www.example.kz', 'сайт shop.kz', 'tg @supplier_kz']) {
+for (const text of ['звоните +7 701 123 45 67', 'mail me a@b.kz', 'www.example.kz', 'сайт shop.kz', 'tg @supplier_kz', 'пишите в вотсап', 'Telegram: alfa_snab', 't.me/alfa', 'alfa собака mail точка kz', 'info (at) shop (dot) kz']) {
   assert.ok(containsContacts(text), text);
 }
-for (const text of ['Кабель ВВГнг-LS 3×2,5, 500 м', 'ГОСТ 31996-2012', 'Автомат 1P C16 4,5 кА', 'Анкер 10×100, 50 шт']) {
+for (const text of ['Кабель ВВГнг-LS 3×2,5, 500 м', 'ГОСТ 31996-2012', 'Автомат 1P C16 4,5 кА', 'Анкер 10×100, 50 шт', 'Дата поставки — 20.12.2026', 'Оплата по факту, без предоплаты', 'Кабельные каналы 25×16 мм', 'Цена за штуку']) {
   assert.equal(containsContacts(text), false, text);
 }
 
@@ -270,7 +270,7 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {},
     clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url) => { opened.push(url); } } };
   const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v4'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v5'], delete: async (key) => { assert.equal(key, 'old'); return true; },
     match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
   };
   const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
@@ -294,6 +294,32 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   await tap('https://evil.test/x');
   await tap('//evil.test/x');
   assert.deepEqual(opened, ['https://app.test/ru/supplier/requests/r101/', 'https://app.test/', 'https://app.test/'], 'notification taps stay on this site');
+}
+
+// 9. Preview on Vercel: security headers, closed to search engines, mock-ups only.
+{
+  const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+  const all = vercel.headers.find((rule) => rule.source === '/(.*)').headers;
+  const header = (key) => all.find((h) => h.key === key)?.value ?? '';
+  assert.match(header('Content-Security-Policy'), /default-src 'self'.*img-src 'self' data: blob:.*connect-src 'self'.*frame-ancestors 'none'/, 'CSP header');
+  assert.doesNotMatch(header('Content-Security-Policy'), /https?:|\*/, 'CSP allows no other hosts');
+  assert.match(header('X-Robots-Tag'), /noindex/, 'preview is not indexed');
+  for (const key of ['Referrer-Policy', 'X-Content-Type-Options', 'X-Frame-Options', 'Permissions-Policy', 'Strict-Transport-Security']) assert.ok(header(key), key);
+  assert.match(header('Permissions-Policy'), /geolocation=\(\)/, 'no geolocation');
+  assert.match(vercel.buildCommand, /npm test/, 'Vercel publishes only after the tests pass');
+  assert.match(readFileSync(join(root, 'public', 'robots.txt'), 'utf8'), /Disallow: \//, 'robots.txt closes the preview');
+  // The trilingual 404 page replaces the default English one.
+  const notFound = readFileSync(join(out, '404.html'), 'utf8');
+  for (const text of ['Страница не найдена', 'Бет табылмады', 'Page not found']) assert.ok(notFound.includes(text), `404: ${text}`);
+  assert.ok(!notFound.includes('This page could not be found'), '404: not the default Next.js page');
+  // Fonts come from this site, with their licence; Kazakh headings use Inter (Unbounded has no Kazakh letters).
+  for (const face of ['inter', 'unbounded']) {
+    assert.ok(existsSync(join(root, 'public', 'fonts', `${face}-OFL.txt`)), `${face} licence`);
+    for (const subset of ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext']) assert.ok(existsSync(join(root, 'public', 'fonts', `${face}-${subset}.woff2`)), `${face}-${subset}`);
+  }
+  const css = readFileSync(join(root, 'app', 'globals.css'), 'utf8');
+  assert.match(css, /:root:lang\(kk\) \{ --font-display: "TAP Inter"/, 'Kazakh headings in Inter');
+  assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
 }
 
 console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage, installable app.`);

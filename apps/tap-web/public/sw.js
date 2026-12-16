@@ -2,8 +2,8 @@
 // It keeps copies of this site's own pages and static files (GET, same origin) in the Cache API so the
 // mock-ups open without a network. It never handles other requests: nothing typed into the forms
 // is stored or sent (the mock-ups post nowhere), no cookies, no other storage, no other hosts.
-// v4: notification pages (v3 brought the light and dark themes and the app banner), so the old copies must go.
-const VERSION = 'tap-mockup-v4';
+// v5: own fonts and the 404 page (v4 brought notification pages, v3 the themes), so the old copies must go.
+const VERSION = 'tap-mockup-v5';
 const SHELL = ['/', '/start.js', '/ru/', '/kk/', '/en/', '/offline.html', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/favicon-32.png'];
 
@@ -18,8 +18,9 @@ self.addEventListener('activate', (event) => {
 });
 
 const sameOriginGet = (request) => request.method === 'GET' && new URL(request.url).origin === self.location.origin;
-// Next.js puts a content hash into every file under /_next/static/, so a cached copy never goes stale.
-const immutable = (url) => url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/');
+// Next.js puts a content hash into every file under /_next/static/, so a cached copy never goes stale;
+// icons and fonts change only together with a new service worker version.
+const immutable = (url) => ['/_next/static/', '/icons/', '/fonts/'].some((prefix) => url.pathname.startsWith(prefix));
 
 async function fromNetwork(request) {
   const response = await fetch(request);

@@ -54,6 +54,12 @@ npm run dev
 
 Анимации: появление блоков при прокрутке (только CSS, где браузер поддерживает `animation-timeline: view()`), парящие элементы, пульсирующие точки. При системной настройке «уменьшить движение» всё стоит на месте. Контраст текста проверен расчётом (WCAG 2.1 AA): светлая тема — основной текст 17,5:1, вторичный 5,6:1, бирюзовые ссылки 4,8:1; тёмная — минимум 5,9:1.
 
+## Превью на Vercel и шрифты (TAP-020)
+
+- `vercel.json`: заголовки безопасности, `noindex`, сборка `npm run build && npm test`. Подключение — [docs/PREVIEW_VERCEL.md](../../docs/PREVIEW_VERCEL.md).
+- `npm run build` после Next.js запускает `scripts/postbuild.mjs`: своя страница 404 на ru/kk/en вместо стандартной английской.
+- Шрифты в `public/fonts` (Inter и Unbounded, OFL 1.1, подмножества latin, latin-ext, cyrillic, cyrillic-ext). Обновить: `npm install --no-save @fontsource-variable/inter @fontsource-variable/unbounded` и скопировать файлы `*-wght-normal.woff2`. На казахском заголовки набираются Inter: в Unbounded нет казахских букв.
+
 ## Приложение (PWA)
 
 Макеты устанавливаются на телефон и компьютер как приложение — без магазинов приложений и без отдельного кода.
