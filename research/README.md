@@ -20,4 +20,4 @@
 | [interview-buyer.md](interview-buyer.md) | Сценарий интервью покупателя |
 | [interview-supplier.md](interview-supplier.md) | Сценарий интервью поставщика |
 | [interview-record-template.md](interview-record-template.md) | Шаблон обезличенной записи интервью |
-| [pilot-journal-template.csv](pilot-journal-template.csv) | Столбцы журнала пилота (заполняется вне Git) |
+| [pilot-journal.xlsx](../tools/gate-report/template/pilot-journal.xlsx) | Шаблон журнала пилота (заполняется вне Git, в зашифрованной папке — [JOURNAL_SETUP.md](../docs/gate0/JOURNAL_SETUP.md)) |
