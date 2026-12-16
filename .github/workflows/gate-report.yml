@@ -1,0 +1,26 @@
+name: GATE report
+
+on:
+  pull_request:
+    paths:
+      - 'tools/gate-report/**'
+      - '.github/workflows/gate-report.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/gate-report/**'
+      - '.github/workflows/gate-report.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Metrics on synthetic tables and refusal of personal data
+        run: node tools/gate-report/test/check.mjs
