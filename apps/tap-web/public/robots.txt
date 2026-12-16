@@ -1,0 +1,3 @@
+# Mock-ups on fictional data: not for search engines.
+User-agent: *
+Disallow: /

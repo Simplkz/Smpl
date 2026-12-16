@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "next dev --port 3040",
-    "build": "next build",
+    "build": "next build && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node test/check.mjs"
   },

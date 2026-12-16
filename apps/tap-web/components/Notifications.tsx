@@ -6,13 +6,14 @@ import { findRequest } from '@/lib/data.ts';
 import { formatDate, href, translator, type Key } from '@/lib/i18n.ts';
 import { eventsFor, kindIcon, kindKey, noticeLink, noticesFor, pushLine, type Role } from '@/lib/notifications.ts';
 import { Icon } from '@/components/Icons.tsx';
+import { markRead, useReadIds } from '@/lib/read-state.ts';
 
 // The notification feed and its settings. Everything lives in this page's memory:
 // nothing is stored in the browser and nothing is sent (the mock-up has no server).
 export function NotificationFeed({ lang, role }: { lang: Lang; role: Role }) {
   const t = translator(lang);
   const all = noticesFor(role);
-  const [readIds, setReadIds] = useState<string[]>(all.filter((n) => n.read).map((n) => n.id));
+  const readIds = useReadIds(role);
   const [onlyUnread, setOnlyUnread] = useState(false);
   const unread = all.filter((n) => !readIds.includes(n.id));
   const shown = onlyUnread ? unread : all;
@@ -42,7 +43,7 @@ export function NotificationFeed({ lang, role }: { lang: Lang; role: Role }) {
                   <span className="muted small">{request?.publicNo} · {formatDate(lang, notice.at, true)}</span>
                   <span className="ntf-title">{request?.title[lang]}</span>
                   <a className="ntf-link" href={href(lang, noticeLink(notice))}
-                    onClick={() => setReadIds((ids) => [...ids, notice.id])}>{t('ntfOpen')} <Icon name="arrow" /></a>
+                    onClick={() => markRead(role, [notice.id])}>{t('ntfOpen')} <Icon name="arrow" /></a>
                 </div>
               </li>
             );
@@ -51,7 +52,7 @@ export function NotificationFeed({ lang, role }: { lang: Lang; role: Role }) {
       )}
       <div className="actions">
         <button type="button" className="btn btn-ghost btn-sm" disabled={unread.length === 0}
-          onClick={() => setReadIds(all.map((n) => n.id))}><Icon name="check" />{t('ntfMarkAll')}</button>
+          onClick={() => markRead(role, all.map((n) => n.id))}><Icon name="check" />{t('ntfMarkAll')}</button>
       </div>
     </section>
   );
