@@ -9,6 +9,7 @@ import { offers, offersFor, requests, findRequest, demoSupplierOfferIds } from '
 import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts';
 import { containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
+import { notices, pushLine } from '../lib/notifications.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -20,7 +21,7 @@ for (const lang of LANGS) assert.deepEqual(Object.keys(dictionaries[lang]).sort(
 for (const lang of LANGS) {
   for (const key of ruKeys) assert.ok(dictionaries[lang][key].trim(), `${lang}.${key} is empty`);
 }
-const same = ruKeys.filter((key) => dictionaries.ru[key] === dictionaries.kk[key] && !/^(appName)$/.test(key));
+const same = ruKeys.filter((key) => dictionaries.ru[key] === dictionaries.kk[key] && !/^(appName|appAndroidTitle|ch_telegram|ch_whatsapp)$/.test(key)); // product names stay as they are
 assert.ok(same.length <= 3, 'Too many untranslated kk texts: ' + same.join(', '));
 const russianInEn = ruKeys.filter((key) => cyrillic.test(dictionaries.en[key]));
 assert.deepEqual(russianInEn, [], 'English texts must not contain Cyrillic');
@@ -99,6 +100,20 @@ for (const offer of offers) {
   assert.match(offer.contact.phone, /^\+7 700 000 00 \d\d$/, 'Demo phones must be obviously fictional');
 }
 
+// Notifications carry only the event, the request number and the category: no company, person, phone or price.
+for (const notice of notices) {
+  assert.ok(findRequest(notice.requestId), `${notice.id}: request exists`);
+  for (const lang of LANGS) {
+    const line = pushLine(lang, notice, (key) => dictionaries[lang][key]);
+    const text = line.title + ' ' + line.body;
+    assert.ok(line.title.trim() && line.body.includes(findRequest(notice.requestId).publicNo), `${notice.id} ${lang}: event and request number`);
+    for (const offer of offers) assert.ok(!text.includes(offer.supplier[lang]) && !text.includes(offer.contact.phone), `${notice.id} ${lang}: no supplier or contact`);
+    // The request number looks like digits to the contact check, so it is taken out first.
+    assert.equal(containsContacts(text.replace(findRequest(notice.requestId).publicNo, '')), false, `${notice.id} ${lang}: no contacts`);
+    assert.doesNotMatch(text, /₸/, `${notice.id} ${lang}: no prices`);
+  }
+}
+
 // 5. Contacts in free text are refused.
 for (const text of ['звоните +7 701 123 45 67', 'mail me a@b.kz', 'www.example.kz', 'сайт shop.kz', 'tg @supplier_kz']) {
   assert.ok(containsContacts(text), text);
@@ -148,7 +163,12 @@ if (existsSync(out)) {
     assert.ok(existsSync(join(out, lang, 'login', 'reset', 'index.html')), `${lang}/login/reset is built`);
     // Cabinets show which cabinet is open and a sign-out link.
     for (const cabinet of ['buyer', 'supplier']) {
-      assert.match(readFileSync(join(out, lang, cabinet, 'index.html'), 'utf8'), /class="cabinet-bar"/, `${lang}/${cabinet}: cabinet bar`);
+      const cabinetHtml = readFileSync(join(out, lang, cabinet, 'index.html'), 'utf8');
+      assert.match(cabinetHtml, /class="cabinet-bar"/, `${lang}/${cabinet}: cabinet bar`);
+      assert.ok(cabinetHtml.includes(`href="/${lang}/${cabinet}/notifications/"`), `${lang}/${cabinet}: the bell leads to the notifications`);
+      const ntf = readFileSync(join(out, lang, cabinet, 'notifications', 'index.html'), 'utf8');
+      assert.match(ntf, /role="switch"/, `${lang}/${cabinet}/notifications: channel switches`);
+      assert.ok(ntf.includes(dictionaries[lang].ch_whatsappHint), `${lang}/${cabinet}/notifications: WhatsApp marked for later`);
     }
     for (const path of ['guides', ...guides.map((g) => 'guides/' + g.slug), ...categoryPages.map((p) => 'categories/' + p.code)]) {
       assert.ok(existsSync(join(out, lang, path, 'index.html')), `${lang}/${path} is built`);
@@ -218,9 +238,11 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const ok = (body) => ({ ok: true, type: 'basic', body, clone() { return this; } });
   let online = true;
   const listeners = {};
-  const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
+  const opened = [];
+  const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {},
+    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url) => { opened.push(url); } } };
   const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v3'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v4'], delete: async (key) => { assert.equal(key, 'old'); return true; },
     match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
   };
   const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
@@ -238,6 +260,12 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   assert.equal((await run('fetch', { request: req('https://app.test/kk/buyer/') })).body, 'shell /offline.html', 'offline page for a page never opened');
   assert.equal(await run('fetch', { request: req('https://app.test/data.txt', 'GET', 'no-cors') }), 'error', 'a missing file fails as usual');
   assert.ok(![...store.keys()].some((k) => !k.startsWith('https://app.test/')), 'nothing from other hosts is saved');
+  // A tap on a notification opens only a page of this site.
+  const tap = (url) => run('notificationclick', { notification: { close() {}, data: { url } } });
+  await tap('/ru/supplier/requests/r101/');
+  await tap('https://evil.test/x');
+  await tap('//evil.test/x');
+  assert.deepEqual(opened, ['https://app.test/ru/supplier/requests/r101/', 'https://app.test/', 'https://app.test/'], 'notification taps stay on this site');
 }
 
 console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage, installable app.`);

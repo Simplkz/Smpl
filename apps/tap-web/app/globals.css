@@ -677,3 +677,46 @@ dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(4px); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Notifications (mock-up): bell with a count in the cabinet bar, feed, channel settings, a push preview. */
+.bell { position: relative; }
+.bell-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; font-size: .74rem; font-weight: 800;
+  background: var(--neon); color: var(--brand-ink); box-shadow: 0 0 12px rgb(45 226 208 / .45); }
+.ntf-grid { display: grid; gap: 20px; align-items: start; }
+@media (min-width: 980px) { .ntf-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+.ntf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ntf-head h2 { margin: 0; display: flex; align-items: center; gap: 10px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgb(var(--tint) / .03); }
+.seg button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); font: inherit; font-weight: 650; font-size: .9rem; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand-soft-2); }
+.ntf-list, .ntf-channels { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ntf-list li, .ntf-channels li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: rgb(var(--tint) / .02); }
+.ntf-channels li { align-items: center; }
+.ntf-list li { grid-template-columns: 40px minmax(0, 1fr); }
+.ntf-list li.is-new { border-color: var(--brand-soft-2); background: var(--brand-soft); }
+.ntf-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--brand); background: var(--neon-soft); border: 1px solid var(--brand-soft-2); }
+.ntf-icon .icon { width: 20px; height: 20px; }
+.ntf-chosen { color: var(--ok); }
+.ntf-deadline { color: var(--warn-ink); }
+.ntf-body { display: grid; gap: 3px; min-width: 0; }
+.ntf-body .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ntf-title { color: var(--ink-2); overflow-wrap: anywhere; }
+.ntf-link { display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin-top: 4px; font-weight: 650; font-size: .92rem; text-decoration: none; }
+.ntf-link .icon { width: 16px; height: 16px; }
+.ntf-channels li.is-later { opacity: .78; }
+/* Switch: a button with role="switch"; the knob moves when aria-checked is true. */
+.switch { position: relative; width: 48px; height: 28px; flex: none; border-radius: 99px; border: 1px solid var(--line-strong); background: rgb(var(--tint) / .10); cursor: pointer; padding: 0; transition: background .2s, border-color .2s; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-sm); transition: transform .2s var(--ease); }
+.switch[aria-checked="true"] { background: var(--brand); border-color: var(--brand); }
+.switch[aria-checked="true"] span { transform: translateX(20px); }
+.switch:disabled { cursor: not-allowed; opacity: .6; }
+.push-demo { margin: 14px 0 6px; padding: 18px; border-radius: 18px; background: linear-gradient(160deg, #1b2a4a, #0a1222 70%); }
+.push-demo figcaption { color: #b4bfd2; margin-top: 10px; }
+.push-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; background: rgb(255 255 255 / .9); color: #0e1a2b; box-shadow: 0 10px 30px rgb(0 0 0 / .3);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: .9rem; line-height: 1.35; animation: rise .6s var(--ease) both; }
+.push-app { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--neon); color: #04121a; font-weight: 900; }
+.push-text { display: grid; gap: 2px; min-width: 0; }
+.push-top { display: flex; justify-content: space-between; gap: 8px; font-size: .78rem; color: #55647b; }
+.push-top b { color: #34445c; letter-spacing: .02em; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
