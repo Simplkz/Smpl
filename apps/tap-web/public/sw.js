@@ -2,8 +2,8 @@
 // It keeps copies of this site's own pages and static files (GET, same origin) in the Cache API so the
 // mock-ups open without a network. It never handles other requests: nothing typed into the forms
 // is stored or sent (the mock-ups post nowhere), no cookies, no other storage, no other hosts.
-// v3: light and dark themes and the app banner (v2 was design v3 with new icons), so the old copies must go.
-const VERSION = 'tap-mockup-v3';
+// v4: notification pages (v3 brought the light and dark themes and the app banner), so the old copies must go.
+const VERSION = 'tap-mockup-v4';
 const SHELL = ['/', '/start.js', '/ru/', '/kk/', '/en/', '/offline.html', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/favicon-32.png'];
 
@@ -44,5 +44,18 @@ self.addEventListener('fetch', (event) => {
     if (hit) return hit;
     if (request.mode === 'navigate') return caches.match('/offline.html');
     return Response.error();
+  }));
+});
+
+// A tap on a notification opens the page it names, only on this site; anything else opens the start page.
+// The mock-up has no push server: the only notification is the local example from the notification settings.
+const safePath = (value) => (typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/');
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+    const open = windows.find((client) => client.url === target);
+    return open ? open.focus() : self.clients.openWindow(target);
   }));
 });
