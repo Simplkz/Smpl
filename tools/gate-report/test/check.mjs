@@ -64,6 +64,14 @@ const empty = computeReport(readTables(template), { asOf, matureDays: 3 });
 assert.equal(empty.requests.qualified, 0);
 assert.ok(renderMarkdown(empty).includes('не выполнено'));
 
+// The journal workbook gives the same numbers as the CSV tables (Excel day numbers, shared strings),
+// and its private sheets, which hold a made-up e-mail and phone, are not read at all.
+const fromXlsx = computeReport(readTables(join(fixtures, 'journal.xlsx')), { asOf, matureDays: 3 });
+assert.deepEqual(fromXlsx, r, 'xlsx journal = CSV tables');
+const emptyJournal = computeReport(readTables(join(template, 'pilot-journal.xlsx')), { asOf, matureDays: 3 });
+assert.equal(emptyJournal.requests.received, 0, 'the empty journal template reads as no data');
+assert.throws(() => readTables(join(fixtures, 'requests.csv.xlsx')), InputError, 'a missing workbook is refused');
+
 // 4. Refusals: personal data, unknown columns and inconsistent rows stop the report.
 const work = mkdtempSync(join(tmpdir(), 'gate-report-'));
 function refused(file, edit, pattern, label) {
@@ -90,4 +98,4 @@ try {
   rmSync(work, { recursive: true, force: true });
 }
 
-console.log('GATE report checks passed: metrics on synthetic tables, GATE 1/2 statuses, empty templates, 11 refusals of personal, misplaced or broken data.');
+console.log('GATE report checks passed: metrics on synthetic tables, GATE 1/2 statuses, Excel journal = CSV, empty templates, 11 refusals of personal, misplaced or broken data.');
