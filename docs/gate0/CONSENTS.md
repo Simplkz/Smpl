@@ -1,6 +1,8 @@
 # Уведомление об обработке данных и тексты согласий (проект)
 
-> Проект для проверки юристом РК: достаточность, форма согласия (устная с фиксацией, письменная, электронная), сроки. Казахские тексты — **черновой перевод ИИ**. Перед использованием их проверяет носитель языка; автоматический перевод официальных документов без проверки запрещён. Поля в скобках заполняет основатель.
+> Проект для проверки юристом РК: достаточность, форма согласия (устная с фиксацией, письменная, электронная), сроки. Казахские и английские тексты — **черновой перевод ИИ**. Перед использованием их проверяет носитель языка (английские — человек, свободно владеющий языком); автоматический перевод официальных документов без проверки запрещён. Поля в скобках заполняет основатель.
+
+Английская версия нужна, только если на пилоте будет открыта английская форма лендинга (решение TAP-013). Юридическую силу и язык, на котором текст считается основным, определяет юрист (чек-лист, пункт 11); английский текст переводит русский по смыслу и не добавляет условий.
 
 Как фиксируется согласие в пилоте [ГИПОТЕЗА, проверить юристу]:
 - согласие подтверждается сообщением участника на почту или в мессенджер («Согласен(на)» на присланный текст) или подписью на бумаге;
@@ -48,6 +50,25 @@
 
 Өтініштер: [байланыс]. Пилот ережелері: [сілтеме/тіркеме].
 
+**EN (draft translation, needs review).** [Operator] processes the data you provide in the TAP B2B pilot:
+- company name and city;
+- name, position, phone number and email of the contact person;
+- the content of your request or quote.
+
+The purpose is to find suppliers for your request and pass their quotes to you, or to pass your quote to the buyer.
+
+How we handle the data:
+- the data is stored encrypted by the operator in Kazakhstan;
+- your contact details are not passed to other participants without your separate consent;
+- the data is kept for [period], after which it is deleted or anonymised.
+
+At any time you can:
+- find out what data about you the operator holds;
+- correct it;
+- withdraw your consent.
+
+Requests: [contact]. Pilot rules: [link/attachment].
+
 ---
 
 ## 2. Согласие покупателя на обработку и обезличенную передачу заявки
@@ -65,6 +86,13 @@
 - өтінім мазмұнын компания атауы мен байланыс деректерінсіз оператор таңдаған [3–5] жеткізушіге беруге.
 
 Компания атынан әрекет етуге құқығым бар екенін растаймын.
+
+**EN (draft translation, needs review).** I, [full name], acting on behalf of [company], agree:
+- to the pilot rules;
+- to the processing of the data provided in order to find suppliers;
+- to the content of the request being passed, without the company name and contact details, to [3–5] suppliers chosen by the operator.
+
+I confirm that I am authorised to act on behalf of the company.
 
 ---
 
@@ -84,6 +112,13 @@
 
 Менің ұсынысым басқа жеткізушілерге көрсетілмейтінін түсінемін.
 
+**EN (draft translation, needs review).** I, [full name], acting on behalf of [company], agree:
+- to the pilot rules;
+- to the processing of the data provided;
+- to my quote for request [No.] being passed to the buyer of that request.
+
+I understand that my quote is not shown to other suppliers.
+
 ---
 
 ## 4. Согласие на раскрытие контакта (отдельно, по каждой паре сторон)
@@ -96,6 +131,10 @@
 
 **KZ — жеткізуші (черновой перевод, требует проверки).** [№] өтінім бойынша сатып алушыға байланыс деректерімді [аты, телефон, email] беруге келісемін.
 
+**EN — buyer (draft translation, needs review).** I choose supplier [name] for request [No.] and agree to my contact details being passed to them: [name, phone, email]. I understand that withdrawing consent stops any further transfer but does not oblige the supplier to delete information already received.
+
+**EN — supplier (draft translation, needs review).** I agree to my contact details [name, phone, email] being passed to the buyer of request [No.].
+
 ---
 
 ## 5. Согласие на интервью
@@ -103,3 +142,133 @@
 **RU.** Соглашаюсь на интервью о том, как моя компания закупает или продаёт. Оператор может делать письменные заметки без указания моих контактов. Аудиозапись — только если я отдельно скажу «да» в начале разговора. Выводы используются в обезличенном виде.
 
 **KZ (черновой перевод, требует проверки).** Компаниямның қалай сатып алатыны немесе сататыны туралы сұхбатқа келісемін. Оператор байланыс деректерімді көрсетпей жазбаша жазба жасай алады. Аудиожазба — тек сұхбат басында жеке «иә» десем ғана. Қорытындылар иесіздендірілген түрде пайдаланылады.
+
+**EN (draft translation, needs review).** I agree to an interview about how my company buys or sells. The operator may take written notes without my contact details. Audio recording only if I separately say "yes" at the start of the conversation. The findings are used in anonymised form.
+
+---
+
+## 6. Тексты согласий для форм лендинга
+
+Лендинг показывает рядом с галочкой короткую фразу, а полный текст согласия — в раскрывающемся блоке «Текст согласия». Полный текст собирается из уведомления (раздел 1) и согласия покупателя (раздел 2) или поставщика (раздел 3) и перечисляет ровно те поля, что есть в форме. Ниже — файлы `consents/<форма>-<язык>.txt` для [infra/launch/README.md](../../infra/launch/README.md). Русский — исходный текст; казахский и английский — черновой перевод ИИ. Поля в скобках заполняет основатель до регистрации версии. Английские файлы нужны, только если открывается английская форма.
+
+**consents/buyer-ru.txt (проект):**
+
+```text
+Пилот TAP B2B — согласие покупателя (проект [версия])
+
+[Оператор] обрабатывает данные, которые вы указываете в этой форме: название компании, город, содержание заявки (категория, позиции, количество, срок), имя контактного лица и телефон или email.
+
+Цель — подобрать поставщиков Актобе по вашей заявке и передать вам их предложения.
+
+Я, действуя от имени компании, указанной в форме, соглашаюсь:
+- с правилами пилота;
+- на обработку этих данных для подбора поставщиков;
+- на передачу содержания заявки без названия компании и контактов [3–5] поставщикам, которых выберет оператор.
+
+Мои контакты передаются поставщику только после того, как я его выберу и дам отдельное согласие.
+Данные хранятся у оператора в Казахстане в зашифрованном виде [срок], затем удаляются или обезличиваются.
+Я могу в любой момент узнать, какие данные есть у оператора, исправить их или отозвать согласие: [контакт].
+Подтверждаю, что вправе действовать от имени компании.
+```
+
+**consents/supplier-ru.txt (проект):**
+
+```text
+Пилот TAP B2B — согласие поставщика (проект [версия])
+
+[Оператор] обрабатывает данные, которые вы указываете в этой форме: название компании, категории товаров, склад или срок поставки в Актобе, имя ответственного за запросы и телефон или email.
+
+Цель — присылать вам запросы покупателей по выбранным категориям и передавать ваши предложения покупателям этих запросов.
+
+Я, действуя от имени компании, указанной в форме, соглашаюсь:
+- с правилами пилота;
+- на обработку этих данных;
+- на получение запросов по выбранным категориям и на передачу моих предложений покупателю соответствующего запроса.
+
+Мои предложения не показываются другим поставщикам. Мои контакты передаются покупателю только с отдельного согласия.
+Данные хранятся у оператора в Казахстане в зашифрованном виде [срок], затем удаляются или обезличиваются.
+Я могу в любой момент узнать, какие данные есть у оператора, исправить их или отозвать согласие: [контакт].
+Подтверждаю, что вправе действовать от имени компании.
+```
+
+**consents/buyer-kk.txt (черновой перевод, требует проверки):**
+
+```text
+TAP B2B пилоты — сатып алушының келісімі (жоба [нұсқа])
+
+[Оператор] осы формада көрсететін деректеріңізді өңдейді: компания атауы, қала, өтінім мазмұны (санат, позициялар, саны, мерзімі), байланыс тұлғасының аты және телефоны немесе email.
+
+Мақсаты — өтініміңіз бойынша Ақтөбе жеткізушілерін іріктеп, олардың ұсыныстарын сізге беру.
+
+Мен формада көрсетілген компания атынан әрекет ете отырып, келісемін:
+- пилот ережелерімен;
+- жеткізушілерді іріктеу үшін осы деректерді өңдеуге;
+- өтінім мазмұнын компания атауы мен байланыс деректерінсіз оператор таңдаған [3–5] жеткізушіге беруге.
+
+Байланыс деректерім жеткізушіге тек мен оны таңдап, жеке келісім бергеннен кейін ғана беріледі.
+Деректер Қазақстанда оператордың шифрланған сақтау орнында [мерзім] сақталады, кейін жойылады немесе иесіздендіріледі.
+Мен кез келген уақытта оператордағы деректерімді біле, түзете немесе келісімді кері қайтара аламын: [байланыс].
+Компания атынан әрекет етуге құқығым бар екенін растаймын.
+```
+
+**consents/supplier-kk.txt (черновой перевод, требует проверки):**
+
+```text
+TAP B2B пилоты — жеткізушінің келісімі (жоба [нұсқа])
+
+[Оператор] осы формада көрсететін деректеріңізді өңдейді: компания атауы, тауар санаттары, Ақтөбедегі қойма немесе жеткізу мерзімі, сұраныстарға жауапты адамның аты және телефоны немесе email.
+
+Мақсаты — таңдалған санаттар бойынша сатып алушылардың сұраныстарын сізге жіберу және ұсыныстарыңызды осы сұраныстардың сатып алушыларына беру.
+
+Мен формада көрсетілген компания атынан әрекет ете отырып, келісемін:
+- пилот ережелерімен;
+- осы деректерді өңдеуге;
+- таңдалған санаттар бойынша сұраныстар алуға және ұсыныстарымды тиісті сұраныстың сатып алушысына беруге.
+
+Ұсыныстарым басқа жеткізушілерге көрсетілмейді. Байланыс деректерім сатып алушыға тек жеке келісіммен беріледі.
+Деректер Қазақстанда оператордың шифрланған сақтау орнында [мерзім] сақталады, кейін жойылады немесе иесіздендіріледі.
+Мен кез келген уақытта оператордағы деректерімді біле, түзете немесе келісімді кері қайтара аламын: [байланыс].
+Компания атынан әрекет етуге құқығым бар екенін растаймын.
+```
+
+**consents/buyer-en.txt (draft):**
+
+```text
+TAP B2B pilot — consent of a buyer (draft [version])
+
+[Operator] processes the data you provide in this form: company name, city, the content of your request (category, items, quantity, date), the name of the contact person and a phone number or email.
+
+Purpose: to find suppliers in Aktobe for your request and pass their quotes to you.
+
+I, acting on behalf of the company named in the form, agree:
+- to the pilot rules;
+- to the processing of this data in order to find suppliers;
+- to the content of the request being passed, without the company name and contact details, to [3–5] suppliers chosen by the operator.
+
+My contact details are passed to a supplier only after I choose that supplier and give separate consent.
+The data is stored encrypted by the operator in Kazakhstan for [period], then deleted or anonymised.
+I can find out what data the operator holds, correct it or withdraw my consent at any time: [contact].
+I confirm that I am authorised to act on behalf of the company.
+```
+
+**consents/supplier-en.txt (draft):**
+
+```text
+TAP B2B pilot — consent of a supplier (draft [version])
+
+[Operator] processes the data you provide in this form: company name, product categories, stock or delivery time in Aktobe, the name of the person who answers requests and a phone number or email.
+
+Purpose: to send you buyer requests in the categories you chose and pass your quotes to the buyers of those requests.
+
+I, acting on behalf of the company named in the form, agree:
+- to the pilot rules;
+- to the processing of this data;
+- to receiving requests in the chosen categories and to my quotes being passed to the buyer of the request concerned.
+
+My quotes are not shown to other suppliers. My contact details are passed to a buyer only with separate consent.
+The data is stored encrypted by the operator in Kazakhstan for [period], then deleted or anonymised.
+I can find out what data the operator holds, correct it or withdraw my consent at any time: [contact].
+I confirm that I am authorised to act on behalf of the company.
+```
+
+У каждого файла своя версия: `buyer-ru-1.0`, `buyer-kk-1.0`, `buyer-en-1.0` и т. д. Если юрист меняет русский текст, казахский и английский переводятся заново, а версии всех трёх повышаются.
