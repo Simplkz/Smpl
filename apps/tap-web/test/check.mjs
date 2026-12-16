@@ -150,6 +150,11 @@ if (existsSync(out)) {
     for (const path of ['guides', ...guides.map((g) => 'guides/' + g.slug), ...categoryPages.map((p) => 'categories/' + p.code)]) {
       assert.ok(existsSync(join(out, lang, path, 'index.html')), `${lang}/${path} is built`);
     }
+    // Design v3: the home page carries the free-for-suppliers banner, leading to the supplier cabinet.
+    const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
+    assert.match(home, /class="section promo reveal"/, `${lang}/: promo banner`);
+    assert.ok(home.includes(dictionaries[lang].promoTitle.replace(/'/g, '&#x27;')) || home.includes(dictionaries[lang].promoTitle), `${lang}/: promo title`);
+    assert.match(home, new RegExp(`href="/${lang}/supplier/">${dictionaries[lang].promoCta}`), `${lang}/: promo button leads to the supplier cabinet`);
     // Public pages show only totals: no request titles, buyers or budgets.
     for (const path of ['', 'guides', ...categoryPages.map((p) => 'categories/' + p.code)]) {
       const html = readFileSync(join(out, lang, path, 'index.html'), 'utf8');
@@ -210,7 +215,7 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const listeners = {};
   const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {}, clients: { claim: async () => {} } };
   const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v1'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v2'], delete: async (key) => { assert.equal(key, 'old'); return true; },
     match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
   };
   const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };

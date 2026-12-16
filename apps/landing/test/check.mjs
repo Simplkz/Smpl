@@ -50,6 +50,10 @@ check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn
 check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
+// Design v3: the free-for-suppliers banner links to the supplier form; the page policy allows no inline styles.
+check(/class="promo-section" aria-labelledby="promo-title"/.test(html) && /data-i18n="promo\.cta"/.test(html) && /class="btn btn-primary" href="#supplier"><span data-i18n="promo\.cta"/.test(html),
+  'the promo banner for suppliers is missing or does not lead to the supplier form');
+check(!/\sstyle="/.test(html), 'inline style attributes are blocked by the page CSP (style-src \'self\')');
 for (const lang of ['ru', 'kk', 'en']) {
   for (const kind of ['buyer', 'supplier']) {
     try {

@@ -7,6 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; connect-src 'none'; base-uri 'none'">
   <title data-i18n="meta.title">TAP B2B — закупки для бизнеса в Актобе</title>
   <meta name="description" data-i18n-attr="content:meta.description" content="">
+  <meta name="theme-color" content="#060a14">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -37,32 +38,87 @@
 
   <main id="main">
     <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow" data-i18n="hero.eyebrow">Пилот в Актобе · бесплатно</p>
+          <h1 data-i18n="hero.title">Закупайте для бизнеса быстрее. Разместите заявку — поставщики Актобе предложат условия.</h1>
+          <p class="lead" data-i18n="hero.lead">Получайте и сравнивайте коммерческие предложения без десятков звонков.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#buyer"><span data-i18n="hero.ctaBuyer">Создать заявку</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a class="btn btn-secondary" href="#supplier"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span data-i18n="hero.ctaSupplier">Найти закупки</span></a>
+            <a class="btn btn-ghost" href="#help" data-i18n="hero.ctaHelp">Получить помощь</a>
+          </div>
+        </div>
+        <!-- Illustration only: three abstract quotes, no amounts or company names. -->
+        <div class="hero-visual" aria-hidden="true">
+          <span class="orbit orbit-1"></span>
+          <span class="orbit orbit-2"></span>
+          <div class="compare-card">
+            <div class="cc-head"><i></i><i></i><i></i><b data-i18n="hero.card">Сравнение предложений</b></div>
+            <div class="cc-row is-best"><span class="cc-avatar">A</span><span class="cc-bar"><i class="w1"></i></span><span class="cc-tag" data-i18n="hero.best">Минимальная цена</span></div>
+            <div class="cc-row"><span class="cc-avatar">B</span><span class="cc-bar"><i class="w2"></i></span><span class="cc-tag" data-i18n="hero.fast">Быстрее всего</span></div>
+            <div class="cc-row"><span class="cc-avatar">C</span><span class="cc-bar"><i class="w3"></i></span><span class="cc-tag" data-i18n="hero.stock">В наличии</span></div>
+            <div class="cc-foot"><span></span><span></span></div>
+          </div>
+          <span class="float-chip chip-1"><svg class="icon" viewBox="0 0 24 24"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="hero.chipFree">0 % комиссии</span></span>
+          <span class="float-chip chip-2"><svg class="icon" viewBox="0 0 24 24"><path d="M6 11h12v10H6V11Zm2 0V8a4 4 0 0 1 8 0v3m-4 4v2"/></svg><span data-i18n="hero.chipConsent">Контакты — по согласию</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="promo-section" aria-labelledby="promo-title">
       <div class="wrap">
-        <p class="eyebrow" data-i18n="hero.eyebrow">Пилот в Актобе · бесплатно</p>
-        <h1 data-i18n="hero.title">Закупайте для бизнеса быстрее. Разместите заявку — поставщики Актобе предложат условия.</h1>
-        <p class="lead" data-i18n="hero.lead">Получайте и сравнивайте коммерческие предложения без десятков звонков.</p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="#buyer" data-i18n="hero.ctaBuyer">Создать заявку</a>
-          <a class="btn btn-secondary" href="#supplier" data-i18n="hero.ctaSupplier">Найти закупки</a>
-          <a class="btn btn-ghost" href="#help" data-i18n="hero.ctaHelp">Получить помощь</a>
+        <div class="promo reveal">
+          <div class="promo-inner">
+            <div class="promo-copy">
+              <p class="eyebrow eyebrow-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Zm7 12 .8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8L19 15Z"/></svg><span data-i18n="promo.kicker">Для поставщиков</span></p>
+              <h2 id="promo-title" data-i18n="promo.title">Получайте заявки бизнеса Актобе — бесплатно</h2>
+              <p data-i18n="promo.text">Без тарифов, подписок и процента со сделки.</p>
+              <ul class="promo-points">
+                <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="promo.p1">Без тарифов и комиссии</span></li>
+                <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg><span data-i18n="promo.p2">Только ваши категории</span></li>
+                <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6V11Zm2 0V8a4 4 0 0 1 8 0v3m-4 4v2"/></svg><span data-i18n="promo.p3">Цены не видят конкуренты</span></li>
+              </ul>
+              <div class="cta-row">
+                <a class="btn btn-primary" href="#supplier"><span data-i18n="promo.cta">Стать поставщиком</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+                <a class="btn btn-secondary" href="#buyer" data-i18n="hero.ctaBuyer">Создать заявку</a>
+              </div>
+            </div>
+            <div class="promo-art" aria-hidden="true">
+              <svg class="net" viewBox="0 0 340 260">
+                <circle class="net-ring" cx="170" cy="130" r="118"/>
+                <circle class="net-ring" cx="170" cy="130" r="84"/>
+                <path class="net-line" d="M40 60 170 130 300 40M30 200 170 130 310 210M170 12 170 130 170 250"/>
+                <circle class="net-node" cx="40" cy="60" r="5"/>
+                <circle class="net-node v" cx="300" cy="40" r="5"/>
+                <circle class="net-node" cx="310" cy="210" r="5"/>
+                <circle class="net-node v" cx="30" cy="200" r="5"/>
+                <circle class="net-node" cx="170" cy="12" r="4"/>
+                <circle class="net-node v" cx="170" cy="250" r="4"/>
+              </svg>
+              <span class="promo-zero">0 ₸<small data-i18n="promo.free">для поставщиков</small></span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
     <section class="how" aria-labelledby="how-title">
       <div class="wrap">
+        <p class="kicker">01 · RFQ</p>
         <h2 id="how-title" data-i18n="how.title">Как это работает</h2>
-        <ol class="steps">
-          <li><h3 data-i18n="how.s1t">Опишите потребность</h3><p data-i18n="how.s1">Что нужно, сколько и к какому сроку. Список можно прислать как есть.</p></li>
-          <li><h3 data-i18n="how.s2t">Оператор подберёт поставщиков</h3><p data-i18n="how.s2">Запрос уходит 3–5 подходящим поставщикам Актобе без названия вашей компании и контактов.</p></li>
-          <li><h3 data-i18n="how.s3t">Сравните и выберите сами</h3><p data-i18n="how.s3">Цена, наличие, сроки и доставка рядом. Контакты передаются только выбранному поставщику и только с вашего согласия.</p></li>
+        <ol class="steps reveal">
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4"/></svg></span><h3 data-i18n="how.s1t">Опишите потребность</h3><p data-i18n="how.s1">Что нужно, сколько и к какому сроку. Список можно прислать как есть.</p></li>
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg></span><h3 data-i18n="how.s2t">Оператор подберёт поставщиков</h3><p data-i18n="how.s2">Запрос уходит 3–5 подходящим поставщикам Актобе без названия вашей компании и контактов.</p></li>
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 20h14M6 8h12M6 8l-3 7a3 3 0 0 0 6 0L6 8Zm12 0-3 7a3 3 0 0 0 6 0l-3-7Z"/></svg></span><h3 data-i18n="how.s3t">Сравните и выберите сами</h3><p data-i18n="how.s3">Цена, наличие, сроки и доставка рядом. Контакты передаются только выбранному поставщику и только с вашего согласия.</p></li>
         </ol>
       </div>
     </section>
 
     <section class="paths" aria-label="Сценарии" data-i18n-attr="aria-label:paths.label">
-      <div class="wrap two-col">
+      <div class="wrap two-col reveal">
         <article class="card">
+          <span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6L5.5 5Z"/></svg></span>
           <h2 data-i18n="paths.buyerTitle">Мне нужно купить</h2>
           <ul class="ticks">
             <li data-i18n="paths.b1">Бесплатно, без подписки и комиссии</li>
@@ -72,6 +128,7 @@
           <a class="btn btn-primary" href="#buyer" data-i18n="hero.ctaBuyer">Создать заявку</a>
         </article>
         <article class="card">
+          <span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12Zm5-4.5h.01"/></svg></span>
           <h2 data-i18n="paths.supplierTitle">Я хочу продавать</h2>
           <ul class="ticks">
             <li data-i18n="paths.s1">Конкретные запросы компаний, без каталога</li>

@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
     // Installable app (PWA): manifest, icons and the iPhone home-screen settings.
     manifest: '/manifest.webmanifest',
     icons: { icon: [{ url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
-    appleWebApp: { capable: true, title: 'TAP B2B', statusBarStyle: 'default' },
+    appleWebApp: { capable: true, title: 'TAP B2B', statusBarStyle: 'black-translucent' },
   };
 }
 
@@ -29,10 +29,9 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)', color: '#131c2b' },
-  ],
+  // One dark neon theme (design v3), whatever the system setting.
+  themeColor: '#060a14',
+  colorScheme: 'dark',
 };
 
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
