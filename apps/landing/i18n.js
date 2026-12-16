@@ -2,7 +2,7 @@
 // it must be reviewed by a native speaker before any public use.
 window.TAP_I18N = {
   ru: {
-    'meta.title': 'TAP B2B — закупки для бизнеса в Актобе',
+    'meta.title': 'Offerme — закупки для бизнеса в Актобе',
     'meta.description': 'Разместите заявку — поставщики Актобе пришлют коммерческие предложения. На время бета-тестирования — без комиссий и платных подписок.',
     'nav.skip': 'Перейти к содержимому',
     'nav.lang': 'Язык',
@@ -21,7 +21,7 @@ window.TAP_I18N = {
     'hero.chipFree': 'Бета: 0 % комиссии',
     'hero.chipConsent': 'Контакты — по согласию',
     'promo.kicker': 'Мобильное приложение · бета',
-    'promo.title': 'TAP B2B всегда под рукой — на iPhone и Android',
+    'promo.title': 'Offerme всегда под рукой — на iPhone и Android',
     'promo.text': 'Публикуйте заявки, отвечайте на запросы и сравнивайте предложения с телефона. Приложение будет устанавливаться прямо с сайта — без App Store и Google Play.',
     'promo.p1': 'iOS и Android',
     'promo.p2': 'Установка с сайта за минуту',
@@ -90,7 +90,7 @@ window.TAP_I18N = {
     'stock.long': 'Под заказ, дольше 7 дней',
     'help.title': 'Получить помощь',
     'help.text': 'Канал связи с оператором откроется после запуска пилота. Сейчас страница работает в демонстрационном режиме.',
-    'footer.free': 'TAP B2B — информационный сервис. На время бета-тестирования нет комиссий и платных подписок. Сервис не принимает оплату за товары и не является стороной сделки. Сделку, оплату, документы и доставку стороны оформляют напрямую.',
+    'footer.free': 'Offerme — информационный сервис. На время бета-тестирования нет комиссий и платных подписок. Сервис не принимает оплату за товары и не является стороной сделки. Сделку, оплату, документы и доставку стороны оформляют напрямую.',
     'footer.draft': 'Рабочее название. Правовые документы пилота готовятся.',
     'msg.required': 'Заполните это поле.',
     'msg.contactsInText': 'Уберите из описания телефоны, email и БИН — контакты указываются в отдельных полях.',
@@ -124,7 +124,7 @@ window.TAP_I18N = {
     'example.supplier': '{"company":"ИП «Тестовый склад»","categories":["electrical","fasteners"],"stock":"local","contact":"Тестовый менеджер","phone":"demo@example.com","consent":true}'
   },
   kk: {
-    'meta.title': 'TAP B2B — Ақтөбедегі бизнеске арналған сатып алу',
+    'meta.title': 'Offerme — Ақтөбедегі бизнеске арналған сатып алу',
     'meta.description': 'Өтінім орналастырыңыз — Ақтөбе жеткізушілері коммерциялық ұсыныс жібереді. Бета-тестілеу кезінде — комиссиясыз және ақылы жазылымсыз.',
     'nav.skip': 'Мазмұнға өту',
     'nav.lang': 'Тіл',
@@ -143,7 +143,7 @@ window.TAP_I18N = {
     'hero.chipFree': 'Бета: 0 % комиссия',
     'hero.chipConsent': 'Байланыс — келісіммен',
     'promo.kicker': 'Мобильді қосымша · бета',
-    'promo.title': 'TAP B2B әрдайым қолыңызда — iPhone мен Android-та',
+    'promo.title': 'Offerme әрдайым қолыңызда — iPhone мен Android-та',
     'promo.text': 'Өтінім жариялаңыз, сұраныстарға жауап беріңіз және ұсыныстарды телефоннан салыстырыңыз. Қосымша тікелей сайттан орнатылатын болады — App Store мен Google Play-сіз.',
     'promo.p1': 'iOS және Android',
     'promo.p2': 'Сайттан бір минутта орнату',
@@ -212,7 +212,7 @@ window.TAP_I18N = {
     'stock.long': 'Тапсырыспен, 7 күннен ұзақ',
     'help.title': 'Көмек алу',
     'help.text': 'Оператормен байланыс арнасы пилот іске қосылғаннан кейін ашылады. Қазір бет демонстрациялық режимде жұмыс істейді.',
-    'footer.free': 'TAP B2B — ақпараттық сервис. Бета-тестілеу кезінде комиссия да, ақылы жазылым да жоқ. Сервис тауар үшін төлем қабылдамайды және мәміле тарапы болып табылмайды. Мәмілені, төлемді, құжаттарды және жеткізуді тараптар тікелей рәсімдейді.',
+    'footer.free': 'Offerme — ақпараттық сервис. Бета-тестілеу кезінде комиссия да, ақылы жазылым да жоқ. Сервис тауар үшін төлем қабылдамайды және мәміле тарапы болып табылмайды. Мәмілені, төлемді, құжаттарды және жеткізуді тараптар тікелей рәсімдейді.',
     'footer.draft': 'Жұмыс атауы. Пилоттың құқықтық құжаттары дайындалуда.',
     'msg.required': 'Осы жолды толтырыңыз.',
     'msg.contactsInText': 'Сипаттамадан телефон, email және БСН алып тастаңыз — байланыс деректері бөлек жолдарда көрсетіледі.',
@@ -247,7 +247,7 @@ window.TAP_I18N = {
   },
   // English: for foreign suppliers and partners. Translated by AI; review before public use.
   en: {
-    'meta.title': 'TAP B2B — business purchasing in Aktobe',
+    'meta.title': 'Offerme — business purchasing in Aktobe',
     'meta.description': 'Post a request and Aktobe suppliers send you quotes. During the beta: no commissions and no paid subscriptions.',
     'nav.skip': 'Skip to content',
     'nav.lang': 'Language',
@@ -266,7 +266,7 @@ window.TAP_I18N = {
     'hero.chipFree': 'Beta: 0% commission',
     'hero.chipConsent': 'Contacts by consent',
     'promo.kicker': 'Mobile app · beta',
-    'promo.title': 'TAP B2B in your pocket — on iPhone and Android',
+    'promo.title': 'Offerme in your pocket — on iPhone and Android',
     'promo.text': 'Post requests, answer them and compare quotes from your phone. The app will install straight from the site — no App Store or Google Play.',
     'promo.p1': 'iOS and Android',
     'promo.p2': 'Installs from the site in a minute',
@@ -335,7 +335,7 @@ window.TAP_I18N = {
     'stock.long': 'On order, more than 7 days',
     'help.title': 'Get help',
     'help.text': 'The channel to the operator opens when the pilot starts. For now the page works in demo mode.',
-    'footer.free': 'TAP B2B is an information service. During the beta there are no commissions and no paid subscriptions. It does not take payment for goods and is not a party to any deal. The parties arrange the deal, payment, documents and delivery directly.',
+    'footer.free': 'Offerme is an information service. During the beta there are no commissions and no paid subscriptions. It does not take payment for goods and is not a party to any deal. The parties arrange the deal, payment, documents and delivery directly.',
     'footer.draft': 'Working name. The pilot legal documents are being prepared.',
     'msg.required': 'Fill in this field.',
     'msg.contactsInText': 'Remove phone numbers, e-mails and BIN from the description — contacts go in separate fields.',

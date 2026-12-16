@@ -1,9 +1,9 @@
-// Service worker of the TAP B2B mock-up app (PWA).
+// Service worker of the Offerme mock-up app (PWA).
 // It keeps copies of this site's own pages and static files (GET, same origin) in the Cache API so the
 // mock-ups open without a network. It never handles other requests: nothing typed into the forms
 // is stored or sent (the mock-ups post nowhere), no cookies, no other storage, no other hosts.
-// v5: own fonts and the 404 page (v4 brought notification pages, v3 the themes), so the old copies must go.
-const VERSION = 'tap-mockup-v5';
+// v6: Offerme name, logo and icons (v5 brought own fonts and the 404 page), so the old copies must go.
+const VERSION = 'tap-mockup-v6';
 const SHELL = ['/', '/start.js', '/ru/', '/kk/', '/en/', '/offline.html', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/favicon-32.png'];
 

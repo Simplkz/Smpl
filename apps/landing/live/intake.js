@@ -1,4 +1,4 @@
-// TAP B2B landing — live intake (B1, only after GATE 0).
+// Offerme landing — live intake (B1, only after GATE 0).
 // build.mjs copies this file into the live build and replaces the CONFIG placeholder with the approved
 // consent texts, operator contact and pilot rules. It is never loaded by the demo page in this folder.
 // Rules: only same-origin requests to /v1/pilot/; no cookies, no browser storage; the form is kept in memory

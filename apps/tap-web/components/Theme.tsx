@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icons.tsx';
 
-// Light is the default theme. The only thing the mock-ups keep in the browser is this choice:
+// Dark is the default theme (the page is rendered with data-theme="dark"). The only thing the mock-ups keep
+// in the browser is this choice:
 // the key 'tap-theme' with the value 'light' or 'dark' (test/check.mjs allows nothing else).
 const THEME_COLOR = { light: '#f4f7fb', dark: '#060a14' } as const;
 
-// Runs in <head> before the page paints, so a dark choice does not flash light first.
+// Runs in <head> before the page paints, so a light choice does not flash dark first.
 export const themeInitScript =
-  "try{if(localStorage.getItem('tap-theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}";
+  "try{if(localStorage.getItem('tap-theme')==='light')delete document.documentElement.dataset.theme}catch(e){}";
 
 function apply(theme: 'light' | 'dark') {
   if (theme === 'dark') document.documentElement.dataset.theme = 'dark';
@@ -18,7 +19,7 @@ function apply(theme: 'light' | 'dark') {
 }
 
 export function ThemeToggle({ label }: { label: string }) {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
 
   useEffect(() => {
     const isDark = document.documentElement.dataset.theme === 'dark';

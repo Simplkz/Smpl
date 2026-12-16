@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Offerme">
+  <!-- Offerme mark: an "O" open at the top right with a new offer (dot) flying out. Same drawing as components/Logo.tsx. -->
+  <defs>
+    <linearGradient id="offerme-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2de2d0"/>
+      <stop offset=".52" stop-color="#5aa8ff"/>
+      <stop offset="1" stop-color="#a98bff"/>
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="11" fill="url(#offerme-tile)"/>
+  <g transform="translate(4 4) scale(.8)" fill="#05131c" stroke="#05131c">
+    <path d="M26.93 18.75A9.5 9.5 0 1 1 21.25 13.07" fill="none" stroke-width="4.8" stroke-linecap="round"/>
+    <circle cx="28.6" cy="11.4" r="3.6" stroke="none"/>
+  </g>
+</svg>

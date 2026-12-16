@@ -24,7 +24,7 @@
 1. Откройте vercel.com и нажмите **Sign Up** → **Continue with GitHub**. Войдите под аккаунтом, у которого есть доступ к `Simplkz/Smpl`. Тариф — **Hobby** (бесплатный).
 2. **Add New… → Project** → выберите репозиторий `Simplkz/Smpl` → **Import**. Если репозитория нет в списке, нажмите **Adjust GitHub App Permissions** и дайте доступ только к `Simplkz/Smpl`.
 3. На экране настройки проекта:
-   - **Project Name**: например, `tap-b2b-mockups`;
+   - **Project Name**: например, `offerme` (адрес будет `offerme-….vercel.app`);
    - **Root Directory**: **Edit** → `apps/tap-web` → **Continue**;
    - **Framework Preset**: Next.js (определится сам);
    - **Build and Output Settings** и **Environment Variables** не трогайте: всё задано в `vercel.json`, переменных окружения нет.

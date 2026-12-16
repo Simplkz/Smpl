@@ -64,7 +64,7 @@ const aktobe: Text = { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' };
 export const requests: DemoRequest[] = [
   {
     id: 'r101',
-    publicNo: 'TAP-2026-000101',
+    publicNo: 'OFM-2026-000101',
     title: { ru: 'Кабель и автоматические выключатели для цеха', kk: 'Цехқа арналған кабель мен автоматты ажыратқыштар', en: 'Cable and circuit breakers for the workshop' },
     category: 'electrical',
     city: aktobe,
@@ -98,7 +98,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r102',
-    publicNo: 'TAP-2026-000102',
+    publicNo: 'OFM-2026-000102',
     title: { ru: 'Анкерные болты для монтажа стеллажей', kk: 'Сөрелерді орнатуға арналған анкерлік бұрандамалар', en: 'Anchor bolts for installing shelving' },
     category: 'fasteners',
     city: aktobe,
@@ -122,7 +122,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r103',
-    publicNo: 'TAP-2026-000097',
+    publicNo: 'OFM-2026-000097',
     title: { ru: 'Перфоратор и буры для ремонта', kk: 'Жөндеуге арналған перфоратор мен бұрғылар', en: 'Rotary hammer and drill bits for renovation' },
     category: 'tools',
     city: aktobe,
@@ -146,7 +146,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r201',
-    publicNo: 'TAP-2026-000105',
+    publicNo: 'OFM-2026-000105',
     title: { ru: 'Светодиодные светильники для офиса', kk: 'Кеңсеге арналған жарықдиодты шамдар', en: 'LED light fittings for the office' },
     category: 'electrical',
     city: aktobe,
@@ -171,7 +171,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r202',
-    publicNo: 'TAP-2026-000106',
+    publicNo: 'OFM-2026-000106',
     title: { ru: 'Саморезы и дюбели для отделки', kk: 'Әрлеуге арналған өздігінен бұралатын шегелер мен дюбельдер', en: 'Screws and wall plugs for finishing work' },
     category: 'fasteners',
     city: aktobe,
