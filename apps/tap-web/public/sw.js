@@ -2,7 +2,8 @@
 // It keeps copies of this site's own pages and static files (GET, same origin) in the Cache API so the
 // mock-ups open without a network. It never handles other requests: nothing typed into the forms
 // is stored or sent (the mock-ups post nowhere), no cookies, no other storage, no other hosts.
-const VERSION = 'tap-mockup-v1';
+// v2: design v3 (dark neon) and new icons under the same paths, so the old copies must go.
+const VERSION = 'tap-mockup-v2';
 const SHELL = ['/', '/start.js', '/ru/', '/kk/', '/en/', '/offline.html', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/favicon-32.png'];
 
