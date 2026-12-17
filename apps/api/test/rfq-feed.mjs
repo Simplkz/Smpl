@@ -1,0 +1,289 @@
+// C3 / TAP-027: the supplier feed and operator invitations. Synthetic data only; local database only.
+// Starts the built API itself. Needs MIGRATION_DATABASE_URL (owner role) and DATABASE_URL (smpl_app).
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import pg from 'pg';
+
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+const appUrl = process.env.DATABASE_URL;
+assert.ok(ownerUrl && appUrl, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
+for (const url of [ownerUrl, appUrl]) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+}
+const port = Number(process.env.SMPL_RFQ_FEED_TEST_PORT ?? 3015);
+const origin = `http://127.0.0.1:${port}`;
+const runId = randomUUID().slice(0, 8);
+const owner = new pg.Client({ connectionString: ownerUrl });
+const app = new pg.Client({ connectionString: appUrl });
+let passed = 0;
+
+async function check(name, body) {
+  await body();
+  passed += 1;
+  console.log('PASS ' + name);
+}
+
+async function startApi() {
+  const output = [];
+  const child = spawn(process.execPath, ['dist/main.js'], {
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (chunk) => output.push(chunk));
+  child.stderr.on('data', (chunk) => output.push(chunk));
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null) assert.fail('API exited: ' + Buffer.concat(output).toString());
+    if (await fetch(origin + '/health/ready').then((r) => r.ok, () => false)) return child;
+    await delay(200);
+  }
+  child.kill();
+  assert.fail('API did not become ready');
+}
+
+async function user(label) {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token).digest();
+  const { rows: [{ id }] } = await owner.query(
+    "INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id",
+    [`rfq-feed-${label}-${runId}@example.test`],
+  );
+  await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [hash, id]);
+  return { id, hash, cookie: `smpl_session=${token}` };
+}
+
+async function moderator(label) {
+  const who = await user(label);
+  await owner.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [who.id]);
+  await owner.query("INSERT INTO moderator_factors (user_id, secret, enrollment_until, last_step) VALUES ($1, '\\x01', now(), 0)", [who.id]);
+  await owner.query('INSERT INTO moderator_sessions (token_hash, user_id) VALUES ($1, $2)', [who.hash, who.id]);
+  return who;
+}
+
+async function call(who, method, path, body) {
+  if (body === undefined && method !== 'GET') body = {};
+  const response = await fetch(origin + path, {
+    method,
+    headers: { Origin: origin, Cookie: who?.cookie ?? '', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : undefined };
+}
+
+async function company(who, name, extra = {}) {
+  const response = await call(who, 'POST', '/v1/companies', { legalName: `${name} ${runId}`, businessType: 'TOO', ...extra });
+  assert.equal(response.status, 201, JSON.stringify(response.body));
+  return response.body.id;
+}
+
+async function approve(companyId) {
+  await owner.query('BEGIN');
+  await owner.query('SET LOCAL session_replication_role = replica');
+  await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [companyId]);
+  await owner.query('COMMIT');
+}
+
+const day = 86400_000;
+const aktobeDate = (days) => new Date(Date.now() + 5 * 3600_000 + days * day).toISOString().slice(0, 10);
+const form = (changes = {}) => ({
+  title: 'Кабель для нового цеха',
+  categoryCode: 'cables',
+  description: 'Кабель ВВГнг 3x2,5, нужна доставка на объект',
+  neededBy: aktobeDate(14),
+  offersDueAt: new Date(Date.now() + 3 * day).toISOString(),
+  budgetMinor: '90000000',
+  items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '300', unit: 'm' }],
+  ...changes,
+});
+
+await owner.connect();
+await app.connect();
+const api = await startApi();
+try {
+  const buyer = await user('buyer');
+  const supplierA = await user('supplier-a');
+  const supplierB = await user('supplier-b');
+  const both = await user('both');
+  const plain = await user('plain');
+  const op = await moderator('operator');
+  const buyerCompany = await company(buyer, 'Завод покупатель');
+  await approve(buyerCompany);
+  const companyA = await company(supplierA, 'Электро поставщик', { isBuyer: false, isSupplier: true });
+  const companyB = await company(supplierB, 'Инструмент поставщик', { isBuyer: false, isSupplier: true });
+  const companyBoth = await company(both, 'Покупает и продаёт', { isSupplier: true });
+  const plainCompany = await company(plain, 'Только покупатель');
+  // A serves the whole Electrical section, B only tools; the dual company sells cables itself.
+  assert.equal((await call(supplierA, 'PUT', `/v1/companies/${companyA}/supplier-profile`, { categories: ['electrical'], serviceArea: 'region' })).status, 200);
+  assert.equal((await call(supplierB, 'PUT', `/v1/companies/${companyB}/supplier-profile`, { categories: ['tools'] })).status, 200);
+  assert.equal((await call(both, 'PUT', `/v1/companies/${companyBoth}/supplier-profile`, { categories: ['cables'] })).status, 200);
+  const requests = `/v1/companies/${buyerCompany}/requests`;
+  const made = await call(buyer, 'POST', requests, form());
+  const open = (await call(buyer, 'POST', `${requests}/${made.body.id}/publish`)).body;
+  assert.equal(open.status, 'open');
+  assert.equal(open.visibility, 'feed');
+  const feed = (who, companyId, scope = '') => call(who, 'GET', `/v1/companies/${companyId}/feed${scope ? `?scope=${scope}` : ''}`);
+  // The dual company's own request must never reach its own supplier feed.
+  const own = await call(both, 'POST', `/v1/companies/${companyBoth}/requests`, form({ title: 'Свой кабель' }));
+  await approve(companyBoth);
+  assert.equal((await call(both, 'POST', `/v1/companies/${companyBoth}/requests/${own.body.id}/publish`)).body.status, 'open');
+
+  await check('a supplier sees open requests in its categories; a section covers its categories', async () => {
+    const a = await feed(supplierA, companyA);
+    assert.equal(a.status, 200);
+    const entry = a.body.items.find((item) => item.id === open.id);
+    assert.ok(entry, 'electrical section covers cables');
+    assert.equal(entry.publicNo, open.publicNo);
+    assert.equal(entry.itemCount, 1);
+    assert.equal(entry.invited, false);
+    assert.ok(!(await feed(supplierB, companyB)).body.items.some((item) => item.id === open.id), 'tools supplier does not see cables');
+    const bothFeed = (await feed(both, companyBoth)).body.items;
+    assert.ok(bothFeed.some((item) => item.id === open.id), 'the dual company sees the other buyer');
+    assert.ok(!bothFeed.some((item) => item.id === own.body.id), 'never its own request');
+    assert.ok((await feed(supplierA, companyA)).body.items.some((item) => item.id === own.body.id));
+  });
+
+  await check('the supplier view has no buyer company, no buyer ids and no hidden budget', async () => {
+    const list = (await feed(supplierA, companyA)).body.items.find((item) => item.id === open.id);
+    const detail = await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${open.id}`);
+    assert.equal(detail.status, 200);
+    for (const view of [list, detail.body]) {
+      const text = JSON.stringify(view);
+      assert.ok(!text.includes(buyerCompany) && !text.includes(buyer.id), 'no buyer ids');
+      assert.ok(!text.includes('Завод покупатель'), 'no buyer name');
+      for (const key of ['company', 'buyerCompanyId', 'createdBy', 'moderationReason', 'history']) assert.ok(!(key in view), key);
+      assert.equal(view.budgetMinor, null, 'the budget is hidden unless the buyer shows it');
+    }
+    assert.equal(detail.body.items[0].qty, '300');
+    assert.equal(detail.body.deliveryMode, 'any');
+    const shown = await call(buyer, 'POST', requests, form({ budgetVisible: true, title: 'Кабель с бюджетом' }));
+    await call(buyer, 'POST', `${requests}/${shown.body.id}/publish`);
+    const withBudget = await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${shown.body.id}`);
+    assert.equal(withBudget.body.budgetMinor, '90000000');
+  });
+
+  await check('drafts, waiting, closed and expired requests and other categories stay out of reach', async () => {
+    assert.equal((await call(supplierB, 'GET', `/v1/companies/${companyB}/feed/${open.id}`)).status, 404);
+    const draft = await call(buyer, 'POST', requests, form({ title: 'Черновик кабеля' }));
+    assert.equal((await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${draft.body.id}`)).status, 404);
+    const waiting = await call(plain, 'POST', `/v1/companies/${plainCompany}/requests`, form({ title: 'Кабель на проверке' }));
+    assert.equal((await call(plain, 'POST', `/v1/companies/${plainCompany}/requests/${waiting.body.id}/publish`)).body.status, 'pending_moderation');
+    assert.equal((await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${waiting.body.id}`)).status, 404);
+    const closed = await call(buyer, 'POST', requests, form({ title: 'Кабель закрыт' }));
+    await call(buyer, 'POST', `${requests}/${closed.body.id}/publish`);
+    await call(buyer, 'POST', `${requests}/${closed.body.id}/close`, { reason: 'not_needed' });
+    assert.equal((await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${closed.body.id}`)).status, 404);
+    const late = await call(buyer, 'POST', requests, form({ title: 'Кабель просрочен' }));
+    await call(buyer, 'POST', `${requests}/${late.body.id}/publish`);
+    await owner.query("UPDATE purchase_requests SET offers_due_at = now() - interval '1 minute' WHERE id = $1", [late.body.id]);
+    assert.ok(!(await feed(supplierA, companyA)).body.items.some((item) => item.id === late.body.id));
+    assert.equal((await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${late.body.id}`)).status, 404);
+    assert.equal((await feed(plain, plainCompany)).status, 409, 'a company that is not a supplier has no feed');
+    assert.equal((await feed(supplierA, companyB)).status, 404, 'only members read a company feed');
+    assert.equal((await feed(supplierA, companyA, 'everything')).status, 400);
+    assert.equal((await call(null, 'GET', `/v1/companies/${companyA}/feed`)).status, 401);
+  });
+
+  let privateRequest;
+  await check('a request for invited suppliers only stays out of the feed', async () => {
+    const made2 = await call(buyer, 'POST', requests, form({ title: 'Кабель по приглашению', visibility: 'invited' }));
+    assert.equal(made2.status, 201);
+    assert.equal(made2.body.visibility, 'invited');
+    assert.equal((await call(buyer, 'POST', requests, form({ visibility: 'everyone' }))).body.field, 'visibility');
+    privateRequest = (await call(buyer, 'POST', `${requests}/${made2.body.id}/publish`)).body;
+    assert.equal(privateRequest.status, 'open');
+    assert.ok(!(await feed(supplierA, companyA)).body.items.some((item) => item.id === privateRequest.id));
+    assert.equal((await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${privateRequest.id}`)).status, 404);
+  });
+
+  await check('the operator lists open requests and suitable suppliers, never the buyer itself', async () => {
+    assert.equal((await call(buyer, 'GET', '/v1/moderation/requests?status=open')).status, 403);
+    const listed = await call(op, 'GET', '/v1/moderation/requests?status=open');
+    assert.equal(listed.status, 200);
+    const entry = listed.body.items.find((item) => item.id === privateRequest.id);
+    assert.equal(entry.visibility, 'invited');
+    assert.equal(entry.invitations, 0);
+    assert.equal((await call(op, 'GET', '/v1/moderation/requests?status=closed')).status, 400);
+    const candidates = await call(op, 'GET', `/v1/moderation/requests/${privateRequest.id}/suppliers`);
+    assert.equal(candidates.status, 200);
+    const ids = candidates.body.items.map((item) => item.companyId);
+    assert.ok(ids.includes(companyA) && ids.includes(companyBoth), 'cable suppliers are suggested');
+    assert.ok(!ids.includes(companyB), 'a tools supplier is not suggested');
+    assert.ok(!ids.includes(buyerCompany), 'never the buyer');
+  });
+
+  await check('the operator invites; the invited supplier sees the request and the view is recorded', async () => {
+    const path = `/v1/moderation/requests/${privateRequest.id}/invitations`;
+    assert.equal((await call(buyer, 'POST', path, { supplierCompanyId: companyB })).status, 403);
+    // The operator may invite a supplier outside the listed categories.
+    const invited = await call(op, 'POST', path, { supplierCompanyId: companyB });
+    assert.deepEqual(invited.body, { requestId: privateRequest.id, supplierCompanyId: companyB, result: 'invited' });
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: companyB })).body.result, 'already');
+    const invitedFeed = (await feed(supplierB, companyB, 'invited')).body.items;
+    assert.deepEqual(invitedFeed.map((item) => [item.id, item.invited]), [[privateRequest.id, true]]);
+    const { rows: [before] } = await owner.query('SELECT viewed_at FROM request_invitations WHERE request_id = $1 AND supplier_company_id = $2', [privateRequest.id, companyB]);
+    assert.equal(before.viewed_at, null);
+    const detail = await call(supplierB, 'GET', `/v1/companies/${companyB}/feed/${privateRequest.id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.invited, true);
+    const { rows: [after] } = await owner.query('SELECT viewed_at FROM request_invitations WHERE request_id = $1 AND supplier_company_id = $2', [privateRequest.id, companyB]);
+    assert.ok(after.viewed_at, 'opening the invitation marks it viewed');
+    assert.equal((await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${privateRequest.id}`)).status, 404, 'others still do not see it');
+    const history = (await call(buyer, 'GET', `${requests}/${privateRequest.id}`)).body.history;
+    const invitedEvent = history.find((event) => event.action === 'invited');
+    assert.ok(invitedEvent && invitedEvent.actorKind === 'moderator');
+    assert.ok(!JSON.stringify(history).includes(companyB), 'the buyer history does not name the supplier');
+    const { rows: audit } = await owner.query(
+      "SELECT action, outcome FROM moderator_audit WHERE actor_user_id = $1 AND action LIKE 'request_%' ORDER BY id", [op.id]);
+    assert.deepEqual(audit.map((row) => `${row.action}:${row.outcome}`),
+      ['request_open_list:succeeded', 'request_candidates:succeeded', 'request_invite:succeeded', 'request_invite:unchanged']);
+  });
+
+  await check('invitations go only to suppliers of open requests, never to the buyer', async () => {
+    const path = `/v1/moderation/requests/${privateRequest.id}/invitations`;
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: buyerCompany })).status, 409);
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: plainCompany })).status, 409);
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: 'not-a-uuid' })).status, 400);
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: randomUUID() })).status, 409);
+    await call(buyer, 'POST', `${requests}/${privateRequest.id}/cancel`);
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: companyA })).status, 409);
+    assert.equal((await call(op, 'GET', `/v1/moderation/requests/${privateRequest.id}/suppliers`)).status, 409);
+    assert.equal((await feed(supplierB, companyB, 'invited')).body.items.length, 0, 'a cancelled request leaves the invited feed');
+  });
+
+  await check('suppliers cannot read requests or other invitations directly in the database', async () => {
+    await app.query('BEGIN');
+    try {
+      await app.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)", [supplierA.id, companyA]);
+      assert.equal((await app.query('SELECT * FROM purchase_requests WHERE id = $1', [open.id])).rowCount, 0);
+      assert.equal((await app.query('SELECT * FROM request_items WHERE request_id = $1', [open.id])).rowCount, 0);
+      assert.equal((await app.query('SELECT * FROM request_invitations')).rowCount, 0, 'B invitation is not visible to A');
+    } finally {
+      await app.query('ROLLBACK');
+    }
+    await app.query('BEGIN');
+    try {
+      await app.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)", [supplierA.id, companyA]);
+      await assert.rejects(app.query('INSERT INTO request_invitations (request_id, supplier_company_id, invited_by) VALUES ($1, $2, $3)',
+        [open.id, companyA, supplierA.id]), /permission denied/);
+    } finally {
+      await app.query('ROLLBACK');
+    }
+    await app.query('BEGIN');
+    try {
+      await app.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)", [supplierA.id, companyA]);
+      await assert.rejects(app.query('SELECT public.rfq_invite_supplier($1, $2)', [open.id, companyA]), (error) => error.code === 'SM144');
+    } finally {
+      await app.query('ROLLBACK');
+    }
+  });
+
+  console.log(`RFQ feed checks passed: ${passed}.`);
+} finally {
+  api.kill();
+  await owner.end();
+  await app.end();
+}

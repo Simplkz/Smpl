@@ -245,13 +245,13 @@ REST `/v1/...`. Ошибки — единым JSON `{code, message}`. Пагин
 | Auth | Существующие 7 + `password-reset` (перенос) |
 | Organizations | `GET/POST /v1/companies`, `PATCH /v1/companies/:id` (с `cityCode`, `isBuyer`, `isSupplier`), `GET/PUT /v1/companies/:id/supplier-profile` (описание, район работы, доставка и категории одним запросом) — сделано в C1 |
 | Справочники | `GET /v1/rfq/categories`, `/v1/cities`, `/v1/units` — сделано в C1, публичные |
-| Requests | Сделано в C2 для покупателя: `GET/POST /v1/companies/:companyId/requests` (`?status=`), `GET/PUT …/requests/:id` (черновик), `POST …/:id/publish`, `…/revisions`, `…/cancel`, `…/close` (`reason`). Ленты поставщика (`matching`, `invited`) — C3 |
+| Requests | Сделано в C2 для покупателя: `GET/POST /v1/companies/:companyId/requests` (`?status=`), `GET/PUT …/requests/:id` (черновик), `POST …/:id/publish`, `…/revisions`, `…/cancel`, `…/close` (`reason`). Поле `visibility` (`feed`/`invited`). Лента поставщика — C3: `GET /v1/companies/:companyId/feed?scope=matching|invited`, `GET …/feed/:id` (проекция без компании покупателя, бюджет — только если покупатель его показал) |
 | Offers | `POST /v1/requests/:id/offers`, `POST /v1/offers/:id/versions`, `POST /v1/offers/:id/withdraw`, `GET /v1/offers?scope=mine`, `GET /v1/requests/:id/comparison` (только покупатель) |
 | Allocations | `POST /v1/requests/:id/allocations`, `DELETE /v1/allocations/:id` |
 | Contacts | `POST /v1/requests/:id/contact-disclosures`, `DELETE …/:id`, `GET …/:id/contacts` (с записью в журнал) |
 | Outcomes | `PUT /v1/requests/:id/outcome` |
 | Notifications | Существующие 5 маршрутов переводятся на `rfq_notifications` |
-| Moderation / Admin | Сделано в C2: `GET /v1/moderation/requests`, `POST …/:id/decision` (`approve`/`reject` с причиной). Дальше: `POST /v1/moderation/requests/:id/invitations`, `POST /v1/moderation/companies/:id/block`, `GET/POST /v1/abuse-reports` |
+| Moderation / Admin | Сделано в C2: `GET /v1/moderation/requests`, `POST …/:id/decision` (`approve`/`reject` с причиной). C3: `GET /v1/moderation/requests?status=open`, `GET …/:id/suppliers`, `POST …/:id/invitations`. Дальше: `POST /v1/moderation/requests/:id/invitations`, `POST /v1/moderation/companies/:id/block`, `GET/POST /v1/abuse-reports` |
 | Analytics | `GET /v1/admin/kpi` — только агрегаты |
 
 Лимиты частоты действуют на публикацию заявок, отправку КП, раскрытие контактов и гостевую форму. Реализация — по образцу `auth_rate_limits`.
