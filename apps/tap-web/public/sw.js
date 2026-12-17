@@ -3,7 +3,7 @@
 // mock-ups open without a network. It never handles other requests: nothing typed into the forms
 // is stored or sent (the mock-ups post nowhere), no cookies, no other storage, no other hosts.
 // v6: Offerme name, logo and icons (v5 brought own fonts and the 404 page), so the old copies must go.
-const VERSION = 'tap-mockup-v6';
+const VERSION = 'tap-mockup-v7';
 const SHELL = ['/', '/start.js', '/ru/', '/kk/', '/en/', '/offline.html', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/favicon-32.png'];
 

@@ -1,7 +1,7 @@
 /* Offerme landing: the same design system as the mock-ups (apps/tap-web/app/globals.css, v4): light (default) and dark themes.
    No web fonts and nothing from other origins (CSP: no inline styles either); text contrast checked against WCAG 2.1 AA.
    Motion: background drift, hover glow, reveal on scroll; all of it stops with prefers-reduced-motion. */
-/* Two themes. Dark is the default (html[data-theme="dark"]); light is chosen with the theme button.
+/* Two themes. Light is the default; dark is chosen with the theme button and kept as html[data-theme="dark"].
    Text contrast (WCAG 2.1 AA), light: ink 17.5:1, ink-2 9.9:1, muted 5.6:1 on --bg, brand 4.8:1 on --bg and 5.2:1 on white;
    dark: muted 7.1:1 on --surface, brand 11:1. Neon buttons keep dark ink in both themes (7.1–11.7:1). */
 :root {
