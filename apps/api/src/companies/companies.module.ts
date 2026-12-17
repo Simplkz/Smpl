@@ -18,6 +18,7 @@ import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database';
 import { CompaniesService } from './companies.service';
 import { CompanyBankDetailsController } from './company-bank-details';
+import { SupplierProfileController } from './supplier-profile';
 
 function readChanges(input: unknown) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -26,21 +27,47 @@ function readChanges(input: unknown) {
 
   const data = input as Record<string, unknown>;
   const keys = Object.keys(data);
-  if (keys.length === 0 || keys.some((key) => !['legalName', 'businessType', 'commercialName'].includes(key))) {
-    throw new BadRequestException('Provide legalName, businessType or commercialName');
+  const allowed = ['legalName', 'businessType', 'commercialName', 'cityCode', 'isBuyer', 'isSupplier'];
+  if (keys.length === 0 || keys.some((key) => !allowed.includes(key))) {
+    throw new BadRequestException('Provide legalName, businessType, commercialName, cityCode, isBuyer or isSupplier');
   }
 
   const legalName = Object.hasOwn(data, 'legalName') ? readName(data.legalName, 'legalName') : undefined;
   const commercialName = data.commercialName;
   const businessType = Object.hasOwn(data, 'businessType') ? readBusinessType(data.businessType) : undefined;
 
+  // C1 / TAP-027: buyer and supplier roles and the city; the database accepts only served cities.
+  const cityCode = Object.hasOwn(data, 'cityCode') ? readCode(data.cityCode) : undefined;
+  const isBuyer = Object.hasOwn(data, 'isBuyer') ? readFlag(data.isBuyer, 'isBuyer') : undefined;
+  const isSupplier = Object.hasOwn(data, 'isSupplier') ? readFlag(data.isSupplier, 'isSupplier') : undefined;
+  if (isBuyer === false && isSupplier === false) {
+    throw new BadRequestException('A company is a buyer, a supplier or both');
+  }
+
   return {
     legalName,
     businessType,
+    cityCode,
+    isBuyer,
+    isSupplier,
     commercialName: commercialName === null || commercialName === undefined
       ? commercialName
       : readName(commercialName, 'commercialName'),
   };
+}
+
+function readCode(value: unknown) {
+  if (typeof value !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(value)) {
+    throw new BadRequestException('cityCode must be a city code');
+  }
+  return value;
+}
+
+function readFlag(value: unknown, field: string) {
+  if (typeof value !== 'boolean') {
+    throw new BadRequestException(`${field} must be true or false`);
+  }
+  return value;
 }
 
 function readBusinessType(value: unknown): 'IP' | 'TOO' {
@@ -76,11 +103,12 @@ class CompaniesController {
   @Post()
   @Header('Cache-Control', 'no-store')
   create(@Req() request: AuthenticatedRequest, @Body() input: unknown) {
-    const { legalName, businessType, commercialName } = readChanges(input);
+    const changes = readChanges(input);
+    const { legalName, businessType } = changes;
     if (legalName === undefined || businessType === undefined) {
       throw new BadRequestException('legalName and businessType are required');
     }
-    return this.companies.create(request.auth.userId, { legalName, businessType, commercialName });
+    return this.companies.create(request.auth.userId, { ...changes, legalName, businessType });
   }
 
   @Get(':id')
@@ -114,7 +142,7 @@ class CompaniesController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [CompaniesController, CompanyBankDetailsController],
+  controllers: [CompaniesController, CompanyBankDetailsController, SupplierProfileController],
   providers: [CompaniesService],
 })
 export class CompaniesModule {}

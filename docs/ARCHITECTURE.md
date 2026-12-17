@@ -243,8 +243,8 @@ REST `/v1/...`. Ошибки — единым JSON `{code, message}`. Пагин
 | Группа | Маршруты (черновик) |
 |---|---|
 | Auth | Существующие 7 + `password-reset` (перенос) |
-| Organizations | `GET/POST /v1/companies`, `PATCH /v1/companies/:id`, `PUT /v1/companies/:id/supplier-profile`, `PUT …/supplier-categories` |
-| Справочники | `GET /v1/rfq/categories`, `/v1/cities`, `/v1/units` |
+| Organizations | `GET/POST /v1/companies`, `PATCH /v1/companies/:id` (с `cityCode`, `isBuyer`, `isSupplier`), `GET/PUT /v1/companies/:id/supplier-profile` (описание, район работы, доставка и категории одним запросом) — сделано в C1 |
+| Справочники | `GET /v1/rfq/categories`, `/v1/cities`, `/v1/units` — сделано в C1, публичные |
 | Requests | `POST /v1/requests`, `GET /v1/requests?scope=mine\|matching\|invited`, `GET/PATCH /v1/requests/:id`, `POST …/publish`, `POST …/cancel`, `POST …/close`, `POST …/revisions` |
 | Offers | `POST /v1/requests/:id/offers`, `POST /v1/offers/:id/versions`, `POST /v1/offers/:id/withdraw`, `GET /v1/offers?scope=mine`, `GET /v1/requests/:id/comparison` (только покупатель) |
 | Allocations | `POST /v1/requests/:id/allocations`, `DELETE /v1/allocations/:id` |
