@@ -8,6 +8,7 @@ import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
 import { InstallButton, PwaRegister } from '@/components/Pwa.tsx';
 import { ThemeToggle, themeInitScript } from '@/components/Theme.tsx';
 import { Logo } from '@/components/Logo.tsx';
+import { CityPicker } from '@/components/CityPicker.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -59,6 +60,7 @@ export default async function Layout({ children, params }: { children: ReactNode
           <div className="wrap header-row">
             <Logo href={href(lang)} />
             <Nav lang={lang} labels={{ home: t('navHome'), catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
+            <CityPicker lang={lang} />
             <div className="header-tools">
               <ThemeToggle label={t('themeDark')} />
               <LangSwitch lang={lang} label={t('langLabel')} />
