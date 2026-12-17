@@ -86,6 +86,10 @@ jobs:
         env:
           SMPL_RFQ_TEST_PORT: '3006'
         run: npm run test:rfq
+      - name: Check purchase requests and their moderation (C2, synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_REQUESTS_TEST_PORT: '3007'
+        run: npm run test:rfq-requests
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production
