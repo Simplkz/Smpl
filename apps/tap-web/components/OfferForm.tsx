@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { assessOffer, parseTenge } from '@/lib/compare.ts';
 import type { DeliveryMode, OfferLine, VatStatus } from '@/lib/compare.ts';
+import { isService } from '@/lib/catalog.ts';
 import type { Lang } from '@/lib/data.ts';
 import { demoSupplierOfferIds, findRequest, offers, units } from '@/lib/data.ts';
 import type { Key } from '@/lib/i18n.ts';
@@ -39,6 +40,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
   const [sent, setSent] = useState(0);
   const status = useRef<HTMLDivElement>(null);
   if (!request) return <p>{t('notFound')}</p>;
+  const service = isService(request.category); // services: where the work is done and a call-out cost
 
   const unit = (code: string) => units.find((item) => item.code === code)?.name[lang] ?? code;
   const parsed: OfferLine[] = lines.flatMap((line) => {
@@ -95,7 +97,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
       </div>
 
       <fieldset>
-        <legend>{t('fItems')}</legend>
+        <legend>{service ? t('fWorks') : t('fItems')}</legend>
         {err('lines')}
         {request.items.map((item, index) => {
           const line = lines.find((candidate) => candidate.itemId === item.id) as LineDraft;
@@ -160,15 +162,15 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
           </select>
         </div>
         <div className="field">
-          <label htmlFor={field('mode')}>{t('oDelivery')}</label>
+          <label htmlFor={field('mode')}>{service ? t('fPlace') : t('oDelivery')}</label>
           <select id={field('mode')} value={deliveryMode} onChange={(event) => setDeliveryMode(event.target.value as DeliveryMode)}>
-            <option value="to_buyer">{t('delivery_to_buyer')}</option>
-            <option value="pickup">{t('delivery_pickup')}</option>
+            <option value="to_buyer">{service ? t('place_to_buyer') : t('delivery_to_buyer')}</option>
+            <option value="pickup">{service ? t('place_pickup') : t('delivery_pickup')}</option>
           </select>
         </div>
         {deliveryMode === 'to_buyer' && (
           <div className="field">
-            <label htmlFor={field('delivery')}>{t('oDeliveryCost')}</label>
+            <label htmlFor={field('delivery')}>{service ? t('oTravelCost') : t('oDeliveryCost')}</label>
             <input id={field('delivery')} inputMode="decimal" value={deliveryCost} disabled={deliveryUnknown} maxLength={16}
               onChange={(event) => setDeliveryCost(event.target.value)} {...aria('delivery')} />
             {err('delivery')}
@@ -182,7 +184,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
 
       <div className="cols">
         <div className="field">
-          <label htmlFor={field('lead')}>{t('oLead')}</label>
+          <label htmlFor={field('lead')}>{service ? t('oLeadWork') : t('oLead')}</label>
           <input id={field('lead')} inputMode="numeric" value={lead} maxLength={3} onChange={(event) => setLead(event.target.value)} {...aria('lead')} />
           {err('lead')}
         </div>
@@ -193,7 +195,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
         </div>
         <label className="check">
           <input type="checkbox" checked={inStock} onChange={(event) => setInStock(event.target.checked)} />
-          {t('oStock')}
+          {service ? t('oCanStart') : t('oStock')}
         </label>
       </div>
 
@@ -214,7 +216,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
           <dl className="facts">
             <dt>{t('colNet')}</dt><dd>{formatMoney(lang, assessment.netMinor)}</dd>
             <dt>{t('colVat')}</dt><dd>{vatStatus === 'non_payer' ? t('nonPayer') : formatMoney(lang, assessment.vatMinor)}</dd>
-            <dt>{t('colDelivery')}</dt>
+            <dt>{service ? t('colTravel') : t('colDelivery')}</dt>
             <dd>{assessment.deliveryMinor === null ? t('deliveryUnknown') : formatMoney(lang, assessment.deliveryMinor)}</dd>
             <dt>{t('colPayable')}</dt>
             <dd><b>{assessment.payableMinor === null ? '—' : formatMoney(lang, assessment.payableMinor)}</b></dd>

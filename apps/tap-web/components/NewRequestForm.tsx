@@ -5,8 +5,8 @@ import type { FormEvent } from 'react';
 import type { DeliveryMode, Unit } from '@/lib/compare.ts';
 import { parseTenge } from '@/lib/compare.ts';
 import type { Lang } from '@/lib/data.ts';
-import { units } from '@/lib/data.ts';
-import { catalog } from '@/lib/catalog.ts';
+import { goodsUnits, serviceUnits, units } from '@/lib/data.ts';
+import { catalogOf, isService } from '@/lib/catalog.ts';
 import { citiesFor, defaultCity, findCity } from '@/lib/cities.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
@@ -81,6 +81,15 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
   const updateItem = (key: number, patch: Partial<ItemDraft>) =>
     setItems((list) => list.map((item) => (item.key === key ? { ...item, ...patch } : item)));
 
+  // A service request (TAP-025): items are pieces of work, counted by the job, the hour or the area.
+  const service = isService(category);
+  const allowedUnits = service ? serviceUnits : goodsUnits;
+  const pickCategory = (code: string) => {
+    setCategory(code);
+    const units = isService(code) ? serviceUnits : goodsUnits;
+    setItems((list) => list.map((item) => (units.includes(item.unit) ? item : { ...item, unit: units[0] })));
+  };
+
   return (
     <form className="card" noValidate onSubmit={submit('published')}>
       <div ref={summary} tabIndex={-1} aria-live="polite">
@@ -100,14 +109,14 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
       <div className="cols">
         <div className="field">
           <label htmlFor={field('category')}>{t('fCategory')}</label>
-          <select id={field('category')} value={category} onChange={(event) => setCategory(event.target.value)}
+          <select id={field('category')} value={category} onChange={(event) => pickCategory(event.target.value)}
             aria-invalid={invalid('category')} aria-describedby={describe('category')}>
             <option value="">—</option>
-            {catalog.map((section) => (
-              <optgroup key={section.code} label={section.name[lang]}>
+            {(['goods', 'services'] as const).map((kind) => catalogOf(kind).map((section) => (
+              <optgroup key={section.code} label={(kind === 'services' ? t('kindServices') + ' · ' : '') + section.name[lang]}>
                 {section.items.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
               </optgroup>
-            ))}
+            )))}
           </select>
           {error('category')}
         </div>
@@ -126,11 +135,11 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
       </div>
 
       <fieldset>
-        <legend>{t('fItems')}</legend>
+        <legend>{service ? t('fWorks') : t('fItems')}</legend>
         {items.map((item, index) => (
           <div className="item-row" key={item.key}>
             <div className="field">
-              <label htmlFor={field(`name-${item.key}`)}>{index + 1}. {t('fItemName')}</label>
+              <label htmlFor={field(`name-${item.key}`)}>{index + 1}. {service ? t('fWorkName') : t('fItemName')}</label>
               <input id={field(`name-${item.key}`)} value={item.name} maxLength={200}
                 onChange={(event) => updateItem(item.key, { name: event.target.value })}
                 aria-invalid={invalid(`name-${item.key}`)} aria-describedby={describe(`name-${item.key}`)} />
@@ -148,13 +157,15 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
                 <label htmlFor={field(`unit-${item.key}`)}>{t('fUnit')}</label>
                 <select id={field(`unit-${item.key}`)} value={item.unit}
                   onChange={(event) => updateItem(item.key, { unit: event.target.value as Unit })}>
-                  {units.map((unit) => <option key={unit.code} value={unit.code}>{unit.name[lang]}</option>)}
+                  {allowedUnits.map((code) => <option key={code} value={code}>{units.find((unit) => unit.code === code)?.name[lang]}</option>)}
                 </select>
               </div>
-              <label className="check">
-                <input type="checkbox" checked={item.analogs} onChange={(event) => updateItem(item.key, { analogs: event.target.checked })} />
-                {t('fAnalogs')}
-              </label>
+              {!service && (
+                <label className="check">
+                  <input type="checkbox" checked={item.analogs} onChange={(event) => updateItem(item.key, { analogs: event.target.checked })} />
+                  {t('fAnalogs')}
+                </label>
+              )}
             </div>
             <PhotoPicker lang={lang} label={t('photoLabel')} max={3} />
             {items.length > 1 && (
@@ -187,10 +198,10 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
           {error('due')}
         </div>
         <div className="field">
-          <label htmlFor={field('delivery')}>{t('fDelivery')}</label>
+          <label htmlFor={field('delivery')}>{service ? t('fPlace') : t('fDelivery')}</label>
           <select id={field('delivery')} value={delivery} onChange={(event) => setDelivery(event.target.value as DeliveryMode)}>
-            <option value="to_buyer">{t('delivery_to_buyer')}</option>
-            <option value="pickup">{t('delivery_pickup')}</option>
+            <option value="to_buyer">{service ? t('place_to_buyer') : t('delivery_to_buyer')}</option>
+            <option value="pickup">{service ? t('place_pickup') : t('delivery_pickup')}</option>
           </select>
         </div>
       </div>

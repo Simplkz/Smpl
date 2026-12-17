@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { Lang } from '@/lib/data.ts';
 import { demoSupplierOfferIds, offers, requests } from '@/lib/data.ts';
-import { catalog, findCatalogItem, findSection } from '@/lib/catalog.ts';
+import { catalogOf, findCatalogItem, findSection } from '@/lib/catalog.ts';
 import { formatDate, formatMoney, href, translator } from '@/lib/i18n.ts';
 
 // Open requests only, without the buyer's name and contacts (supplier projection).
@@ -50,7 +50,11 @@ export function SupplierFeed({ lang }: { lang: Lang }) {
           <label htmlFor={`${id}-section`}>{t('filterSection')}</label>
           <select id={`${id}-section`} value={section} onChange={(event) => { setSection(event.target.value); setCat(''); }}>
             <option value="">{t('filterAllSections')}</option>
-            {catalog.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+            {(['goods', 'services'] as const).map((kind) => (
+              <optgroup key={kind} label={kind === 'goods' ? t('kindGoods') : t('kindServices')}>
+                {catalogOf(kind).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+              </optgroup>
+            ))}
           </select>
         </div>
         <div className="field">
@@ -74,7 +78,7 @@ export function SupplierFeed({ lang }: { lang: Lang }) {
             return (
               <li key={request.id}>
                 <div className="row">
-                  <span className="muted small">{request.publicNo} · {place?.section.name[lang]} · {place?.item.name[lang]}</span>
+                  <span className="muted small">{place?.section.kind === 'services' && <span className="kind-tag">{t('tagService')}</span>}{request.publicNo} · {place?.section.name[lang]} · {place?.item.name[lang]}</span>
                   {answered.has(request.id) && <span className="badge badge-ok">✓ {t('myOfferSent')}</span>}
                 </div>
                 <h3>{request.title[lang]}</h3>

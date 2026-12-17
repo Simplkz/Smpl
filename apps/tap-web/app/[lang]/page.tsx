@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { Lang } from '@/lib/data.ts';
 import { offers, requests } from '@/lib/data.ts';
 import { faq, guides } from '@/lib/content.ts';
-import { catalog, catalogItemCount } from '@/lib/catalog.ts';
+import { catalog, catalogItemCount, catalogOf } from '@/lib/catalog.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { Icon, type IconName } from '@/components/Icons.tsx';
@@ -161,13 +161,18 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
           <h2 id="categories-title">{t('catalogTitle')}</h2>
           <p>{t('catalogHomeLead')} {t('catalogStats', { sections: catalog.length, items: catalogItemCount })}</p>
         </div>
-        <ul className="chip-cloud">
-          {catalog.map((section) => (
-            <li key={section.code}>
-              <a href={href(lang, 'catalog') + '#' + section.code}><Icon name={section.icon as IconName} />{section.name[lang]}</a>
-            </li>
-          ))}
-        </ul>
+        {(['goods', 'services'] as const).map((kind) => (
+          <div key={kind} className="chip-group">
+            <h3 className="chip-group-title"><Icon name={kind === 'goods' ? 'box' : 'wrench'} />{kind === 'goods' ? t('kindGoods') : t('kindServices')}</h3>
+            <ul className="chip-cloud">
+              {catalogOf(kind).map((section) => (
+                <li key={section.code}>
+                  <a href={href(lang, 'catalog') + '#' + section.code}><Icon name={section.icon as IconName} />{section.name[lang]}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
         <p className="actions"><a className="btn btn-secondary" href={href(lang, 'catalog')}>{t('catalogOpen')} <Icon name="arrow" /></a></p>
       </section>
 

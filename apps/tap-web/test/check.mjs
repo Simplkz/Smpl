@@ -9,7 +9,7 @@ import { offers, offersFor, requests, findRequest, demoSupplierOfferIds } from '
 import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts';
 import { checkPhoto, containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
-import { catalog, catalogItemCount, findCatalogItem, findSection } from '../lib/catalog.ts';
+import { catalog, catalogItemCount, catalogOf, findCatalogItem, findSection, isService } from '../lib/catalog.ts';
 import { cities, citiesFor, defaultCity } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 
@@ -52,13 +52,28 @@ assert.deepEqual(categoryPages.map((page) => page.code).sort(), ['electrical', '
 const catalogCodes = catalog.flatMap((section) => [section.code, ...section.items.map((item) => item.code)]);
 assert.equal(new Set(catalogCodes).size, catalogCodes.length, 'catalogue codes are unique');
 assert.equal(catalogItemCount, catalog.reduce((sum, section) => sum + section.items.length, 0));
-assert.ok(catalog.length >= 20 && catalogItemCount >= 120, 'the catalogue covers all non-food goods');
+assert.ok(catalogOf('goods').length >= 20, 'the catalogue covers all non-food goods');
+assert.ok(catalogOf('services').length >= 10 && catalogOf('services').every((section) => section.items.length >= 5), 'the catalogue covers services for business (TAP-025)');
+assert.ok(catalogItemCount >= 180);
+for (const section of catalog) {
+  assert.ok(['goods', 'services'].includes(section.kind), `${section.code}: goods or services`);
+  assert.equal(section.kind === 'services', section.code.startsWith('svc_'), `${section.code}: service codes start with svc_`);
+  for (const item of section.items) assert.equal(isService(item.code), section.kind === 'services', `${item.code}: kind follows its section`);
+}
+assert.deepEqual(catalog.map((section) => section.kind), [...catalogOf('goods'), ...catalogOf('services')].map((section) => section.kind), 'goods come first, then services');
+// Service requests use service units and allow no analogs; goods requests use goods units.
+for (const request of requests) for (const item of request.items) {
+  const service = isService(request.category);
+  assert.ok((service ? ['job', 'hour', 'm2', 'm', 'pcs'] : ['pcs', 'm', 'kg', 'pack']).includes(item.unit), `${request.id}: unit ${item.unit} fits a ${service ? 'service' : 'goods'} request`);
+  if (service) assert.equal(item.analogsAllowed, false, `${request.id}: no analogs for a service`);
+}
+assert.ok(requests.filter((request) => isService(request.category) && request.status === 'open').length >= 3, 'the demo has open service requests');
 for (const page of categoryPages) assert.ok(findSection(page.code), `pilot page ${page.code} has a catalogue section`);
 for (const entry of catalog.flatMap((section) => [section, ...section.items])) {
   assert.ok(entry.name.ru && entry.name.kk && entry.name.en, `${entry.code}: name in ru, kk and en`);
   assert.doesNotMatch(entry.name.en, cyrillic, `${entry.code}: English name in Cyrillic`);
-  assert.doesNotMatch(entry.name.ru, /питани|продовольств|напит|алкогол|лекарств|медикамент|медицин|аптек|корм|оружи|боеприпас|взрывчат|табак/i,
-    `${entry.code}: food, medicines and banned goods are not in the catalogue`);
+  assert.doesNotMatch(entry.name.ru, /питани|продовольств|напит|алкогол|лекарств|медикамент|медицин|аптек|корм|оружи|боеприпас|взрывчат|табак|кредит|страхование|страховые услуги|займ|кейтеринг/i,
+    `${entry.code}: food, medicines, banned goods, financial and medical services are not in the catalogue`);
 }
 for (const request of requests) assert.ok(findCatalogItem(request.category), `${request.id}: category ${request.category} is in the catalogue`);
 
@@ -309,7 +324,7 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {},
     clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url) => { opened.push(url); } } };
   const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v7'], delete: async (key) => { assert.equal(key, 'old'); return true; },
+    open: async () => cache, keys: async () => ['old', 'tap-mockup-v8'], delete: async (key) => { assert.equal(key, 'old'); return true; },
     match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
   };
   const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
@@ -377,6 +392,8 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
     assert.equal((catalogPage.match(/class="cat-tile( has-open)?"/g) ?? []).length, catalogItemCount, `${lang}/catalog: a tile per category`);
     for (const request of requests) assert.ok(!catalogPage.includes(request.title[lang]), `${lang}/catalog: request ${request.id} title is not public`);
     assert.ok(catalogPage.includes(`/${lang}/supplier/?cat=cables`), `${lang}/catalog: categories link to the filtered supplier feed`);
+    assert.ok(catalogPage.includes(`/${lang}/supplier/?cat=svc_freight`), `${lang}/catalog: service categories link to the feed too`);
+    assert.equal((catalogPage.match(/class="kind-switch"/g) ?? []).length, 1, `${lang}/catalog: a goods / services switch`);
   }
 }
 
