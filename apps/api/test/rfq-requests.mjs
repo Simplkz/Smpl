@@ -253,9 +253,12 @@ try {
     assert.equal(opened.body.status, 'open');
     assert.ok(!(await call(mod, 'GET', '/v1/moderation/requests')).body.items.some((i) => i.id === made.body.id));
     assert.equal((await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/close`, {})).status, 400);
-    const closed = await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/close`, { reason: 'supplier_selected' });
+    // C6: "supplier selected" comes only from a selection of an offer.
+    const direct = await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/close`, { reason: 'supplier_selected' });
+    assert.deepEqual([direct.status, direct.body.field, direct.body.reason], [400, 'reason', 'use_selection']);
+    const closed = await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/close`, { reason: 'not_needed' });
     assert.equal(closed.body.status, 'closed');
-    assert.equal(closed.body.closeReason, 'supplier_selected');
+    assert.equal(closed.body.closeReason, 'not_needed');
     assert.equal((await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/close`, { reason: 'other' })).status, 409);
     assert.equal((await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/cancel`)).status, 409);
     const revisedClosed = await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/revisions`, form());

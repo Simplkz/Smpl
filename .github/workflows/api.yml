@@ -102,6 +102,10 @@ jobs:
         env:
           SMPL_RFQ_COMPARISON_TEST_PORT: '3010'
         run: npm run test:rfq-comparison
+      - name: Check selection and the contact exchange (C6, synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_SELECTION_TEST_PORT: '3012'
+        run: npm run test:rfq-selection
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production
