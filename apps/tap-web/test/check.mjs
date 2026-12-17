@@ -10,6 +10,7 @@ import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts
 import { checkPhoto, containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
 import { catalog, catalogItemCount, findCatalogItem, findSection } from '../lib/catalog.ts';
+import { cities, citiesFor, defaultCity } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,6 +61,19 @@ for (const entry of catalog.flatMap((section) => [section, ...section.items])) {
     `${entry.code}: food, medicines and banned goods are not in the catalogue`);
 }
 for (const request of requests) assert.ok(findCatalogItem(request.category), `${request.id}: category ${request.category} is in the catalogue`);
+
+// Cities (TAP-023): the interface texts name no city; the city comes from the city choice, where only Aktobe is served.
+for (const lang of LANGS) {
+  for (const [key, text] of Object.entries(dictionaries[lang])) {
+    assert.doesNotMatch(text, /Актоб|Ақтөбе|Aktobe|Актюбинск/, `${lang}.${key}: the interface text names no city`);
+  }
+}
+assert.equal(new Set(cities.map((city) => city.code)).size, cities.length, 'city codes are unique');
+assert.ok(cities.length >= 20, 'the cities of republican significance and the regional centres');
+assert.deepEqual(cities.filter((city) => city.served).map((city) => city.code), ['aktobe'], 'only Aktobe is served during the pilot');
+assert.equal(defaultCity.code, 'aktobe');
+for (const city of cities) assert.ok(city.name.ru && city.name.kk && city.name.en && !cyrillic.test(city.name.en), `${city.code}: name in ru, kk and en`);
+assert.equal(citiesFor('kk')[0].code, 'aktobe', 'the served city is listed first');
 
 // 2. Arithmetic: whole tiyn, VAT only for payers, delivery added only when known.
 assert.equal(parseTenge('520'), 52000);

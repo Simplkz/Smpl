@@ -1,5 +1,5 @@
 // Public content of the mock-up: questions and answers, guides and category pages.
-// Our own texts for Aktobe; Kazakh is a draft for native review (GATE 0).
+// Our own texts; Kazakh is a draft for native review (GATE 0).
 import type { CategoryCode, Text } from './data.ts';
 
 export interface Faq { id: string; q: Text; a: Text }
@@ -18,9 +18,9 @@ export const faq: Faq[] = [
     id: 'who',
     q: { ru: 'Кто может участвовать?', kk: 'Кім қатыса алады?', en: 'Who can take part?' },
     a: {
-      ru: 'Компании и ИП Актюбинской области: покупатели, которым нужны товары для работы, и поставщики, которые эти товары продают. На время пилота участников подключает оператор.',
-      kk: 'Ақтөбе облысының компаниялары мен ЖК: жұмысқа тауар қажет сатып алушылар және осы тауарларды сататын жеткізушілер. Пилот кезінде қатысушыларды оператор қосады.',
-      en: 'Companies and sole proprietors of the Aktobe region: buyers who need goods for their work and suppliers who sell those goods. During the pilot the operator connects participants.',
+      ru: 'Компании и ИП из городов, где работает Offerme (список — в выборе города): покупатели, которым нужны товары для работы, и поставщики, которые эти товары продают. На время пилота участников подключает оператор.',
+      kk: 'Offerme жұмыс істейтін қалалардың компаниялары мен ЖК (тізімі — қала таңдауында): жұмысқа тауар қажет сатып алушылар және осы тауарларды сататын жеткізушілер. Пилот кезінде қатысушыларды оператор қосады.',
+      en: 'Companies and sole proprietors in the cities Offerme serves (see the city choice): buyers who need goods for their work and suppliers who sell those goods. During the pilot the operator connects participants.',
     },
   },
   {

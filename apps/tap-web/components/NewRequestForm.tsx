@@ -7,6 +7,7 @@ import { parseTenge } from '@/lib/compare.ts';
 import type { Lang } from '@/lib/data.ts';
 import { units } from '@/lib/data.ts';
 import { catalog } from '@/lib/catalog.ts';
+import { citiesFor, defaultCity, findCity } from '@/lib/cities.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
@@ -22,6 +23,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
   const id = useId();
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
+  const [city, setCity] = useState(defaultCity.code);
   const [items, setItems] = useState<ItemDraft[]>([emptyItem(1)]);
   const [neededBy, setNeededBy] = useState('');
   const [due, setDue] = useState('');
@@ -46,6 +48,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
     if (!title.trim()) found.title = 'errRequired';
     else if (containsContacts(title)) found.title = 'errContacts';
     if (!category) found.category = 'errRequired';
+    if (!findCity(city)?.served) found.city = 'errCityNotServed';
     for (const item of items) {
       if (!item.name.trim()) found[`name-${item.key}`] = 'errRequired';
       else if (containsContacts(item.name)) found[`name-${item.key}`] = 'errContacts';
@@ -110,9 +113,15 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
         </div>
         <div className="field">
           <label htmlFor={field('city')}>{t('fCity')}</label>
-          <select id={field('city')} defaultValue="aktobe" disabled>
-            <option value="aktobe">{({ ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' } as const)[lang]}</option>
+          <select id={field('city')} value={city} onChange={(event) => setCity(event.target.value)}
+            aria-invalid={invalid('city') ?? (findCity(city)?.served ? undefined : true)} aria-describedby={field('city') + '-hint'}>
+            {citiesFor(lang).map((option) => (
+              <option key={option.code} value={option.code}>{option.name[lang]}{option.served ? '' : ' — ' + t('citySoon')}</option>
+            ))}
           </select>
+          <span id={field('city') + '-hint'} className={findCity(city)?.served ? 'hint' : 'error'} aria-live="polite">
+            {findCity(city)?.served ? '' : t('cityNotServed', { city: findCity(city)?.name[lang] ?? '', served: defaultCity.name[lang] })}
+          </span>
         </div>
       </div>
 

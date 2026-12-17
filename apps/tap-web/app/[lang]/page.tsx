@@ -157,7 +157,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
 
       <section className="section reveal" aria-labelledby="categories-title">
         <div className="section-head">
-          <p className="kicker">03 · Aktobe</p>
+          <p className="kicker">03 · Catalog</p>
           <h2 id="categories-title">{t('catalogTitle')}</h2>
           <p>{t('catalogHomeLead')} {t('catalogStats', { sections: catalog.length, items: catalogItemCount })}</p>
         </div>
