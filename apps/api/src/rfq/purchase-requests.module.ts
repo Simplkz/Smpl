@@ -15,6 +15,8 @@ import { Database, DatabaseModule } from '../database';
 // (migration 049) check the company, the status transition, the fields and the contact filter; this layer maps
 // their errors to HTTP and reads the results back under row-level security.
 // C3: the supplier feed (a projection without the buyer) and operator invitations, also through database functions.
+// C4: supplier offers (migration 051): the database checks every line and computes the amounts; a supplier reads only
+// its own offers, the buyer reads the offers on its request without the supplier company.
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -24,14 +26,15 @@ function databaseError(error: unknown): never {
   const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
   const detail = typeof error === 'object' && error !== null && 'detail' in error ? error.detail : undefined;
   if (code === 'SM140') {
-    throw new BadRequestException({ message: 'Invalid field', field: message, ...(detail === 'contacts' ? { reason: 'contacts' } : {}), statusCode: 400 });
+    throw new BadRequestException({ message: 'Invalid field', field: message, ...(typeof detail === 'string' && detail ? { reason: detail } : {}), statusCode: 400 });
   }
   if (code === 'SM141') throw new ConflictException(message);
-  if (code === 'SM142') throw new NotFoundException('Request not found');
+  if (code === 'SM142') throw new NotFoundException(message === 'Offer not found' ? message : 'Request not found');
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
   if (code === 'SM145') throw new ConflictException('The company is not a supplier');
   if (code === 'SM146') throw new ConflictException('This company cannot be invited');
+  if (code === 'SM147') throw new ConflictException(message);
   throw error;
 }
 
@@ -145,6 +148,38 @@ export class PurchaseRequestsService {
     }
     return this.buyer(userId, companyId, async (client) => {
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_supplier_feed($1) AS items', [value]);
+      return { items };
+    });
+  }
+
+  // C4: offers. Each call is one transaction in the company context; the database decides everything.
+  offer(userId: string, companyId: string, request: string, action: 'get' | 'submit' | 'withdraw', input?: unknown) {
+    let form: string | undefined;
+    if (action === 'submit') {
+      if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an offer object');
+      const allowed = ['deliveryMode', 'deliveryCostMinor', 'leadDays', 'vatIncluded', 'validUntil', 'comment', 'items'];
+      const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
+      if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
+      form = JSON.stringify(input);
+    }
+    return this.buyer(userId, companyId, async (client) => {
+      const sql = action === 'submit' ? 'SELECT public.rfq_submit_offer($1, $2::jsonb) AS offer'
+        : action === 'withdraw' ? 'SELECT public.rfq_withdraw_offer($1) AS offer' : 'SELECT public.rfq_supplier_offer($1) AS offer';
+      const { rows: [{ offer }] } = await client.query(sql, action === 'submit' ? [request, form] : [request]);
+      return offer;
+    });
+  }
+
+  supplierOffers(userId: string, companyId: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_supplier_offers() AS items');
+      return { items };
+    });
+  }
+
+  buyerOffers(userId: string, companyId: string, request: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_buyer_offers($1) AS items', [request]);
       return { items };
     });
   }
@@ -264,6 +299,12 @@ class PurchaseRequestsController {
     return this.requests.get(request.auth.userId, companyId, id);
   }
 
+  @Get(':id/offers')
+  @Header('Cache-Control', 'no-store')
+  offers(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.buyerOffers(request.auth.userId, companyId, id);
+  }
+
   @Put(':id')
   @Header('Cache-Control', 'no-store')
   save(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
@@ -366,11 +407,45 @@ class SupplierFeedController {
   get(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
     return this.requests.feedItem(request.auth.userId, companyId, id);
   }
+
+  // C4: the supplier's own offer on a request from its feed.
+  @Get(':id/offer')
+  @Header('Cache-Control', 'no-store')
+  offer(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.offer(request.auth.userId, companyId, id, 'get');
+  }
+
+  @Put(':id/offer')
+  @Header('Cache-Control', 'no-store')
+  submit(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Body() input: unknown) {
+    return this.requests.offer(request.auth.userId, companyId, id, 'submit', input);
+  }
+
+  @Post(':id/offer/withdraw')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  withdraw(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.offer(request.auth.userId, companyId, id, 'withdraw');
+  }
+}
+
+// C4: all offers of a supplier company.
+@Controller('v1/companies/:companyId/offers')
+@UseGuards(AuthGuard)
+class SupplierOffersController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.requests.supplierOffers(request.auth.userId, companyId);
+  }
 }
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController],
+  controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController, SupplierOffersController],
   providers: [PurchaseRequestsService],
 })
 export class PurchaseRequestsModule {}
