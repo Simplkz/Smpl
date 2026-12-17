@@ -1,42 +1,77 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Icon } from '@/components/Icons.tsx';
+import { useEffect, useId, useState } from 'react';
+import { Icon, type IconName } from '@/components/Icons.tsx';
 
-// Dark is the default theme (the page is rendered with data-theme="dark"). The only thing the mock-ups keep
-// in the browser is this choice:
-// the key 'tap-theme' with the value 'light' or 'dark' (test/check.mjs allows nothing else).
+// Light is the default theme. The user picks another one in the profile settings (TAP-024): light, dark or
+// "as on this device". The only thing the mock-ups keep in the browser is this choice: the key 'tap-theme'
+// with the value 'light', 'dark' or 'system' (test/check.mjs allows nothing else).
+export type ThemeChoice = 'light' | 'dark' | 'system';
 const THEME_COLOR = { light: '#f4f7fb', dark: '#060a14' } as const;
+const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-// Runs in <head> before the page paints, so a light choice does not flash dark first.
+// Runs in <head> before the page paints, so a dark choice does not flash light first.
 export const themeInitScript =
-  "try{if(localStorage.getItem('tap-theme')==='light')delete document.documentElement.dataset.theme}catch(e){}";
+  "try{var v=localStorage.getItem('tap-theme');if(v==='dark'||(v==='system'&&matchMedia('" + DARK_QUERY + "').matches)){document.documentElement.dataset.theme='dark';document.addEventListener('DOMContentLoaded',function(){var m=document.querySelector('meta[name=\"theme-color\"]');if(m)m.setAttribute('content','" + THEME_COLOR.dark + "')})}}catch(e){}";
 
-function apply(theme: 'light' | 'dark') {
+const resolve = (choice: ThemeChoice) => (choice === 'system' ? (matchMedia(DARK_QUERY).matches ? 'dark' : 'light') : choice);
+
+function apply(choice: ThemeChoice) {
+  const theme = resolve(choice);
   if (theme === 'dark') document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme]);
 }
 
-export function ThemeToggle({ label }: { label: string }) {
-  const [dark, setDark] = useState(true);
+const isChoice = (value: string | null): value is ThemeChoice => value === 'light' || value === 'dark' || value === 'system';
+
+// Profile settings: three cards with a small preview of the page in that theme.
+export function ThemeSettings({ labels }: { labels: { title: string; hint: string; light: string; dark: string; system: string; saved: string } }) {
+  const id = useId();
+  const [choice, setChoice] = useState<ThemeChoice>('light');
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    const isDark = document.documentElement.dataset.theme === 'dark';
-    setDark(isDark);
-    apply(isDark ? 'dark' : 'light');
+    let stored: string | null = null;
+    try { stored = localStorage.getItem('tap-theme'); } catch { /* storage unavailable: light */ }
+    if (isChoice(stored)) setChoice(stored);
   }, []);
 
+  // "As on this device" follows the device when it switches between day and night.
+  useEffect(() => {
+    if (choice !== 'system') return;
+    const media = matchMedia(DARK_QUERY);
+    const follow = () => apply('system');
+    media.addEventListener('change', follow);
+    return () => media.removeEventListener('change', follow);
+  }, [choice]);
+
+  const pick = (next: ThemeChoice) => {
+    setChoice(next);
+    apply(next);
+    setSaved(true);
+    try { localStorage.setItem('tap-theme', next); } catch { /* private mode: the choice lasts for this page */ }
+  };
+
+  const options: ReadonlyArray<readonly [ThemeChoice, string, IconName]> = [
+    ['light', labels.light, 'sun'], ['dark', labels.dark, 'moon'], ['system', labels.system, 'monitor'],
+  ];
   return (
-    <button type="button" className="theme-toggle" aria-pressed={dark} aria-label={label} title={label}
-      onClick={() => {
-        const next = dark ? 'light' : 'dark';
-        setDark(!dark);
-        apply(next);
-        try { localStorage.setItem('tap-theme', next); } catch { /* private mode: the choice lasts for this page */ }
-      }}>
-      <Icon name="moon" className="icon i-moon" />
-      <Icon name="sun" className="icon i-sun" />
-    </button>
+    <fieldset className="theme-choice">
+      <legend>{labels.title}</legend>
+      <p className="hint" id={`${id}-hint`}>{labels.hint}</p>
+      <div className="theme-cards" role="radiogroup" aria-describedby={`${id}-hint`}>
+        {options.map(([value, label, icon]) => (
+          <label key={value} className={'theme-card' + (choice === value ? ' is-on' : '')}>
+            <input type="radio" name={`${id}-theme`} value={value} aria-label={label} checked={choice === value} onChange={() => pick(value)} />
+            <span className={`theme-preview preview-${value}`} aria-hidden="true">
+              <i /><b /><b /><em />
+            </span>
+            <span className="theme-label"><Icon name={icon} />{label}</span>
+          </label>
+        ))}
+      </div>
+      <p className="theme-saved small" role="status">{saved ? labels.saved : ''}</p>
+    </fieldset>
   );
 }

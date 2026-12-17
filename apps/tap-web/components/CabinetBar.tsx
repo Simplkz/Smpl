@@ -23,6 +23,7 @@ export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'suppli
       <span className="cabinet-actions">
         <Bell lang={lang} role={role} />
 
+        <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a>
         <a className="btn btn-ghost btn-sm" href={href(lang, other)}>{t('switchCabinet')}</a>
         <a className="btn btn-ghost btn-sm" href={href(lang, 'login') + '?role=' + role}><Icon name="back" />{t('logout')}</a>
       </span>
