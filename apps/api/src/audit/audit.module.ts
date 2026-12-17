@@ -22,6 +22,10 @@ const actions = {
   mfa_verify: 'Проверка второго фактора', moderation_queue: 'Просмотр очереди',
   company_decision: 'Решение по заявке', company_approve: 'Одобрение компании', company_reject: 'Отклонение компании',
   subscription_payment: 'Сверка оплаты подписки',
+  request_queue: 'Очередь заявок', request_approve: 'Одобрение заявки', request_reject: 'Отклонение заявки',
+  request_open_list: 'Открытые заявки', request_candidates: 'Подбор поставщиков', request_invite: 'Приглашение поставщика',
+  report_queue: 'Очередь жалоб', report_decision: 'Решение по жалобе', company_block: 'Блокировка компании',
+  company_unblock: 'Снятие блокировки', offer_view: 'Просмотр предложения по жалобе', metrics_view: 'Счётчики ликвидности',
 };
 const outcomes = { succeeded: 'Выполнено', unchanged: 'Без изменений', denied: 'Отказано', failed: 'Ошибка' };
 const script = readFileSync(join(__dirname, '../../../web/audit-viewer.js'), 'utf8');

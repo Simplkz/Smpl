@@ -106,6 +106,10 @@ jobs:
         env:
           SMPL_RFQ_SELECTION_TEST_PORT: '3012'
         run: npm run test:rfq-selection
+      - name: Check reports, blocks, offer access and liquidity counters (C7, synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_TRUST_TEST_PORT: '3013'
+        run: npm run test:rfq-trust
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production

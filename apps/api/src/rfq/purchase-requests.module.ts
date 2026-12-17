@@ -19,6 +19,7 @@ import { Database, DatabaseModule } from '../database';
 // its own offers, the buyer reads the offers on its request without the supplier company.
 // C5: the buyer's comparison table (migration 052): marks only, the system never picks a winner.
 // C6: company contacts, the buyer's selection and the contact exchange after it (migration 053).
+// C7: reports, company blocks, offer access by report with a reason, liquidity counters (migration 054).
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -32,7 +33,7 @@ function databaseError(error: unknown): never {
   }
   if (code === 'SM141') throw new ConflictException(message);
   if (code === 'SM142') {
-    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found'].includes(message) ? message : 'Request not found');
+    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found'].includes(message) ? message : 'Request not found');
   }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
@@ -40,6 +41,7 @@ function databaseError(error: unknown): never {
   if (code === 'SM146') throw new ConflictException('This company cannot be invited');
   if (code === 'SM147') throw new ConflictException(message);
   if (code === 'SM148') throw new ForbiddenException(message);
+  if (code === 'SM149') throw new ForbiddenException(message);
   throw error;
 }
 
@@ -210,6 +212,82 @@ export class PurchaseRequestsService {
       const params = side === 'select' ? [request, argument, consent === true] : side === 'outcome' ? [request, argument] : [request];
       const { rows: [{ selection }] } = await client.query(sql, params);
       return selection;
+    });
+  }
+
+  // C7: a company files and reads its reports.
+  reports(userId: string, companyId: string, input?: unknown) {
+    let form: string | undefined;
+    if (input !== undefined) {
+      if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected a report object');
+      const unknown = Object.keys(input).filter((key) => !['offerId', 'requestId', 'category', 'details'].includes(key));
+      if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
+      form = JSON.stringify(input);
+    }
+    return this.buyer(userId, companyId, async (client) => {
+      if (form === undefined) {
+        const { rows: [{ items }] } = await client.query('SELECT public.rfq_company_reports() AS items');
+        return { items };
+      }
+      const { rows: [{ report }] } = await client.query('SELECT public.rfq_file_report($1::jsonb) AS report', [form]);
+      return report;
+    });
+  }
+
+  // C7: moderator actions. Each is audited.
+  reportQueue(auth: AuthSession, status: string | undefined) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_report_queue($1) AS items', [status ?? 'open']);
+      await recordModeratorAudit(client, 'report_queue', 'succeeded', null);
+      return { items };
+    });
+  }
+
+  decideReport(auth: AuthSession, id: string, input: Record<string, unknown>) {
+    const flag = (key: string) => {
+      const value = input[key];
+      if (value !== undefined && typeof value !== 'boolean') throw new BadRequestException({ message: 'Invalid field', field: key, statusCode: 400 });
+      return value === true;
+    };
+    const decision = typeof input.decision === 'string' ? input.decision : null;
+    const reason = typeof input.reason === 'string' ? input.reason : null;
+    const block = flag('blockCompany');
+    const hide = flag('hideOffer');
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query<{ result: { subjectCompanyId: string; companyBlocked: string | null } }>(
+        'SELECT public.rfq_decide_report($1, $2, $3, $4, $5) AS result', [id, decision, reason, block, hide]);
+      await recordModeratorAudit(client, 'report_decision', 'succeeded', id);
+      if (result.companyBlocked) {
+        await recordModeratorAudit(client, 'company_block', result.companyBlocked === 'blocked' ? 'succeeded' : 'unchanged', result.subjectCompanyId);
+      }
+      return result;
+    });
+  }
+
+  block(auth: AuthSession, companyId: string, reason: unknown, lift: boolean) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query<{ result: string }>(
+        lift ? 'SELECT public.rfq_unblock_company($1, $2) AS result' : 'SELECT public.rfq_block_company($1, $2) AS result',
+        [companyId, typeof reason === 'string' ? reason : null]);
+      await recordModeratorAudit(client, lift ? 'company_unblock' : 'company_block', result === 'already' ? 'unchanged' : 'succeeded', companyId);
+      return { companyId, result };
+    });
+  }
+
+  offerAccess(auth: AuthSession, offerId: string, reportId: string, reason: unknown) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ offer }] } = await client.query('SELECT public.rfq_moderator_offer($1, $2, $3) AS offer',
+        [offerId, reportId, typeof reason === 'string' ? reason : null]);
+      await recordModeratorAudit(client, 'offer_view', 'succeeded', offerId);
+      return offer;
+    });
+  }
+
+  metrics(auth: AuthSession) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ metrics }] } = await client.query('SELECT public.rfq_liquidity_metrics() AS metrics');
+      await recordModeratorAudit(client, 'metrics_view', 'succeeded', null);
+      return metrics;
     });
   }
 
@@ -536,6 +614,77 @@ class CompanyContactController {
   }
 }
 
+// C7: reports filed by a company. The target is an offer on its own request or a request it can see or answered.
+@Controller('v1/companies/:companyId/reports')
+@UseGuards(AuthGuard)
+class CompanyReportsController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store, private')
+  list(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.requests.reports(request.auth.userId, companyId);
+  }
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  file(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    return this.requests.reports(request.auth.userId, companyId, input ?? null);
+  }
+}
+
+// C7: the admin and trust tools of a moderator with an active second factor.
+@Controller('v1/moderation')
+@UseGuards(AuthGuard)
+class TrustModerationController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get('reports')
+  @Header('Cache-Control', 'no-store, private')
+  reports(@Req() request: AuthenticatedRequest, @Query('status') status?: string) {
+    return this.requests.reportQueue(request.auth, status);
+  }
+
+  @Post('reports/:id/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  decide(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    return this.requests.decideReport(request.auth, id, typeof input === 'object' && input !== null ? input as Record<string, unknown> : {});
+  }
+
+  @Post('companies/:id/block')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  block(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    return this.requests.block(request.auth, id, (input as Record<string, unknown> | null)?.reason, false);
+  }
+
+  @Post('companies/:id/unblock')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  unblock(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    return this.requests.block(request.auth, id, (input as Record<string, unknown> | null)?.reason, true);
+  }
+
+  // An offer is read only for an open report about it, with a reason (POST: the reason is not put in a URL).
+  @Post('offers/:id/access')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  offer(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    const body = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
+    if (typeof body.reportId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.reportId)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'reportId', statusCode: 400 });
+    }
+    return this.requests.offerAccess(request.auth, id, body.reportId.toLowerCase(), body.reason);
+  }
+
+  @Get('metrics')
+  @Header('Cache-Control', 'no-store, private')
+  metrics(@Req() request: AuthenticatedRequest) {
+    return this.requests.metrics(request.auth);
+  }
+}
+
 // C4: all offers of a supplier company.
 @Controller('v1/companies/:companyId/offers')
 @UseGuards(AuthGuard)
@@ -552,7 +701,7 @@ class SupplierOffersController {
 @Module({
   imports: [AuthModule, DatabaseModule],
   controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController, SupplierOffersController,
-    CompanyContactController],
+    CompanyContactController, CompanyReportsController, TrustModerationController],
   providers: [PurchaseRequestsService],
 })
 export class PurchaseRequestsModule {}

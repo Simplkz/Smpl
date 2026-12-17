@@ -251,7 +251,7 @@ REST `/v1/...`. Ошибки — единым JSON `{code, message}`. Пагин
 | Contacts | `POST /v1/requests/:id/contact-disclosures`, `DELETE …/:id`, `GET …/:id/contacts` (с записью в журнал) |
 | Outcomes | `PUT /v1/requests/:id/outcome` |
 | Notifications | Существующие 5 маршрутов переводятся на `rfq_notifications` |
-| Moderation / Admin | Сделано в C2: `GET /v1/moderation/requests`, `POST …/:id/decision` (`approve`/`reject` с причиной). C3: `GET /v1/moderation/requests?status=open`, `GET …/:id/suppliers`, `POST …/:id/invitations`. Дальше: `POST /v1/moderation/requests/:id/invitations`, `POST /v1/moderation/companies/:id/block`, `GET/POST /v1/abuse-reports` |
+| Moderation / Admin | Сделано в C2: `GET /v1/moderation/requests`, `POST …/:id/decision` (`approve`/`reject` с причиной). C3: `GET /v1/moderation/requests?status=open`, `GET …/:id/suppliers`, `POST …/:id/invitations`. C7: `GET /v1/moderation/reports?status=`, `POST /v1/moderation/reports/:id/decision {decision, reason, blockCompany?, hideOffer?}`, `POST /v1/moderation/companies/:id/block|unblock {reason}`, `POST /v1/moderation/offers/:id/access {reportId, reason}` (КП только по открытой жалобе на него, журнал `offer_access_log`), `GET /v1/moderation/metrics`. Компании: `GET/POST /v1/companies/:companyId/reports` |
 | Analytics | `GET /v1/admin/kpi` — только агрегаты |
 
 Лимиты частоты действуют на публикацию заявок, отправку КП, раскрытие контактов и гостевую форму. Реализация — по образцу `auth_rate_limits`.
