@@ -1,6 +1,7 @@
 import type { DemoRequest, Lang } from '@/lib/data.ts';
 import { units } from '@/lib/data.ts';
 import { formatDate, formatMoney, formatQty, translator } from '@/lib/i18n.ts';
+import { isService } from '@/lib/catalog.ts';
 import { categoryName } from '@/components/Badges.tsx';
 import { PhotoStrip } from '@/components/PhotoPicker.tsx';
 
@@ -8,6 +9,7 @@ import { PhotoStrip } from '@/components/PhotoPicker.tsx';
 export function RequestFacts({ lang, request, forSupplier }: { lang: Lang; request: DemoRequest; forSupplier: boolean }) {
   const t = translator(lang);
   const unit = (code: string) => units.find((item) => item.code === code)?.name[lang] ?? code;
+  const service = isService(request.category);
   const showBudget = request.budgetMinor !== null && (!forSupplier || request.budgetVisible);
   return (
     <section className="card" aria-labelledby={`facts-${request.id}`}>
@@ -19,7 +21,7 @@ export function RequestFacts({ lang, request, forSupplier }: { lang: Lang; reque
         <dt>{t('published')}</dt><dd>{formatDate(lang, request.publishedAt, true)}</dd>
         <dt>{t('dueAt')}</dt><dd>{formatDate(lang, request.offersDueAt, true)}</dd>
         <dt>{t('neededBy')}</dt><dd>{formatDate(lang, request.neededBy)}</dd>
-        <dt>{t('fDelivery')}</dt><dd>{t(`delivery_${request.deliveryWanted}`)}</dd>
+        <dt>{service ? t('fPlace') : t('fDelivery')}</dt><dd>{t(`${service ? 'place' : 'delivery'}_${request.deliveryWanted}`)}</dd>
         <dt>{t('vatNeeded')}</dt><dd>{request.vatInvoiceNeeded ? t('yes') : t('no')}</dd>
         {showBudget && (
           <>
@@ -29,7 +31,7 @@ export function RequestFacts({ lang, request, forSupplier }: { lang: Lang; reque
           </>
         )}
       </dl>
-      <h3 style={{ marginTop: 16 }}>{t('fItems')}</h3>
+      <h3 style={{ marginTop: 16 }}>{service ? t('fWorks') : t('fItems')}</h3>
       <ol>
         {request.items.map((item) => (
           <li key={item.id}>

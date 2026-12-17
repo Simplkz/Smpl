@@ -3,7 +3,7 @@
 // Money is in whole tiyn (1 ₸ = 100 tiyn). Plain TypeScript without runtime features,
 // so `node test/check.mjs` can import it directly.
 
-export type Unit = 'pcs' | 'm' | 'kg' | 'pack';
+export type Unit = 'pcs' | 'm' | 'kg' | 'pack' | 'job' | 'hour' | 'm2';
 export type VatStatus = 'payer' | 'non_payer';
 export type DeliveryMode = 'to_buyer' | 'pickup';
 

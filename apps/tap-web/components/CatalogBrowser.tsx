@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { Lang } from '@/lib/data.ts';
 import { requests } from '@/lib/data.ts';
-import { catalog, findSection } from '@/lib/catalog.ts';
+import { catalog, catalogOf, findSection } from '@/lib/catalog.ts';
+import type { CatalogKind } from '@/lib/catalog.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { Icon, type IconName } from '@/components/Icons.tsx';
 
@@ -12,6 +13,7 @@ import { Icon, type IconName } from '@/components/Icons.tsx';
 // on the right. On phones the list and the categories take turns, with a way back to the list.
 // Only counts of open requests are public; a category opens the supplier feed filtered by it.
 // Every panel is in the page (the inactive ones hidden), so the catalogue also works without scripts.
+// Goods and services (TAP-025) are two lists of sections behind a "Goods / Services" switch above the list.
 export function CatalogBrowser({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const id = useId();
@@ -19,6 +21,13 @@ export function CatalogBrowser({ lang }: { lang: Lang }) {
   const [active, setActive] = useState(catalog[0].code);
   const [showPanel, setShowPanel] = useState(false); // phones: list or categories
   const [query, setQuery] = useState('');
+  const kind: CatalogKind = findSection(active)?.kind ?? 'goods';
+  const visible = catalogOf(kind); // the sections of the chosen kind, in catalogue order
+  const switchKind = (next: CatalogKind) => {
+    if (next === kind) return;
+    setActive(catalogOf(next)[0].code);
+    setShowPanel(false);
+  };
 
   const open = new Map<string, number>();
   for (const request of requests) {
@@ -75,13 +84,14 @@ export function CatalogBrowser({ lang }: { lang: Lang }) {
     if (focus) tabs.current[catalog.findIndex((section) => section.code === code)]?.focus();
   };
 
-  // Vertical tabs: arrows move between sections, Home and End jump to the ends.
-  const onKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const last = catalog.length - 1;
+  // Vertical tabs: arrows move between the sections of the chosen kind, Home and End jump to the ends.
+  const onKey = (event: KeyboardEvent<HTMLButtonElement>, code: string) => {
+    const index = visible.findIndex((section) => section.code === code);
+    const last = visible.length - 1;
     const next = { ArrowDown: index === last ? 0 : index + 1, ArrowUp: index === 0 ? last : index - 1, Home: 0, End: last }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    choose(catalog[next].code, true);
+    choose(visible[next].code, true);
   };
 
   const word = query.trim().toLowerCase();
@@ -91,12 +101,12 @@ export function CatalogBrowser({ lang }: { lang: Lang }) {
       .map((item) => ({ section, item })))
     : [];
 
-  const tile = (code: string, name: string, extra?: string) => {
+  const tile = (code: string, name: string, extra?: string, service = false) => {
     const n = open.get(code) ?? 0;
     return (
       <a className={'cat-tile' + (n ? ' has-open' : '')} href={feed('cat=' + code)}>
         <span className="cat-tile-name">{name}</span>
-        {extra && <span className="cat-tile-extra">{extra}</span>}
+        {extra && <span className="cat-tile-extra">{service && <span className="kind-tag">{t('tagService')}</span>}{extra}</span>}
         <span className="cat-tile-foot">
           {n ? <span className="cat-count">{n}<span className="visually-hidden"> {t('actOpen')}</span></span> : <span className="cat-none">{t('catNoRequests')}</span>}
           <Icon name="arrow" />
@@ -123,23 +133,32 @@ export function CatalogBrowser({ lang }: { lang: Lang }) {
             <p className="callout"><Icon name="info" />{t('catalogEmpty')} <a href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a></p>
           ) : (
             <ul className="cat-tiles">
-              {results.map(({ section, item }) => <li key={item.code}>{tile(item.code, item.name[lang], section.name[lang])}</li>)}
+              {results.map(({ section, item }) => <li key={item.code}>{tile(item.code, item.name[lang], section.name[lang], section.kind === 'services')}</li>)}
             </ul>
           )}
         </section>
       ) : (
         <div className={'catalog-shell' + (showPanel ? ' show-panel' : '')}>
           <div className="catalog-nav">
-            <p className="catalog-nav-title" id={`${id}-sections`}>{t('catAllSections')} · {catalog.length}</p>
+            <div className="kind-switch" role="group" aria-label={t('kindLabel')}>
+              {(['goods', 'services'] as const).map((option) => (
+                <button key={option} type="button" aria-pressed={kind === option} onClick={() => switchKind(option)}>
+                  <Icon name={option === 'goods' ? 'box' : 'wrench'} />
+                  {option === 'goods' ? t('kindGoods') : t('kindServices')}
+                  <span className="kind-n">{catalogOf(option).length}</span>
+                </button>
+              ))}
+            </div>
+            <p className="catalog-nav-title" id={`${id}-sections`}>{t('catAllSections')} · {visible.length}</p>
             <div role="tablist" aria-orientation="vertical" aria-labelledby={`${id}-sections`}>
               {catalog.map((section, index) => {
                 const n = sectionOpen(section.code);
                 const selected = section.code === active;
                 return (
                   <button key={section.code} type="button" role="tab" id={`${id}-tab-${section.code}`} aria-selected={selected}
-                    aria-controls={`${id}-panel-${section.code}`} tabIndex={selected ? 0 : -1}
+                    aria-controls={`${id}-panel-${section.code}`} tabIndex={selected ? 0 : -1} hidden={section.kind !== kind}
                     ref={(el) => { tabs.current[index] = el; }}
-                    onClick={() => choose(section.code)} onKeyDown={(event) => onKey(event, index)}>
+                    onClick={() => choose(section.code)} onKeyDown={(event) => onKey(event, section.code)}>
                     <span className="cat-ico"><Icon name={section.icon as IconName} /></span>
                     <span className="cat-tab-name">{section.name[lang]}</span>
                     {n > 0 && <span className="cat-count">{n}</span>}

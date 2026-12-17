@@ -795,6 +795,8 @@ a.photo-thumb:hover { border-color: var(--brand); box-shadow: 0 0 0 3px var(--br
 .analog-offered > span:first-child { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .analog-offered .icon { width: 16px; height: 16px; color: var(--warn-ink); }
 /* Home page: catalogue sections as chips. */
+.chip-group-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-family: var(--font-mono); }
+.chip-group-title .icon { width: 16px; height: 16px; color: var(--brand); }
 .chip-cloud { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-cloud a { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-strong);
   background: var(--glass); color: var(--ink); text-decoration: none; font-weight: 600; font-size: .92rem; transition: border-color .2s, background .2s, transform .2s var(--ease); }
@@ -814,6 +816,17 @@ a.photo-thumb:hover { border-color: var(--brand); box-shadow: 0 0 0 3px var(--br
 @media (min-width: 900px) {
   .catalog-nav { position: sticky; top: 92px; max-height: calc(100vh - 112px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 }
+/* Goods / services switch (TAP-025): two halves of a pill, the chosen one filled with the brand gradient. */
+.kind-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 2px 0 10px; border-radius: 14px; background: rgb(var(--tint) / .06); border: 1px solid var(--line); }
+.kind-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+.kind-switch button .icon { width: 17px; height: 17px; }
+.kind-switch button:hover { color: var(--ink); background: rgb(var(--tint) / .05); }
+.kind-switch button[aria-pressed="true"] { background: var(--neon); color: #05131c; box-shadow: 0 6px 16px rgb(45 226 208 / .25); }
+.kind-n { font-family: var(--font-mono); font-size: .72rem; font-weight: 800; padding: 1px 6px; border-radius: 99px; background: rgb(var(--tint) / .08); }
+.kind-switch button[aria-pressed="true"] .kind-n { background: rgb(255 255 255 / .45); }
+.kind-tag { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 99px; font-size: .72rem; font-weight: 700; color: var(--accent); background: rgb(var(--tint) / .06); border: 1px solid var(--line); }
+.catalog-nav [role="tab"][hidden] { display: none; }
 .catalog-nav-title { margin: 6px 10px 8px; font-size: .74rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-family: var(--font-mono); }
 .catalog-nav [role="tab"] { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 7px 10px; border: 0; border-radius: 12px;
   background: transparent; color: var(--ink-2); font: inherit; font-size: .93rem; font-weight: 600; line-height: 1.25; text-align: left; cursor: pointer; transition: background .2s, color .2s; }

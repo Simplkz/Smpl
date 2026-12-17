@@ -20,7 +20,15 @@ export const units: Array<{ code: Unit; name: Text }> = [
   { code: 'm', name: { ru: 'м', kk: 'м', en: 'm' } },
   { code: 'kg', name: { ru: 'кг', kk: 'кг', en: 'kg' } },
   { code: 'pack', name: { ru: 'уп', kk: 'қаптама', en: 'pack' } },
+  // Services (TAP-025): a whole job, hours of work, square metres.
+  { code: 'job', name: { ru: 'услуга', kk: 'қызмет', en: 'job' } },
+  { code: 'hour', name: { ru: 'ч', kk: 'сағ', en: 'h' } },
+  { code: 'm2', name: { ru: 'м²', kk: 'м²', en: 'm²' } },
 ];
+// Units offered in the request form: goods are counted in pieces, metres, kilograms and packs; services by the job,
+// by the hour or by area.
+export const goodsUnits: Unit[] = ['pcs', 'm', 'kg', 'pack'];
+export const serviceUnits: Unit[] = ['job', 'hour', 'm2', 'm', 'pcs'];
 
 export interface DemoRequest {
   id: string;
@@ -333,6 +341,91 @@ export const requests: DemoRequest[] = [
         id: 'i1', name: 'laptop', qty: 5, unit: 'pcs', analogsAllowed: true,
         title: { ru: 'Ноутбук 15,6", 16 ГБ, SSD 512 ГБ', kk: 'Ноутбук 15,6", 16 ГБ, SSD 512 ГБ', en: 'Laptop 15.6", 16 GB, 512 GB SSD' },
         specs: { ru: 'Процессор не старше 2024 года', kk: 'Процессор 2024 жылдан ескі емес', en: 'Processor from 2024 or newer' },
+      },
+    ],
+    mine: false,
+  },
+  // Service requests (TAP-025): the buyer orders work, a supplier carries it out.
+  {
+    id: 'r209',
+    publicNo: 'OFM-2026-000113',
+    title: { ru: 'Регулярная уборка офиса 450 м²', kk: '450 м² кеңсені тұрақты жинау', en: 'Regular cleaning of a 450 m² office' },
+    category: 'svc_office_cleaning',
+    city: aktobe,
+    status: 'open',
+    publishedAt: '2026-12-16T05:00:00Z',
+    offersDueAt: '2026-12-22T12:00:00Z',
+    neededBy: '2027-01-05',
+    budgetMinor: null,
+    budgetVisible: false,
+    deliveryWanted: 'to_buyer',
+    vatInvoiceNeeded: true,
+    note: {
+      ru: 'Договор на три месяца с возможностью продления. Моющие средства — исполнителя.',
+      kk: 'Ұзарту мүмкіндігімен үш айлық шарт. Жуу құралдары — орындаушыдан.',
+      en: 'A three-month contract that can be extended. The provider brings the cleaning products.',
+    },
+    items: [
+      {
+        id: 'i1', name: 'cleaning', qty: 450, unit: 'm2', analogsAllowed: false,
+        title: { ru: 'Влажная уборка офиса и санузлов', kk: 'Кеңсе мен санитарлық тораптарды ылғалды жинау', en: 'Wet cleaning of the office and washrooms' },
+        specs: { ru: 'Два раза в неделю, после 19:00, январь–март', kk: 'Аптасына екі рет, 19:00-ден кейін, қаңтар–наурыз', en: 'Twice a week after 7 pm, January to March' },
+      },
+    ],
+    mine: false,
+  },
+  {
+    id: 'r210',
+    publicNo: 'OFM-2026-000114',
+    title: { ru: 'Перевозка станка по области', kk: 'Станокты облыс бойынша тасымалдау', en: 'Moving a machine tool within the region' },
+    category: 'svc_freight',
+    city: aktobe,
+    status: 'open',
+    publishedAt: '2026-12-16T08:30:00Z',
+    offersDueAt: '2026-12-20T12:00:00Z',
+    neededBy: '2026-12-27',
+    budgetMinor: 35_000_000,
+    budgetVisible: true,
+    deliveryWanted: 'to_buyer',
+    vatInvoiceNeeded: false,
+    note: {
+      ru: 'Погрузка краном на нашей площадке, разгрузка — силами исполнителя.',
+      kk: 'Біздің алаңда кранмен тиеу, түсіру — орындаушының күшімен.',
+      en: 'Loading by crane at our site; the provider unloads.',
+    },
+    items: [
+      {
+        id: 'i1', name: 'transport', qty: 1, unit: 'job', analogsAllowed: false,
+        title: { ru: 'Перевозка токарного станка массой 6 т', kk: 'Салмағы 6 т токарлық станокты тасымалдау', en: 'Transport of a 6-tonne lathe' },
+        specs: { ru: 'Около 120 км, нужен трал или манипулятор', kk: 'Шамамен 120 км, трал немесе манипулятор қажет', en: 'About 120 km; a low-loader or crane truck is needed' },
+      },
+    ],
+    mine: false,
+  },
+  {
+    id: 'r211',
+    publicNo: 'OFM-2026-000115',
+    title: { ru: 'Техобслуживание двух погрузчиков', kk: 'Екі тиегішке техникалық қызмет көрсету', en: 'Servicing two forklifts' },
+    category: 'svc_vehicle_service',
+    city: aktobe,
+    status: 'open',
+    publishedAt: '2026-12-17T04:15:00Z',
+    offersDueAt: '2026-12-23T12:00:00Z',
+    neededBy: '2026-12-30',
+    budgetMinor: null,
+    budgetVisible: false,
+    deliveryWanted: 'pickup',
+    vatInvoiceNeeded: true,
+    note: {
+      ru: 'Можем пригнать технику в сервис исполнителя в черте города.',
+      kk: 'Техниканы қала ішіндегі орындаушының сервисіне әкеле аламыз.',
+      en: 'We can bring the forklifts to a workshop within the city.',
+    },
+    items: [
+      {
+        id: 'i1', name: 'service', qty: 2, unit: 'job', analogsAllowed: false,
+        title: { ru: 'Плановое ТО дизельного погрузчика 3 т', kk: '3 т дизельді тиегішке жоспарлы техникалық қызмет көрсету', en: 'Scheduled service of a 3-tonne diesel forklift' },
+        specs: { ru: 'Замена масел и фильтров, диагностика гидравлики', kk: 'Майлар мен сүзгілерді ауыстыру, гидравликаны диагностикалау', en: 'Oil and filter change, hydraulics check' },
       },
     ],
     mine: false,
