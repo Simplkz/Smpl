@@ -1,10 +1,11 @@
 import type { CSSProperties } from 'react';
 import type { Lang } from '@/lib/data.ts';
-import { categories, offers, requests } from '@/lib/data.ts';
-import { categoryPages, faq, guides } from '@/lib/content.ts';
+import { offers, requests } from '@/lib/data.ts';
+import { faq, guides } from '@/lib/content.ts';
+import { catalog, catalogItemCount } from '@/lib/catalog.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
-import { categoryIcon, Icon, type IconName } from '@/components/Icons.tsx';
+import { Icon, type IconName } from '@/components/Icons.tsx';
 import { AppInstall } from '@/components/Pwa.tsx';
 import { LogoGlyph } from '@/components/Logo.tsx';
 
@@ -15,7 +16,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
   const activity: ReadonlyArray<readonly [number, string, IconName]> = [
     [requests.filter((request) => request.status === 'open').length, t('actOpen'), 'file'],
     [offers.length, t('actOffers'), 'inbox'],
-    [categories.length, t('actCategories'), 'grid'],
+    [catalog.length, t('actCategories'), 'grid'],
   ];
   const values: ReadonlyArray<readonly [string, string, IconName]> = [
     [t('valBuyerTitle'), t('valBuyerText'), 'search'],
@@ -104,7 +105,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
             <div className="phone phone-front">
               <div className="phone-screen">
                 <span className="island" />
-                <div className="ps-head"><i>T</i>{t('appScreenTitle')}</div>
+                <div className="ps-head"><i><LogoGlyph /></i>{t('appScreenTitle')}</div>
                 <div className="ps-card">
                   <b>{t('heroCardTitle')}</b>
                   <div className="ps-offer"><span className="ps-av" /><span className="ps-bar" /><span className="ps-tag">{t('heroBest')}</span></div>
@@ -157,18 +158,17 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
       <section className="section reveal" aria-labelledby="categories-title">
         <div className="section-head">
           <p className="kicker">03 · Aktobe</p>
-          <h2 id="categories-title">{t('categoriesTitle')}</h2>
+          <h2 id="categories-title">{t('catalogTitle')}</h2>
+          <p>{t('catalogHomeLead')} {t('catalogStats', { sections: catalog.length, items: catalogItemCount })}</p>
         </div>
-        <ul className="value-grid">
-          {categoryPages.map((page) => (
-            <li key={page.code} className="card-link">
-              <span className="stat-icon"><Icon name={categoryIcon[page.code] ?? 'tag'} /></span>
-              <h3><a href={href(lang, `categories/${page.code}`)}>{categories.find((c) => c.code === page.code)?.name[lang]}</a></h3>
-              <p>{page.intro[lang]}</p>
-              <span className="more" aria-hidden="true">{t('guideRead')} <Icon name="arrow" /></span>
+        <ul className="chip-cloud">
+          {catalog.map((section) => (
+            <li key={section.code}>
+              <a href={href(lang, 'catalog') + '#' + section.code}><Icon name={section.icon as IconName} />{section.name[lang]}</a>
             </li>
           ))}
         </ul>
+        <p className="actions"><a className="btn btn-secondary" href={href(lang, 'catalog')}>{t('catalogOpen')} <Icon name="arrow" /></a></p>
       </section>
 
       <section className="section reveal" aria-labelledby="faq">

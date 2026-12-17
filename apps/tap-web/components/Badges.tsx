@@ -1,5 +1,5 @@
 import type { Lang, RequestStatus } from '@/lib/data.ts';
-import { categories } from '@/lib/data.ts';
+import { catalogName } from '@/lib/catalog.ts';
 import { translator } from '@/lib/i18n.ts';
 
 export function StatusBadge({ lang, status }: { lang: Lang; status: RequestStatus }) {
@@ -8,5 +8,5 @@ export function StatusBadge({ lang, status }: { lang: Lang; status: RequestStatu
 }
 
 export function categoryName(lang: Lang, code: string) {
-  return categories.find((category) => category.code === code)?.name[lang] ?? code;
+  return catalogName(code)?.[lang] ?? code;
 }

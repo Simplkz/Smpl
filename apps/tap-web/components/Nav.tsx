@@ -6,15 +6,15 @@ import { langs, type Lang } from '@/lib/data.ts';
 import { href } from '@/lib/i18n.ts';
 import { Icon } from '@/components/Icons.tsx';
 
-// On narrow screens the links fold into a panel behind a menu button; from 820 px they sit in the header.
+// On narrow screens the links fold into a panel behind a menu button; from 1200 px they sit in the header (six links in Kazakh need about 1160 px).
 export function Nav({ lang, labels }: {
-  lang: Lang; labels: { home: string; buyer: string; supplier: string; guides: string; open: string; close: string; login: string };
+  lang: Lang; labels: { home: string; catalog: string; buyer: string; supplier: string; guides: string; open: string; close: string; login: string };
 }) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
   const id = useId();
   const [open, setOpen] = useState(false);
-  const items = [['', labels.home], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
+  const items = [['', labels.home], ['catalog', labels.catalog], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
 
   useEffect(() => {
     if (!open) return;
@@ -39,7 +39,7 @@ export function Nav({ lang, labels }: {
         {items.map(([key, label]) => (
           <a key={key} href={href(lang, key)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
         ))}
-        {/* In the header from 820 px; inside the menu panel below that. */}
+        {/* In the header from 1200 px; inside the menu panel below that. */}
         {section !== 'buyer' && section !== 'supplier' &&
           <a className="nav-login" href={href(lang, 'login')} aria-current={section === 'login' ? 'page' : undefined}>{labels.login}</a>}
       </nav>

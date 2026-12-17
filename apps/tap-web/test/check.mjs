@@ -9,6 +9,7 @@ import { offers, offersFor, requests, findRequest, demoSupplierOfferIds } from '
 import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts';
 import { checkPhoto, containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
+import { catalog, catalogItemCount, findCatalogItem, findSection } from '../lib/catalog.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,6 +46,20 @@ for (const text of contentTexts) {
   assert.equal(LANGS.some((lang) => containsContacts(text[lang])), false, 'No contacts in public texts: ' + text.ru);
 }
 assert.deepEqual(categoryPages.map((page) => page.code).sort(), ['electrical', 'fasteners', 'tools'], 'A page per pilot category');
+
+// Catalogue (TAP-022): unique codes, three languages, no food, medicines or banned goods; every request in a category.
+const catalogCodes = catalog.flatMap((section) => [section.code, ...section.items.map((item) => item.code)]);
+assert.equal(new Set(catalogCodes).size, catalogCodes.length, 'catalogue codes are unique');
+assert.equal(catalogItemCount, catalog.reduce((sum, section) => sum + section.items.length, 0));
+assert.ok(catalog.length >= 20 && catalogItemCount >= 120, 'the catalogue covers all non-food goods');
+for (const page of categoryPages) assert.ok(findSection(page.code), `pilot page ${page.code} has a catalogue section`);
+for (const entry of catalog.flatMap((section) => [section, ...section.items])) {
+  assert.ok(entry.name.ru && entry.name.kk && entry.name.en, `${entry.code}: name in ru, kk and en`);
+  assert.doesNotMatch(entry.name.en, cyrillic, `${entry.code}: English name in Cyrillic`);
+  assert.doesNotMatch(entry.name.ru, /питани|продовольств|напит|алкогол|лекарств|медикамент|медицин|аптек|корм|оружи|боеприпас|взрывчат|табак/i,
+    `${entry.code}: food, medicines and banned goods are not in the catalogue`);
+}
+for (const request of requests) assert.ok(findCatalogItem(request.category), `${request.id}: category ${request.category} is in the catalogue`);
 
 // 2. Arithmetic: whole tiyn, VAT only for payers, delivery added only when known.
 assert.equal(parseTenge('520'), 52000);
@@ -336,6 +351,11 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
     assert.match(home, /<html lang="(ru|kk|en)" data-theme="dark"/, `${lang}: dark by default`);
     assert.match(home, /class="logo-word">Offer<span class="logo-me">me<\/span>/, `${lang}: Offerme logo`);
     assert.ok(!home.includes('TAP B2B'), `${lang}: no old product name`);
+    // The public catalogue lists every section and only counts of open requests, never their titles.
+    const catalogPage = readFileSync(join(out, lang, 'catalog', 'index.html'), 'utf8');
+    assert.equal((catalogPage.match(/class="catalog-card"/g) ?? []).length, catalog.length, `${lang}/catalog: a card per section`);
+    for (const request of requests) assert.ok(!catalogPage.includes(request.title[lang]), `${lang}/catalog: request ${request.id} title is not public`);
+    assert.ok(catalogPage.includes(`/${lang}/supplier/?cat=cables`), `${lang}/catalog: categories link to the filtered supplier feed`);
   }
 }
 
