@@ -17,6 +17,7 @@ import { Database, DatabaseModule } from '../database';
 // C3: the supplier feed (a projection without the buyer) and operator invitations, also through database functions.
 // C4: supplier offers (migration 051): the database checks every line and computes the amounts; a supplier reads only
 // its own offers, the buyer reads the offers on its request without the supplier company.
+// C5: the buyer's comparison table (migration 052): marks only, the system never picks a winner.
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -177,6 +178,13 @@ export class PurchaseRequestsService {
     });
   }
 
+  comparison(userId: string, companyId: string, request: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ comparison }] } = await client.query('SELECT public.rfq_buyer_comparison($1) AS comparison', [request]);
+      return comparison;
+    });
+  }
+
   buyerOffers(userId: string, companyId: string, request: string) {
     return this.buyer(userId, companyId, async (client) => {
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_buyer_offers($1) AS items', [request]);
@@ -303,6 +311,12 @@ class PurchaseRequestsController {
   @Header('Cache-Control', 'no-store')
   offers(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
     return this.requests.buyerOffers(request.auth.userId, companyId, id);
+  }
+
+  @Get(':id/comparison')
+  @Header('Cache-Control', 'no-store')
+  comparison(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.comparison(request.auth.userId, companyId, id);
   }
 
   @Put(':id')
