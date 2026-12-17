@@ -98,6 +98,10 @@ jobs:
         env:
           SMPL_RFQ_OFFERS_TEST_PORT: '3009'
         run: npm run test:rfq-offers
+      - name: Check the buyer comparison of offers (C5, synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_COMPARISON_TEST_PORT: '3010'
+        run: npm run test:rfq-comparison
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production
