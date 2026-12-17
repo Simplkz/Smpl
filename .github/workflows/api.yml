@@ -90,6 +90,10 @@ jobs:
         env:
           SMPL_RFQ_REQUESTS_TEST_PORT: '3007'
         run: npm run test:rfq-requests
+      - name: Check the supplier feed and invitations (C3, synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_FEED_TEST_PORT: '3008'
+        run: npm run test:rfq-feed
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production

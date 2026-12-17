@@ -14,6 +14,7 @@ import { Database, DatabaseModule } from '../database';
 // C2 / TAP-027: purchase requests of a buyer company and their moderation. The database functions
 // (migration 049) check the company, the status transition, the fields and the contact filter; this layer maps
 // their errors to HTTP and reads the results back under row-level security.
+// C3: the supplier feed (a projection without the buyer) and operator invitations, also through database functions.
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -29,6 +30,8 @@ function databaseError(error: unknown): never {
   if (code === 'SM142') throw new NotFoundException('Request not found');
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
+  if (code === 'SM145') throw new ConflictException('The company is not a supplier');
+  if (code === 'SM146') throw new ConflictException('This company cannot be invited');
   throw error;
 }
 
@@ -38,7 +41,7 @@ function readForm(input: unknown) {
   }
   // Only known fields reach the database; it checks every value.
   const allowed = ['title', 'categoryCode', 'description', 'neededBy', 'offersDueAt', 'budgetMinor', 'budgetVisible',
-    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items'];
+    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility'];
   const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
   if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
   return JSON.stringify(input);
@@ -58,7 +61,7 @@ export class PurchaseRequestsService {
       const { rows } = await client.query(
         `SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
            p.needed_by::text AS "neededBy", p.offers_due_at AS "offersDueAt", p.current_revision AS revision,
-           (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
+           p.visibility, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
            p.created_at AS "createdAt", p.updated_at AS "updatedAt"
          FROM purchase_requests p
          WHERE p.buyer_company_id = $1 AND ($2::text IS NULL OR p.status = $2)
@@ -81,6 +84,7 @@ export class PurchaseRequestsService {
     return this.buyer(userId, companyId, async (client) => {
       const { rows: [{ request }] } = await client.query<{ request: string }>(
         'SELECT public.rfq_save_request($1, $2::jsonb) AS request', [id, form]);
+      await this.visibility(client, request, form);
       return this.read(client, companyId, request);
     });
   }
@@ -91,17 +95,71 @@ export class PurchaseRequestsService {
       if (action === 'publish') await client.query('SELECT public.rfq_publish_request($1)', [id]);
       if (action === 'cancel') await client.query('SELECT public.rfq_cancel_request($1)', [id]);
       if (action === 'close') await client.query('SELECT public.rfq_close_request($1, $2)', [id, argument]);
-      if (action === 'revise') await client.query('SELECT public.rfq_revise_request($1, $2::jsonb)', [id, argument]);
+      if (action === 'revise') {
+        await client.query('SELECT public.rfq_revise_request($1, $2::jsonb)', [id, argument]);
+        await this.visibility(client, id, argument ?? '{}');
+      }
       return this.read(client, companyId, id);
     });
   }
 
-  queue(auth: AuthSession) {
+  queue(auth: AuthSession, status: string | undefined) {
+    if (status !== undefined && status !== 'pending_moderation' && status !== 'open') {
+      throw new BadRequestException({ message: 'Invalid field', field: 'status', statusCode: 400 });
+    }
     return this.moderator(auth, async (client) => {
+      if (status === 'open') {
+        const { rows: [{ items }] } = await client.query('SELECT public.rfq_operator_open_requests() AS items');
+        await recordModeratorAudit(client, 'request_open_list', 'succeeded', null);
+        return { items };
+      }
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_moderation_queue() AS items');
       await recordModeratorAudit(client, 'request_queue', 'succeeded', null);
       return { items };
     });
+  }
+
+  // C3: suppliers that suit an open request, and inviting one of them.
+  candidates(auth: AuthSession, id: string) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_invitation_candidates($1) AS items', [id]);
+      await recordModeratorAudit(client, 'request_candidates', 'succeeded', id);
+      return { items };
+    });
+  }
+
+  invite(auth: AuthSession, id: string, supplierCompanyId: string) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query<{ result: string }>(
+        'SELECT public.rfq_invite_supplier($1, $2) AS result', [id, supplierCompanyId]);
+      await recordModeratorAudit(client, 'request_invite', result === 'invited' ? 'succeeded' : 'unchanged', id);
+      return { requestId: id, supplierCompanyId, result };
+    });
+  }
+
+  // C3: the supplier feed. The database returns only what a supplier may see.
+  feed(userId: string, companyId: string, scope: string | undefined) {
+    const value = scope ?? 'matching';
+    if (value !== 'matching' && value !== 'invited') {
+      throw new BadRequestException({ message: 'Invalid field', field: 'scope', statusCode: 400 });
+    }
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_supplier_feed($1) AS items', [value]);
+      return { items };
+    });
+  }
+
+  feedItem(userId: string, companyId: string, id: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ item }] } = await client.query('SELECT public.rfq_supplier_request($1) AS item', [id]);
+      return item;
+    });
+  }
+
+  private async visibility(client: PoolClient, request: string, form: string) {
+    const value = (JSON.parse(form) as Record<string, unknown>).visibility;
+    if (value === undefined) return;
+    await client.query('SELECT public.rfq_set_request_visibility($1, $2)', [request, typeof value === 'string' ? value : null]);
   }
 
   decide(auth: AuthSession, id: string, decision: 'approve' | 'reject', reason: string | null) {
@@ -122,7 +180,7 @@ export class PurchaseRequestsService {
 
   private async read(client: PoolClient, companyId: string, id: string) {
     const { rows: [request] } = await client.query(
-      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status,
+      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status, p.visibility,
          p.current_revision AS revision, p.moderation_reason AS "moderationReason", p.close_reason AS "closeReason",
          p.created_at AS "createdAt", p.updated_at AS "updatedAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt",
          r.title, r.description, r.needed_by::text AS "neededBy", r.offers_due_at AS "offersDueAt",
@@ -255,8 +313,25 @@ class RequestModerationController {
 
   @Get()
   @Header('Cache-Control', 'no-store, private')
-  queue(@Req() request: AuthenticatedRequest) {
-    return this.requests.queue(request.auth);
+  queue(@Req() request: AuthenticatedRequest, @Query('status') status?: string) {
+    return this.requests.queue(request.auth, status);
+  }
+
+  @Get(':id/suppliers')
+  @Header('Cache-Control', 'no-store, private')
+  candidates(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string) {
+    return this.requests.candidates(request.auth, id);
+  }
+
+  @Post(':id/invitations')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  invite(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    const supplier = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).supplierCompanyId : undefined;
+    if (typeof supplier !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(supplier)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'supplierCompanyId', statusCode: 400 });
+    }
+    return this.requests.invite(request.auth, id, supplier.toLowerCase());
   }
 
   @Post(':id/decision')
@@ -274,9 +349,28 @@ class RequestModerationController {
   }
 }
 
+// C3: what a supplier company sees: open requests that suit it ('matching') or it was invited to ('invited').
+@Controller('v1/companies/:companyId/feed')
+@UseGuards(AuthGuard)
+class SupplierFeedController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Query('scope') scope?: string) {
+    return this.requests.feed(request.auth.userId, companyId, scope);
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'no-store')
+  get(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.feedItem(request.auth.userId, companyId, id);
+  }
+}
+
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [PurchaseRequestsController, RequestModerationController],
+  controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController],
   providers: [PurchaseRequestsService],
 })
 export class PurchaseRequestsModule {}
