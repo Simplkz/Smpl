@@ -35,7 +35,7 @@ export function RequestFacts({ lang, request, forSupplier }: { lang: Lang; reque
       <ol>
         {request.items.map((item) => (
           <li key={item.id}>
-            <b>{item.title[lang]}</b> — {formatQty(lang, item.qty)} {unit(item.unit)}
+            <b>{item.title[lang]}</b> - {formatQty(lang, item.qty)} {unit(item.unit)}
             <span className="muted small"> · {item.specs[lang]}{item.analogsAllowed ? ' · ' + t('analogsOk') : ''}</span>
             {item.photos && <PhotoStrip photos={item.photos} alt={t('buyerPhotoAlt', { name: item.title[lang] })} />}
           </li>

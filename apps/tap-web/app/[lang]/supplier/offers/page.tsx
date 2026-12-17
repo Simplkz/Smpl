@@ -28,7 +28,7 @@ export default async function MyOffers({ params }: { params: Promise<{ lang: Lan
               <h3><a href={href(lang, `supplier/requests/${offer.requestId}`)}>{request?.title[lang]}</a></h3>
               <div className="meta">
                 <span>{t('colSent')}: {formatDate(lang, offer.submittedAt, true)}</span>
-                <span>{t('colPayable')}: {totals.payableMinor === null ? '—' : formatMoney(lang, totals.payableMinor)}</span>
+                <span>{t('colPayable')}: {totals.payableMinor === null ? '-' : formatMoney(lang, totals.payableMinor)}</span>
                 <span>{t('validUntil')} {formatDate(lang, offer.validUntil)}</span>
               </div>
             </li>

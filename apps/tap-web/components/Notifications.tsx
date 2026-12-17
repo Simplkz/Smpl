@@ -77,18 +77,19 @@ export function NotificationSettings({ lang, role }: { lang: Lang; role: Role })
   const preview = pushLine(lang, sample, t);
   const [tryState, setTryState] = useState<'' | 'shown' | 'denied' | 'unsupported'>('');
 
-  // A local example: the service worker shows it on this device. No push server, nothing leaves the device.
+  // A local example shown by this page on this device. No push server, nothing leaves the device.
   async function showExample() {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) { setTryState('unsupported'); return; }
+    if (!('Notification' in window)) { setTryState('unsupported'); return; }
     const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
     if (permission !== 'granted') { setTryState('denied'); return; }
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration) { setTryState('unsupported'); return; }
-    await registration.showNotification(preview.title, {
-      body: preview.body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'tap-example',
-      data: { url: href(lang, noticeLink(sample)) },
-    });
-    setTryState('shown');
+    try {
+      const example = new Notification(preview.title, { body: preview.body, icon: '/icons/icon-192.png', tag: 'tap-example' });
+      const link = href(lang, noticeLink(sample));
+      example.onclick = () => { window.focus(); window.location.assign(link); };
+      setTryState('shown');
+    } catch {
+      setTryState('unsupported'); // phones show notifications only from an installed app
+    }
   }
 
   const tryText: Record<typeof tryState, Key | null> = { '': null, shown: 'ntfTryShown', denied: 'ntfTryDenied', unsupported: 'ntfTryUnsupported' };

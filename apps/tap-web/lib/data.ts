@@ -220,7 +220,7 @@ export const requests: DemoRequest[] = [
       {
         id: 'i1', name: 'suit', qty: 20, unit: 'pcs', analogsAllowed: true,
         title: { ru: 'Костюм утеплённый рабочий', kk: 'Жылытылған жұмыс костюмі', en: 'Insulated work suit' },
-        specs: { ru: 'Размеры 48–56, светоотражающие полосы', kk: '48–56 өлшемдер, жарық шағылыстыратын жолақтар', en: 'Sizes 48–56, reflective stripes' },
+        specs: { ru: 'Размеры 48-56, светоотражающие полосы', kk: '48-56 өлшемдер, жарық шағылыстыратын жолақтар', en: 'Sizes 48-56, reflective stripes' },
       },
     ],
     mine: false,
@@ -311,7 +311,7 @@ export const requests: DemoRequest[] = [
     budgetVisible: false,
     deliveryWanted: 'to_buyer',
     vatInvoiceNeeded: false,
-    note: { ru: 'Поставка раз в месяц, сейчас — первая партия.', kk: 'Айына бір рет жеткізу, қазір — бірінші партия.', en: 'Monthly supply; this is the first batch.' },
+    note: { ru: 'Поставка раз в месяц, сейчас - первая партия.', kk: 'Айына бір рет жеткізу, қазір - бірінші партия.', en: 'Monthly supply; this is the first batch.' },
     items: [
       {
         id: 'i1', name: 'floor', qty: 40, unit: 'pcs', analogsAllowed: true,
@@ -361,15 +361,15 @@ export const requests: DemoRequest[] = [
     deliveryWanted: 'to_buyer',
     vatInvoiceNeeded: true,
     note: {
-      ru: 'Договор на три месяца с возможностью продления. Моющие средства — исполнителя.',
-      kk: 'Ұзарту мүмкіндігімен үш айлық шарт. Жуу құралдары — орындаушыдан.',
+      ru: 'Договор на три месяца с возможностью продления. Моющие средства - исполнителя.',
+      kk: 'Ұзарту мүмкіндігімен үш айлық шарт. Жуу құралдары - орындаушыдан.',
       en: 'A three-month contract that can be extended. The provider brings the cleaning products.',
     },
     items: [
       {
         id: 'i1', name: 'cleaning', qty: 450, unit: 'm2', analogsAllowed: false,
         title: { ru: 'Влажная уборка офиса и санузлов', kk: 'Кеңсе мен санитарлық тораптарды ылғалды жинау', en: 'Wet cleaning of the office and washrooms' },
-        specs: { ru: 'Два раза в неделю, после 19:00, январь–март', kk: 'Аптасына екі рет, 19:00-ден кейін, қаңтар–наурыз', en: 'Twice a week after 7 pm, January to March' },
+        specs: { ru: 'Два раза в неделю, после 19:00, январь-март', kk: 'Аптасына екі рет, 19:00-ден кейін, қаңтар-наурыз', en: 'Twice a week after 7 pm, January to March' },
       },
     ],
     mine: false,
@@ -389,8 +389,8 @@ export const requests: DemoRequest[] = [
     deliveryWanted: 'to_buyer',
     vatInvoiceNeeded: false,
     note: {
-      ru: 'Погрузка краном на нашей площадке, разгрузка — силами исполнителя.',
-      kk: 'Біздің алаңда кранмен тиеу, түсіру — орындаушының күшімен.',
+      ru: 'Погрузка краном на нашей площадке, разгрузка - силами исполнителя.',
+      kk: 'Біздің алаңда кранмен тиеу, түсіру - орындаушының күшімен.',
       en: 'Loading by crane at our site; the provider unloads.',
     },
     items: [
@@ -455,7 +455,7 @@ export const offers: DemoOffer[] = [
     supplier: { ru: 'Поставщик «Бета» (демо)', kk: '«Бета» жеткізушісі (демо)', en: 'Supplier “Beta” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T07:05:00Z', validUntil: '2026-12-24', leadTimeDays: 5, inStock: true,
     paymentTerms: { ru: 'Оплата по факту поставки', kk: 'Жеткізу фактісі бойынша төлем', en: 'Payment on delivery' },
-    comment: { ru: 'Не плательщик НДС. Автоматы — аналог другого бренда.', kk: 'ҚҚС төлеушісі емес. Ажыратқыштар — басқа брендтің баламасы.', en: 'Not a VAT payer. The breakers are an equivalent from another brand.' },
+    comment: { ru: 'Не плательщик НДС. Автоматы - аналог другого бренда.', kk: 'ҚҚС төлеушісі емес. Ажыратқыштар - басқа брендтің баламасы.', en: 'Not a VAT payer. The breakers are an equivalent from another brand.' },
     version: {
       vatStatus: 'non_payer', deliveryMode: 'to_buyer', deliveryMinor: 0,
       lines: [

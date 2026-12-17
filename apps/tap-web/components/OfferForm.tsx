@@ -104,7 +104,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
           return (
             <div className="item-row" key={item.id}>
               <p style={{ marginBottom: 8 }}>
-                <b>{index + 1}. {item.title[lang]}</b> — {formatQty(lang, item.qty)} {unit(item.unit)}
+                <b>{index + 1}. {item.title[lang]}</b> - {formatQty(lang, item.qty)} {unit(item.unit)}
                 <span className="muted small"> · {item.specs[lang]}</span>
               </p>
               <label className="check" style={{ marginBottom: 8 }}>
@@ -219,12 +219,12 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
             <dt>{service ? t('colTravel') : t('colDelivery')}</dt>
             <dd>{assessment.deliveryMinor === null ? t('deliveryUnknown') : formatMoney(lang, assessment.deliveryMinor)}</dd>
             <dt>{t('colPayable')}</dt>
-            <dd><b>{assessment.payableMinor === null ? '—' : formatMoney(lang, assessment.payableMinor)}</b></dd>
+            <dd><b>{assessment.payableMinor === null ? '-' : formatMoney(lang, assessment.payableMinor)}</b></dd>
             <dt>{t('colVerdict')}</dt>
             <dd>{t(`verdict_${assessment.verdict}`)}{assessment.reasons.length > 0 &&
               <span className="muted small"> ({assessment.reasons.map((code) => t(`reason_${code}` as Key)).join(', ')})</span>}</dd>
           </dl>
-        ) : <p className="muted">—</p>}
+        ) : <p className="muted">-</p>}
       </section>
 
       <div className="actions">

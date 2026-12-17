@@ -7,7 +7,7 @@ import { parseTenge } from '@/lib/compare.ts';
 import type { Lang } from '@/lib/data.ts';
 import { goodsUnits, serviceUnits, units } from '@/lib/data.ts';
 import { catalogOf, isService } from '@/lib/catalog.ts';
-import { citiesFor, defaultCity, findCity } from '@/lib/cities.ts';
+import { cities, defaultCity } from '@/lib/cities.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
@@ -48,7 +48,6 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
     if (!title.trim()) found.title = 'errRequired';
     else if (containsContacts(title)) found.title = 'errContacts';
     if (!category) found.category = 'errRequired';
-    if (!findCity(city)?.served) found.city = 'errCityNotServed';
     for (const item of items) {
       if (!item.name.trim()) found[`name-${item.key}`] = 'errRequired';
       else if (containsContacts(item.name)) found[`name-${item.key}`] = 'errContacts';
@@ -111,7 +110,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
           <label htmlFor={field('category')}>{t('fCategory')}</label>
           <select id={field('category')} value={category} onChange={(event) => pickCategory(event.target.value)}
             aria-invalid={invalid('category')} aria-describedby={describe('category')}>
-            <option value="">—</option>
+            <option value="">-</option>
             {(['goods', 'services'] as const).map((kind) => catalogOf(kind).map((section) => (
               <optgroup key={section.code} label={(kind === 'services' ? t('kindServices') + ' · ' : '') + section.name[lang]}>
                 {section.items.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
@@ -123,14 +122,10 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
         <div className="field">
           <label htmlFor={field('city')}>{t('fCity')}</label>
           <select id={field('city')} value={city} onChange={(event) => setCity(event.target.value)}
-            aria-invalid={invalid('city') ?? (findCity(city)?.served ? undefined : true)} aria-describedby={field('city') + '-hint'}>
-            {citiesFor(lang).map((option) => (
-              <option key={option.code} value={option.code}>{option.name[lang]}{option.served ? '' : ' — ' + t('citySoon')}</option>
-            ))}
+            aria-describedby={field('city') + '-hint'}>
+            {cities.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
           </select>
-          <span id={field('city') + '-hint'} className={findCity(city)?.served ? 'hint' : 'error'} aria-live="polite">
-            {findCity(city)?.served ? '' : t('cityNotServed', { city: findCity(city)?.name[lang] ?? '', served: defaultCity.name[lang] })}
-          </span>
+          <span id={field('city') + '-hint'} className="hint">{t('regionOnly')}</span>
         </div>
       </div>
 

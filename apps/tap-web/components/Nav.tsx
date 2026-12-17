@@ -8,13 +8,14 @@ import { Icon } from '@/components/Icons.tsx';
 
 // On narrow screens the links fold into a panel behind a menu button; from 1180 px they sit in the header (six Kazakh links with the city and language choices need about 1120 px).
 export function Nav({ lang, labels }: {
-  lang: Lang; labels: { home: string; catalog: string; buyer: string; supplier: string; guides: string; open: string; close: string; login: string };
+  lang: Lang; labels: { catalog: string; buyer: string; supplier: string; guides: string; open: string; close: string; login: string };
 }) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
   const id = useId();
   const [open, setOpen] = useState(false);
-  const items = [['', labels.home], ['catalog', labels.catalog], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
+  // No Home link: the logo leads home (TAP-026).
+  const items = [['catalog', labels.catalog], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
 
   useEffect(() => {
     if (!open) return;
