@@ -19,6 +19,7 @@
     "test:rfq-feed": "node test/rfq-feed.mjs",
     "test:rfq-offers": "node test/rfq-offers.mjs",
     "test:rfq-comparison": "node test/rfq-comparison.mjs",
+    "test:rfq-selection": "node test/rfq-selection.mjs",
     "moderator": "node dist/moderator.js",
     "pilot": "node dist/pilot.js"
   },

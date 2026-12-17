@@ -18,6 +18,7 @@ import { Database, DatabaseModule } from '../database';
 // C4: supplier offers (migration 051): the database checks every line and computes the amounts; a supplier reads only
 // its own offers, the buyer reads the offers on its request without the supplier company.
 // C5: the buyer's comparison table (migration 052): marks only, the system never picks a winner.
+// C6: company contacts, the buyer's selection and the contact exchange after it (migration 053).
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -30,12 +31,15 @@ function databaseError(error: unknown): never {
     throw new BadRequestException({ message: 'Invalid field', field: message, ...(typeof detail === 'string' && detail ? { reason: detail } : {}), statusCode: 400 });
   }
   if (code === 'SM141') throw new ConflictException(message);
-  if (code === 'SM142') throw new NotFoundException(message === 'Offer not found' ? message : 'Request not found');
+  if (code === 'SM142') {
+    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found'].includes(message) ? message : 'Request not found');
+  }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
   if (code === 'SM145') throw new ConflictException('The company is not a supplier');
   if (code === 'SM146') throw new ConflictException('This company cannot be invited');
   if (code === 'SM147') throw new ConflictException(message);
+  if (code === 'SM148') throw new ForbiddenException(message);
   throw error;
 }
 
@@ -178,6 +182,37 @@ export class PurchaseRequestsService {
     });
   }
 
+  // C6: the company contact (read by members, changed by the owner).
+  contact(userId: string, companyId: string, input?: unknown) {
+    let form: string | undefined;
+    if (input !== undefined) {
+      if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected a contact object');
+      const unknown = Object.keys(input).filter((key) => !['personName', 'phone', 'email'].includes(key));
+      if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
+      form = JSON.stringify(input);
+    }
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ contact }] } = form === undefined
+        ? await client.query('SELECT public.rfq_company_contact() AS contact')
+        : await client.query('SELECT public.rfq_save_company_contact($1::jsonb) AS contact', [form]);
+      return { contact };
+    });
+  }
+
+  // C6: the selection. The buyer selects (final) and reads the supplier card; the selected supplier reads the buyer card.
+  // 'select' takes the offer id and the buyer's consent; 'outcome' takes the voluntary purchase outcome.
+  selection(userId: string, companyId: string, request: string, side: 'buyer' | 'select' | 'supplier' | 'outcome',
+    argument?: string, consent?: boolean) {
+    return this.buyer(userId, companyId, async (client) => {
+      const sql = side === 'select' ? 'SELECT public.rfq_select_offer($1, $2, $3) AS selection'
+        : side === 'outcome' ? 'SELECT public.rfq_mark_purchase_outcome($1, $2) AS selection'
+        : side === 'buyer' ? 'SELECT public.rfq_buyer_selection($1) AS selection' : 'SELECT public.rfq_supplier_selection($1) AS selection';
+      const params = side === 'select' ? [request, argument, consent === true] : side === 'outcome' ? [request, argument] : [request];
+      const { rows: [{ selection }] } = await client.query(sql, params);
+      return selection;
+    });
+  }
+
   comparison(userId: string, companyId: string, request: string) {
     return this.buyer(userId, companyId, async (client) => {
       const { rows: [{ comparison }] } = await client.query('SELECT public.rfq_buyer_comparison($1) AS comparison', [request]);
@@ -313,6 +348,37 @@ class PurchaseRequestsController {
     return this.requests.buyerOffers(request.auth.userId, companyId, id);
   }
 
+  @Get(':id/selection')
+  @Header('Cache-Control', 'no-store, private')
+  selection(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.selection(request.auth.userId, companyId, id, 'buyer');
+  }
+
+  @Post(':id/selection')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  select(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Body() input: unknown) {
+    const offerId = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).offerId : undefined;
+    if (typeof offerId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(offerId)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'offerId', statusCode: 400 });
+    }
+    const consent = (input as Record<string, unknown>).consent;
+    return this.requests.selection(request.auth.userId, companyId, id, 'select', offerId.toLowerCase(), consent === true);
+  }
+
+  @Post(':id/selection/outcome')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  outcome(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Body() input: unknown) {
+    const outcome = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).outcome : undefined;
+    if (outcome !== 'purchased' && outcome !== 'not_purchased') {
+      throw new BadRequestException({ message: 'Invalid field', field: 'outcome', statusCode: 400 });
+    }
+    return this.requests.selection(request.auth.userId, companyId, id, 'outcome', outcome);
+  }
+
   @Get(':id/comparison')
   @Header('Cache-Control', 'no-store')
   comparison(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
@@ -436,11 +502,37 @@ class SupplierFeedController {
     return this.requests.offer(request.auth.userId, companyId, id, 'submit', input);
   }
 
+  // C6: the buyer card with contact, only for the selected supplier.
+  @Get(':id/offer/contacts')
+  @Header('Cache-Control', 'no-store, private')
+  contacts(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.selection(request.auth.userId, companyId, id, 'supplier');
+  }
+
   @Post(':id/offer/withdraw')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   withdraw(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
     return this.requests.offer(request.auth.userId, companyId, id, 'withdraw');
+  }
+}
+
+// C6: the company contact shared after a selection.
+@Controller('v1/companies/:companyId/contact')
+@UseGuards(AuthGuard)
+class CompanyContactController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store, private')
+  get(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.requests.contact(request.auth.userId, companyId);
+  }
+
+  @Put()
+  @Header('Cache-Control', 'no-store, private')
+  save(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    return this.requests.contact(request.auth.userId, companyId, input ?? null);
   }
 }
 
@@ -459,7 +551,8 @@ class SupplierOffersController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController, SupplierOffersController],
+  controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController, SupplierOffersController,
+    CompanyContactController],
   providers: [PurchaseRequestsService],
 })
 export class PurchaseRequestsModule {}

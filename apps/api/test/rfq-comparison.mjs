@@ -108,6 +108,7 @@ try {
     const who = await user(`supplier-${name.toLowerCase()}`);
     const id = await company(who, `Поставщик ${name}`, { isBuyer: false, isSupplier: true });
     assert.equal((await call(who, 'PUT', `/v1/companies/${id}/supplier-profile`, { categories: ['cables'] })).status, 200);
+    assert.equal((await call(who, 'PUT', `/v1/companies/${id}/contact`, { personName: 'Тестовый менеджер', phone: '+7 700 000 00 01', email: 'manager@example.test' })).status, 200);
     suppliers[name] = { who, id };
   }
   await approve(suppliers.A.id);

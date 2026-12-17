@@ -124,6 +124,7 @@ try {
   for (const [who, id, categories] of [[supplierA, companyA, ['electrical']], [supplierB, companyB, ['cables']],
     [supplierC, companyC, ['tools']], [buyer, buyerCompany, ['cables']]]) {
     assert.equal((await call(who, 'PUT', `/v1/companies/${id}/supplier-profile`, { categories })).status, 200);
+    assert.equal((await call(who, 'PUT', `/v1/companies/${id}/contact`, { personName: 'Тестовый менеджер', phone: '+7 700 000 00 01', email: 'manager@example.test' })).status, 200);
   }
   const requests = `/v1/companies/${buyerCompany}/requests`;
   async function openRequest(changes) {
