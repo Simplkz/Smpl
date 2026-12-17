@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
 
@@ -7,6 +7,9 @@ interface CompanyChanges {
   legalName?: string;
   businessType?: 'IP' | 'TOO';
   commercialName?: string | null;
+  cityCode?: string;
+  isBuyer?: boolean;
+  isSupplier?: boolean;
 }
 
 interface CompanyView {
@@ -14,6 +17,9 @@ interface CompanyView {
   legalName: string;
   businessType: 'IP' | 'TOO';
   commercialName: string | null;
+  cityCode: string;
+  isBuyer: boolean;
+  isSupplier: boolean;
   createdAt: Date;
   updatedAt: Date;
   role: 'owner' | 'member';
@@ -33,6 +39,9 @@ const selectCompanies = `
     c.legal_name AS "legalName",
     c.business_type AS "businessType",
     c.commercial_name AS "commercialName",
+    c.city_code AS "cityCode",
+    c.is_buyer AS "isBuyer",
+    c.is_supplier AS "isSupplier",
     c.created_at AS "createdAt",
     c.updated_at AS "updatedAt",
     m.role
@@ -61,8 +70,10 @@ export class CompaniesService {
     const id = randomUUID();
     return this.inCompanyContext(userId, id, async (client) => {
       await client.query(
-        'INSERT INTO companies (id, legal_name, business_type, commercial_name) VALUES ($1, $2, $3, $4)',
-        [id, input.legalName, input.businessType, input.commercialName ?? null],
+        `INSERT INTO companies (id, legal_name, business_type, commercial_name, city_code, is_buyer, is_supplier)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, input.legalName, input.businessType, input.commercialName ?? null, input.cityCode ?? 'aktobe',
+          input.isBuyer ?? true, input.isSupplier ?? false],
       );
       return this.findCompany(client, userId, id);
     });
@@ -104,9 +115,13 @@ export class CompaniesService {
          SET legal_name = COALESCE($2, legal_name),
              business_type = COALESCE($3, business_type),
              commercial_name = CASE WHEN $4::boolean THEN $5 ELSE commercial_name END,
+             city_code = COALESCE($6, city_code),
+             is_buyer = COALESCE($7, is_buyer),
+             is_supplier = COALESCE($8, is_supplier),
              updated_at = now()
          WHERE id = $1`,
-        [id, input.legalName, input.businessType, input.commercialName !== undefined, input.commercialName],
+        [id, input.legalName, input.businessType, input.commercialName !== undefined, input.commercialName,
+          input.cityCode, input.isBuyer, input.isSupplier],
       );
       if (result.rowCount !== 1) {
         throw new NotFoundException('Company not found');
@@ -133,6 +148,15 @@ export class CompaniesService {
     } catch (error) {
       if (typeof error === 'object' && error && 'code' in error && error.code === 'SM001') {
         throw new ConflictException('Company profile is locked during and after verification');
+      }
+      const code = typeof error === 'object' && error && 'code' in error ? error.code : undefined;
+      const constraint = typeof error === 'object' && error && 'constraint' in error ? error.constraint : undefined;
+      // C1: unknown or unserved city, or a company with no role.
+      if (code === 'SM130' || (code === '23503' && constraint === 'companies_city_code_fkey')) {
+        throw new BadRequestException('Offerme works only in Aktobe Region');
+      }
+      if (code === '23514' && constraint === 'companies_has_role') {
+        throw new BadRequestException('A company is a buyer, a supplier or both');
       }
       throw error;
     }

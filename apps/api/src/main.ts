@@ -21,6 +21,7 @@ import { BuyerFavoritesModule } from './favorites/buyer-favorites.module';
 import { SellerOrdersModule } from './orders/seller-orders.module';
 import { ProductsModule } from './products/products.module';
 import { RequestOriginGuard } from './request-origin.guard';
+import { RfqReferenceModule } from './rfq/rfq-reference.module';
 import { StorefrontsModule } from './storefronts/storefronts.module';
 import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
@@ -114,7 +115,7 @@ class HealthController {
   imports: [
     DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
     StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule,
-    OrderNotificationsModule, AuditModule,
+    OrderNotificationsModule, AuditModule, RfqReferenceModule,
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
   ],

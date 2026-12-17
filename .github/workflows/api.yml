@@ -82,6 +82,10 @@ jobs:
         env:
           SMPL_PILOT_TEST_PORT: '3005'
         run: npm run test:pilot
+      - name: Check RFQ organizations (C1, synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_TEST_PORT: '3006'
+        run: npm run test:rfq
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production

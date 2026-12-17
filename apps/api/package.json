@@ -14,6 +14,7 @@
     "test:load": "node test/load.mjs",
     "test:frozen": "node test/frozen-routes.mjs",
     "test:pilot": "node test/pilot-intake.mjs",
+    "test:rfq": "node test/rfq-organizations.mjs",
     "moderator": "node dist/moderator.js",
     "pilot": "node dist/pilot.js"
   },

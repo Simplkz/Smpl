@@ -1,0 +1,139 @@
+import {
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, NotFoundException,
+  Param, ParseUUIDPipe, Put, Req, UseGuards,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { AuthGuard } from '../auth/auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.guard';
+import { Database } from '../database';
+
+// C1 / TAP-027: what a supplier company offers and where, and the categories it answers requests in.
+// Read by the company's members, written by its owners. Other companies do not see it here.
+export const MAX_SUPPLIER_CATEGORIES = 40;
+const MAX_DESCRIPTION = 1000;
+// Same rule as the request forms: contacts are disclosed only by the buyer's choice.
+const contactPattern = /\+?\d[\d\s()-]{8,}\d|[^\s@]+@[^\s@]+\.[^\s@]+|https?:\/\/|www\.|(^|\D)\d{12}(\D|$)/i;
+
+interface SupplierProfileInput {
+  description: string;
+  serviceArea: 'city' | 'region';
+  delivery: boolean;
+  categories: string[];
+}
+
+export function readSupplierProfile(input: unknown): SupplierProfileInput {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    throw new BadRequestException('Expected a supplier profile object');
+  }
+  const data = input as Record<string, unknown>;
+  const allowed = ['description', 'serviceArea', 'delivery', 'categories'];
+  if (Object.keys(data).some((key) => !allowed.includes(key))) {
+    throw new BadRequestException('Provide only description, serviceArea, delivery and categories');
+  }
+  const description = data.description ?? '';
+  if (typeof description !== 'string' || [...description.trim()].length > MAX_DESCRIPTION || description.includes('\0')) {
+    throw new BadRequestException({ message: 'description must be text up to 1000 characters', field: 'description', statusCode: 400 });
+  }
+  if (contactPattern.test(description)) {
+    throw new BadRequestException({ message: 'No contacts in the description', field: 'description', statusCode: 400 });
+  }
+  const serviceArea = data.serviceArea ?? 'city';
+  if (serviceArea !== 'city' && serviceArea !== 'region') {
+    throw new BadRequestException({ message: 'serviceArea must be city or region', field: 'serviceArea', statusCode: 400 });
+  }
+  const delivery = data.delivery ?? false;
+  if (typeof delivery !== 'boolean') {
+    throw new BadRequestException({ message: 'delivery must be true or false', field: 'delivery', statusCode: 400 });
+  }
+  const categories = data.categories;
+  if (!Array.isArray(categories) || categories.length < 1 || categories.length > MAX_SUPPLIER_CATEGORIES
+      || categories.some((code) => typeof code !== 'string' || !/^[a-z][a-z0-9_]{1,39}$/.test(code))
+      || new Set(categories).size !== categories.length) {
+    throw new BadRequestException({ message: `categories must list 1-${MAX_SUPPLIER_CATEGORIES} different category codes`, field: 'categories', statusCode: 400 });
+  }
+  return { description: description.trim(), serviceArea, delivery, categories: categories as string[] };
+}
+
+@Controller('v1/companies/:companyId/supplier-profile')
+@UseGuards(AuthGuard)
+export class SupplierProfileController {
+  constructor(private readonly database: Database) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  get(@Req() request: AuthenticatedRequest, @Param('companyId', new ParseUUIDPipe({ version: '4' })) companyId: string) {
+    return this.database.withCompanyContext(request.auth.userId, companyId, async (client) => {
+      await this.company(client, companyId);
+      return this.read(client, companyId);
+    });
+  }
+
+  @Put()
+  @Header('Cache-Control', 'no-store')
+  put(
+    @Req() request: AuthenticatedRequest,
+    @Param('companyId', new ParseUUIDPipe({ version: '4' })) companyId: string,
+    @Body() input: unknown,
+  ) {
+    const profile = readSupplierProfile(input);
+    return this.database.withCompanyContext(request.auth.userId, companyId, async (client) => {
+      const company = await this.company(client, companyId);
+      if (company.role !== 'owner') throw new ForbiddenException('Only company owners may edit the supplier profile');
+
+      const { rows: known } = await client.query<{ code: string }>(
+        'SELECT code FROM rfq_categories WHERE active AND code = ANY($1::text[])', [profile.categories],
+      );
+      if (known.length !== profile.categories.length) {
+        throw new BadRequestException({ message: 'Unknown category', field: 'categories', statusCode: 400 });
+      }
+      await client.query(
+        `INSERT INTO supplier_profiles (company_id, description, service_area, delivery) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (company_id) DO UPDATE
+           SET description = EXCLUDED.description, service_area = EXCLUDED.service_area,
+               delivery = EXCLUDED.delivery, updated_at = now()`,
+        [companyId, profile.description, profile.serviceArea, profile.delivery],
+      );
+      await client.query('DELETE FROM supplier_categories WHERE company_id = $1 AND NOT (category_code = ANY($2::text[]))',
+        [companyId, profile.categories]);
+      await client.query(
+        `INSERT INTO supplier_categories (company_id, category_code) SELECT $1, unnest($2::text[])
+         ON CONFLICT DO NOTHING`,
+        [companyId, profile.categories],
+      );
+      return this.read(client, companyId);
+    });
+  }
+
+  // The company in the context, if the user is a member; only supplier companies have a profile.
+  private async company(client: PoolClient, companyId: string) {
+    const { rows: [company] } = await client.query<{ role: 'owner' | 'member'; isSupplier: boolean }>(
+      `SELECT m.role, c.is_supplier AS "isSupplier" FROM companies c
+       JOIN company_members m ON m.company_id = c.id AND m.user_id = nullif(current_setting('smpl.user_id', true), '')::uuid
+       WHERE c.id = $1`,
+      [companyId],
+    );
+    if (!company) throw new NotFoundException('Company not found');
+    if (!company.isSupplier) throw new ConflictException('The company is not a supplier');
+    return company;
+  }
+
+  private async read(client: PoolClient, companyId: string) {
+    const { rows: [profile] } = await client.query(
+      `SELECT description, service_area AS "serviceArea", delivery, updated_at AS "updatedAt"
+       FROM supplier_profiles WHERE company_id = $1`,
+      [companyId],
+    );
+    const { rows } = await client.query<{ code: string }>(
+      `SELECT s.category_code AS code FROM supplier_categories s JOIN rfq_categories c ON c.code = s.category_code
+       WHERE s.company_id = $1 ORDER BY c.sort, c.code`,
+      [companyId],
+    );
+    return {
+      description: profile?.description ?? '',
+      serviceArea: profile?.serviceArea ?? 'city',
+      delivery: profile?.delivery ?? false,
+      categories: rows.map((row) => row.code),
+      updatedAt: profile?.updatedAt ?? null,
+    };
+  }
+}
