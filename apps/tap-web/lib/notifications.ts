@@ -1,7 +1,8 @@
 // Fictional notifications for the mock-ups (no real data, see data.ts).
 // Data minimisation: a notification carries only the event, the request number and the category.
 // No company names, people, phones or prices: the details open inside the cabinet after sign-in.
-import { categories, findRequest, type Lang } from './data.ts';
+import { findRequest, type Lang } from './data.ts';
+import { catalogName } from './catalog.ts';
 import type { Key } from './i18n.ts';
 
 export type Role = 'buyer' | 'supplier';
@@ -42,7 +43,7 @@ export const kindIcon = { new_request: 'inbox', new_offer: 'file', offer_updated
 // The one line a push message or e-mail would carry: event, request number, category. Nothing else.
 export function pushLine(lang: Lang, notice: DemoNotice, t: (key: Key) => string) {
   const request = findRequest(notice.requestId);
-  const category = categories.find((item) => item.code === request?.category)?.name[lang] ?? '';
+  const category = (request && catalogName(request.category)?.[lang]) ?? '';
   return { title: t(kindKey(notice.kind)), body: `${request?.publicNo ?? ''} · ${category}` };
 }
 

@@ -4,8 +4,9 @@ import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { DeliveryMode, Unit } from '@/lib/compare.ts';
 import { parseTenge } from '@/lib/compare.ts';
-import type { CategoryCode, Lang } from '@/lib/data.ts';
-import { categories, units } from '@/lib/data.ts';
+import type { Lang } from '@/lib/data.ts';
+import { units } from '@/lib/data.ts';
+import { catalog } from '@/lib/catalog.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
@@ -20,7 +21,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const id = useId();
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<CategoryCode | ''>('');
+  const [category, setCategory] = useState('');
   const [items, setItems] = useState<ItemDraft[]>([emptyItem(1)]);
   const [neededBy, setNeededBy] = useState('');
   const [due, setDue] = useState('');
@@ -96,10 +97,14 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
       <div className="cols">
         <div className="field">
           <label htmlFor={field('category')}>{t('fCategory')}</label>
-          <select id={field('category')} value={category} onChange={(event) => setCategory(event.target.value as CategoryCode)}
+          <select id={field('category')} value={category} onChange={(event) => setCategory(event.target.value)}
             aria-invalid={invalid('category')} aria-describedby={describe('category')}>
             <option value="">—</option>
-            {categories.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+            {catalog.map((section) => (
+              <optgroup key={section.code} label={section.name[lang]}>
+                {section.items.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+              </optgroup>
+            ))}
           </select>
           {error('category')}
         </div>

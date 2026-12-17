@@ -58,7 +58,7 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <Logo href={href(lang)} />
-            <Nav lang={lang} labels={{ home: t('navHome'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
+            <Nav lang={lang} labels={{ home: t('navHome'), catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
             <div className="header-tools">
               <ThemeToggle label={t('themeDark')} />
               <LangSwitch lang={lang} label={t('langLabel')} />
@@ -99,6 +99,7 @@ export default async function Layout({ children, params }: { children: ReactNode
               <div>
                 <h2>{t('footPlatform')}</h2>
                 <ul>
+                  <li><a href={href(lang, 'catalog')}>{t('catalogTitle')}</a></li>
                   <li><a href={href(lang) + '#faq'}>{t('faqTitle')}</a></li>
                   <li><a href={href(lang, 'guides')}>{t('navGuides')}</a></li>
                   {categoryPages.map((page) => (

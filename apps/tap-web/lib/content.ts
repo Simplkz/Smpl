@@ -72,9 +72,9 @@ export const faq: Faq[] = [
     id: 'categories',
     q: { ru: 'Какие товары можно запрашивать?', kk: 'Қандай тауарларды сұрауға болады?', en: 'What goods can be requested?' },
     a: {
-      ru: 'На пилоте — электротехника, крепёж и расходники, инструмент. Новые категории добавляются по итогам пилота.',
-      kk: 'Пилотта — электротехника, бекіткіштер мен шығын материалдары, құрал-саймандар. Жаңа санаттар пилот қорытындысы бойынша қосылады.',
-      en: 'During the pilot: electrical goods, fasteners and consumables, and tools. New categories are added based on the pilot results.',
+      ru: 'Любые непродовольственные товары для бизнеса: от стройматериалов и спецодежды до мебели и оргтехники — все разделы есть в каталоге. Не размещаются продукты питания, лекарства и медицинские изделия, корма для животных, а также оружие, взрывчатые вещества и табак.',
+      kk: 'Бизнеске арналған кез келген азық-түлік емес тауарлар: құрылыс материалдары мен арнайы киімнен жиһаз бен кеңсе техникасына дейін — барлық бөлімдер каталогта бар. Азық-түлік, дәрі-дәрмектер мен медициналық бұйымдар, жануарларға арналған жем, сондай-ақ қару, жарылғыш заттар және темекі орналастырылмайды.',
+      en: 'Any non-food goods for business, from building materials and workwear to furniture and office equipment: every section is in the catalogue. Food, medicines and medical devices, animal feed, weapons, explosives and tobacco are not accepted.',
     },
   },
 ];
