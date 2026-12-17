@@ -1,0 +1,282 @@
+import {
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable,
+  Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { AuthGuard } from '../auth/auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.guard';
+import { AuthModule } from '../auth/auth.module';
+import { recordModeratorAudit } from '../auth/moderator-audit';
+import { setPrivilegedSession } from '../auth/moderator-mfa';
+import type { AuthSession } from '../auth/auth.types';
+import { Database, DatabaseModule } from '../database';
+
+// C2 / TAP-027: purchase requests of a buyer company and their moderation. The database functions
+// (migration 049) check the company, the status transition, the fields and the contact filter; this layer maps
+// their errors to HTTP and reads the results back under row-level security.
+const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
+const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
+const uuid = new ParseUUIDPipe({ version: '4' });
+
+function databaseError(error: unknown): never {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
+  const detail = typeof error === 'object' && error !== null && 'detail' in error ? error.detail : undefined;
+  if (code === 'SM140') {
+    throw new BadRequestException({ message: 'Invalid field', field: message, ...(detail === 'contacts' ? { reason: 'contacts' } : {}), statusCode: 400 });
+  }
+  if (code === 'SM141') throw new ConflictException(message);
+  if (code === 'SM142') throw new NotFoundException('Request not found');
+  if (code === 'SM143') throw new ConflictException('The company is not a buyer');
+  if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
+  throw error;
+}
+
+function readForm(input: unknown) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+    throw new BadRequestException('Expected a request object');
+  }
+  // Only known fields reach the database; it checks every value.
+  const allowed = ['title', 'categoryCode', 'description', 'neededBy', 'offersDueAt', 'budgetMinor', 'budgetVisible',
+    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items'];
+  const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
+  if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
+  return JSON.stringify(input);
+}
+
+@Injectable()
+export class PurchaseRequestsService {
+  constructor(private readonly database: Database) {}
+
+  async list(userId: string, companyId: string, status: string | undefined) {
+    if (status !== undefined && !(statuses as readonly string[]).includes(status)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'status', statusCode: 400 });
+    }
+    return this.buyer(userId, companyId, async (client) => {
+      await this.member(client, companyId);
+      await client.query('SELECT public.rfq_expire_requests()');
+      const { rows } = await client.query(
+        `SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
+           p.needed_by::text AS "neededBy", p.offers_due_at AS "offersDueAt", p.current_revision AS revision,
+           (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
+           p.created_at AS "createdAt", p.updated_at AS "updatedAt"
+         FROM purchase_requests p
+         WHERE p.buyer_company_id = $1 AND ($2::text IS NULL OR p.status = $2)
+         ORDER BY p.created_at DESC, p.id DESC LIMIT 200`,
+        [companyId, status ?? null],
+      );
+      return { items: rows };
+    });
+  }
+
+  get(userId: string, companyId: string, id: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      await this.member(client, companyId);
+      await client.query('SELECT public.rfq_expire_requests()');
+      return this.read(client, companyId, id);
+    });
+  }
+
+  save(userId: string, companyId: string, id: string | null, form: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      const { rows: [{ request }] } = await client.query<{ request: string }>(
+        'SELECT public.rfq_save_request($1, $2::jsonb) AS request', [id, form]);
+      return this.read(client, companyId, request);
+    });
+  }
+
+  act(userId: string, companyId: string, id: string, action: 'publish' | 'cancel' | 'close' | 'revise', argument?: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      await client.query('SELECT public.rfq_expire_requests()');
+      if (action === 'publish') await client.query('SELECT public.rfq_publish_request($1)', [id]);
+      if (action === 'cancel') await client.query('SELECT public.rfq_cancel_request($1)', [id]);
+      if (action === 'close') await client.query('SELECT public.rfq_close_request($1, $2)', [id, argument]);
+      if (action === 'revise') await client.query('SELECT public.rfq_revise_request($1, $2::jsonb)', [id, argument]);
+      return this.read(client, companyId, id);
+    });
+  }
+
+  queue(auth: AuthSession) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_moderation_queue() AS items');
+      await recordModeratorAudit(client, 'request_queue', 'succeeded', null);
+      return { items };
+    });
+  }
+
+  decide(auth: AuthSession, id: string, decision: 'approve' | 'reject', reason: string | null) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ status }] } = await client.query<{ status: string }>(
+        'SELECT public.rfq_moderate_request($1, $2, $3) AS status', [id, decision, reason]);
+      await recordModeratorAudit(client, decision === 'approve' ? 'request_approve' : 'request_reject', 'succeeded', id);
+      return { id, status };
+    });
+  }
+
+  private async member(client: PoolClient, companyId: string) {
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM company_members WHERE company_id = $1
+         AND user_id = nullif(current_setting('smpl.user_id', true), '')::uuid`, [companyId]);
+    if (!rowCount) throw new NotFoundException('Company not found');
+  }
+
+  private async read(client: PoolClient, companyId: string, id: string) {
+    const { rows: [request] } = await client.query(
+      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status,
+         p.current_revision AS revision, p.moderation_reason AS "moderationReason", p.close_reason AS "closeReason",
+         p.created_at AS "createdAt", p.updated_at AS "updatedAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt",
+         r.title, r.description, r.needed_by::text AS "neededBy", r.offers_due_at AS "offersDueAt",
+         r.budget_minor::text AS "budgetMinor", r.budget_visible AS "budgetVisible", r.payment_terms AS "paymentTerms",
+         r.vat_required AS "vatRequired", r.delivery_mode AS "deliveryMode", r.partial_allowed AS "partialAllowed",
+         r.submitted_at AS "submittedAt"
+       FROM purchase_requests p
+       JOIN request_revisions r ON r.request_id = p.id AND r.revision_no = p.current_revision
+       WHERE p.id = $1 AND p.buyer_company_id = $2`,
+      [id, companyId],
+    );
+    if (!request) throw new NotFoundException('Request not found');
+    const { rows: items } = await client.query(
+      `SELECT line_no AS "lineNo", name, brand, model, specs, requested_qty::text AS qty, unit_code AS unit,
+         analogs_allowed AS "analogsAllowed"
+       FROM request_items WHERE request_id = $1 AND revision_no = $2 ORDER BY line_no`,
+      [id, request.revision],
+    );
+    const { rows: history } = await client.query(
+      `SELECT action, actor_kind AS "actorKind", from_status AS "fromStatus", to_status AS "toStatus",
+         revision_no AS revision, reason, occurred_at AS "occurredAt"
+       FROM request_events WHERE request_id = $1 ORDER BY id`,
+      [id],
+    );
+    return { ...request, items: items.map((item) => ({ ...item, qty: item.qty.includes('.') ? item.qty.replace(/\.?0+$/, '') : item.qty })), history };
+  }
+
+  private async buyer<T>(userId: string, companyId: string, operation: (client: PoolClient) => Promise<T>) {
+    try {
+      return await this.database.withCompanyContext(userId, companyId, operation);
+    } catch (error) {
+      return databaseError(error);
+    }
+  }
+
+  private async moderator<T>(auth: AuthSession, operation: (client: PoolClient) => Promise<T>) {
+    const client = await this.database.pool.connect();
+    let discard = false;
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', '', true),
+                set_config('smpl.moderation', 'on', true)`, [auth.userId]);
+      await setPrivilegedSession(client, auth.token);
+      const result = await operation(client);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
+      }
+      return databaseError(error);
+    } finally {
+      client.release(discard);
+    }
+  }
+}
+
+@Controller('v1/companies/:companyId/requests')
+@UseGuards(AuthGuard)
+class PurchaseRequestsController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  list(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Query('status') status?: string) {
+    return this.requests.list(request.auth.userId, companyId, status);
+  }
+
+  @Post()
+  @Header('Cache-Control', 'no-store')
+  create(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    return this.requests.save(request.auth.userId, companyId, null, readForm(input));
+  }
+
+  @Get(':id')
+  @Header('Cache-Control', 'no-store')
+  get(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.get(request.auth.userId, companyId, id);
+  }
+
+  @Put(':id')
+  @Header('Cache-Control', 'no-store')
+  save(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Body() input: unknown) {
+    return this.requests.save(request.auth.userId, companyId, id, readForm(input));
+  }
+
+  @Post(':id/publish')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  publish(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.act(request.auth.userId, companyId, id, 'publish');
+  }
+
+  @Post(':id/revisions')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  revise(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Body() input: unknown) {
+    return this.requests.act(request.auth.userId, companyId, id, 'revise', readForm(input));
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  cancel(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.act(request.auth.userId, companyId, id, 'cancel');
+  }
+
+  @Post(':id/close')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  close(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Body() input: unknown) {
+    const reason = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).reason : undefined;
+    if (typeof reason !== 'string' || !(closeReasons as readonly string[]).includes(reason)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'reason', statusCode: 400 });
+    }
+    return this.requests.act(request.auth.userId, companyId, id, 'close', reason);
+  }
+}
+
+@Controller('v1/moderation/requests')
+@UseGuards(AuthGuard)
+class RequestModerationController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store, private')
+  queue(@Req() request: AuthenticatedRequest) {
+    return this.requests.queue(request.auth);
+  }
+
+  @Post(':id/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  decide(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    const data = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
+    if (data.decision !== 'approve' && data.decision !== 'reject') {
+      throw new BadRequestException({ message: 'Invalid field', field: 'decision', statusCode: 400 });
+    }
+    if (data.reason !== undefined && data.reason !== null && typeof data.reason !== 'string') {
+      throw new BadRequestException({ message: 'Invalid field', field: 'reason', statusCode: 400 });
+    }
+    return this.requests.decide(request.auth, id, data.decision, (data.reason as string | null | undefined) ?? null);
+  }
+}
+
+@Module({
+  imports: [AuthModule, DatabaseModule],
+  controllers: [PurchaseRequestsController, RequestModerationController],
+  providers: [PurchaseRequestsService],
+})
+export class PurchaseRequestsModule {}

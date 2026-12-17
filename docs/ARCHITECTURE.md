@@ -173,8 +173,8 @@ erDiagram
 ## 5. Жизненные циклы
 
 **Заявка**
-- Основная цепочка: `draft → pending_moderation → open → closed`.
-- Из `open` возможны `cancelled` и `expired`. `pending_moderation` пропускается для проверенных организаций.
+- Основная цепочка: `draft → pending_moderation → open → closed`. Отказ модератора возвращает заявку в `draft` с причиной (C2).
+- Из `open` возможны `cancelled` и `expired`; `expired` можно закрыть (`closed`). `pending_moderation` пропускается для компаний с одобренной проверкой. Номер заявки — `OM-ГГГГ-NNNNNN` (C2).
 - `closed` требует `close_reason`. Частичный выбор заявку не закрывает.
 
 **Предложение**
@@ -245,13 +245,13 @@ REST `/v1/...`. Ошибки — единым JSON `{code, message}`. Пагин
 | Auth | Существующие 7 + `password-reset` (перенос) |
 | Organizations | `GET/POST /v1/companies`, `PATCH /v1/companies/:id` (с `cityCode`, `isBuyer`, `isSupplier`), `GET/PUT /v1/companies/:id/supplier-profile` (описание, район работы, доставка и категории одним запросом) — сделано в C1 |
 | Справочники | `GET /v1/rfq/categories`, `/v1/cities`, `/v1/units` — сделано в C1, публичные |
-| Requests | `POST /v1/requests`, `GET /v1/requests?scope=mine\|matching\|invited`, `GET/PATCH /v1/requests/:id`, `POST …/publish`, `POST …/cancel`, `POST …/close`, `POST …/revisions` |
+| Requests | Сделано в C2 для покупателя: `GET/POST /v1/companies/:companyId/requests` (`?status=`), `GET/PUT …/requests/:id` (черновик), `POST …/:id/publish`, `…/revisions`, `…/cancel`, `…/close` (`reason`). Ленты поставщика (`matching`, `invited`) — C3 |
 | Offers | `POST /v1/requests/:id/offers`, `POST /v1/offers/:id/versions`, `POST /v1/offers/:id/withdraw`, `GET /v1/offers?scope=mine`, `GET /v1/requests/:id/comparison` (только покупатель) |
 | Allocations | `POST /v1/requests/:id/allocations`, `DELETE /v1/allocations/:id` |
 | Contacts | `POST /v1/requests/:id/contact-disclosures`, `DELETE …/:id`, `GET …/:id/contacts` (с записью в журнал) |
 | Outcomes | `PUT /v1/requests/:id/outcome` |
 | Notifications | Существующие 5 маршрутов переводятся на `rfq_notifications` |
-| Moderation / Admin | `GET /v1/moderation/requests`, `POST …/:id/decision`, `POST /v1/moderation/requests/:id/invitations`, `POST /v1/moderation/companies/:id/block`, `GET/POST /v1/abuse-reports` |
+| Moderation / Admin | Сделано в C2: `GET /v1/moderation/requests`, `POST …/:id/decision` (`approve`/`reject` с причиной). Дальше: `POST /v1/moderation/requests/:id/invitations`, `POST /v1/moderation/companies/:id/block`, `GET/POST /v1/abuse-reports` |
 | Analytics | `GET /v1/admin/kpi` — только агрегаты |
 
 Лимиты частоты действуют на публикацию заявок, отправку КП, раскрытие контактов и гостевую форму. Реализация — по образцу `auth_rate_limits`.
