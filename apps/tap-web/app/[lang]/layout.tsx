@@ -5,7 +5,8 @@ import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
-import { InstallButton, PwaRegister } from '@/components/Pwa.tsx';
+import { RemoveOldApp } from '@/components/Pwa.tsx';
+import { Icon } from '@/components/Icons.tsx';
 import { themeInitScript } from '@/components/Theme.tsx';
 import { Logo } from '@/components/Logo.tsx';
 import { CityPicker } from '@/components/CityPicker.tsx';
@@ -18,20 +19,15 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { lang } = await params;
   return {
-    title: lang === 'en' ? 'Offerme — mock-up' : 'Offerme — макет',
+    title: lang === 'en' ? 'Offerme - mock-up' : 'Offerme - макет',
     robots: { index: false, follow: false },
-    // Installable app (PWA): manifest, icons and the iPhone home-screen settings.
-    manifest: '/manifest.webmanifest',
     icons: { icon: [{ url: '/icons/logo.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
-    appleWebApp: { capable: true, title: 'Offerme', statusBarStyle: 'default' },
   };
 }
 
-// In the installed app the page reaches under the iPhone notch and home bar; globals.css pads content clear of them.
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  viewportFit: 'cover',
   // Light theme by default; the theme chosen in the profile settings updates this colour (components/Theme.tsx).
   themeColor: '#f4f7fb',
   colorScheme: 'light dark',
@@ -40,7 +36,7 @@ export const viewport: Viewport = {
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
 // scripts and styles; nothing may be loaded from or sent to another origin, and forms post nowhere.
 const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'";
+  "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'self'; object-src 'none'";
 
 export default async function Layout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
   const { lang: raw } = await params;
@@ -59,7 +55,7 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <Logo href={href(lang)} />
-            <Nav lang={lang} labels={{ home: t('navHome'), catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
+            <Nav lang={lang} labels={{ catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
             <CityPicker lang={lang} />
             <div className="header-tools">
               <LangSwitch lang={lang} label={t('langLabel')} />
@@ -112,15 +108,15 @@ export default async function Layout({ children, params }: { children: ReactNode
             </div>
             <div className="footer-bottom">
               <p>{t('footer')}</p>
+              <p className="footer-region"><Icon name="pin" />{t('regionOnly')}</p>
               <p className="help">
                 <button type="button" className="btn btn-ghost btn-sm" disabled aria-describedby="help-note">{t('help')}</button>
                 <span id="help-note" className="small">{t('helpNote')}</span>
               </p>
-              <p className="install"><InstallButton label={t('installApp')} iosHint={t('installIos')} /></p>
             </div>
           </div>
         </footer>
-        <PwaRegister />
+        <RemoveOldApp />
       </body>
     </html>
   );

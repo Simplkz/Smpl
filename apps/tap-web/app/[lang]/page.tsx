@@ -6,8 +6,6 @@ import { catalog, catalogItemCount, catalogOf } from '@/lib/catalog.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { Icon, type IconName } from '@/components/Icons.tsx';
-import { AppInstall } from '@/components/Pwa.tsx';
-import { LogoGlyph } from '@/components/Logo.tsx';
 
 export default async function Home({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
@@ -24,7 +22,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     [t('valCompareTitle'), t('valCompareText'), 'scale'],
   ];
   // The title has two parts around the dash; the second one gets the neon gradient.
-  const [titleLead, ...titleRest] = t('homeTitle').split(' — ');
+  const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
   // Illustration only: three abstract quotes with bars, no amounts or company names.
   const sample: ReadonlyArray<readonly [string, string, string, boolean]> = [
     ['A', '58%', t('heroBest'), true],
@@ -37,7 +35,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
         <div className="hero-grid">
           <section className="hero-copy" aria-labelledby="home-title">
             <p className="eyebrow">{t('eyebrow')}</p>
-            <h1 id="home-title">{titleLead}{titleRest.length > 0 && <> — <span className="grad-text">{titleRest.join(' — ')}</span></>}</h1>
+            <h1 id="home-title">{titleLead}{titleRest.length > 0 && <> - <span className="grad-text">{titleRest.join(' - ')}</span></>}</h1>
             <p className="lead">{t('homeLead')}</p>
             <div className="actions">
               <a className="btn btn-primary btn-lg" href={href(lang, 'buyer/new')}>{t('ctaBuyer')} <Icon name="arrow" /></a>
@@ -71,56 +69,6 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
         </div>
       </div>
 
-      <section className="section promo reveal" aria-labelledby="promo-title">
-        <div className="promo-inner">
-          <div className="promo-copy">
-            <p className="eyebrow"><Icon name="phone" />{t('appKicker')}</p>
-            <h2 id="promo-title">{t('appTitle')}</h2>
-            <p>{t('appText')}</p>
-            <ul className="promo-points">
-              <li><Icon name="phone" />{t('appPoint1')}</li>
-              <li><Icon name="download" />{t('appPoint2')}</li>
-              <li className="is-beta"><Icon name="percent" />{t('appPoint3')}</li>
-            </ul>
-            <div className="store-row" id="app-steps">
-              <div className="store" data-os="ios"><Icon name="share" /><span><b>{t('appIosTitle')}</b><small>{t('appIosStep')}</small></span></div>
-              <div className="store" data-os="android"><Icon name="menu" /><span><b>{t('appAndroidTitle')}</b><small>{t('appAndroidStep')}</small></span></div>
-            </div>
-            <div className="actions">
-              <AppInstall label={t('appCta')} howLabel={t('appHow')} installedLabel={t('appInstalled')} />
-              <a className="btn btn-secondary btn-lg" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
-            </div>
-          </div>
-          {/* Illustration only: two phones with an abstract app screen, no real data. */}
-          <div className="promo-art" aria-hidden="true">
-            <div className="phone phone-back">
-              <div className="phone-screen">
-                <span className="punch" />
-                <div className="ps-head"><i><LogoGlyph /></i>Offerme</div>
-                <div className="ps-card"><b>{t('appScreenNew')}</b><span className="ps-line" /><span className="ps-line short" /></div>
-                <div className="ps-card"><span className="ps-line" /><span className="ps-line short" /></div>
-                <div className="ps-btn" />
-              </div>
-            </div>
-            <div className="phone phone-front">
-              <div className="phone-screen">
-                <span className="island" />
-                <div className="ps-head"><i><LogoGlyph /></i>{t('appScreenTitle')}</div>
-                <div className="ps-card">
-                  <b>{t('heroCardTitle')}</b>
-                  <div className="ps-offer"><span className="ps-av" /><span className="ps-bar" /><span className="ps-tag">{t('heroBest')}</span></div>
-                  <div className="ps-offer"><span className="ps-av" /><span className="ps-bar b2" /></div>
-                  <div className="ps-offer"><span className="ps-av" /><span className="ps-bar b3" /></div>
-                </div>
-                <div className="ps-card"><span className="ps-line" /><span className="ps-line short" /></div>
-                <div className="ps-btn" />
-              </div>
-            </div>
-            <span className="app-toast"><Icon name="bell" />{t('appScreenNew')}</span>
-            <span className="os-chips"><span><Icon name="phone" />iOS</span><span><Icon name="phone" />Android</span></span>
-          </div>
-        </div>
-      </section>
 
       <section className="section reveal" aria-labelledby="values-title">
         <div className="section-head">

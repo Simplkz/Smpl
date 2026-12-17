@@ -63,7 +63,7 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
           <p className="small muted">{a.reasons.map((code) => t(`reason_${code}` as Key)).join(', ')}</p>
         )}
         <div className="row" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 18px', alignItems: 'baseline' }}>
-          <span>{t('colPayable')}: <span className="payable">{a.payableMinor === null ? '—' : formatMoney(lang, a.payableMinor)}</span></span>
+          <span>{t('colPayable')}: <span className="payable">{a.payableMinor === null ? '-' : formatMoney(lang, a.payableMinor)}</span></span>
           <span className="small">{t('colDelivery')}: {a.deliveryMinor === null ? t('deliveryUnknown')
             : a.deliveryMinor === 0 ? t('deliveryIncluded') : formatMoney(lang, a.deliveryMinor)}</span>
           <span className="small">{offer.leadTimeDays} {t('days')} · {offer.inStock ? t('inStock') : t('onOrder')}</span>
@@ -198,7 +198,7 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
           <div className="field">
             <label htmlFor={`${id}-reason`}>{t('closeReason')}</label>
             <select id={`${id}-reason`} value={reason} onChange={(event) => setReason(event.target.value as typeof reason)}>
-              <option value="">—</option>
+              <option value="">-</option>
               {closeReasons.map((code) => <option key={code} value={code}>{t(`reason_${code}`)}</option>)}
             </select>
           </div>

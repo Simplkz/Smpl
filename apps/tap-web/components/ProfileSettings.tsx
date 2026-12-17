@@ -38,7 +38,7 @@ export function ProfileSettings({ lang, role }: { lang: Lang; role: 'buyer' | 's
         <section className="card settings-card" aria-labelledby="settings-city">
           <h2 id="settings-city">{t('cityLabel')}</h2>
           <p className="settings-city"><Icon name="pin" /><b>{defaultCity.name[lang]}</b></p>
-          <p className="hint">{t('settingsCityHint')}</p>
+          <p className="hint">{t('regionOnly')}</p>
         </section>
       </div>
     </div>

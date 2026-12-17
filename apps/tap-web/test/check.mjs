@@ -10,7 +10,7 @@ import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts
 import { checkPhoto, containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
 import { catalog, catalogItemCount, catalogOf, findCatalogItem, findSection, isService } from '../lib/catalog.ts';
-import { cities, citiesFor, defaultCity } from '../lib/cities.ts';
+import { cities, defaultCity } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,18 +77,28 @@ for (const entry of catalog.flatMap((section) => [section, ...section.items])) {
 }
 for (const request of requests) assert.ok(findCatalogItem(request.category), `${request.id}: category ${request.category} is in the catalogue`);
 
-// Cities (TAP-023): the interface texts name no city; the city comes from the city choice, where only Aktobe is served.
+// Where the service works (TAP-026): only Aktobe Region. The city choice lists Aktobe alone, and one note in three
+// languages says the service works only in Aktobe Region; no other text names a city.
 for (const lang of LANGS) {
   for (const [key, text] of Object.entries(dictionaries[lang])) {
-    assert.doesNotMatch(text, /Актоб|Ақтөбе|Aktobe|Актюбинск/, `${lang}.${key}: the interface text names no city`);
+    if (key === 'regionOnly') continue;
+    assert.doesNotMatch(text, /Актоб|Ақтөбе|Aktobe|Актюбинск/, `${lang}.${key}: only the region note names the place`);
   }
 }
-assert.equal(new Set(cities.map((city) => city.code)).size, cities.length, 'city codes are unique');
-assert.ok(cities.length >= 20, 'the cities of republican significance and the regional centres');
-assert.deepEqual(cities.filter((city) => city.served).map((city) => city.code), ['aktobe'], 'only Aktobe is served during the pilot');
+assert.match(dictionaries.ru.regionOnly, /только на территории Актюбинской области/);
+assert.match(dictionaries.kk.regionOnly, /тек Ақтөбе облысының аумағында/);
+assert.match(dictionaries.en.regionOnly, /only in Aktobe Region/);
+assert.deepEqual(cities.map((city) => city.code), ['aktobe'], 'only Aktobe in the city choice');
 assert.equal(defaultCity.code, 'aktobe');
-for (const city of cities) assert.ok(city.name.ru && city.name.kk && city.name.en && !cyrillic.test(city.name.en), `${city.code}: name in ru, kk and en`);
-assert.equal(citiesFor('kk')[0].code, 'aktobe', 'the served city is listed first');
+
+// Ordinary hyphens (TAP-026): no long dash or en dash in any text the site shows.
+for (const lang of LANGS) {
+  for (const [key, text] of Object.entries(dictionaries[lang])) assert.doesNotMatch(text, /[—–]/, `${lang}.${key}: an ordinary hyphen, not a long dash`);
+}
+for (const file of ['lib/content.ts', 'lib/data.ts', 'lib/catalog.ts', 'lib/i18n.ts']) {
+  assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /[—–]/, `${file}: no long dashes`);
+}
+assert.doesNotMatch(dictionaries.ru.eyebrow + dictionaries.kk.eyebrow + dictionaries.en.eyebrow, /бета|beta/i, 'no "beta" in the home eyebrow');
 
 // 2. Arithmetic: whole tiyn, VAT only for payers, delivery added only when known.
 assert.equal(parseTenge('520'), 52000);
@@ -239,11 +249,11 @@ if (existsSync(out)) {
     }
     // Design v3: the home page carries the free-for-suppliers banner, leading to the supplier cabinet.
     const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
-    assert.match(home, /class="section promo reveal"/, `${lang}/: promo banner`);
-    assert.ok(home.includes(dictionaries[lang].appTitle.replace(/'/g, '&#x27;')) || home.includes(dictionaries[lang].appTitle), `${lang}/: app banner title`);
-    assert.match(home, /id="app-steps"[\s\S]*data-os="ios"[\s\S]*data-os="android"/, `${lang}/: app banner has install steps for iOS and Android`);
-  assert.ok(home.includes(dictionaries[lang].appPoint3), `${lang}/: app banner states the beta terms`);
-  assert.match(home, /href="#app-steps"/, `${lang}/: app banner button leads to the install steps`);
+    // A website first (TAP-026): no app banner, no install button, no Home link (the logo leads home).
+    assert.ok(!home.includes('section promo') && !home.includes('app-steps'), `${lang}/: no app banner`);
+    assert.ok(!/class="install|install-hint|beforeinstallprompt/.test(home), `${lang}/: no install button`);
+    assert.ok(!/<nav[^>]*class="nav[\s\S]*?href="\/${lang}\/"[^>]*>[^<]/.test(home.split('</nav>')[0]), `${lang}/: no Home link in the menu`);
+    assert.ok(home.includes(dictionaries[lang].regionOnly), `${lang}/: the footer says where the service works`);
     // Photos and analogs on the built pages.
     const buyerR101 = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
     assert.ok(buyerR101.includes('/demo/breaker-request.svg') && buyerR101.includes('/demo/breaker-analog.svg'), `${lang}/buyer/r101: buyer photo and analog photo`);
@@ -272,82 +282,49 @@ if (existsSync(out)) {
     assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);
     assert.match(html, /<meta name="robots" content="noindex, nofollow"/, `${relative(out, path)}: noindex`);
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
-    // Installable app: every page links the manifest and the iPhone icon, the policy allows the service worker.
-    assert.match(html, /<link rel="manifest" href="\/manifest.webmanifest"/, `${relative(out, path)}: manifest`);
-    assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon.png"/, `${relative(out, path)}: apple icon`);
-    assert.match(html, /worker-src 'self'; manifest-src 'self'/, `${relative(out, path)}: CSP for the app`);
+    // A website, not an installable app (TAP-026): no manifest and no home-screen app settings.
+    assert.doesNotMatch(html, /rel="manifest"|apple-mobile-web-app|manifest-src/, `${relative(out, path)}: no app manifest`);
+    assert.match(html, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon.png"/, `${relative(out, path)}: bookmark icon`);
+    assert.doesNotMatch(html, /[\u2014\u2013]/, `${relative(out, path)}: an ordinary hyphen, not a long dash`);
     assert.match(html, /script-src 'self' 'unsafe-inline'; style-src/, `${relative(out, path)}: blob: is allowed for image previews only`);
     assert.match(html, /img-src 'self' data: blob:;/, `${relative(out, path)}: local photo previews`);
-    assert.match(html, /viewport-fit=cover/, `${relative(out, path)}: viewport under the notch`);
   }
-  for (const file of ['sw.js', 'start.js', 'offline.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']) {
-    assert.ok(existsSync(join(out, file)), `out/${file} is built`);
-  }
+  for (const file of ['sw.js', 'start.js', 'icons/icon-192.png', 'icons/apple-touch-icon.png']) assert.ok(existsSync(join(out, file)), `out/${file} is built`);
+  for (const file of ['offline.html', 'manifest.webmanifest']) assert.ok(!existsSync(join(out, file)), `out/${file} is gone with the app`);
   console.log(`Built pages checked: ${pages.length}`);
 } else {
   console.log('Built pages: NOT CHECKED (run `npm run build` first)');
 }
 
-// 8. Installable app (PWA): manifest, icons and what the service worker caches.
-const manifest = JSON.parse(readFileSync(join(root, 'public', 'manifest.webmanifest'), 'utf8'));
-assert.equal(manifest.display, 'standalone');
-assert.equal(manifest.scope, '/');
-assert.ok(manifest.start_url.startsWith('/'), 'start_url is on this site');
+// 8. Icons and the end of the earlier app (TAP-026).
 const pngSize = (file) => { const b = readFileSync(join(root, 'public', file)); assert.equal(b.toString('hex', 1, 4), '504e47', `${file} is a PNG`); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
-for (const icon of manifest.icons) {
-  if (icon.type === 'image/svg+xml') {
-    // The scalable logo: a plain drawing, no scripts and no links to other sites.
-    const svg = readFileSync(join(root, 'public', icon.src.slice(1)), 'utf8');
-    assert.ok(svg.startsWith('<svg') && !/<script|href=|on\w+=/i.test(svg), `${icon.src}: plain SVG`);
-    continue;
-  }
-  const [w, h] = pngSize(icon.src.slice(1));
-  assert.equal(`${w}x${h}`, icon.sizes, `${icon.src}: size`);
-}
-// Product name and default theme: Offerme, light first (a theme chosen in the profile settings switches it).
-assert.equal(manifest.short_name, 'Offerme');
-assert.equal(manifest.theme_color, '#f4f7fb');
-assert.doesNotMatch(JSON.stringify(manifest), /Р[ -¿Ђ-Џђ-џ]|вЂ/, 'manifest text is not double-encoded');
-assert.ok(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'), 'maskable 512 icon');
-assert.ok(manifest.icons.some((i) => i.sizes === '192x192' && i.purpose === 'any'), '192 icon');
 assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
-
-// The service worker on stand-ins for the browser: it caches only this site's GET responses,
-// never form data or other hosts, serves the saved copy without a network and the offline page for unknown pages.
+assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
 {
-  const store = new Map();
-  const cache = { put: async (req, res) => store.set(typeof req === 'string' ? req : req.url, res), addAll: async (urls) => urls.forEach((u) => store.set('https://app.test' + u, ok('shell ' + u))) };
-  const ok = (body) => ({ ok: true, type: 'basic', body, clone() { return this; } });
-  let online = true;
+  const svg = readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8');
+  assert.ok(svg.startsWith('<svg') && !/<script|href=|on\w+=/i.test(svg), 'logo.svg: plain SVG');
+}
+// The service worker left for browsers that installed the earlier app: it deletes every saved copy, unregisters
+// itself and reloads open tabs. It handles no requests.
+{
   const listeners = {};
-  const opened = [];
-  const self = { location: { origin: 'https://app.test' }, addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {},
-    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url) => { opened.push(url); } } };
-  const caches = {
-    open: async () => cache, keys: async () => ['old', 'tap-mockup-v8'], delete: async (key) => { assert.equal(key, 'old'); return true; },
-    match: async (req, opts) => { const url = typeof req === 'string' ? 'https://app.test' + req : req.url; return store.get(opts?.ignoreSearch ? url.split('?')[0] : url); },
+  const deleted = [];
+  const navigated = [];
+  let unregistered = false;
+  const self = {
+    addEventListener: (type, fn) => { listeners[type] = fn; }, skipWaiting: async () => {},
+    registration: { unregister: async () => { unregistered = true; return true; } },
+    clients: { matchAll: async () => [{ url: 'https://app.test/ru/', navigate: (url) => navigated.push(url) }] },
   };
-  const fetch = async (req) => { if (!online) throw new TypeError('offline'); return ok('net ' + req.url); };
-  new Function('self', 'caches', 'fetch', 'Response', readFileSync(join(root, 'public', 'sw.js'), 'utf8'))(self, caches, fetch, { error: () => 'error' });
-  const run = async (type, extra = {}) => { let result; let wait; listeners[type]({ ...extra, waitUntil: (p) => { wait = p; }, respondWith: (p) => { result = p; } }); await wait; return result && (await result); };
-  await run('install');
-  assert.ok(store.has('https://app.test/offline.html') && store.has('https://app.test/ru/'), 'install saves the start pages and the offline page');
-  await run('activate');
-  const req = (url, method = 'GET', mode = 'navigate') => ({ url, method, mode });
-  assert.equal(await run('fetch', { request: req('https://app.test/ru/buyer/', 'POST') }), undefined, 'POST is not handled');
-  assert.equal(await run('fetch', { request: req('https://other.test/x.js') }), undefined, 'other hosts are not handled');
-  assert.equal((await run('fetch', { request: req('https://app.test/ru/guides/') })).body, 'net https://app.test/ru/guides/', 'network first');
-  online = false;
-  assert.equal((await run('fetch', { request: req('https://app.test/ru/guides/?x=1') })).body, 'net https://app.test/ru/guides/', 'saved copy without a network');
-  assert.equal((await run('fetch', { request: req('https://app.test/kk/buyer/') })).body, 'shell /offline.html', 'offline page for a page never opened');
-  assert.equal(await run('fetch', { request: req('https://app.test/data.txt', 'GET', 'no-cors') }), 'error', 'a missing file fails as usual');
-  assert.ok(![...store.keys()].some((k) => !k.startsWith('https://app.test/')), 'nothing from other hosts is saved');
-  // A tap on a notification opens only a page of this site.
-  const tap = (url) => run('notificationclick', { notification: { close() {}, data: { url } } });
-  await tap('/ru/supplier/requests/r101/');
-  await tap('https://evil.test/x');
-  await tap('//evil.test/x');
-  assert.deepEqual(opened, ['https://app.test/ru/supplier/requests/r101/', 'https://app.test/', 'https://app.test/'], 'notification taps stay on this site');
+  const caches = { keys: async () => ['tap-mockup-v8', 'tap-mockup-v7'], delete: async (key) => { deleted.push(key); return true; } };
+  new Function('self', 'caches', readFileSync(join(root, 'public', 'sw.js'), 'utf8'))(self, caches);
+  assert.ok(!listeners.fetch && !listeners.push && !listeners.notificationclick, 'the service worker handles no requests');
+  let wait;
+  listeners.activate({ waitUntil: (p) => { wait = p; } });
+  await wait;
+  assert.deepEqual(deleted, ['tap-mockup-v8', 'tap-mockup-v7'], 'saved copies are deleted');
+  assert.ok(unregistered, 'the service worker unregisters itself');
+  assert.deepEqual(navigated, ['https://app.test/ru/'], 'open tabs reload from the site');
 }
 
 // 9. Preview on Vercel: security headers, closed to search engines, mock-ups only.
@@ -397,4 +374,4 @@ assert.deepEqual(pngSize('icons/apple-touch-icon.png'), [180, 180]);
   }
 }
 
-console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage, installable app.`);
+console.log(`TAP mock-up checks passed: ${ruKeys.length} text keys in ru, kk and en, comparison rules, no data sending or storage, a website without an app.`);
