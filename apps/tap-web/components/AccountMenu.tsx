@@ -67,56 +67,65 @@ export function AccountMenu({ lang }: { lang: Lang }) {
   return (
     <div className="acc" ref={box}
       onBlur={(event) => { if (!box.current?.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
-      <button type="button" id={`${id}-button`} className="acc-toggle" aria-expanded={open} aria-controls={`${id}-panel`}
-        aria-label={t('accMenu')} onClick={() => setOpen((value) => !value)}>
-        {role ? <span className="avatar acc-avatar" aria-hidden="true">{initials[role][lang]}</span> : <Icon name="user" />}
-        <span className="acc-label">{role ? cabinetName : t('loginNav')}</span>
-        <span className="acc-lang" aria-hidden="true">{langNames[lang][0]}</span>
+      <button type="button" id={`${id}-button`} className={'acc-toggle' + (role ? ' is-user' : '')} aria-expanded={open}
+        aria-controls={`${id}-panel`} aria-label={t('accMenu')} onClick={() => setOpen((value) => !value)}>
+        {role
+          ? <span className="acc-avatar" aria-hidden="true">{initials[role][lang]}</span>
+          : <><Icon name="user" /><span className="acc-label">{t('loginNav')}</span></>}
         <Icon name="chevron" className="icon acc-chevron" />
       </button>
       <div id={`${id}-panel`} className="acc-panel" role="region" aria-label={t('accMenu')} hidden={!open}>
         {role ? (
-          <>
-            <p className="acc-who">
-              <span className="avatar" aria-hidden="true">{initials[role][lang]}</span>
-              <span><b>{cabinetName}</b><span className="hint">{role === 'buyer' ? t('buyerCompany') : t('supplierCompany')}</span></span>
-            </p>
-            <a className="btn btn-primary acc-main" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
-            <ul className="acc-links">
-              <li><a href={href(lang, role)}><Icon name="home" />{t('accCabinet')}</a></li>
-              <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
-              <li><a href={href(lang, 'login') + '?role=' + role}><Icon name="back" />{t('logout')}</a></li>
-            </ul>
-          </>
+          <div className="acc-top acc-who">
+            <span className="acc-avatar acc-avatar-lg" aria-hidden="true">{initials[role][lang]}</span>
+            <span className="acc-who-text"><b>{cabinetName}</b><span>{role === 'buyer' ? t('buyerCompany') : t('supplierCompany')}</span></span>
+          </div>
         ) : (
-          <div className="acc-auth">
-            <a className="btn btn-primary" href={href(lang, 'login')}>{t('loginNav')}</a>
-            <a className="btn btn-secondary" href={href(lang, 'login') + '#no-account'}>{t('accSignup')}</a>
-            <p className="hint">{t('accSignupHint')}</p>
+          <div className="acc-top">
+            <p className="acc-title">{t('accGuestTitle')}</p>
+            <p className="acc-sub">{t('accSignupHint')}</p>
+            <div className="acc-auth">
+              <a className="btn btn-primary btn-sm" href={href(lang, 'login')}>{t('loginNav')}</a>
+              <a className="btn btn-secondary btn-sm" href={href(lang, 'login') + '#no-account'}>{t('accSignup')}</a>
+            </div>
           </div>
         )}
-        <div className="acc-group">
-          <p className="acc-head" id={`${id}-lang`}>{t('langLabel')}</p>
-          <ul className="acc-seg" aria-labelledby={`${id}-lang`}>
-            {langs.map((code) => (
-              <li key={code}>
-                <a href={inLang(code)} hrefLang={code} lang={code} aria-current={code === lang ? 'true' : undefined} title={langNames[code][1]}>
-                  {langNames[code][0]}
-                </a>
-              </li>
-            ))}
+        {role && (
+          <ul className="acc-list">
+            <li><a href={href(lang, 'buyer/new')}><Icon name="plus" />{t('ctaBuyer')}</a></li>
+            <li><a href={href(lang, role)}><Icon name="home" />{t('accCabinet')}</a></li>
+            <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
           </ul>
+        )}
+        <div className="acc-list">
+          <div className="acc-row">
+            <span className="acc-row-label" id={`${id}-lang`}><Icon name="globe" />{t('langLabel')}</span>
+            <ul className="acc-seg" aria-labelledby={`${id}-lang`}>
+              {langs.map((code) => (
+                <li key={code}>
+                  <a href={inLang(code)} hrefLang={code} lang={code} aria-current={code === lang ? 'true' : undefined} title={langNames[code][1]}>
+                    {langNames[code][0]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="acc-row">
+            <span className="acc-row-label" id={`${id}-theme`}><Icon name={theme === 'dark' ? 'moon' : 'sun'} />{t('accTheme')}</span>
+            <ul className="acc-seg" aria-labelledby={`${id}-theme`}>
+              {themes.map(([value, label, icon]) => (
+                <li key={value}>
+                  <button type="button" aria-pressed={theme === value} aria-label={label} title={label} onClick={() => pickTheme(value)}><Icon name={icon} /></button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <div className="acc-group">
-          <p className="acc-head" id={`${id}-theme`}>{t('themeTitle')}</p>
-          <ul className="acc-seg acc-theme" aria-labelledby={`${id}-theme`}>
-            {themes.map(([value, label, icon]) => (
-              <li key={value}>
-                <button type="button" aria-pressed={theme === value} onClick={() => pickTheme(value)}><Icon name={icon} />{label}</button>
-              </li>
-            ))}
+        {role && (
+          <ul className="acc-list">
+            <li><a href={href(lang, 'login') + '?role=' + role}><Icon name="back" />{t('logout')}</a></li>
           </ul>
-        </div>
+        )}
       </div>
     </div>
   );
