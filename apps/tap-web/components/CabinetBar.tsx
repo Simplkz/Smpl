@@ -4,7 +4,7 @@ import { Icon } from '@/components/Icons.tsx';
 import { Bell } from '@/components/Bell.tsx';
 
 // Avatar letter: "buyer" in each language for the demo buyer, "Alfa" for the demo supplier.
-const initials = { buyer: { ru: 'П', kk: 'С', en: 'B' }, supplier: { ru: 'А', kk: 'А', en: 'A' } } as const;
+export const initials = { buyer: { ru: 'П', kk: 'С', en: 'B' }, supplier: { ru: 'А', kk: 'А', en: 'A' } } as const;
 
 // Shown on every cabinet page: which cabinet is open, a switch to the other one and sign-out.
 // In the mock-up "sign out" only returns to the sign-in page: there is no session to end.

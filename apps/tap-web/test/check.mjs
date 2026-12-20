@@ -274,9 +274,12 @@ if (existsSync(out)) {
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
     if (!LANGS.includes(lang)) continue; // Next.js default 404 page
     assert.match(html, new RegExp(`<html lang="${lang}"`), `${relative(out, path)}: lang`);
-    // Language choice is a pop-up: a closed toggle and a hidden list linking to the page in all three languages.
-    assert.match(html, /class="lang-toggle" aria-expanded="false"/, `${relative(out, path)}: language toggle`);
-    assert.match(html, /class="lang-list" hidden=""/, `${relative(out, path)}: language list hidden`);
+    // Account menu (TAP-037): a closed toggle and a hidden panel with links to the page in all three languages.
+    assert.match(html, /class="acc-toggle" aria-expanded="false"/, `${relative(out, path)}: account menu toggle`);
+    assert.match(html, /class="acc-panel" role="region"[^>]* hidden=""/, `${relative(out, path)}: account menu hidden`);
+    // "Create a request" in the header only for a signed-in company: in the mock-up, only on cabinet pages.
+    const inCabinet = /[\\/](buyer|supplier)[\\/]/.test(relative(out, path));
+    assert.equal(html.includes('header-cta'), inCabinet, `${relative(out, path)}: header "Create a request" ${inCabinet ? 'in a cabinet' : 'hidden from guests'}`);
     for (const other of LANGS) assert.match(html, new RegExp(`hrefLang="${other}"|hreflang="${other}"`), `${relative(out, path)}: link to ${other}`);
     assert.match(html, /http-equiv="Content-Security-Policy"/, `${relative(out, path)}: CSP`);
     assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);
@@ -356,11 +359,14 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
   assert.match(css, /--brand: #1f4fa3;/, 'design v5: one brand colour');
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
-  // Every page starts in the light theme, has no theme button in the header and carries the Offerme logo.
+  // Every page starts in the light theme, offers the theme in the account menu and carries the Offerme logo.
   for (const lang of ['ru', 'kk', 'en']) {
     const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
     assert.match(home, /<html lang="(ru|kk|en)">/, `${lang}: light by default`);
-    assert.ok(!home.includes('theme-toggle'), `${lang}: the theme is chosen in the profile settings, not in the header`);
+    const menu = home.slice(home.indexOf('class="acc-panel"'), home.indexOf('</header>'));
+    assert.equal((menu.match(/aria-pressed=/g) ?? []).length, 3, `${lang}: light, dark and auto themes in the account menu`);
+    assert.match(menu, new RegExp(`href="/${lang}/login/"`), `${lang}: sign-in in the account menu`);
+    assert.match(menu, /#no-account"/, `${lang}: sign-up in the account menu`);
     for (const role of ['buyer', 'supplier']) {
       const settings = readFileSync(join(out, lang, role, 'settings', 'index.html'), 'utf8');
       assert.equal((settings.match(/type="radio"/g) ?? []).length, 3, `${lang}/${role}/settings: light, dark and device themes`);
