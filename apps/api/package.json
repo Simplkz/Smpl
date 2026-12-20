@@ -26,6 +26,8 @@
     "test:rfq-web": "node test/rfq-web.mjs",
     "test:public-feed": "node test/public-feed.mjs",
     "test:rfq-notifications": "node test/rfq-notifications.mjs",
+    "test:security": "node test/security.mjs",
+    "test:rfq-load": "node test/rfq-load.mjs",
     "test:free-access": "node test/free-access.mjs",
     "moderator": "node dist/moderator.js",
     "pilot": "node dist/pilot.js"
