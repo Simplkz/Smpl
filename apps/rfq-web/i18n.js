@@ -257,6 +257,27 @@ export const T = {
   noMyOffers: ['Вы ещё не отправляли предложений.', 'Сіз әлі ұсыныс жібермедіңіз.', 'You have not sent any offers yet.'],
   requestUnavailable: ['Заявка больше не принимает предложения.', 'Өтінім енді ұсыныс қабылдамайды.', 'The request no longer takes offers.'],
 
+  // Public feed (D2)
+  navPublic: ['Открытые заявки', 'Ашық өтінімдер', 'Open requests'],
+  navLogin: ['Войти', 'Кіру', 'Sign in'],
+  navSignup: ['Регистрация', 'Тіркелу', 'Sign up'],
+  publicTitle: ['Открытые заявки', 'Ашық өтінімдер', 'Open requests'],
+  publicLead: ['Компании Актюбинской области ищут поставщиков. Название покупателя и контакты открываются только после выбора предложения.', 'Ақтөбе облысының компаниялары жеткізуші іздеуде. Сатып алушының атауы мен байланысы ұсыныс таңдалғаннан кейін ғана ашылады.', 'Companies in Aktobe Region are looking for suppliers. The buyer name and contacts are shared only after an offer is selected.'],
+  publicEmpty: ['Сейчас открытых заявок с такими условиями нет.', 'Қазір мұндай шарттармен ашық өтінім жоқ.', 'There are no open requests with these filters now.'],
+  filters: ['Фильтр', 'Сүзгі', 'Filter'],
+  allCategories: ['Все категории', 'Барлық санаттар', 'All categories'],
+  allCities: ['Все города и районы', 'Барлық қалалар мен аудандар', 'All cities and districts'],
+  applyFilter: ['Показать', 'Көрсету', 'Show'],
+  showMore: ['Показать ещё', 'Тағы көрсету', 'Show more'],
+  publishedAt: ['Опубликована', 'Жарияланды', 'Published'],
+  publicFound: ['Найдено заявок: {n}', 'Табылған өтінімдер: {n}', 'Requests found: {n}'],
+  answerTitle: ['Хотите ответить?', 'Жауап бергіңіз келе ме?', 'Want to answer?'],
+  answerGuest: ['Предложение подаётся от имени компании-поставщика. Регистрация и работа на площадке бесплатны.', 'Ұсыныс жеткізуші компания атынан беріледі. Тіркелу және алаңда жұмыс істеу тегін.', 'An offer is made on behalf of a supplier company. Signing up and using the platform are free.'],
+  answerSupplier: ['Перейти к заявке и ответить', 'Өтінімге өтіп, жауап беру', 'Open the request and answer'],
+  answerNotSupplier: ['Отвечать на заявки могут компании с ролью «Продаю».', 'Өтінімдерге «Сатамын» рөлі бар компаниялар жауап бере алады.', 'Companies with the supplier role can answer requests.'],
+  publicNotFound: ['Заявка не найдена или больше не принимает предложения.', 'Өтінім табылмады немесе енді ұсыныс қабылдамайды.', 'The request was not found or no longer takes offers.'],
+  toPublic: ['Ко всем открытым заявкам', 'Барлық ашық өтінімдерге', 'All open requests'],
+
   // Moderation
   modTitle: ['Модерация заявок', 'Өтінімдер модерациясы', 'Request moderation'],
   modNeedFactor: ['Нужен вход модератора с кодом подтверждения. Войдите в операторский кабинет, подтвердите код и вернитесь сюда.', 'Растау коды бар модератор кіруі қажет. Операторлық кабинетке кіріп, кодты растап, осында оралыңыз.', 'A moderator sign-in with a confirmation code is needed. Sign in to the operator cabinet, confirm the code and come back.'],
