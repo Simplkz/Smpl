@@ -14,7 +14,8 @@ for (const url of [ownerUrl, appUrl]) {
 }
 const port = Number(process.env.SMPL_RFQ_COMPARISON_TEST_PORT ?? 3017);
 const origin = `http://127.0.0.1:${port}`;
-const runId = randomUUID().slice(0, 8);
+// Letters only: a run id of digits (12345678) reads as a phone number and the contact filter refuses the text.
+const runId = randomUUID().slice(0, 8).replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]);
 const owner = new pg.Client({ connectionString: ownerUrl });
 let passed = 0;
 
