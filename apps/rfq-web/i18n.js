@@ -257,6 +257,27 @@ export const T = {
   noMyOffers: ['Вы ещё не отправляли предложений.', 'Сіз әлі ұсыныс жібермедіңіз.', 'You have not sent any offers yet.'],
   requestUnavailable: ['Заявка больше не принимает предложения.', 'Өтінім енді ұсыныс қабылдамайды.', 'The request no longer takes offers.'],
 
+  // Notifications (D3)
+  navNotices: ['Уведомления', 'Хабарландырулар', 'Notifications'],
+  unreadCount: [', новых: {n}', ', жаңа: {n}', ', {n} unread'],
+  noticesTitle: ['Уведомления', 'Хабарландырулар', 'Notifications'],
+  noNotices: ['Уведомлений пока нет. Здесь появятся новые подходящие заявки, предложения и решения покупателей.', 'Әзірге хабарландыру жоқ. Мұнда жаңа сәйкес өтінімдер, ұсыныстар және сатып алушылардың шешімдері шығады.', 'No notifications yet. New matching requests, offers and buyer decisions will appear here.'],
+  unread: ['Новое', 'Жаңа', 'New'],
+  markAllRead: ['Отметить все как прочитанные', 'Барлығын оқылған деп белгілеу', 'Mark all as read'],
+  allMarkedRead: ['Все уведомления отмечены как прочитанные.', 'Барлық хабарландыру оқылған деп белгіленді.', 'All notifications are marked as read.'],
+  nk_matched: ['Новая подходящая заявка', 'Жаңа сәйкес өтінім', 'New matching request'],
+  nk_invited: ['Приглашение ответить на заявку', 'Өтінімге жауап беруге шақыру', 'Invitation to answer a request'],
+  nk_offer: ['Новое предложение', 'Жаңа ұсыныс', 'New offer'],
+  nk_selected: ['Ваше предложение выбрали', 'Ұсынысыңыз таңдалды', 'Your offer was selected'],
+  nk_allocated: ['Вам передали позиции', 'Сізге позициялар берілді', 'Lines allocated to you'],
+  noticeSettings: ['Письма на email', 'Email хаттары', 'Emails'],
+  noticeSettingsLead: ['Уведомления в кабинете приходят всегда. Письма можно отключить.', 'Кабинеттегі хабарландырулар әрдайым келеді. Хаттарды өшіруге болады.', 'Notifications in your account always arrive. Emails can be turned off.'],
+  emailAbout: ['Присылать письмо, когда', 'Хат жіберу, егер', 'Send an email when'],
+  emailNewRequests: ['появилась подходящая заявка или приглашение', 'сәйкес өтінім немесе шақыру пайда болса', 'there is a matching request or an invitation'],
+  emailOffers: ['на мою заявку пришло предложение', 'өтінімге ұсыныс келсе', 'my request gets an offer'],
+  emailSelection: ['покупатель выбрал моё предложение или передал позиции', 'сатып алушы ұсынысымды таңдаса немесе позицияларды берсе', 'a buyer selects my offer or allocates lines to me'],
+  emailLanguage: ['Язык писем', 'Хаттардың тілі', 'Email language'],
+
   // Public feed (D2)
   navPublic: ['Открытые заявки', 'Ашық өтінімдер', 'Open requests'],
   navLogin: ['Войти', 'Кіру', 'Sign in'],

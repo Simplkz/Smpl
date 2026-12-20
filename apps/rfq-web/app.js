@@ -293,11 +293,29 @@ function renderNav(route) {
     c.isBuyer && ['#/requests', 'navRequests'],
     c.isSupplier && ['#/feed', 'navFeed'],
     c.isSupplier && ['#/offers', 'navOffers'],
+    ['#/notifications', 'navNotices'],
     ['#/company', 'navCompany'],
     ['#/public', 'navPublic'],
   ] : [['#/public', 'navPublic'], ['#/login', 'navLogin'], ['#/signup', 'navSignup']]).filter(Boolean);
   for (const [href, key] of links) {
-    nav.append(h('a', { href, 'aria-current': route === href.slice(1) || route.startsWith(href.slice(1) + '/') ? 'page' : null }, t(key)));
+    const link = h('a', { href, 'aria-current': route === href.slice(1) || route.startsWith(href.slice(1) + '/') ? 'page' : null }, t(key));
+    if (key === 'navNotices') link.id = 'nav-notices';
+    nav.append(link);
+  }
+  if (c) refreshUnread();
+}
+/** The unread count in the menu (D3). It is a hint only, so a failure leaves the plain link. */
+async function refreshUnread(known) {
+  let unread = known;
+  if (unread === undefined) {
+    try { unread = (await api('GET', '/v1/notifications')).unread; } catch { return; }
+  }
+  const link = document.getElementById('nav-notices');
+  if (!link) return;
+  link.replaceChildren(t('navNotices'));
+  if (unread > 0) {
+    link.append(' ', h('span', { class: 'count', 'aria-hidden': 'true' }, String(unread)),
+      h('span', { class: 'sr-only' }, t('unreadCount', { n: unread })));
   }
 }
 function companySwitch() {
@@ -333,6 +351,7 @@ const routes = [
   [/^\/feed\/([0-9a-f-]{36})$/, (m) => feedItemPage(m[1])],
   [/^\/offers$/, () => myOffersPage()],
   [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
+  [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
@@ -1049,6 +1068,79 @@ async function myOffersPage() {
       h('span', null, `${t('requestNo')} ${o.publicNo}`),
       h('span', null, `${t('total')}: ${money(o.totalMinor)}`),
       h('span', null, `${t('validUntil')}: ${dateTimeText(o.validUntil)}`))))));
+}
+
+// ---------- Notifications (D3) ----------
+const noticeKinds = {
+  request_matched: 'nk_matched', request_invited: 'nk_invited', offer_received: 'nk_offer',
+  supplier_selected: 'nk_selected', lines_allocated: 'nk_allocated',
+};
+function noticeTarget(n) {
+  return n.kind === 'offer_received' ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
+}
+async function notificationsPage() {
+  const data = await api('GET', '/v1/notifications');
+  const settings = await api('GET', '/v1/notifications/settings');
+  refreshUnread(data.unread);
+  const list = h('ul', { class: 'cards' });
+  const more = button(t('showMore'), { class: 'btn btn-secondary' });
+  function item(n) {
+    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, `${n.publicNo}. ${n.title}`);
+    link.addEventListener('click', async (event) => {
+      event.preventDefault();
+      // The notification belongs to one of the person's companies: open the request as that company.
+      if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('offerme-company', n.companyId); }
+      if (!n.readAt) await api('POST', `/v1/notifications/${n.id}/read`).catch(() => null);
+      go(noticeTarget(n));
+    });
+    return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
+      h('p', { class: 'meta' },
+        n.readAt ? null : h('span', { class: 'badge badge-brand' }, t('unread')),
+        h('span', null, t(noticeKinds[n.kind] ?? 'nk_matched')),
+        h('span', null, dateTimeText(n.createdAt))),
+      h('h2', null, link));
+  }
+  function add(items) {
+    items.forEach((n) => list.append(item(n)));
+    more.hidden = items.length < 50;
+    more.dataset.before = items.at(-1)?.createdAt ?? '';
+  }
+  more.addEventListener('click', async () => {
+    const first = list.children.length;
+    add((await api('GET', `/v1/notifications?before=${encodeURIComponent(more.dataset.before)}`)).items);
+    list.children[first]?.querySelector('a')?.focus();
+  });
+  const readAll = button(t('markAllRead'), { class: 'btn btn-secondary', hidden: !data.unread });
+  readAll.addEventListener('click', async () => {
+    await api('POST', '/v1/notifications/read');
+    setFlash(t('allMarkedRead'));
+    route();
+  });
+
+  const form = h('form', { class: 'panel', novalidate: true, 'aria-labelledby': 'notice-settings-h' },
+    h('h2', { id: 'notice-settings-h' }, t('noticeSettings')),
+    h('p', null, t('noticeSettingsLead')),
+    h('fieldset', null, h('legend', null, t('emailAbout')),
+      check(t('emailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
+      check(t('emailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
+      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection }))),
+    field(t('emailLanguage'), select('locale', [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']], settings.locale)),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitting(form, async () => {
+      await api('PUT', '/v1/notifications/settings', {
+        locale: form.locale.value, emailNewRequests: form.emailNewRequests.checked,
+        emailOffers: form.emailOffers.checked, emailSelection: form.emailSelection.checked,
+      });
+      announce(t('saved'));
+    });
+  });
+
+  page(t('noticesTitle'),
+    data.items.length ? h('div', { class: 'actions' }, readAll) : h('p', { class: 'panel' }, t('noNotices')),
+    list, h('div', { class: 'actions' }, more), form);
+  add(data.items);
 }
 
 // ---------- Public feed (D2) ----------

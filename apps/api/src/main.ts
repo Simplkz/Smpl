@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { createHash } from 'node:crypto';
 import { RfqWebController } from './rfq-web';
 import { RfqPublicModule } from './rfq/rfq-public.module';
+import { RfqNotificationsModule } from './notifications/rfq-notifications.module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -116,7 +117,7 @@ class HealthController {
 
 @Module({
   imports: [
-    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, RfqPublicModule,
+    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, RfqPublicModule, RfqNotificationsModule,
     // C8: the old marketplace (catalog, storefronts, cart, orders, invoices, waybills, favorites, order
     // notifications) is frozen. Its routes exist only for the legacy regression tests (smoke, load).
     ...(legacyPaidRoutesEnabled() ? [ProductsModule, StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule,
