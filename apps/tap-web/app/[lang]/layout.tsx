@@ -4,7 +4,8 @@ import '../globals.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
-import { HeaderLogin, Nav, LangSwitch } from '@/components/Nav.tsx';
+import { Nav } from '@/components/Nav.tsx';
+import { AccountMenu, HeaderCta } from '@/components/AccountMenu.tsx';
 import { RemoveOldApp } from '@/components/Pwa.tsx';
 import { Icon } from '@/components/Icons.tsx';
 import { themeInitScript } from '@/components/Theme.tsx';
@@ -54,11 +55,10 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <Logo href={href(lang)} />
-            <Nav lang={lang} labels={{ catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
+            <Nav lang={lang} labels={{ catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
             <div className="header-tools">
-              <LangSwitch lang={lang} label={t('langLabel')} />
-              <HeaderLogin lang={lang} label={t('loginNav')} />
-              <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
+              <HeaderCta lang={lang} label={t('ctaBuyer')} />
+              <AccountMenu lang={lang} />
             </div>
           </div>
         </header>

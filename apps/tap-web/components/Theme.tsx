@@ -25,16 +25,21 @@ function apply(choice: ThemeChoice) {
 
 const isChoice = (value: string | null): value is ThemeChoice => value === 'light' || value === 'dark' || value === 'system';
 
-// Profile settings: three cards with a small preview of the page in that theme.
-export function ThemeSettings({ labels }: { labels: { title: string; hint: string; light: string; dark: string; system: string; saved: string } }) {
-  const id = useId();
+// The stored choice and a way to change it; used by the account menu in the header and by the profile settings.
+// A change in one place reaches the other through a 'tap-theme' event on the window.
+export function useThemeChoice() {
   const [choice, setChoice] = useState<ThemeChoice>('light');
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     let stored: string | null = null;
     try { stored = localStorage.getItem('tap-theme'); } catch { /* storage unavailable: light */ }
     if (isChoice(stored)) setChoice(stored);
+    const onChange = (event: Event) => {
+      const value = (event as CustomEvent<string>).detail;
+      if (isChoice(value)) setChoice(value);
+    };
+    window.addEventListener('tap-theme', onChange);
+    return () => window.removeEventListener('tap-theme', onChange);
   }, []);
 
   // "As on this device" follows the device when it switches between day and night.
@@ -49,8 +54,20 @@ export function ThemeSettings({ labels }: { labels: { title: string; hint: strin
   const pick = (next: ThemeChoice) => {
     setChoice(next);
     apply(next);
-    setSaved(true);
     try { localStorage.setItem('tap-theme', next); } catch { /* private mode: the choice lasts for this page */ }
+    window.dispatchEvent(new CustomEvent('tap-theme', { detail: next }));
+  };
+  return [choice, pick] as const;
+}
+
+// Profile settings: three cards with a small preview of the page in that theme.
+export function ThemeSettings({ labels }: { labels: { title: string; hint: string; light: string; dark: string; system: string; saved: string } }) {
+  const id = useId();
+  const [choice, choose] = useThemeChoice();
+  const [saved, setSaved] = useState(false);
+  const pick = (next: ThemeChoice) => {
+    choose(next);
+    setSaved(true);
   };
 
   const options: ReadonlyArray<readonly [ThemeChoice, string, IconName]> = [
