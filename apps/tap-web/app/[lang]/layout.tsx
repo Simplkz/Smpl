@@ -29,7 +29,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   // Light theme by default; the theme chosen in the profile settings updates this colour (components/Theme.tsx).
-  themeColor: '#f4f7fb',
+  themeColor: '#f5f6f8',
   colorScheme: 'light dark',
 };
 

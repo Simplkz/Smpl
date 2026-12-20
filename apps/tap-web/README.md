@@ -58,7 +58,8 @@ npm run dev
 
 - `vercel.json`: заголовки безопасности, `noindex`, сборка `npm run build && npm test`. Подключение — [docs/PREVIEW_VERCEL.md](../../docs/PREVIEW_VERCEL.md).
 - `npm run build` после Next.js запускает `scripts/postbuild.mjs`: своя страница 404 на ru/kk/en вместо стандартной английской.
-- Шрифты в `public/fonts` (Inter и Unbounded, OFL 1.1, подмножества latin, latin-ext, cyrillic, cyrillic-ext). Обновить: `npm install --no-save @fontsource-variable/inter @fontsource-variable/unbounded` и скопировать файлы `*-wght-normal.woff2`. На казахском заголовки набираются Inter: в Unbounded нет казахских букв.
+- Шрифт в `public/fonts`: IBM Plex Sans (OFL 1.1, `plex-OFL.txt`), начертания 400, 500, 600, 700, подмножества latin, latin-ext, cyrillic, cyrillic-ext. Казахские буквы ә ғ қ ң ө ү һ лежат в cyrillic-ext, ұ і - в cyrillic. Обновить: `npm install --no-save @fontsource/ibm-plex-sans` и скопировать `files/ibm-plex-sans-<подмножество>-<вес>-normal.woff2` под именами `plex-<подмножество>-<вес>.woff2`.
+- Дизайн v5 (TAP-030): деловой стиль, один фирменный цвет #1f4fa3 без градиентов, без анимации, свечения и размытия. Контраст текста не ниже 4,5:1, рамок полей не ниже 3:1 в обеих темах.
 
 ## Без приложения (TAP-026)
 
