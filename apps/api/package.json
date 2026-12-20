@@ -21,6 +21,7 @@
     "test:rfq-comparison": "node test/rfq-comparison.mjs",
     "test:rfq-selection": "node test/rfq-selection.mjs",
     "test:rfq-trust": "node test/rfq-trust.mjs",
+    "test:rfq-allocations": "node test/rfq-allocations.mjs",
     "test:free-access": "node test/free-access.mjs",
     "moderator": "node dist/moderator.js",
     "pilot": "node dist/pilot.js"
