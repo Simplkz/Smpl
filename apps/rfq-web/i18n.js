@@ -299,6 +299,18 @@ export const T = {
   publicNotFound: ['Заявка не найдена или больше не принимает предложения.', 'Өтінім табылмады немесе енді ұсыныс қабылдамайды.', 'The request was not found or no longer takes offers.'],
   toPublic: ['Ко всем открытым заявкам', 'Барлық ашық өтінімдерге', 'All open requests'],
 
+  // Catalog drop-down (TAP-035)
+  catalog: ['Каталог', 'Каталог', 'Catalog'],
+  catalogTitle: ['Каталог заявок', 'Өтінімдер каталогы', 'Request catalog'],
+  catalogSearch: ['Найти раздел каталога', 'Каталог бөлімін табу', 'Find a catalog section'],
+  catalogSearchHint: ['Например, кабель', 'Мысалы, кабель', 'For example, cable'],
+  catalogClose: ['Закрыть', 'Жабу', 'Close'],
+  catalogBack: ['Все разделы', 'Барлық бөлімдер', 'All sections'],
+  catalogAll: ['Все заявки раздела', 'Бөлімнің барлық өтінімдері', 'All requests in this section'],
+  catalogFound: ['Найдено разделов: {n}', 'Табылған бөлімдер: {n}', 'Sections found: {n}'],
+  catalogNone: ['Такого раздела нет. Попробуйте другое слово или откройте все заявки.', 'Мұндай бөлім жоқ. Басқа сөзді көріңіз немесе барлық өтінімдерді ашыңыз.', 'No such section. Try another word or open all requests.'],
+  catalogLoadError: ['Не удалось загрузить каталог. Обновите страницу.', 'Каталогты жүктеу мүмкін болмады. Бетті жаңартыңыз.', 'The catalog could not be loaded. Reload the page.'],
+
   // Moderation
   modTitle: ['Модерация заявок', 'Өтінімдер модерациясы', 'Request moderation'],
   modNeedFactor: ['Нужен вход модератора с кодом подтверждения. Войдите в операторский кабинет, подтвердите код и вернитесь сюда.', 'Растау коды бар модератор кіруі қажет. Операторлық кабинетке кіріп, кодты растап, осында оралыңыз.', 'A moderator sign-in with a confirmation code is needed. Sign in to the operator cabinet, confirm the code and come back.'],

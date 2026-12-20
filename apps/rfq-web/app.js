@@ -318,6 +318,134 @@ async function refreshUnread(known) {
       h('span', { class: 'sr-only' }, t('unreadCount', { n: unread })));
   }
 }
+// ---------- Catalog drop-down (TAP-035) ----------
+// The header button opens every category of requests: groups on the left, the sections of the chosen group on the
+// right (on a phone one after the other). A link opens the public feed filtered by that category. Disclosure pattern:
+// Escape, a click outside, a link or a new page closes it and nothing else on the page changes.
+const catalog = { group: null, timer: 0 };
+const catalogToggle = () => document.getElementById('catalog-toggle');
+const catalogPanel = () => document.getElementById('catalog');
+const wideCatalog = () => matchMedia('(min-width: 720px)').matches;
+const catalogHref = (code) => `#/public?category=${encodeURIComponent(code)}`;
+function closeCatalog(focusToggle = false) {
+  const panel = catalogPanel();
+  if (panel.hidden) return;
+  clearTimeout(catalog.timer);
+  panel.hidden = true;
+  catalogToggle().setAttribute('aria-expanded', 'false');
+  if (focusToggle) catalogToggle().focus();
+}
+async function openCatalog() {
+  const panel = catalogPanel();
+  catalogToggle().setAttribute('aria-expanded', 'true');
+  panel.hidden = false;
+  try {
+    await loadReference();
+  } catch {
+    panel.replaceChildren(h('div', { class: 'wrap catalog-inner' }, h('h2', { id: 'catalog-title' }, t('catalogTitle')), h('p', null, t('catalogLoadError'))));
+    return;
+  }
+  if (panel.hidden) return;
+  renderCatalog();
+  document.getElementById('catalog-search').focus();
+}
+function renderCatalog() {
+  const search = h('input', { type: 'search', id: 'catalog-search', autocomplete: 'off', placeholder: t('catalogSearchHint') });
+  const body = h('div', { class: 'catalog-body', 'data-step': 'groups' });
+  search.addEventListener('input', () => fillCatalog(body, search.value));
+  catalogPanel().replaceChildren(h('div', { class: 'wrap catalog-inner' },
+    h('div', { class: 'catalog-head' },
+      h('h2', { id: 'catalog-title' }, t('catalogTitle')),
+      h('div', { class: 'catalog-search' }, h('label', { class: 'sr-only', for: 'catalog-search' }, t('catalogSearch')), search),
+      h('button', { type: 'button', class: 'btn btn-quiet', onclick: () => closeCatalog(true) }, t('catalogClose'))),
+    body));
+  fillCatalog(body, '');
+}
+function fillCatalog(body, text) {
+  const categories = state.ref.categories;
+  const groups = categories.filter((c) => !c.parentCode);
+  const query = text.trim().toLocaleLowerCase();
+  if (query) {
+    // Search across groups and sections in the chosen language; a section shows its group to tell twins apart.
+    const found = categories.filter((c) => named(c.name).toLocaleLowerCase().includes(query)).slice(0, 60);
+    body.dataset.step = 'found';
+    body.replaceChildren(found.length
+      ? h('ul', { class: 'catalog-found' }, found.map((c) => h('li', null,
+        h('a', { href: catalogHref(c.code) }, named(c.name)),
+        c.parentCode ? h('span', { class: 'muted' }, ` - ${categoryName(c.parentCode)}`) : null)))
+      : h('p', null, t('catalogNone'), ' ', h('a', { href: '#/public' }, t('toPublic'))));
+    announce(found.length ? t('catalogFound', { n: found.length }) : t('catalogNone'));
+    return;
+  }
+  if (!groups.some((g) => g.code === catalog.group)) catalog.group = groups[0]?.code ?? null;
+  body.dataset.step = 'groups';
+  const list = h('ul', { class: 'catalog-groups' }, groups.map((g) => h('li', null,
+    h('button', {
+      type: 'button', class: 'catalog-group', 'data-code': g.code, 'aria-controls': 'catalog-leaves',
+      'aria-current': g.code === catalog.group ? 'true' : null,
+      onclick: () => pickGroup(body, g.code, true),
+      onmouseenter: () => {
+        // A short pause, so that a pointer crossing the list on its way to a section does not switch the group.
+        if (!wideCatalog()) return;
+        clearTimeout(catalog.timer);
+        catalog.timer = setTimeout(() => pickGroup(body, g.code, false), 150);
+      },
+      onmouseleave: () => clearTimeout(catalog.timer),
+    }, h('span', null, named(g.name)), h('span', { class: 'catalog-arrow', 'aria-hidden': 'true' }, '›')))));
+  // Up and down arrows move through the groups and show their sections; Enter opens the sections.
+  list.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const buttons = [...list.querySelectorAll('.catalog-group')];
+    const at = buttons.indexOf(document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = buttons[(at + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length];
+    next.focus();
+    if (wideCatalog()) pickGroup(body, next.dataset.code, false);
+  });
+  body.replaceChildren(list, catalogLeaves(body));
+}
+function catalogLeaves(body) {
+  const group = state.ref.categories.find((c) => c.code === catalog.group);
+  if (!group) return h('section', { id: 'catalog-leaves', class: 'catalog-leaves' });
+  const leaves = state.ref.categories.filter((c) => c.parentCode === group.code);
+  return h('section', { id: 'catalog-leaves', class: 'catalog-leaves', 'aria-labelledby': 'catalog-group-title' },
+    h('button', {
+      type: 'button', class: 'btn btn-quiet catalog-back',
+      onclick: () => {
+        body.dataset.step = 'groups';
+        body.querySelector(`.catalog-group[data-code="${CSS.escape(group.code)}"]`)?.focus();
+      },
+    }, h('span', { 'aria-hidden': 'true' }, '‹'), t('catalogBack')),
+    h('h3', { id: 'catalog-group-title', tabindex: '-1' }, named(group.name)),
+    h('p', null, h('a', { class: 'catalog-all', href: catalogHref(group.code) }, t('catalogAll'))),
+    leaves.length ? h('ul', { class: 'catalog-leaf-list' }, leaves.map((leaf) => h('li', null, h('a', { href: catalogHref(leaf.code) }, named(leaf.name))))) : null);
+}
+function pickGroup(body, code, enter) {
+  catalog.group = code;
+  for (const button of body.querySelectorAll('.catalog-group')) {
+    if (button.dataset.code === code) button.setAttribute('aria-current', 'true'); else button.removeAttribute('aria-current');
+  }
+  body.querySelector('#catalog-leaves').replaceWith(catalogLeaves(body));
+  if (enter) {
+    body.dataset.step = 'leaves';
+    body.querySelector('#catalog-group-title').focus();
+  }
+}
+function setupCatalog() {
+  catalogToggle().addEventListener('click', () => (catalogPanel().hidden ? openCatalog() : closeCatalog()));
+  catalogPanel().addEventListener('click', (event) => {
+    // A link to the page already shown does not change the address, so the panel closes here too.
+    if (event.target.closest('a')) closeCatalog();
+  });
+  document.addEventListener('click', (event) => {
+    if (!catalogPanel().hidden && !catalogPanel().contains(event.target) && !catalogToggle().contains(event.target)) closeCatalog();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !catalogPanel().hidden) closeCatalog(true);
+  });
+}
+
 function companySwitch() {
   if (state.companies.length < 2) return null;
   const control = select('company', state.companies.map((c) => [c.id, c.commercialName || c.legalName]), state.companyId);
@@ -362,6 +490,7 @@ async function route() {
   if (params.get('token')) return confirmPage(params.get('token'));
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
+  closeCatalog();
   renderNav(path);
   if (path === '/') return go(home());
   for (const [pattern, render, options = {}] of routes) {
@@ -1290,6 +1419,7 @@ async function start() {
     state.lang = event.target.value;
     safeSet('offerme-lang', state.lang);
     applyLang();
+    if (!catalogPanel().hidden && state.ref) renderCatalog();
     route();
   });
   document.getElementById('logout').addEventListener('click', async () => {
@@ -1299,6 +1429,7 @@ async function start() {
     go('#/login');
   });
   window.addEventListener('hashchange', () => route());
+  setupCatalog();
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
   try {

@@ -23,6 +23,12 @@
         </svg>
         <span>Offerme</span>
       </a>
+      <button type="button" id="catalog-toggle" class="btn catalog-btn" aria-expanded="false" aria-controls="catalog">
+        <svg class="catalog-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span data-t="catalog">Каталог</span>
+      </button>
       <div class="top-tools">
         <label class="lang"><span class="sr-only" data-t="language">Язык</span>
           <select id="lang">
@@ -35,6 +41,7 @@
       </div>
     </div>
     <nav id="nav" class="wrap nav" hidden></nav>
+    <div id="catalog" class="catalog" role="region" aria-labelledby="catalog-title" hidden></div>
   </header>
   <main id="main" class="wrap" tabindex="-1">
     <p class="muted" data-t="loading">Загрузка...</p>
