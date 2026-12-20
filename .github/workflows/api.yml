@@ -126,6 +126,10 @@ jobs:
         env:
           SMPL_PUBLIC_FEED_TEST_PORT: '3020'
         run: npm run test:public-feed
+      - name: Check RFQ notifications D3, the outbox, retries and email texts (synthetic data; the test starts its own API twice)
+        env:
+          SMPL_RFQ_NOTIFICATIONS_TEST_PORT: '3021'
+        run: npm run test:rfq-notifications
       - name: Acceptance test 7, free access and a closed marketplace (C8, synthetic data; the test starts its own API twice)
         env:
           SMPL_FREE_ACCESS_TEST_PORT: '3014'
