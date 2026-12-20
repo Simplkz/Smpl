@@ -3,11 +3,14 @@ type Request = { method: string; path: string; originalUrl: string };
 type Response = { status(code: number): { json(body: unknown): void } };
 type NextFunction = () => void;
 
-// TAP B2B is a free RFQ service: subscriptions, bank details, invoices, order
+// Offerme is a free RFQ service: subscriptions, bank details, invoices, order
 // payments, refunds and waybills are out of scope (founder decision v4.0,
-// docs/SMPL_AUDIT.md finding F4). The code and tables stay in place (FREEZE),
-// but the routes answer exactly like a route that does not exist. The check
-// runs before authentication, so it reveals nothing about access rights.
+// docs/SMPL_AUDIT.md finding F4), and so is the old Smpl marketplace (catalog,
+// storefronts, cart, orders, favorites, order notifications). The code and
+// tables stay in place (FREEZE). Without the flag the marketplace modules are
+// not loaded at all (main.ts), and the routes below, which live in modules the
+// RFQ service still needs, answer exactly like a route that does not exist.
+// The check runs before authentication, so it reveals nothing about access rights.
 const segment = '[^/]+';
 const frozen: ReadonlyArray<{ methods: ReadonlyArray<string>; path: RegExp }> = [
   { methods: ['GET'], path: route(`/v1/companies/${segment}/subscription`) },
@@ -20,6 +23,8 @@ const frozen: ReadonlyArray<{ methods: ReadonlyArray<string>; path: RegExp }> = 
   { methods: ['POST'], path: route(`/v1/companies/${segment}/orders/${segment}/return/refund`) },
   { methods: ['GET', 'POST'], path: route(`/v1/companies/${segment}/orders/${segment}/waybill`) },
   { methods: ['GET'], path: route(`/v1/buyer/orders/${segment}/waybill`) },
+  // C8: publishing a storefront belongs to the frozen marketplace.
+  { methods: ['POST'], path: route(`/v1/companies/${segment}/storefront/publish`) },
 ];
 
 function route(pattern: string) {

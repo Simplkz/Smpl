@@ -66,7 +66,7 @@ jobs:
           curl --fail --show-error http://127.0.0.1:3001/health/ready
           npm run test:smoke
           LOAD_DURATION_SECONDS=15 npm run test:load
-      - name: Check that paid and document routes are frozen (TAP B2B)
+      - name: Check that paid, document and marketplace routes are frozen (TAP B2B)
         env:
           AUTH_MAIL_DIRECTORY: ${{ runner.temp }}/smpl-frozen-mail
           PORT: '3003'
@@ -110,6 +110,10 @@ jobs:
         env:
           SMPL_RFQ_TRUST_TEST_PORT: '3013'
         run: npm run test:rfq-trust
+      - name: Acceptance test 7, free access and a closed marketplace (C8, synthetic data; the test starts its own API twice)
+        env:
+          SMPL_FREE_ACCESS_TEST_PORT: '3014'
+        run: npm run test:free-access
       - name: Refuse legacy paid routes in production
         env:
           NODE_ENV: production
