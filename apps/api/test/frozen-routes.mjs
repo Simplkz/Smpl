@@ -75,9 +75,10 @@ const frozen = [
   ['POST', company + '/orders/' + orderId + '/waybill'],
   ['GET', company + '/orders/' + orderId + '/waybill'],
   ['GET', '/v1/buyer/orders/' + orderId + '/waybill'],
+  ['POST', company + '/storefront/publish'],
 ];
-assert.equal(frozen.length, 13, 'Audit lists 13 paid and document routes');
-assert.equal(legacy.frozenPaidRouteCount, 13, 'The API freezes exactly 13 method and path pairs');
+assert.equal(frozen.length, 14, 'Audit lists 13 paid and document routes and the storefront publication');
+assert.equal(legacy.frozenPaidRouteCount, 14, 'The API freezes exactly 14 method and path pairs');
 
 // Indistinguishable from a route that never existed.
 const unknown = await call('GET', '/v1/route-that-does-not-exist');
@@ -102,6 +103,6 @@ for (const [method, path] of frozen) {
 assert.equal((await call('GET', '/health/live')).status, 200, 'health');
 assert.equal((await call('GET', company)).status, 401, 'company card still requires a session');
 assert.equal((await call('GET', company, { cookie })).status, 200, 'owner still reads the company');
-assert.equal((await call('GET', company + '/orders', { cookie })).status, 200, 'order list is not part of this freeze');
+assert.equal((await call('GET', company + '/orders', { cookie })).status, 404, 'the order list belongs to the frozen marketplace (C8)');
 
-console.log('Frozen routes passed: 13 paid and document routes answer 404 for guests and owners; other routes unchanged.');
+console.log('Frozen routes passed: 14 paid, document and storefront routes answer 404 for guests and owners; other routes unchanged.');

@@ -43,5 +43,5 @@ source_snapshot=$(snapshot smpl)
 env -u MIGRATION_DATABASE_URL node dist/main.js &
 api_pid=$!
 curl --fail --show-error --retry 10 --retry-connrefused --retry-delay 1 "$APP_ORIGIN/health/ready"
-curl --fail --silent --show-error "$APP_ORIGIN/v1/catalog" >/dev/null
+curl --fail --silent --show-error "$APP_ORIGIN/v1/cities" >/dev/null
 printf '\nValidated restore and API readiness in %s seconds after backup.\n' "$(( $(date +%s) - snapshot_time ))"

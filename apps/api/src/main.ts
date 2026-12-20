@@ -114,9 +114,11 @@ class HealthController {
 
 @Module({
   imports: [
-    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, ProductsModule,
-    StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule, BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule,
-    OrderNotificationsModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule,
+    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule,
+    // C8: the old marketplace (catalog, storefronts, cart, orders, invoices, waybills, favorites, order
+    // notifications) is frozen. Its routes exist only for the legacy regression tests (smoke, load).
+    ...(legacyPaidRoutesEnabled() ? [ProductsModule, StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule,
+      BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule, OrderNotificationsModule] : []),
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
   ],
@@ -156,7 +158,7 @@ async function bootstrap() {
   try {
     if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
     if (legacyPaidRoutes) {
-      Logger.warn('Legacy paid routes are enabled for regression tests only', 'Bootstrap');
+      Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
     } else {
       app.use(frozenPaidRoutes);
     }
