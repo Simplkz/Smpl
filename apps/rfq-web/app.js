@@ -3,7 +3,7 @@
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
 
-const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
+const state = { lang: 'ru', theme: 'light', me: null, companies: [], companyId: null, ref: null };
 
 // ---------- Language ----------
 function pickLang() {
@@ -281,8 +281,7 @@ const base = () => `/v1/companies/${state.companyId}`;
 
 function renderNav(route) {
   const nav = document.getElementById('nav');
-  const logout = document.getElementById('logout');
-  logout.hidden = !state.me;
+  renderAccount();
   nav.replaceChildren();
   nav.hidden = Boolean(state.me) && !company();
   if (nav.hidden) return;
@@ -296,7 +295,7 @@ function renderNav(route) {
     ['#/notifications', 'navNotices'],
     ['#/company', 'navCompany'],
     ['#/public', 'navPublic'],
-  ] : [['#/public', 'navPublic'], ['#/login', 'navLogin'], ['#/signup', 'navSignup']]).filter(Boolean);
+  ] : [['#/public', 'navPublic']]).filter(Boolean); // Sign-in and sign-up are in the account menu (TAP-037).
   for (const [href, key] of links) {
     const link = h('a', { href, 'aria-current': route === href.slice(1) || route.startsWith(href.slice(1) + '/') ? 'page' : null }, t(key));
     if (key === 'navNotices') link.id = 'nav-notices';
@@ -452,6 +451,128 @@ function companySwitch() {
   control.id = 'company-switch';
   control.addEventListener('change', () => { state.companyId = control.value; safeSet('offerme-company', control.value); route(); });
   return h('div', { class: 'company-switch' }, h('label', { for: 'company-switch' }, t('companySwitch')), control);
+}
+
+// ---------- Account menu (TAP-037) ----------
+// One drop-down in the header, as in the mock-ups: sign-in and sign-up for a guest; the company, a new request
+// and sign-out for a member; the language and the theme for everyone. Escape, a click outside or moving focus
+// out of it closes the panel. The theme is kept like the language, in this browser only.
+const THEMES = ['light', 'dark', 'system'];
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+let accOpen = false;
+function pickTheme() {
+  const saved = safeGet('offerme-theme');
+  return THEMES.includes(saved) ? saved : 'light';
+}
+function applyTheme() {
+  const dark = state.theme === 'dark' || (state.theme === 'system' && darkQuery.matches);
+  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
+}
+const ICONS = {
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
+  chevron: 'm6 9 6 6 6-6',
+  plus: 'M12 5v14M5 12h14',
+  briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-14v2m0 16v2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4M2 12h2m16 0h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
+  monitor: 'M3 4h18v12H3V4Zm6 16h6m-3-4v4',
+  back: 'M19 12H5m6 6-6-6 6-6',
+};
+function icon(name, extra) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', extra ? `icon ${extra}` : 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+const accountBox = () => document.getElementById('account');
+function setAccOpen(open, focusToggle) {
+  accOpen = open;
+  const panel = document.getElementById('acc-panel');
+  const toggle = document.getElementById('acc-toggle');
+  if (!panel || !toggle) return;
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  if (!open && focusToggle) toggle.focus();
+}
+function renderAccount() {
+  const c = state.me ? company() : null;
+  const name = c ? c.commercialName || c.legalName : '';
+  const letter = (name || state.me?.email || '?').trim().charAt(0).toUpperCase();
+  const toggle = h('button', {
+    type: 'button', id: 'acc-toggle', class: state.me ? 'acc-toggle is-user' : 'acc-toggle', 'aria-expanded': String(accOpen),
+    'aria-controls': 'acc-panel', 'aria-label': t('accMenu'), onclick: () => setAccOpen(!accOpen),
+  }, state.me ? h('span', { class: 'acc-avatar', 'aria-hidden': 'true' }, letter) : [icon('user'), h('span', { class: 'acc-label' }, t('navLogin'))],
+  icon('chevron', 'acc-chevron'));
+
+  const top = state.me
+    ? h('div', { class: 'acc-top acc-who' },
+      h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, letter),
+      h('span', { class: 'acc-who-text' }, h('b', null, name || state.me.email), name ? h('span', null, state.me.email) : null))
+    : h('div', { class: 'acc-top' },
+      h('p', { class: 'acc-title' }, t('accGuestTitle')),
+      h('p', { class: 'acc-sub' }, t('accGuestSub')),
+      h('div', { class: 'acc-auth' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
+  const item = (href, iconName, text) => h('li', null, h('a', { href }, icon(iconName), text));
+  const links = c ? h('ul', { class: 'acc-list' },
+    c.isBuyer ? item('#/requests/new', 'plus', t('newRequest')) : null,
+    item('#/company', 'briefcase', t('navCompany'))) : null;
+  const names = { ru: 'Русский', kk: 'Қазақша', en: 'English' };
+  const codes = { ru: 'RU', kk: 'KZ', en: 'EN' };
+  const langRow = h('div', { class: 'acc-row' },
+    h('span', { class: 'acc-row-label', id: 'acc-lang' }, icon('globe'), t('language')),
+    h('ul', { class: 'acc-seg', 'aria-labelledby': 'acc-lang' }, LANGS.map((code) => h('li', null,
+      h('button', { type: 'button', lang: code, title: names[code], 'aria-label': names[code], 'aria-pressed': String(code === state.lang),
+        onclick: () => setLang(code) }, codes[code])))));
+  const themeNames = { light: t('themeLight'), dark: t('themeDark'), system: t('themeAuto') };
+  const themeIcons = { light: 'sun', dark: 'moon', system: 'monitor' };
+  const themeRow = h('div', { class: 'acc-row' },
+    h('span', { class: 'acc-row-label', id: 'acc-theme' }, icon(state.theme === 'dark' ? 'moon' : 'sun'), t('accTheme')),
+    h('ul', { class: 'acc-seg', 'aria-labelledby': 'acc-theme' }, THEMES.map((value) => h('li', null,
+      h('button', { type: 'button', title: themeNames[value], 'aria-label': themeNames[value], 'aria-pressed': String(value === state.theme), 'data-acc': value,
+        onclick: () => setTheme(value) }, icon(themeIcons[value]))))));
+  const out = state.me ? h('ul', { class: 'acc-list' }, h('li', null,
+    h('button', { type: 'button', onclick: () => signOut() }, icon('back'), t('logout')))) : null;
+  const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
+    top, links, h('div', { class: 'acc-list' }, langRow, themeRow), out);
+  accountBox().replaceChildren(toggle, panel);
+}
+function setLang(code) {
+  state.lang = code;
+  safeSet('offerme-lang', state.lang);
+  applyLang();
+  if (!catalogPanel().hidden && state.ref) renderCatalog();
+  // The page is drawn again in the new language and takes the focus, so the menu closes.
+  accOpen = false;
+  route();
+}
+function setTheme(value) {
+  state.theme = value;
+  safeSet('offerme-theme', value);
+  applyTheme();
+  // Only the pressed state changes, so the focus stays on the button.
+  for (const button of document.querySelectorAll('#acc-panel [data-acc]')) button.setAttribute('aria-pressed', String(button.dataset.acc === value));
+  document.querySelector('#acc-theme .icon')?.replaceWith(icon(value === 'dark' ? 'moon' : 'sun'));
+}
+async function signOut() {
+  try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
+  state.me = null;
+  state.companies = [];
+  accOpen = false;
+  go('#/login');
+}
+function setupAccount() {
+  darkQuery.addEventListener('change', () => { if (state.theme === 'system') applyTheme(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && accOpen) setAccOpen(false, true); });
+  document.addEventListener('pointerdown', (event) => { if (accOpen && !accountBox().contains(event.target)) setAccOpen(false); });
+  accountBox().addEventListener('focusout', (event) => { if (accOpen && !accountBox().contains(event.relatedTarget)) setAccOpen(false); });
+  accountBox().addEventListener('click', (event) => { if (event.target.closest('#acc-panel a')) setAccOpen(false); });
 }
 
 // ---------- Router ----------
@@ -1409,26 +1530,16 @@ async function moderationPage() {
 // ---------- Start ----------
 function applyLang() {
   document.documentElement.lang = state.lang;
-  document.getElementById('lang').value = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
 }
 async function start() {
   state.lang = pickLang();
+  state.theme = pickTheme();
+  applyTheme();
   applyLang();
-  document.getElementById('lang').addEventListener('change', (event) => {
-    state.lang = event.target.value;
-    safeSet('offerme-lang', state.lang);
-    applyLang();
-    if (!catalogPanel().hidden && state.ref) renderCatalog();
-    route();
-  });
-  document.getElementById('logout').addEventListener('click', async () => {
-    try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
-    state.me = null;
-    state.companies = [];
-    go('#/login');
-  });
-  window.addEventListener('hashchange', () => route());
+  setupAccount();
+  renderAccount();
+  window.addEventListener('hashchange', () => { accOpen = false; route(); });
   setupCatalog();
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });

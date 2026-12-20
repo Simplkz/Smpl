@@ -48,10 +48,10 @@ await check('the interface uses only defined texts and builds no markup from str
   for (const match of html.matchAll(/data-t="([A-Za-z]+)"/g)) assert.ok(T[match[1]], match[1]);
   assert.doesNotMatch(html, /<script>(?!\s*<\/script>)|\son[a-z]+=|style=/, 'no inline script, handler or style');
   assert.doesNotMatch(app + html + css, /[–—]/, 'no long dash in the interface files');
-  // Accessibility basics fixed in the files: skip link, live region, labelled language switch, focus outline.
+  // Accessibility basics fixed in the files: skip link, live region, the account menu (TAP-037), focus outline.
   assert.match(html, /class="skip" href="#main"/);
   assert.match(html, /role="status" aria-live="polite"/);
-  assert.match(html, /<label class="lang"><span class="sr-only"/);
+  assert.match(html, /<div class="acc" id="account"><\/div>/, 'account menu container');
   assert.match(css, /:focus-visible \{ outline: 3px solid var\(--brand\)/);
   assert.doesNotMatch(css, /gradient\(|@keyframes|animation|transition/, 'design v5: flat and still');
 });
