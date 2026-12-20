@@ -1,7 +1,7 @@
 import type { Lang } from '@/lib/data.ts';
 import { offers, requests } from '@/lib/data.ts';
 import { faq, guides } from '@/lib/content.ts';
-import { catalog, catalogItemCount, catalogOf } from '@/lib/catalog.ts';
+import { catalog, catalogItemCount } from '@/lib/catalog.ts';
 import { formatMoney, href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { Icon, type IconName } from '@/components/Icons.tsx';
@@ -22,6 +22,13 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
   ];
   // The title has two parts around the dash; the second one gets the neon gradient.
   const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
+  // Home catalogue block: the sections with the most open requests first, catalogue order otherwise; counts only.
+  const openIn = new Map<string, number>();
+  for (const request of requests) if (request.status === 'open') openIn.set(request.category, (openIn.get(request.category) ?? 0) + 1);
+  const popular = catalog
+    .map((section, index) => ({ section, index, open: section.items.reduce((sum, item) => sum + (openIn.get(item.code) ?? 0), 0) }))
+    .sort((a, b) => b.open - a.open || a.index - b.index)
+    .slice(0, 7);
   // Illustration only (TAP-036): one request fans out to three suppliers whose quotes line up for comparison.
   // Invented round figures, no company names; not demo data.
   const sample: ReadonlyArray<readonly [string, number, number, string, boolean]> = [
@@ -119,21 +126,29 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
         <div className="section-head">
           <p className="kicker">03 · Catalog</p>
           <h2 id="categories-title">{t('catalogTitle')}</h2>
-          <p>{t('catalogHomeLead')} {t('catalogStats', { sections: catalog.length, items: catalogItemCount })}</p>
+          <p>{t('catalogHomeLead')}</p>
         </div>
-        {(['goods', 'services'] as const).map((kind) => (
-          <div key={kind} className="chip-group">
-            <h3 className="chip-group-title"><Icon name={kind === 'goods' ? 'box' : 'wrench'} />{kind === 'goods' ? t('kindGoods') : t('kindServices')}</h3>
-            <ul className="chip-cloud">
-              {catalogOf(kind).map((section) => (
-                <li key={section.code}>
-                  <a href={href(lang, 'catalog') + '#' + section.code}><Icon name={section.icon as IconName} />{section.name[lang]}</a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        <p className="actions"><a className="btn btn-secondary" href={href(lang, 'catalog')}>{t('catalogOpen')} <Icon name="arrow" /></a></p>
+        {/* Compact (TAP-036): the seven sections with the most open requests, then a tile to all sections. */}
+        <h3 className="chip-group-title"><Icon name="sparkle" />{t('catPopular')}</h3>
+        <ul className="home-sections">
+          {popular.map(({ section, open }) => (
+            <li key={section.code}>
+              <a href={href(lang, 'catalog') + '#' + section.code}>
+                <span className="cat-ico"><Icon name={section.icon as IconName} /></span>
+                <span className="hs-name">{section.name[lang]}{section.kind === 'services' && <span className="kind-tag">{t('tagService')}</span>}</span>
+                <span className="hs-meta">{t('catSectionStats', { items: section.items.length, open })}</span>
+              </a>
+            </li>
+          ))}
+          <li>
+            <a className="hs-all" href={href(lang, 'catalog')}>
+              <span className="cat-ico"><Icon name="grid" /></span>
+              <span className="hs-name">{t('catAllTile')}</span>
+              <span className="hs-meta">{t('catalogStats', { sections: catalog.length, items: catalogItemCount })}</span>
+              <Icon name="arrow" className="icon hs-go" />
+            </a>
+          </li>
+        </ul>
       </section>
 
       <section className="section reveal" aria-labelledby="faq">

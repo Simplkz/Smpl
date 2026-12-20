@@ -14,8 +14,8 @@ export function Nav({ lang, labels }: {
   const section = path.split('/')[2] ?? '';
   const id = useId();
   const [open, setOpen] = useState(false);
-  // No Home link: the logo leads home (TAP-026). The catalogue has its own drop-down button (TAP-035, CatalogMenu).
-  const items = [['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
+  // No Home link: the logo leads home (TAP-026).
+  const items = [['catalog', labels.catalog], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
 
   useEffect(() => {
     if (!open) return;
