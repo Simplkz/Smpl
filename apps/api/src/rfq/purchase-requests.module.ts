@@ -1,5 +1,6 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, Injectable,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, HttpException,
+  HttpStatus, Injectable,
   Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -45,6 +46,8 @@ function databaseError(error: unknown): never {
   if (code === 'SM147') throw new ConflictException(message);
   if (code === 'SM148') throw new ForbiddenException(message);
   if (code === 'SM149') throw new ForbiddenException(message);
+  // D5: a daily quota on RFQ writes (migration 059). The body names the quota, never the counts of other companies.
+  if (code === 'SM150') throw new HttpException({ message: 'Daily limit reached', quota: message, statusCode: 429 }, HttpStatus.TOO_MANY_REQUESTS);
   throw error;
 }
 

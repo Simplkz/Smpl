@@ -130,6 +130,15 @@ jobs:
         env:
           SMPL_RFQ_NOTIFICATIONS_TEST_PORT: '3021'
         run: npm run test:rfq-notifications
+      - name: Security invariants D5, database roles, RLS, definer functions, cross-site writes, quotas (synthetic data; the test starts its own API)
+        env:
+          SMPL_SECURITY_TEST_PORT: '3023'
+        run: npm run test:security
+      - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_LOAD_TEST_PORT: '3022'
+          RFQ_LOAD_DURATION_SECONDS: '15'
+        run: npm run test:rfq-load
       - name: Acceptance test 7, free access and a closed marketplace (C8, synthetic data; the test starts its own API twice)
         env:
           SMPL_FREE_ACCESS_TEST_PORT: '3014'

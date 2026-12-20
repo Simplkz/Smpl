@@ -159,6 +159,8 @@ async function bootstrap() {
     logger: new ConsoleLogger({ json: true }),
   });
   try {
+    // D5: do not announce the framework in every answer.
+    app.disable('x-powered-by');
     if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
     if (legacyPaidRoutes) {
       Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
