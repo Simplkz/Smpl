@@ -1,7 +1,7 @@
 import type { Lang } from '@/lib/data.ts';
 import { langs } from '@/lib/data.ts';
 import { findGuide, guides } from '@/lib/content.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { createHref, href, translator } from '@/lib/i18n.ts';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -13,7 +13,7 @@ export default async function GuidePage({ params }: { params: Promise<{ lang: La
   const t = translator(lang);
   const guide = findGuide(slug);
   if (!guide) return <p>{t('notFound')}</p>;
-  const cta = guide.audience === 'buyer' ? ['buyer/new', t('ctaBuyer')] : ['supplier', t('ctaSupplier')];
+  const cta = guide.audience === 'buyer' ? [createHref(lang), t('ctaBuyer')] : [href(lang, 'supplier'), t('ctaSupplier')];
   return (
     <article className="article">
       <a className="crumb" href={href(lang, 'guides')}>{t('guidesBack')}</a>
@@ -26,7 +26,7 @@ export default async function GuidePage({ params }: { params: Promise<{ lang: La
           <p>{section.body[lang]}</p>
         </section>
       ))}
-      <p className="actions"><a className="btn btn-primary btn-lg" href={href(lang, cta[0])}>{cta[1]}</a></p>
+      <p className="actions"><a className="btn btn-primary btn-lg" href={cta[0]}>{cta[1]}</a></p>
     </article>
   );
 }

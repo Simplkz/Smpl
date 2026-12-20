@@ -5,7 +5,7 @@ import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { Nav } from '@/components/Nav.tsx';
-import { AccountMenu, HeaderCta } from '@/components/AccountMenu.tsx';
+import { AccountMenu, CreateLink, HeaderCta } from '@/components/AccountMenu.tsx';
 import { RemoveOldApp } from '@/components/Pwa.tsx';
 import { Icon } from '@/components/Icons.tsx';
 import { themeInitScript } from '@/components/Theme.tsx';
@@ -74,7 +74,7 @@ export default async function Layout({ children, params }: { children: ReactNode
               <div>
                 <h2>{t('footBuyers')}</h2>
                 <ul>
-                  <li><a href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a></li>
+                  <li><CreateLink lang={lang} label={t('ctaBuyer')} /></li>
                   <li><a href={href(lang, 'buyer')}>{t('buyerTitle')}</a></li>
                   {guides.filter((g) => g.audience === 'buyer').map((g) => (
                     <li key={g.slug}><a href={href(lang, `guides/${g.slug}`)}>{g.title[lang]}</a></li>

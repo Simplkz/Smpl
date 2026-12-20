@@ -16,10 +16,15 @@ export function LoginForm({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const id = useId();
   const [role, setRole] = useState<Role>('buyer');
+  // "Create a request" from a public page arrives with ?role=buyer&next=new (TAP-037): after sign-in the buyer
+  // lands on the new request form. Only this one fixed value is honoured, so the link cannot send anyone elsewhere.
+  const [toNew, setToNew] = useState(false);
   // Links from the cabinets pass ?role=supplier; the static page reads it after loading.
   useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get('role');
+    const query = new URLSearchParams(window.location.search);
+    const wanted = query.get('role');
     if (wanted === 'buyer' || wanted === 'supplier') setRole(wanted);
+    setToNew(query.get('next') === 'new');
   }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,7 +47,7 @@ export function LoginForm({ lang }: { lang: Lang }) {
     setPassword('');
     setDone(true);
     summary.current?.focus();
-    window.setTimeout(() => window.location.assign(href(lang, role)), 1200);
+    window.setTimeout(() => window.location.assign(href(lang, role === 'buyer' && toNew ? 'buyer/new' : role)), 1200);
   }
 
   const roles: ReadonlyArray<readonly [Role, Key, Key]> = [
@@ -52,6 +57,7 @@ export function LoginForm({ lang }: { lang: Lang }) {
 
   return (
     <form noValidate onSubmit={submit} aria-describedby={done ? `${id}-done` : undefined}>
+      {toNew && role === 'buyer' && <p className="callout"><Icon name="lock" />{t('loginToCreate')}</p>}
       <fieldset className="role-switch">
         <legend>{t('loginRole')}</legend>
         {roles.map(([value, label, hint]) => (

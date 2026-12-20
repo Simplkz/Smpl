@@ -279,7 +279,9 @@ if (existsSync(out)) {
     assert.match(html, /class="acc-panel" role="region"[^>]* hidden=""/, `${relative(out, path)}: account menu hidden`);
     // "Create a request" in the header only for a signed-in company: in the mock-up, only on cabinet pages.
     const inCabinet = /[\\/](buyer|supplier)[\\/]/.test(relative(out, path));
-    assert.equal(html.includes('header-cta'), inCabinet, `${relative(out, path)}: header "Create a request" ${inCabinet ? 'in a cabinet' : 'hidden from guests'}`);
+    // A guest's "Create a request" goes through sign-in, which then opens the form.
+    if (!inCabinet) assert.doesNotMatch(html, /href="\/(ru|kk|en)\/buyer\/new\/"/, `${relative(out, path)}: "Create a request" goes through sign-in for a guest`);
+    assert.equal(html.includes('header-cta'), inCabinet,`${relative(out, path)}: header "Create a request" ${inCabinet ? 'in a cabinet' : 'hidden from guests'}`);
     for (const other of LANGS) assert.match(html, new RegExp(`hrefLang="${other}"|hreflang="${other}"`), `${relative(out, path)}: link to ${other}`);
     assert.match(html, /http-equiv="Content-Security-Policy"/, `${relative(out, path)}: CSP`);
     assert.match(html, /form-action 'none'/, `${relative(out, path)}: forms post nowhere`);

@@ -290,6 +290,7 @@ const ru = {
   accSignup: 'Регистрация',
   accSignupHint: 'На время пилота компании подключает оператор.',
   accCabinet: 'Мой кабинет',
+  loginToCreate: 'Чтобы создать заявку, войдите в аккаунт компании. После входа откроется форма заявки.',
   accThemeAuto: 'Авто',
   loginTitle: 'Вход в личный кабинет',
   loginLead: 'Один вход для покупателей и поставщиков. Выберите кабинет и введите почту и пароль.',
@@ -679,6 +680,7 @@ const kk: Record<Key, string> = {
   accSignup: 'Тіркелу',
   accSignupHint: 'Пилот кезінде компанияларды оператор қосады.',
   accCabinet: 'Менің кабинетім',
+  loginToCreate: 'Өтінім жасау үшін компания аккаунтына кіріңіз. Кіргеннен кейін өтінім формасы ашылады.',
   accThemeAuto: 'Автоматты',
   loginTitle: 'Жеке кабинетке кіру',
   loginLead: 'Сатып алушылар мен жеткізушілерге ортақ кіру. Кабинетті таңдап, пошта мен құпиясөзді енгізіңіз.',
@@ -1067,6 +1069,7 @@ const en: Record<Key, string> = {
   accSignup: 'Sign up',
   accSignupHint: 'During the pilot the operator connects companies.',
   accCabinet: 'My cabinet',
+  loginToCreate: 'To create a request, sign in to your company account. The request form opens after sign-in.',
   accThemeAuto: 'Auto',
   loginTitle: 'Sign in to your account',
   loginLead: 'One sign-in for buyers and suppliers. Choose an account and enter your e-mail and password.',
@@ -1209,3 +1212,5 @@ export function formatDate(lang: Lang, iso: string, withTime = false) {
 }
 
 export const href = (lang: Lang, path = '') => `/${lang}/${path ? path.replace(/^\/|\/$/g, '') + '/' : ''}`;
+// "Create a request" for a guest: through sign-in, which then opens the new request form (TAP-037).
+export const createHref = (lang: Lang) => href(lang, 'login') + '?role=buyer&next=new';

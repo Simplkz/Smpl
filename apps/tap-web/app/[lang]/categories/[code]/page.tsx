@@ -1,7 +1,7 @@
 import type { Lang } from '@/lib/data.ts';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, findCategoryPage } from '@/lib/content.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { createHref, href, translator } from '@/lib/i18n.ts';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -30,7 +30,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ lang:
         </section>
       </div>
       <p className="actions">
-        <a className="btn btn-primary" href={href(lang, 'buyer/new')}>{t('catCta')}</a>
+        <a className="btn btn-primary" href={createHref(lang)}>{t('catCta')}</a>
         <a className="btn btn-secondary" href={href(lang, 'supplier') + '?section=' + page.code}>{t('catRequests')}</a>
       </p>
     </article>
