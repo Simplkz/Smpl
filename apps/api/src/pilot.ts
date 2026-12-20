@@ -1,7 +1,7 @@
 // Operator command for the pilot intake (B1 / T-004). Runs with the migration role.
 // `list` prints personal data for the operator only: never paste its output into Git, chats or AI tools.
 // `stats` prints only aggregates and is what goes into weekly pilot reviews (B3).
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
 
@@ -11,7 +11,10 @@ const usage = `Usage: npm run pilot -- <command>
   set-status P-000001 accepted|rejected
   withdraw P-000001                                              consent withdrawn: clear personal data
   anonymize-expired <months>                                     clear personal data older than N months
-  stats                                                          aggregates only`;
+  stats                                                          aggregates only
+  transfer-invite P-000001 [days]                                one-time token for the lead to move into the platform (C10)
+  transfer-revoke P-000001                                       close the lead's open invitation
+  transfers                                                      reconciliation: counts and mismatches, no personal data`;
 
 const leadNo = (ref: string | undefined) => {
   const match = /^P-(\d{1,12})$/.exec(ref ?? '');
@@ -93,6 +96,33 @@ async function main() {
                      SELECT category, count(*)::int AS n FROM pilot_leads WHERE kind = 'buyer' GROUP BY 1) per) AS requests_by_category
            FROM pilot_leads`);
         console.log(JSON.stringify(stats, null, 2));
+        return;
+      }
+      // C10: the token is shown once; only its hash is stored. Send it to the lead through its own channel.
+      case 'transfer-invite': {
+        const [ref, days = '14', ...extra] = args;
+        if (extra.length || !/^\d{1,2}$/.test(days)) throw new Error(usage);
+        const token = randomBytes(32).toString('base64url');
+        const { rows: [{ until }] } = await client.query<{ until: Date }>(
+          'SELECT public.pilot_invite_transfer($1, $2, $3) AS until',
+          [leadNo(ref), createHash('sha256').update(token).digest(), Number(days)]);
+        console.log(`${ref}: invitation valid until ${until.toISOString()}. Token (shown once): ${token}`);
+        console.log('The person signs in, checks the preview and confirms the transfer for a company they own.');
+        return;
+      }
+      case 'transfer-revoke': {
+        const [ref, ...extra] = args;
+        if (extra.length) throw new Error(usage);
+        const { rows: [{ revoked }] } = await client.query<{ revoked: number }>(
+          'SELECT public.pilot_revoke_transfer($1) AS revoked', [leadNo(ref)]);
+        console.log(revoked ? `${ref}: invitation revoked` : `${ref}: no open invitation`);
+        return;
+      }
+      case 'transfers': {
+        if (args.length) throw new Error(usage);
+        const { rows: [{ report }] } = await client.query('SELECT public.pilot_transfer_reconciliation() AS report');
+        console.log(JSON.stringify(report, null, 2));
+        if (report.mismatches.length) process.exitCode = 2;
         return;
       }
       default:

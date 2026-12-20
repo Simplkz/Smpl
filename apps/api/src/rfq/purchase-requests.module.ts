@@ -20,6 +20,7 @@ import { Database, DatabaseModule } from '../database';
 // C5: the buyer's comparison table (migration 052): marks only, the system never picks a winner.
 // C6: company contacts, the buyer's selection and the contact exchange after it (migration 053).
 // C7: reports, company blocks, offer access by report with a reason, liquidity counters (migration 054).
+// C10: pilot leads move into the platform only when the person confirms it with a one-time token (migration 056).
 // C9: partial selection: the buyer splits lines and quantities between suppliers (migration 055), with an
 // Idempotency-Key; the database checks the quantities under the request lock.
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
@@ -35,7 +36,7 @@ function databaseError(error: unknown): never {
   }
   if (code === 'SM141') throw new ConflictException(message);
   if (code === 'SM142') {
-    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found'].includes(message) ? message : 'Request not found');
+    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found'].includes(message) ? message : 'Request not found');
   }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
@@ -233,6 +234,18 @@ export class PurchaseRequestsService {
       }
       const { rows: [{ allocations }] } = await client.query('SELECT public.rfq_buyer_allocations($1) AS allocations', [request]);
       return allocations;
+    });
+  }
+
+  // C10: preview a pilot transfer (any signed-in user with the token) and confirm it for a company (its owner).
+  pilotTransfer(userId: string, companyId: string, token: string, form?: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      if (form === undefined) {
+        const { rows: [{ preview }] } = await client.query('SELECT public.pilot_transfer_preview($1) AS preview', [token]);
+        return preview;
+      }
+      const { rows: [{ result }] } = await client.query('SELECT public.pilot_claim_transfer($1, $2::jsonb) AS result', [token, form]);
+      return result;
     });
   }
 
@@ -666,6 +679,37 @@ class CompanyContactController {
 }
 
 // C7: reports filed by a company. The target is an offer on its own request or a request it can see or answered.
+// C10: the token travels in the body, never in a URL.
+function readTransfer(input: unknown) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected a transfer object');
+  const { token, ...rest } = input as Record<string, unknown>;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{40,60}$/.test(token)) {
+    throw new BadRequestException({ message: 'Invalid field', field: 'token', statusCode: 400 });
+  }
+  return { token, rest };
+}
+
+@Controller('v1')
+@UseGuards(AuthGuard)
+class PilotTransfersController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Post('pilot-transfers/preview')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  preview(@Req() request: AuthenticatedRequest, @Body() input: unknown) {
+    return this.requests.pilotTransfer(request.auth.userId, '', readTransfer(input).token);
+  }
+
+  @Post('companies/:companyId/pilot-transfers/claim')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  claim(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    const { token, rest } = readTransfer(input);
+    return this.requests.pilotTransfer(request.auth.userId, companyId, token, JSON.stringify(rest));
+  }
+}
+
 @Controller('v1/companies/:companyId/reports')
 @UseGuards(AuthGuard)
 class CompanyReportsController {
@@ -751,7 +795,7 @@ class SupplierOffersController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [PurchaseRequestsController, RequestModerationController, SupplierFeedController, SupplierOffersController,
+  controllers: [PurchaseRequestsController, PilotTransfersController, RequestModerationController, SupplierFeedController, SupplierOffersController,
     CompanyContactController, CompanyReportsController, TrustModerationController],
   providers: [PurchaseRequestsService],
 })
