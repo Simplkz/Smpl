@@ -54,7 +54,7 @@ flowchart LR
 | `outcomes` | Добровольная отметка результата внешней закупки | Новый | P0-core |
 | `notifications` | Внутренние уведомления и письма о событиях RFQ | REFACTOR (образец — `order_notifications`) | P0-core |
 | `moderation` | Очередь премодерации, жалобы, блокировки, журнал | REFACTOR `moderator_audit` | P0-core |
-| `intake` | Заявка без регистрации (черновик для оператора) | Новый | P0-launch |
+| `intake` | Заявка без регистрации (черновик для оператора); C10: перенос пилотной заявки или поставщика в площадку по одноразовому токену и с согласием человека (`pilot_transfers`, `POST /v1/pilot-transfers/preview`, `POST /v1/companies/:companyId/pilot-transfers/claim`, команды оператора `transfer-invite`, `transfer-revoke`, `transfers`) | Новый | P0-launch |
 | `public-feed` | Публичная лента заявок (минимальная проекция) | Новый | P0-launch |
 | `analytics` | События без персональных данных, KPI для GATE | Новый | P0-core (минимум) |
 | `legacy` | Каталог, корзина, заказы, подписки, счета, накладные | FREEZE | Не подключается |

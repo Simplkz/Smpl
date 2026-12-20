@@ -110,6 +110,7 @@ PUT /v1/companies/:companyId/feed/:id/offer|GET /v1/companies/:companyId/feed/:i
 POST /v1/companies/:companyId/feed/:id/offer/withdraw|GET /v1/companies/:companyId/offers
 GET /v1/companies/:companyId/contact|PUT /v1/companies/:companyId/contact
 GET /v1/companies/:companyId/reports|POST /v1/companies/:companyId/reports
+POST /v1/pilot-transfers/preview|POST /v1/companies/:companyId/pilot-transfers/claim
 GET /v1/moderation/reports|POST /v1/moderation/reports/:id/decision|POST /v1/moderation/companies/:id/block
 POST /v1/moderation/companies/:id/unblock|POST /v1/moderation/offers/:id/access|GET /v1/moderation/metrics
 `.trim().split(/[|\n]/);

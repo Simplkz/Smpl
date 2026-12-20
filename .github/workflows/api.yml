@@ -114,6 +114,10 @@ jobs:
         env:
           SMPL_RFQ_ALLOCATIONS_TEST_PORT: '3015'
         run: npm run test:rfq-allocations
+      - name: Check pilot transfers with consent and their reconciliation (C10, synthetic data; the test starts its own API)
+        env:
+          SMPL_PILOT_TRANSFERS_TEST_PORT: '3016'
+        run: npm run test:pilot-transfers
       - name: Acceptance test 7, free access and a closed marketplace (C8, synthetic data; the test starts its own API twice)
         env:
           SMPL_FREE_ACCESS_TEST_PORT: '3014'
