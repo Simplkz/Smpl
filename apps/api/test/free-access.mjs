@@ -100,7 +100,8 @@ GET /v1/companies/:companyId/requests|POST /v1/companies/:companyId/requests|GET
 PUT /v1/companies/:companyId/requests/:id|POST /v1/companies/:companyId/requests/:id/publish
 POST /v1/companies/:companyId/requests/:id/revisions|POST /v1/companies/:companyId/requests/:id/cancel
 POST /v1/companies/:companyId/requests/:id/close|GET /v1/companies/:companyId/requests/:id/offers
-GET /v1/companies/:companyId/requests/:id/comparison|GET /v1/companies/:companyId/requests/:id/selection
+GET /v1/companies/:companyId/requests/:id/allocations|POST /v1/companies/:companyId/requests/:id/allocations
+POST /v1/companies/:companyId/requests/:id/allocations/:allocationId/cancel|GET /v1/companies/:companyId/requests/:id/comparison|GET /v1/companies/:companyId/requests/:id/selection
 POST /v1/companies/:companyId/requests/:id/selection|POST /v1/companies/:companyId/requests/:id/selection/outcome
 GET /v1/moderation/requests|GET /v1/moderation/requests/:id/suppliers|POST /v1/moderation/requests/:id/invitations
 POST /v1/moderation/requests/:id/decision
@@ -127,7 +128,8 @@ const legacyTables = ['buyer_favorites', 'buyer_order_items', 'buyer_orders', 'c
   'subscription_plans', 'verified_order_payments', 'verified_subscription_payments'];
 const rfqTables = ['purchase_requests', 'request_items', 'request_revisions', 'request_events', 'request_invitations', 'offers',
   'offer_versions', 'offer_items', 'request_selections', 'contact_disclosures', 'company_rfq_contacts', 'supplier_profiles',
-  'supplier_categories', 'rfq_categories', 'rfq_units', 'cities', 'abuse_reports', 'company_blocks', 'offer_access_log'];
+  'supplier_categories', 'rfq_categories', 'rfq_units', 'cities', 'abuse_reports', 'company_blocks', 'offer_access_log',
+  'request_allocations'];
 
 function keysOf(value, found = new Set()) {
   if (Array.isArray(value)) value.forEach((item) => keysOf(item, found));

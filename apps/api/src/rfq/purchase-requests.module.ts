@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, Injectable,
   Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -20,6 +20,8 @@ import { Database, DatabaseModule } from '../database';
 // C5: the buyer's comparison table (migration 052): marks only, the system never picks a winner.
 // C6: company contacts, the buyer's selection and the contact exchange after it (migration 053).
 // C7: reports, company blocks, offer access by report with a reason, liquidity counters (migration 054).
+// C9: partial selection: the buyer splits lines and quantities between suppliers (migration 055), with an
+// Idempotency-Key; the database checks the quantities under the request lock.
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -33,7 +35,7 @@ function databaseError(error: unknown): never {
   }
   if (code === 'SM141') throw new ConflictException(message);
   if (code === 'SM142') {
-    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found'].includes(message) ? message : 'Request not found');
+    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found'].includes(message) ? message : 'Request not found');
   }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
@@ -212,6 +214,25 @@ export class PurchaseRequestsService {
       const params = side === 'select' ? [request, argument, consent === true] : side === 'outcome' ? [request, argument] : [request];
       const { rows: [{ selection }] } = await client.query(sql, params);
       return selection;
+    });
+  }
+
+  // C9: the buyer's split by lines. 'allocate' takes the form and the Idempotency-Key, 'cancel' the allocation and a reason.
+  allocations(userId: string, companyId: string, request: string, action: 'read' | 'allocate' | 'cancel',
+    argument?: string, extra?: string) {
+    return this.buyer(userId, companyId, async (client) => {
+      if (action === 'allocate') {
+        const { rows: [{ allocation }] } = await client.query(
+          'SELECT public.rfq_allocate($1, $2::jsonb, $3) AS allocation', [request, argument, extra ?? null]);
+        return allocation;
+      }
+      if (action === 'cancel') {
+        const { rows: [{ allocation }] } = await client.query(
+          'SELECT public.rfq_cancel_allocation($1, $2, $3) AS allocation', [request, argument, extra]);
+        return allocation;
+      }
+      const { rows: [{ allocations }] } = await client.query('SELECT public.rfq_buyer_allocations($1) AS allocations', [request]);
+      return allocations;
     });
   }
 
@@ -455,6 +476,36 @@ class PurchaseRequestsController {
       throw new BadRequestException({ message: 'Invalid field', field: 'outcome', statusCode: 400 });
     }
     return this.requests.selection(request.auth.userId, companyId, id, 'outcome', outcome);
+  }
+
+  @Get(':id/allocations')
+  @Header('Cache-Control', 'no-store, private')
+  allocations(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.allocations(request.auth.userId, companyId, id, 'read');
+  }
+
+  @Post(':id/allocations')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  allocate(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Headers('idempotency-key') key: string | undefined, @Body() input: unknown) {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an allocation object');
+    const unknown = Object.keys(input).filter((field) => !['offerId', 'lineNo', 'qty', 'consent'].includes(field));
+    if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
+    if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(key)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'idempotencyKey', statusCode: 400 });
+    }
+    return this.requests.allocations(request.auth.userId, companyId, id, 'allocate', JSON.stringify(input), key);
+  }
+
+  @Post(':id/allocations/:allocationId/cancel')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  cancelAllocation(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
+    @Param('allocationId', uuid) allocationId: string, @Body() input: unknown) {
+    const reason = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).reason : undefined;
+    if (typeof reason !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'reason', statusCode: 400 });
+    return this.requests.allocations(request.auth.userId, companyId, id, 'cancel', allocationId, reason);
   }
 
   @Get(':id/comparison')
