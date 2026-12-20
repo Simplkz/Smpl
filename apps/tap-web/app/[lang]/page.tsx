@@ -1,9 +1,8 @@
-import type { CSSProperties } from 'react';
 import type { Lang } from '@/lib/data.ts';
 import { offers, requests } from '@/lib/data.ts';
 import { faq, guides } from '@/lib/content.ts';
 import { catalog, catalogItemCount, catalogOf } from '@/lib/catalog.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { formatMoney, href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { Icon, type IconName } from '@/components/Icons.tsx';
 
@@ -23,11 +22,12 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
   ];
   // The title has two parts around the dash; the second one gets the neon gradient.
   const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
-  // Illustration only: three abstract quotes with bars, no amounts or company names.
-  const sample: ReadonlyArray<readonly [string, string, string, boolean]> = [
-    ['A', '58%', t('heroBest'), true],
-    ['B', '76%', t('heroFast'), false],
-    ['C', '88%', t('heroStock'), false],
+  // Illustration only (TAP-036): one request fans out to three suppliers whose quotes line up for comparison.
+  // Invented round figures, no company names; not demo data.
+  const sample: ReadonlyArray<readonly [string, number, number, string, boolean]> = [
+    ['A', 41_200_000, 3, t('heroStock'), false],
+    ['B', 39_850_000, 5, t('heroBest'), true],
+    ['C', 45_500_000, 1, t('heroFast'), false],
   ];
   return (
     <>
@@ -49,22 +49,34 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
             </ul>
             <p className="note"><Icon name="info" />{t('homeNote')}</p>
           </section>
-          <div className="hero-visual" aria-hidden="true">
-            <span className="orbit orbit-1" />
-            <span className="orbit orbit-2" />
-            <div className="compare-card">
-              <div className="cc-head"><i /><i /><i /><b>{t('heroCardTitle')}</b></div>
-              {sample.map(([letter, width, tag, best]) => (
-                <div className={best ? 'cc-row is-best' : 'cc-row'} key={letter}>
-                  <span className="cc-avatar">{letter}</span>
-                  <span className="cc-bar"><i style={{ '--w': width } as CSSProperties} /></span>
-                  <span className="cc-tag">{tag}</span>
-                </div>
-              ))}
-              <div className="cc-foot"><span /><span /></div>
+          {/* Decorative: the same story is told by the heading and the lead, so screen readers skip it. */}
+          <div className="hero-visual hv" aria-hidden="true">
+            <div className="hv-request">
+              <span className="hv-label"><Icon name="file" />{t('heroReq')} · OM-0142</span>
+              <b className="hv-item">{t('heroReqItem')}</b>
+              <span className="hv-meta"><Icon name="inbox" />{t('heroReqMeta')}</span>
             </div>
-            <span className="float-chip chip-1"><Icon name="percent" />{t('heroChipFree')}</span>
-            <span className="float-chip chip-2"><Icon name="lock" />{t('heroChipConsent')}</span>
+            <svg className="hv-fan" viewBox="0 0 300 44" preserveAspectRatio="none" focusable="false">
+              <path d="M150 0V18M50 44V26Q50 18 58 18H242Q250 18 250 26V44M150 18V44" fill="none" stroke="currentColor" strokeWidth="2"
+                vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+            </svg>
+            <ol className="hv-offers">
+              {sample.map(([letter, price, days, tag, best]) => (
+                <li key={letter} className={best ? 'hv-offer is-best' : 'hv-offer'}>
+                  {best && <span className="hv-check"><Icon name="check" /></span>}
+                  <span className="hv-who"><span className="hv-avatar">{letter}</span>{t('heroSupplier', { x: letter })}</span>
+                  <b className="hv-price">{formatMoney(lang, price)}</b>
+                  <span className="hv-days"><Icon name="truck" />{t('heroDays', { n: days })}</span>
+                  <span className="hv-tag">{tag}</span>
+                  {best && <span className="hv-pick">{t('heroPick')}</span>}
+                </li>
+              ))}
+            </ol>
+            <ul className="hv-foot">
+              <li><Icon name="phone" />{t('heroCalls')}</li>
+              <li><Icon name="percent" />{t('heroChipFree')}</li>
+              <li><Icon name="lock" />{t('heroChipConsent')}</li>
+            </ul>
           </div>
         </div>
       </div>
