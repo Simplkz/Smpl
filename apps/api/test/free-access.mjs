@@ -87,7 +87,7 @@ async function approve(companyId) {
 
 // Every route the RFQ service maps, reviewed. A new route fails this test until it is added here on purpose.
 const allowed = `
-GET /health/live|GET /health/ready|GET /assets/localization.js|GET /|GET /app|GET /app/fonts/:name|GET /app/:name|GET /audit|GET /assets/audit-viewer.js|GET /v1/audit/events
+GET /health/live|GET /health/ready|GET /assets/localization.js|GET /|GET /app|GET /app/fonts/:name|GET /app/:name|GET /v1/public/requests|GET /v1/public/requests/:publicNo|GET /audit|GET /assets/audit-viewer.js|GET /v1/audit/events
 POST /v1/auth/moderator-factor/setup|POST /v1/auth/moderator-factor/verify|POST /v1/auth/register|POST /v1/auth/confirm-email
 POST /v1/auth/verify-email|POST /v1/auth/password-reset|POST /v1/auth/password-reset/confirm|POST /v1/auth/sessions
 GET /v1/auth/me|DELETE /v1/auth/sessions/current

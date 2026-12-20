@@ -122,6 +122,10 @@ jobs:
         env:
           SMPL_RFQ_WEB_TEST_PORT: '3019'
         run: npm run test:rfq-web
+      - name: Check the public request feed D2, a minimal projection after moderation (synthetic data; the test starts its own API)
+        env:
+          SMPL_PUBLIC_FEED_TEST_PORT: '3020'
+        run: npm run test:public-feed
       - name: Acceptance test 7, free access and a closed marketplace (C8, synthetic data; the test starts its own API twice)
         env:
           SMPL_FREE_ACCESS_TEST_PORT: '3014'

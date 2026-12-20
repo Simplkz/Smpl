@@ -284,16 +284,18 @@ function renderNav(route) {
   const logout = document.getElementById('logout');
   logout.hidden = !state.me;
   nav.replaceChildren();
-  nav.hidden = !state.me || !company();
+  nav.hidden = Boolean(state.me) && !company();
   if (nav.hidden) return;
   nav.setAttribute('aria-label', t('mainNav'));
   const c = company();
-  const links = [
+  // Guests see the public feed (D2) and the way in; members see their sections.
+  const links = (c ? [
     c.isBuyer && ['#/requests', 'navRequests'],
     c.isSupplier && ['#/feed', 'navFeed'],
     c.isSupplier && ['#/offers', 'navOffers'],
     ['#/company', 'navCompany'],
-  ].filter(Boolean);
+    ['#/public', 'navPublic'],
+  ] : [['#/public', 'navPublic'], ['#/login', 'navLogin'], ['#/signup', 'navSignup']]).filter(Boolean);
   for (const [href, key] of links) {
     nav.append(h('a', { href, 'aria-current': route === href.slice(1) || route.startsWith(href.slice(1) + '/') ? 'page' : null }, t(key)));
   }
@@ -311,7 +313,7 @@ function go(hash) {
   if (location.hash === hash) route(); else location.hash = hash;
 }
 function home() {
-  if (!state.me) return '#/login';
+  if (!state.me) return '#/public';
   const c = company();
   if (!c) return '#/company/new';
   return c.isBuyer ? '#/requests' : '#/feed';
@@ -331,6 +333,8 @@ const routes = [
   [/^\/feed\/([0-9a-f-]{36})$/, (m) => feedItemPage(m[1])],
   [/^\/offers$/, () => myOffersPage()],
   [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
+  [/^\/public$/, () => publicFeedPage(), { open: true }],
+  [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
 async function route() {
   const hash = location.hash.slice(1);
@@ -338,15 +342,17 @@ async function route() {
   const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
   if (params.get('token')) return confirmPage(params.get('token'));
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
-  const path = hash.startsWith('/') ? hash : '/';
+  const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   renderNav(path);
   if (path === '/') return go(home());
   for (const [pattern, render, options = {}] of routes) {
     const match = pattern.exec(path);
     if (!match) continue;
     if (options.guest && state.me) return go(home());
-    if (!options.guest && !state.me) return go('#/login');
-    if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
+    if (!options.open) {
+      if (!options.guest && !state.me) return go('#/login');
+      if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
+    }
     try {
       await render(match);
     } catch (error) {
@@ -782,6 +788,7 @@ function itemsTable(items) {
     h('tbody', null, items.map((x) => h('tr', null,
       h('td', { 'data-label': '№' }, x.lineNo),
       h('td', { 'data-label': t('itemName') }, [x.name, x.brand, x.model].filter(Boolean).join(', '), x.specs ? h('div', { class: 'hint' }, x.specs) : null),
+      // The public projection (D2) has no brand, model or specification: those stay with signed-in suppliers.
       h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`),
       h('td', { 'data-label': t('analogsAllowed') }, x.analogsAllowed ? t('yes') : t('no'))))));
 }
@@ -1042,6 +1049,100 @@ async function myOffersPage() {
       h('span', null, `${t('requestNo')} ${o.publicNo}`),
       h('span', null, `${t('total')}: ${money(o.totalMinor)}`),
       h('span', null, `${t('validUntil')}: ${dateTimeText(o.validUntil)}`))))));
+}
+
+// ---------- Public feed (D2) ----------
+// Open to visitors without an account. The API returns a minimal projection: no buyer, contact or budget.
+function publicCard(r) {
+  return h('li', { class: 'card' },
+    h('h2', null, h('a', { class: 'stretch', href: `#/public/${r.publicNo}` }, r.title)),
+    h('p', { class: 'meta' },
+      h('span', null, `${t('requestNo')} ${r.publicNo}`),
+      h('span', null, categoryName(r.categoryCode)),
+      h('span', null, cityName(r.cityCode)),
+      h('span', null, `${t('items')}: ${r.itemCount}`),
+      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`)));
+}
+async function publicFeedPage() {
+  const ref = await loadReference();
+  const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const groups = ref.categories.filter((x) => !x.parentCode);
+  const filter = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
+    h('div', { class: 'grid2' },
+      field(t('category'), h('select', { name: 'category' },
+        h('option', { value: '' }, t('allCategories')),
+        groups.map((g) => h('optgroup', { label: named(g.name) },
+          h('option', { value: g.code, selected: params.get('category') === g.code }, `${named(g.name)}: ${t('allCategories').toLowerCase()}`),
+          ref.categories.filter((x) => x.parentCode === g.code)
+            .map((leaf) => h('option', { value: leaf.code, selected: params.get('category') === leaf.code }, named(leaf.name))))))),
+      field(t('city'), select('city', [['', t('allCities')], ...ref.cities.map((c) => [c.code, named(c.name)])], params.get('city') ?? ''))),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('applyFilter'))));
+  filter.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const query = new URLSearchParams();
+    if (filter.category.value) query.set('category', filter.category.value);
+    if (filter.city.value) query.set('city', filter.city.value);
+    go(`#/public${query.size ? `?${query}` : ''}`);
+  });
+  const query = new URLSearchParams();
+  for (const key of ['category', 'city']) if (params.get(key)) query.set(key, params.get(key));
+  const list = h('ul', { class: 'cards' });
+  const count = h('p', { class: 'muted', role: 'status' });
+  const more = button(t('showMore'), { class: 'btn btn-secondary' });
+  let shown = 0;
+  async function load(before) {
+    const q = new URLSearchParams(query);
+    if (before) q.set('before', before);
+    const { items } = await api('GET', `/v1/public/requests${q.size ? `?${q}` : ''}`);
+    items.forEach((r) => list.append(publicCard(r)));
+    shown += items.length;
+    count.textContent = shown ? t('publicFound', { n: shown }) : t('publicEmpty');
+    more.hidden = items.length < 100;
+    more.dataset.before = items.at(-1)?.publishedAt ?? '';
+    return items;
+  }
+  more.addEventListener('click', async () => {
+    const first = list.children.length;
+    more.disabled = true;
+    try { await load(more.dataset.before); } finally { more.disabled = false; }
+    list.children[first]?.querySelector('a')?.focus();
+  });
+  page(t('publicTitle'), h('p', null, t('publicLead')), filter, count, list, h('div', { class: 'actions' }, more));
+  await load(null);
+}
+async function publicRequestPage(publicNo) {
+  await loadReference();
+  let r;
+  try {
+    r = await api('GET', `/v1/public/requests/${publicNo}`);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+    return page(t('notFoundTitle'), h('p', null, t('publicNotFound')), h('p', null, h('a', { href: '#/public' }, t('toPublic'))));
+  }
+  const c = company();
+  const answer = h('section', { class: 'panel', 'aria-labelledby': 'answer-h' }, h('h2', { id: 'answer-h' }, t('answerTitle')));
+  if (!state.me) {
+    answer.append(h('p', null, t('answerGuest')), h('div', { class: 'actions' },
+      h('a', { class: 'btn', href: '#/signup' }, t('toSignup')), h('a', { class: 'btn btn-secondary', href: '#/login' }, t('loginSubmit'))));
+  } else if (c?.isSupplier) {
+    answer.append(h('div', { class: 'actions' }, h('a', { class: 'btn', href: `#/feed/${r.id}` }, t('answerSupplier'))));
+  } else {
+    answer.append(h('p', null, t('answerNotSupplier')), h('p', null, h('a', { href: '#/company' }, t('navCompany'))));
+  }
+  page(r.title,
+    h('p', null, h('a', { href: '#/public' }, t('toPublic'))),
+    h('div', { class: 'panel' }, h('dl', { class: 'facts' },
+      h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
+      h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
+      h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
+      h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
+      h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),
+      h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny')),
+      h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
+      h('dt', null, t('publishedAt')), h('dd', null, dateTimeText(r.publishedAt)))),
+    h('h2', null, t('secItems')),
+    itemsTable(r.items ?? []),
+    answer);
 }
 
 // ---------- Moderation ----------
