@@ -375,7 +375,16 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
     for (const request of requests) assert.ok(!catalogPage.includes(request.title[lang]), `${lang}/catalog: request ${request.id} title is not public`);
     assert.ok(catalogPage.includes(`/${lang}/supplier/?cat=cables`), `${lang}/catalog: categories link to the filtered supplier feed`);
     assert.ok(catalogPage.includes(`/${lang}/supplier/?cat=svc_freight`), `${lang}/catalog: service categories link to the feed too`);
-    assert.equal((catalogPage.match(/class="kind-switch"/g) ?? []).length, 1, `${lang}/catalog: a goods / services switch`);
+    // One switch on the page and one in the header drop-down (TAP-035).
+    assert.equal((catalogPage.match(/class="kind-switch"/g) ?? []).length, 2, `${lang}/catalog: a goods / services switch`);
+    // The catalogue drop-down in the header of every page: a closed button and a hidden panel with the sections of goods,
+    // categories linking to the filtered feed, and no request titles.
+    assert.match(home, /class="cm-toggle" aria-expanded="false"/, `${lang}: catalogue button in the header, closed`);
+    assert.match(home, /class="cm-panel" role="region"[^>]* hidden=""/, `${lang}: the drop-down panel starts hidden`);
+    assert.equal((home.match(/class="cm-section"/g) ?? []).length, catalogOf('goods').length, `${lang}: a button per goods section in the drop-down`);
+    assert.ok(home.includes(`/${lang}/supplier/?cat=cement`), `${lang}: drop-down categories link to the filtered supplier feed`);
+    const dropDown = home.slice(home.indexOf('class="cm-panel"'), home.indexOf('</header>'));
+    for (const request of requests) assert.ok(!dropDown.includes(request.title[lang]), `${lang}: drop-down shows no title of request ${request.id}`);
   }
 }
 

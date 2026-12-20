@@ -10,6 +10,7 @@ import { Icon } from '@/components/Icons.tsx';
 import { themeInitScript } from '@/components/Theme.tsx';
 import { Logo } from '@/components/Logo.tsx';
 import { CityPicker } from '@/components/CityPicker.tsx';
+import { CatalogMenu } from '@/components/CatalogMenu.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -55,6 +56,7 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <Logo href={href(lang)} />
+            <CatalogMenu lang={lang} />
             <Nav lang={lang} labels={{ catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
             <CityPicker lang={lang} />
             <div className="header-tools">
