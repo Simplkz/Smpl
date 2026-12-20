@@ -52,7 +52,7 @@ flowchart LR
 | `allocations` | Выбор поставщиков и объёмов | Новый | P0-core |
 | `contacts` | Согласие и раскрытие контактов, журнал просмотров | Новый | P0-core |
 | `outcomes` | Добровольная отметка результата внешней закупки | Новый | P0-core |
-| `notifications` | Внутренние уведомления и письма о событиях RFQ (миграция 058, `/v1/notifications`, очередь писем) | Сделан (D3) | P0-launch |
+| `notifications` | Внутренние уведомления и письма о событиях RFQ (миграция 058, `/v1/rfq/notifications`, очередь писем) | Сделан (D3) | P0-launch |
 | `moderation` | Очередь премодерации, жалобы, блокировки, журнал | REFACTOR `moderator_audit` | P0-core |
 | `intake` | Заявка без регистрации (черновик для оператора); C10: перенос пилотной заявки или поставщика в площадку по одноразовому токену и с согласием человека (`pilot_transfers`, `POST /v1/pilot-transfers/preview`, `POST /v1/companies/:companyId/pilot-transfers/claim`, команды оператора `transfer-invite`, `transfer-revoke`, `transfers`) | Новый | P0-launch |
 | `public-feed` | Публичная лента заявок (минимальная проекция, миграция 057, `/v1/public/requests`) | Сделан (D2) | P0-launch |

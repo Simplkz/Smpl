@@ -207,7 +207,7 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 const uuid = new ParseUUIDPipe({ version: '4' });
 const flags = ['emailNewRequests', 'emailOffers', 'emailSelection'] as const;
 
-@Controller('v1/notifications')
+@Controller('v1/rfq/notifications')
 @UseGuards(AuthGuard)
 class NotificationsController {
   constructor(private readonly database: Database) {}

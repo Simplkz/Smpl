@@ -308,7 +308,7 @@ function renderNav(route) {
 async function refreshUnread(known) {
   let unread = known;
   if (unread === undefined) {
-    try { unread = (await api('GET', '/v1/notifications')).unread; } catch { return; }
+    try { unread = (await api('GET', '/v1/rfq/notifications')).unread; } catch { return; }
   }
   const link = document.getElementById('nav-notices');
   if (!link) return;
@@ -1079,8 +1079,8 @@ function noticeTarget(n) {
   return n.kind === 'offer_received' ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
-  const data = await api('GET', '/v1/notifications');
-  const settings = await api('GET', '/v1/notifications/settings');
+  const data = await api('GET', '/v1/rfq/notifications');
+  const settings = await api('GET', '/v1/rfq/notifications/settings');
   refreshUnread(data.unread);
   const list = h('ul', { class: 'cards' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
@@ -1090,7 +1090,7 @@ async function notificationsPage() {
       event.preventDefault();
       // The notification belongs to one of the person's companies: open the request as that company.
       if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('offerme-company', n.companyId); }
-      if (!n.readAt) await api('POST', `/v1/notifications/${n.id}/read`).catch(() => null);
+      if (!n.readAt) await api('POST', `/v1/rfq/notifications/${n.id}/read`).catch(() => null);
       go(noticeTarget(n));
     });
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
@@ -1107,12 +1107,12 @@ async function notificationsPage() {
   }
   more.addEventListener('click', async () => {
     const first = list.children.length;
-    add((await api('GET', `/v1/notifications?before=${encodeURIComponent(more.dataset.before)}`)).items);
+    add((await api('GET', `/v1/rfq/notifications?before=${encodeURIComponent(more.dataset.before)}`)).items);
     list.children[first]?.querySelector('a')?.focus();
   });
   const readAll = button(t('markAllRead'), { class: 'btn btn-secondary', hidden: !data.unread });
   readAll.addEventListener('click', async () => {
-    await api('POST', '/v1/notifications/read');
+    await api('POST', '/v1/rfq/notifications/read');
     setFlash(t('allMarkedRead'));
     route();
   });
@@ -1129,7 +1129,7 @@ async function notificationsPage() {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     submitting(form, async () => {
-      await api('PUT', '/v1/notifications/settings', {
+      await api('PUT', '/v1/rfq/notifications/settings', {
         locale: form.locale.value, emailNewRequests: form.emailNewRequests.checked,
         emailOffers: form.emailOffers.checked, emailSelection: form.emailSelection.checked,
       });
