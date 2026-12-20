@@ -100,7 +100,7 @@ const approveCompany = (id) => asOwner("UPDATE companies SET verification_status
 async function join_(member, companyId) {
   await asOwner("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')", [companyId, member.id]);
 }
-const notices = async (who) => (await call(who, 'GET', '/v1/notifications')).body;
+const notices = async (who) => (await call(who, 'GET', '/v1/rfq/notifications')).body;
 const kinds = async (who, requestId) => (await notices(who)).items.filter((n) => n.requestId === requestId).map((n) => n.kind).sort();
 const rows = async (requestId) => (await owner.query(
   'SELECT n.id, n.kind, n.recipient_id, n.email_state, n.email_attempts, n.email_note FROM rfq_notifications n WHERE request_id = $1 ORDER BY created_at, id',
@@ -217,16 +217,16 @@ try {
 
   await check('a person reads and marks only their own notifications', async () => {
     const mine = (await notices(supplierA)).items.find((n) => n.requestId === draft.id && n.kind === 'supplier_selected');
-    assert.equal((await call(supplierB, 'POST', `/v1/notifications/${mine.id}/read`)).status, 404);
-    assert.equal((await call(buyer, 'POST', `/v1/notifications/${mine.id}/read`)).status, 404);
+    assert.equal((await call(supplierB, 'POST', `/v1/rfq/notifications/${mine.id}/read`)).status, 404);
+    assert.equal((await call(buyer, 'POST', `/v1/rfq/notifications/${mine.id}/read`)).status, 404);
     assert.ok(!(await notices(supplierB)).items.some((n) => n.id === mine.id));
-    assert.equal((await call(null, 'GET', '/v1/notifications')).status, 401);
+    assert.equal((await call(null, 'GET', '/v1/rfq/notifications')).status, 401);
     const before = (await notices(supplierA)).unread;
-    assert.equal((await call(supplierA, 'POST', `/v1/notifications/${mine.id}/read`)).status, 200);
+    assert.equal((await call(supplierA, 'POST', `/v1/rfq/notifications/${mine.id}/read`)).status, 200);
     assert.equal((await notices(supplierA)).unread, before - 1);
     assert.equal((await notices(colleagueA)).items.find((n) => n.requestId === draft.id && n.kind === 'supplier_selected').readAt, null,
       'a colleague keeps an own copy');
-    assert.equal((await call(supplierA, 'POST', '/v1/notifications/read')).status, 200);
+    assert.equal((await call(supplierA, 'POST', '/v1/rfq/notifications/read')).status, 200);
     assert.equal((await notices(supplierA)).unread, 0);
     const app = new pg.Client({ connectionString: appUrl });
     await app.connect();
@@ -241,16 +241,16 @@ try {
   });
 
   await check('settings: email per kind and language, validated; a turned-off email is skipped, the notification stays', async () => {
-    assert.deepEqual((await call(supplierB, 'GET', '/v1/notifications/settings')).body,
+    assert.deepEqual((await call(supplierB, 'GET', '/v1/rfq/notifications/settings')).body,
       { locale: 'ru', emailNewRequests: true, emailOffers: true, emailSelection: true });
     for (const [body, field] of [[{ locale: 'de', emailNewRequests: true, emailOffers: true, emailSelection: true }, 'locale'],
       [{ locale: 'kk', emailNewRequests: 'no', emailOffers: true, emailSelection: true }, 'emailNewRequests'],
       [{ locale: 'kk', emailNewRequests: true, emailSelection: true }, 'emailOffers']]) {
-      assert.equal((await call(supplierB, 'PUT', '/v1/notifications/settings', body)).body.field, field);
+      assert.equal((await call(supplierB, 'PUT', '/v1/rfq/notifications/settings', body)).body.field, field);
     }
-    const saved = await call(supplierFar, 'PUT', '/v1/notifications/settings', { locale: 'kk', emailNewRequests: false, emailOffers: true, emailSelection: true });
+    const saved = await call(supplierFar, 'PUT', '/v1/rfq/notifications/settings', { locale: 'kk', emailNewRequests: false, emailOffers: true, emailSelection: true });
     assert.deepEqual(saved.body, { locale: 'kk', emailNewRequests: false, emailOffers: true, emailSelection: true });
-    assert.equal((await call(supplierA, 'PUT', '/v1/notifications/settings', { locale: 'kk', emailNewRequests: true, emailOffers: true, emailSelection: true })).status, 200);
+    assert.equal((await call(supplierA, 'PUT', '/v1/rfq/notifications/settings', { locale: 'kk', emailNewRequests: true, emailOffers: true, emailSelection: true })).status, 200);
   });
 
   await check('a failed email is retried after 1, 5, 30 and 120 minutes, then marked failed; an expired lease is taken again', async () => {
