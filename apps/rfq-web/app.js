@@ -1,0 +1,1119 @@
+// Offerme D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
+// Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
+// The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
+import { FIELD_LABELS, LANGS, T } from './i18n.js';
+
+const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
+
+// ---------- Language ----------
+function pickLang() {
+  const saved = safeGet('offerme-lang');
+  if (LANGS.includes(saved)) return saved;
+  const nav = (navigator.language || '').slice(0, 2);
+  return nav === 'kk' ? 'kk' : nav === 'en' ? 'en' : 'ru';
+}
+function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function safeSet(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
+function t(key, vars) {
+  const row = T[key];
+  let text = row ? row[LANGS.indexOf(state.lang)] ?? row[0] : key;
+  for (const [name, value] of Object.entries(vars ?? {})) text = text.replace(`{${name}}`, String(value));
+  return text;
+}
+const named = (value) => (value && typeof value === 'object' ? value[state.lang] ?? value.ru ?? '' : value ?? '');
+
+// ---------- DOM ----------
+function h(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs ?? {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key === 'class') node.className = value;
+    else if (key === 'value') node.value = value;
+    else if (key === 'checked' || key === 'selected' || key === 'disabled') node[key] = Boolean(value);
+    else node.setAttribute(key, value === true ? '' : String(value));
+  }
+  append(node, children);
+  return node;
+}
+function append(node, children) {
+  for (const child of children.flat(Infinity)) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+const main = () => document.getElementById('main');
+function announce(text) {
+  const status = document.getElementById('status');
+  status.textContent = '';
+  setTimeout(() => { status.textContent = text; }, 50);
+}
+let flash = null;
+function setFlash(text, kind = 'ok') { flash = { text, kind }; }
+
+/** Renders a page: title, content, focus on the heading (WCAG 2.4.3) and the document title (2.4.2). */
+function page(title, ...content) {
+  const heading = h('h1', { tabindex: '-1' }, title);
+  const root = main();
+  root.replaceChildren();
+  if (flash) {
+    root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
+    flash = null;
+  }
+  append(root, [heading, ...content]);
+  document.title = `${title} - Offerme`;
+  heading.focus();
+  return root;
+}
+function head(title, action) {
+  const heading = h('h1', { tabindex: '-1' }, title);
+  return { node: h('div', { class: 'head' }, heading, action), heading };
+}
+
+// ---------- API ----------
+class ApiError extends Error {
+  constructor(status, body) { super(body?.message || `HTTP ${status}`); this.status = status; this.body = body ?? {}; }
+}
+async function api(method, path, body, headers = {}) {
+  if (body === undefined && method !== 'GET') body = {};
+  let response;
+  try {
+    response = await fetch(path, {
+      method, credentials: 'same-origin',
+      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, { message: 'network' });
+  }
+  const text = await response.text();
+  let data;
+  try { data = text ? JSON.parse(text) : undefined; } catch { data = undefined; }
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith('/v1/auth/')) {
+      state.me = null;
+      setFlash(t('errSession'), 'warn');
+      go('#/login');
+    }
+    throw new ApiError(response.status, data);
+  }
+  return data;
+}
+function errorText(error) {
+  if (!(error instanceof ApiError)) return t('errServer');
+  const { status, body } = error;
+  if (status === 0) return t('errNetwork');
+  if (status === 400 && body.field === 'contact') return t('errContact');
+  if (status === 400) return t('errField');
+  if (status === 401) return t('errSession');
+  if (status === 403) return /blocked/i.test(body.message ?? '') ? t('errBlocked') : t('errForbidden');
+  if (status === 404) return t('errNotFound');
+  if (status === 409) return t('errState');
+  if (status === 429) return t('errRate');
+  return t('errServer');
+}
+
+// ---------- Form helpers ----------
+let uid = 0;
+function field(label, input, { hint, optional } = {}) {
+  const id = input.id || `f${++uid}`;
+  input.id = id;
+  const hintId = hint ? `${id}-hint` : null;
+  if (hintId) input.setAttribute('aria-describedby', hintId);
+  return h('div', { class: 'field', 'data-field': input.name },
+    h('label', { for: id }, label, optional ? h('span', { class: 'hint' }, ` (${t('optional')})`) : null),
+    hint ? h('span', { class: 'hint', id: hintId }, hint) : null,
+    input);
+}
+function check(label, input) {
+  input.type = 'checkbox';
+  input.id = input.id || `f${++uid}`;
+  return h('div', { class: 'check', 'data-field': input.name }, input, h('label', { for: input.id }, label));
+}
+function radios(legend, name, options, value) {
+  return h('fieldset', { 'data-field': name },
+    h('legend', null, legend),
+    options.map(([code, label]) => check(label, h('input', { name, value: code, checked: code === value }))).map((node) => {
+      node.querySelector('input').type = 'radio';
+      return node;
+    }));
+}
+function select(name, options, value, { required, placeholder } = {}) {
+  return h('select', { name, required },
+    placeholder ? h('option', { value: '' }, placeholder) : null,
+    options.map(([code, label]) => h('option', { value: code, selected: code === value }, label)));
+}
+function input(name, type = 'text', value = '', extra = {}) {
+  return h('input', { name, type, value: value ?? '', ...extra });
+}
+function button(label, attrs = {}) {
+  return h('button', { type: 'button', class: 'btn', ...attrs }, label);
+}
+
+/** Clears and shows errors: a summary with links (3.3.1, 3.3.3) and messages tied to the fields (aria-describedby). */
+function clearErrors(form) {
+  form.querySelector('.error-summary')?.remove();
+  for (const node of form.querySelectorAll('.error-text')) node.remove();
+  for (const node of form.querySelectorAll('[aria-invalid]')) {
+    node.removeAttribute('aria-invalid');
+    const describedBy = (node.getAttribute('aria-describedby') || '').split(' ').filter((id) => !id.endsWith('-err')).join(' ');
+    if (describedBy) node.setAttribute('aria-describedby', describedBy); else node.removeAttribute('aria-describedby');
+  }
+}
+function showErrors(form, errors) {
+  clearErrors(form);
+  const list = h('ul');
+  for (const { name, message } of errors) {
+    const holder = name ? form.querySelector(`[data-field="${CSS.escape(name)}"]`) : null;
+    const control = holder?.matches('input, select, textarea') ? holder : holder?.querySelector('input, select, textarea');
+    const label = name ? t(FIELD_LABELS[name] ?? name) : '';
+    const text = label ? `${label}: ${message}` : message;
+    if (control) {
+      const errorId = `${control.id}-err`;
+      control.setAttribute('aria-invalid', 'true');
+      control.setAttribute('aria-describedby', `${control.getAttribute('aria-describedby') ?? ''} ${errorId}`.trim());
+      const target = holder.tagName === 'FIELDSET' ? holder.querySelector('legend') : holder.querySelector('label');
+      (target ?? holder).after(h('span', { class: 'error-text', id: errorId }, message));
+      list.append(h('li', null, h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, text)));
+    } else {
+      list.append(h('li', null, text));
+    }
+  }
+  const summary = h('div', { class: 'error-summary', role: 'alert', tabindex: '-1' }, h('h2', null, t('errorsTitle')), list);
+  form.prepend(summary);
+  summary.focus();
+}
+function apiErrors(form, error) {
+  const name = error instanceof ApiError && error.status === 400 ? error.body.field : null;
+  showErrors(form, [{ name: name && name !== 'contact' ? name : null, message: errorText(error) }]);
+}
+function required(form, names) {
+  const errors = [];
+  for (const name of names) {
+    const control = form.elements.namedItem(name);
+    if (control && !String(control.value).trim()) errors.push({ name, message: t('errRequired') });
+  }
+  return errors;
+}
+async function submitting(form, work) {
+  const buttons = [...form.querySelectorAll('button')];
+  buttons.forEach((b) => { b.disabled = true; });
+  form.setAttribute('aria-busy', 'true');
+  try {
+    await work();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) apiErrors(form, error);
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+    form.removeAttribute('aria-busy');
+  }
+}
+
+// ---------- Formatting ----------
+// Money and dates are formatted here, not with Intl locales: browsers often lack Kazakh month names and the tenge
+// pattern for kk. Amounts: "275 525,50 ₸" (ru, kk) and "275,525.50 ₸" (en). Dates in Aktobe time.
+function money(minor) {
+  if (minor === null || minor === undefined) return '-';
+  const value = BigInt(minor);
+  const sign = value < 0n ? '-' : '';
+  const abs = value < 0n ? -value : value;
+  const group = state.lang === 'en' ? ',' : ' ';
+  const whole = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  const cents = abs % 100n;
+  return `${sign}${whole}${cents ? (state.lang === 'en' ? '.' : ',') + cents.toString().padStart(2, '0') : ''} ₸`;
+}
+const MONTHS = {
+  ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+  kk: ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+function aktobeParts(value) {
+  const at = new Date(new Date(value.length === 10 ? `${value}T12:00:00+05:00` : value).getTime() + 5 * 3600_000);
+  return { y: at.getUTCFullYear(), m: at.getUTCMonth(), d: at.getUTCDate(), time: at.toISOString().slice(11, 16) };
+}
+function dayText({ y, m, d }, withYear) {
+  const month = MONTHS[state.lang][m];
+  if (state.lang === 'kk') return withYear ? `${y} жылғы ${d} ${month}` : `${d} ${month}`;
+  if (state.lang === 'en') return withYear ? `${d} ${month} ${y}` : `${d} ${month}`;
+  return withYear ? `${d} ${month} ${y} г.` : `${d} ${month}`;
+}
+const dateText = (value) => (value ? dayText(aktobeParts(value), true) : '-');
+const dateTimeText = (value) => (value ? `${dayText(aktobeParts(value), true)}, ${aktobeParts(value).time}` : '-');
+function toMinor(text) {
+  const clean = String(text ?? '').replace(/\s/g, '').replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
+  const [whole, part = ''] = clean.split('.');
+  return (BigInt(whole) * 100n + BigInt((part + '00').slice(0, 2))).toString();
+}
+const fromMinor = (minor) => (minor === null || minor === undefined ? '' : (Number(minor) / 100).toString());
+/** datetime-local in Aktobe time (UTC+5, no daylight saving) to ISO and back. */
+const aktobeIso = (local) => (local ? `${local}:00+05:00` : '');
+const aktobeLocal = (iso) => (iso ? new Date(new Date(iso).getTime() + 5 * 3600_000).toISOString().slice(0, 16) : '');
+const aktobeToday = (days = 0) => new Date(Date.now() + 5 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
+const statusBadge = (status) => h('span', { class: `badge ${status === 'open' ? 'badge-ok' : status === 'pending_moderation' || status === 'draft' ? 'badge-warn' : ''}` }, t(`st_${status}`));
+const unitName = (code) => named(state.ref?.units.find((u) => u.code === code)?.name) || code;
+const categoryName = (code) => named(state.ref?.categories.find((c) => c.code === code)?.name) || code;
+const cityName = (code) => named(state.ref?.cities.find((c) => c.code === code)?.name) || code;
+
+// ---------- Session, company, reference data ----------
+async function loadSession() {
+  try {
+    state.me = (await api('GET', '/v1/auth/me')).user;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) state.me = null; else throw error;
+  }
+  if (state.me) await loadCompanies();
+}
+async function loadCompanies() {
+  state.companies = (await api('GET', '/v1/companies')).items ?? [];
+  const saved = safeGet('offerme-company');
+  state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
+}
+async function loadReference() {
+  if (state.ref) return state.ref;
+  const [cities, categories, units] = await Promise.all([api('GET', '/v1/cities'), api('GET', '/v1/rfq/categories'), api('GET', '/v1/units')]);
+  state.ref = { cities: cities.items, categories: categories.items, units: units.items };
+  return state.ref;
+}
+const company = () => state.companies.find((c) => c.id === state.companyId) ?? null;
+const base = () => `/v1/companies/${state.companyId}`;
+
+function renderNav(route) {
+  const nav = document.getElementById('nav');
+  const logout = document.getElementById('logout');
+  logout.hidden = !state.me;
+  nav.replaceChildren();
+  nav.hidden = !state.me || !company();
+  if (nav.hidden) return;
+  nav.setAttribute('aria-label', t('mainNav'));
+  const c = company();
+  const links = [
+    c.isBuyer && ['#/requests', 'navRequests'],
+    c.isSupplier && ['#/feed', 'navFeed'],
+    c.isSupplier && ['#/offers', 'navOffers'],
+    ['#/company', 'navCompany'],
+  ].filter(Boolean);
+  for (const [href, key] of links) {
+    nav.append(h('a', { href, 'aria-current': route === href.slice(1) || route.startsWith(href.slice(1) + '/') ? 'page' : null }, t(key)));
+  }
+}
+function companySwitch() {
+  if (state.companies.length < 2) return null;
+  const control = select('company', state.companies.map((c) => [c.id, c.commercialName || c.legalName]), state.companyId);
+  control.id = 'company-switch';
+  control.addEventListener('change', () => { state.companyId = control.value; safeSet('offerme-company', control.value); route(); });
+  return h('div', { class: 'company-switch' }, h('label', { for: 'company-switch' }, t('companySwitch')), control);
+}
+
+// ---------- Router ----------
+function go(hash) {
+  if (location.hash === hash) route(); else location.hash = hash;
+}
+function home() {
+  if (!state.me) return '#/login';
+  const c = company();
+  if (!c) return '#/company/new';
+  return c.isBuyer ? '#/requests' : '#/feed';
+}
+const routes = [
+  [/^\/login$/, () => loginPage(), { guest: true }],
+  [/^\/signup$/, () => signupPage(), { guest: true }],
+  [/^\/reset$/, () => resetPage(), { guest: true }],
+  [/^\/company\/new$/, () => companyNewPage(), { noCompany: true }],
+  [/^\/company$/, () => companyPage()],
+  [/^\/requests$/, () => requestsPage()],
+  [/^\/requests\/new$/, () => requestFormPage(null)],
+  [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
+  [/^\/requests\/([0-9a-f-]{36})$/, (m) => requestPage(m[1])],
+  [/^\/feed$/, () => feedPage('matching')],
+  [/^\/feed\/invited$/, () => feedPage('invited')],
+  [/^\/feed\/([0-9a-f-]{36})$/, (m) => feedItemPage(m[1])],
+  [/^\/offers$/, () => myOffersPage()],
+  [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
+];
+async function route() {
+  const hash = location.hash.slice(1);
+  // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
+  const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
+  if (params.get('token')) return confirmPage(params.get('token'));
+  if (params.get('reset')) return resetConfirmPage(params.get('reset'));
+  const path = hash.startsWith('/') ? hash : '/';
+  renderNav(path);
+  if (path === '/') return go(home());
+  for (const [pattern, render, options = {}] of routes) {
+    const match = pattern.exec(path);
+    if (!match) continue;
+    if (options.guest && state.me) return go(home());
+    if (!options.guest && !state.me) return go('#/login');
+    if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
+    try {
+      await render(match);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
+    }
+    return;
+  }
+  page(t('notFoundTitle'), h('p', null, t('notFoundText')), h('p', null, h('a', { href: '#/' }, t('toHome'))));
+}
+
+// ---------- Auth pages ----------
+function loginPage() {
+  const form = h('form', { novalidate: true },
+    field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
+    field(t('password'), input('password', 'password', '', { autocomplete: 'current-password', required: true })),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('loginSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['email', 'password']);
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      try {
+        await api('POST', '/v1/auth/sessions', { email: form.email.value.trim(), password: form.password.value });
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 400 || error.status === 401)) return showErrors(form, [{ message: t('errLogin') }]);
+        throw error;
+      }
+      await loadSession();
+      go(home());
+    });
+  });
+  page(t('loginTitle'), h('div', { class: 'panel' }, form),
+    h('p', null, `${t('noAccount')} `, h('a', { href: '#/signup' }, t('toSignup'))),
+    h('p', null, h('a', { href: '#/reset' }, t('forgot'))));
+}
+function testLinkNode(path) {
+  if (!path) return null;
+  const hash = path.slice(path.indexOf('#'));
+  return h('p', null, h('a', { href: hash }, t('testLink')));
+}
+function signupPage() {
+  const form = h('form', { novalidate: true },
+    field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
+    field(t('password'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('signupSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['email', 'password']);
+    if (!errors.length && [...form.password.value].length < 12) errors.push({ name: 'password', message: t('passwordHint') });
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      const result = await api('POST', '/v1/auth/register', { email: form.email.value.trim(), password: form.password.value, locale: state.lang });
+      page(t('signupTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), testLinkNode(result?.testVerificationPath));
+    });
+  });
+  page(t('signupTitle'), h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
+}
+async function confirmPage(token) {
+  page(t('confirmTitle'), h('p', null, t('loading')));
+  try {
+    await api('POST', '/v1/auth/confirm-email', { token });
+  } catch {
+    return page(t('confirmTitle'), h('div', { class: 'notice notice-warn' }, t('errLink')), h('p', null, h('a', { href: '#/login' }, t('loginSubmit'))));
+  }
+  history.replaceState(null, '', '#/');
+  await loadSession();
+  go(home());
+}
+function resetPage() {
+  const form = h('form', { novalidate: true },
+    field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('resetSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['email']);
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      const result = await api('POST', '/v1/auth/password-reset', { email: form.email.value.trim(), locale: state.lang });
+      page(t('resetTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('resetSent')), testLinkNode(result?.testResetPath));
+    });
+  });
+  page(t('resetTitle'), h('div', { class: 'panel' }, form));
+}
+function resetConfirmPage(token) {
+  renderNav('/reset');
+  const form = h('form', { novalidate: true },
+    field(t('newPassword'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('setPassword'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if ([...form.password.value].length < 12) return showErrors(form, [{ name: 'password', message: t('passwordHint') }]);
+    submitting(form, async () => {
+      try {
+        await api('POST', '/v1/auth/password-reset/confirm', { token, password: form.password.value });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400 && error.body.field !== 'password') return showErrors(form, [{ message: t('errLink') }]);
+        throw error;
+      }
+      history.replaceState(null, '', '#/');
+      await loadSession();
+      go(home());
+    });
+  });
+  page(t('resetTitle'), h('div', { class: 'panel' }, form));
+}
+
+// ---------- Company ----------
+async function companyNewPage() {
+  const ref = await loadReference();
+  const form = h('form', { novalidate: true },
+    field(t('legalName'), input('legalName', 'text', '', { autocomplete: 'organization', required: true, maxlength: 200 }), { hint: t('legalNameHint') }),
+    radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
+    field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
+    field(t('city'), select('cityCode', ref.cities.map((c) => [c.code, named(c.name)]), ref.cities[0]?.code, { required: true })),
+    h('fieldset', { 'data-field': 'isBuyer' }, h('legend', null, t('roles')),
+      check(t('roleBuyer'), h('input', { name: 'isBuyer', checked: true })),
+      check(t('roleSupplier'), h('input', { name: 'isSupplier' }))),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['legalName']);
+    if (!form.isBuyer.checked && !form.isSupplier.checked) errors.push({ name: 'isBuyer', message: t('rolesError') });
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      const body = { legalName: form.legalName.value.trim(), businessType: form.businessType.value, cityCode: form.cityCode.value,
+        isBuyer: form.isBuyer.checked, isSupplier: form.isSupplier.checked };
+      if (form.commercialName.value.trim()) body.commercialName = form.commercialName.value.trim();
+      const created = await api('POST', '/v1/companies', body);
+      await loadCompanies();
+      state.companyId = created.id;
+      safeSet('offerme-company', created.id);
+      setFlash(t('companyCreated'));
+      go('#/company');
+    });
+  });
+  page(t('companyNewTitle'), h('p', null, t('companyNewLead')), form);
+}
+
+async function companyPage() {
+  const ref = await loadReference();
+  const c = company();
+  const owner = c.role === 'owner';
+  const [contactResult, profileResult] = await Promise.all([
+    api('GET', `${base()}/contact`),
+    c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
+  ]);
+  const contact = contactResult?.contact ?? null;
+  const profile = profileResult?.profile ?? profileResult ?? null;
+
+  const contactForm = h('form', { novalidate: true },
+    h('p', { class: 'hint' }, t('contactLead')),
+    field(t('personName'), input('personName', 'text', contact?.personName, { autocomplete: 'name', required: true, disabled: !owner })),
+    field(t('phone'), input('phone', 'tel', contact?.phone, { autocomplete: 'tel', required: true, disabled: !owner }), { hint: t('phoneHint') }),
+    field(t('email'), input('email', 'email', contact?.email, { autocomplete: 'email', required: true, disabled: !owner })),
+    owner ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : h('p', { class: 'hint' }, t('ownerOnly')));
+  contactForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(contactForm, ['personName', 'phone', 'email']);
+    if (errors.length) return showErrors(contactForm, errors);
+    submitting(contactForm, async () => {
+      await api('PUT', `${base()}/contact`, { personName: contactForm.personName.value.trim(), phone: contactForm.phone.value.trim(), email: contactForm.email.value.trim() });
+      clearErrors(contactForm);
+      announce(t('saved'));
+      contactForm.prepend(h('div', { class: 'notice notice-ok', role: 'status' }, t('saved')));
+    });
+  });
+
+  let profileForm = null;
+  if (c.isSupplier) {
+    const chosen = new Set(profile?.categories ?? []);
+    const groups = ref.categories.filter((x) => !x.parentCode);
+    profileForm = h('form', { novalidate: true },
+      h('p', { class: 'hint' }, t('profileLead')),
+      h('fieldset', { 'data-field': 'categories' }, h('legend', null, t('categories')),
+        groups.map((group) => {
+          const leaves = ref.categories.filter((x) => x.parentCode === group.code);
+          const open = leaves.some((x) => chosen.has(x.code)) || chosen.has(group.code);
+          return h('details', { class: 'cat-group', open },
+            h('summary', null, named(group.name)),
+            leaves.map((leaf) => check(named(leaf.name), h('input', { name: 'categories', value: leaf.code, checked: chosen.has(leaf.code), disabled: !owner }))));
+        })),
+      radios(t('serviceArea'), 'serviceArea', [['city', t('areaCity')], ['region', t('areaRegion')]], profile?.serviceArea ?? 'city'),
+      check(t('delivery'), h('input', { name: 'delivery', checked: profile?.delivery, disabled: !owner })),
+      field(t('description'), h('textarea', { name: 'description', maxlength: 1000, disabled: !owner }, profile?.description ?? ''), { hint: t('descriptionHint'), optional: true }),
+      owner ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : null);
+    profileForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const categories = [...profileForm.querySelectorAll('input[name="categories"]:checked')].map((x) => x.value);
+      if (!categories.length) return showErrors(profileForm, [{ name: 'categories', message: t('errRequired') }]);
+      submitting(profileForm, async () => {
+        await api('PUT', `${base()}/supplier-profile`, { categories, serviceArea: profileForm.serviceArea.value,
+          delivery: profileForm.delivery.checked, description: profileForm.description.value.trim() });
+        clearErrors(profileForm);
+        announce(t('saved'));
+        profileForm.prepend(h('div', { class: 'notice notice-ok', role: 'status' }, t('saved')));
+      });
+    });
+  }
+
+  page(t('companyTitle'), companySwitch(),
+    h('div', { class: 'panel' },
+      h('dl', { class: 'facts' },
+        h('dt', null, t('legalName')), h('dd', null, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
+        c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
+        h('dt', null, t('city')), h('dd', null, cityName(c.cityCode)),
+        h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
+    ),
+    h('h2', null, t('contactTitle')), h('div', { class: 'panel' }, contactForm),
+    profileForm ? [h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null);
+}
+
+// ---------- Buyer: requests ----------
+async function requestsPage() {
+  if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
+  const { items } = await api('GET', `${base()}/requests`);
+  await loadReference();
+  const { node } = head(t('requestsTitle'), h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest')));
+  const root = page(t('requestsTitle'));
+  root.querySelector('h1').replaceWith(node);
+  node.querySelector('h1').focus();
+  root.append(companySwitch() ?? '');
+  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')));
+  root.append(h('ul', { class: 'cards' }, items.map((r) => h('li', { class: 'card' },
+    h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
+    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
+    h('p', { class: 'meta' },
+      h('span', null, `${t('requestNo')} ${r.publicNo}`),
+      h('span', null, categoryName(r.categoryCode)),
+      h('span', null, `${t('items')}: ${r.itemCount}`),
+      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`))))));
+}
+
+function itemBlock(item, index, units) {
+  const block = h('fieldset', { class: 'item-block', 'data-item': '' },
+    h('legend', null, `${t('item')} ${index + 1}`),
+    field(t('itemName'), input('name', 'text', item?.name, { required: true, maxlength: 200 })),
+    h('div', { class: 'grid2' },
+      field(t('qty'), input('qty', 'text', item?.qty, { inputmode: 'decimal', required: true, maxlength: 20 })),
+      field(t('unit'), select('unit', units.map((u) => [u.code, named(u.name)]), item?.unit ?? units[0]?.code))),
+    h('div', { class: 'grid2' },
+      field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
+      field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
+    field(t('specs'), h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? ''), { optional: true }),
+    check(t('analogsAllowed'), h('input', { name: 'analogsAllowed', checked: item ? item.analogsAllowed : true })),
+    button(t('removeItem'), { class: 'btn btn-quiet', 'data-remove': '' }));
+  return block;
+}
+function renumber(list) {
+  const blocks = [...list.querySelectorAll('[data-item]')];
+  blocks.forEach((block, i) => {
+    block.querySelector('legend').textContent = `${t('item')} ${i + 1}`;
+    const remove = block.querySelector('[data-remove]');
+    remove.hidden = blocks.length === 1;
+    remove.setAttribute('aria-label', `${t('removeItem')} ${i + 1}`);
+  });
+}
+
+async function requestFormPage(id) {
+  if (!company().isBuyer) return page(t('newRequest'), h('p', null, t('buyerOnly')));
+  const ref = await loadReference();
+  const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
+  if (current && current.status !== 'draft') return go(`#/requests/${id}`);
+  const groups = ref.categories.filter((x) => !x.parentCode);
+  const category = h('select', { name: 'categoryCode', required: true },
+    h('option', { value: '' }, t('chooseCategory')),
+    groups.map((g) => h('optgroup', { label: named(g.name) },
+      ref.categories.filter((x) => x.parentCode === g.code).map((leaf) => h('option', { value: leaf.code, selected: leaf.code === current?.categoryCode }, named(leaf.name))))));
+  const list = h('div', null, (current?.items?.length ? current.items : [null]).map((item, i) => itemBlock(item, i, ref.units)));
+  const add = button(t('addItem'), { class: 'btn btn-secondary' });
+  const defaultDue = aktobeLocal(new Date(Date.now() + 3 * 86400_000).toISOString()).slice(0, 11) + '18:00';
+  const form = h('form', { novalidate: true },
+    h('fieldset', null, h('legend', null, t('secMain')),
+      field(t('title'), input('title', 'text', current?.title, { required: true, maxlength: 200 }), { hint: t('titleHint') }),
+      field(t('category'), category),
+      field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, current?.description ?? ''), { optional: true })),
+    h('fieldset', null, h('legend', null, t('secDates')),
+      h('div', { class: 'grid2' },
+        field(t('neededBy'), input('neededBy', 'date', current?.neededBy ?? aktobeToday(14), { required: true, min: aktobeToday(0) })),
+        field(t('offersDueAt'), input('offersDueAt', 'datetime-local', current ? aktobeLocal(current.offersDueAt) : defaultDue, { required: true }), { hint: t('offersDueHint') }))),
+    h('fieldset', null, h('legend', null, t('secTerms')),
+      h('div', { class: 'grid2' },
+        field(t('deliveryMode'), select('deliveryMode', [['to_buyer', t('dmToBuyer')], ['pickup', t('dmPickup')], ['any', t('dmAny')]], current?.deliveryMode ?? 'any')),
+        field(t('paymentTerms'), select('paymentTerms', [['any', t('ptAny')], ['prepay', t('ptPrepay')], ['postpay', t('ptPostpay')], ['on_delivery', t('ptOnDelivery')]], current?.paymentTerms ?? 'any'))),
+      check(t('vatRequired'), h('input', { name: 'vatRequired', checked: current?.vatRequired })),
+      check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: current?.partialAllowed ?? true }))),
+    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), list, h('div', { class: 'actions' }, add)),
+    h('div', { class: 'actions' },
+      h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')),
+      h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft')),
+      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : '#/requests' }, t('cancel'))));
+  renumber(list);
+  add.addEventListener('click', () => {
+    if (list.children.length >= 50) return;
+    const block = itemBlock(null, list.children.length, ref.units);
+    list.append(block);
+    renumber(list);
+    block.querySelector('input').focus();
+  });
+  list.addEventListener('click', (event) => {
+    const remove = event.target.closest('[data-remove]');
+    if (!remove) return;
+    const block = remove.closest('[data-item]');
+    const next = block.nextElementSibling ?? block.previousElementSibling;
+    block.remove();
+    renumber(list);
+    next?.querySelector('input')?.focus();
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const action = event.submitter?.value ?? 'draft';
+    const errors = required(form, ['title', 'categoryCode', 'neededBy', 'offersDueAt']);
+    const items = [...list.querySelectorAll('[data-item]')].map((block) => {
+      const get = (name) => block.querySelector(`[name="${name}"]`);
+      for (const name of ['name', 'qty']) {
+        const control = get(name);
+        if (!control.value.trim()) errors.push({ control, message: t('errRequired'), label: `${t('item')} ${[...list.children].indexOf(block) + 1}, ${t(name === 'name' ? 'itemName' : 'qty')}` });
+      }
+      const item = { name: get('name').value.trim(), qty: get('qty').value.trim().replace(',', '.'), unit: get('unit').value, analogsAllowed: get('analogsAllowed').checked };
+      for (const name of ['brand', 'model', 'specs']) if (get(name).value.trim()) item[name] = get(name).value.trim();
+      return item;
+    });
+    if (errors.length) return showItemErrors(form, errors);
+    const body = { title: form.title.value.trim(), categoryCode: form.categoryCode.value, neededBy: form.neededBy.value,
+      offersDueAt: aktobeIso(form.offersDueAt.value), deliveryMode: form.deliveryMode.value, paymentTerms: form.paymentTerms.value,
+      vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, items };
+    if (form.description.value.trim()) body.description = form.description.value.trim();
+    submitting(form, async () => {
+      const saved = id ? await api('PUT', `${base()}/requests/${id}`, body) : await api('POST', `${base()}/requests`, body);
+      if (action === 'publish') {
+        // The draft is saved already: a failed publish leaves the user on the draft, not on a new form.
+        try {
+          const published = await api('POST', `${base()}/requests/${saved.id}/publish`);
+          setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
+        } catch (error) {
+          setFlash(errorText(error), 'warn');
+        }
+      } else {
+        setFlash(t('draftSaved'));
+      }
+      go(`#/requests/${saved.id}`);
+    });
+  });
+  page(id ? t('editRequest') : t('newRequest'), form);
+}
+/** Field errors for item lines: the control is known directly. */
+function showItemErrors(form, errors) {
+  const plain = errors.filter((e) => !e.control);
+  showErrors(form, plain);
+  if (!plain.length) form.querySelector('.error-summary')?.remove();
+  let summary = form.querySelector('.error-summary');
+  if (!summary) {
+    summary = h('div', { class: 'error-summary', role: 'alert', tabindex: '-1' }, h('h2', null, t('errorsTitle')), h('ul'));
+    form.prepend(summary);
+  }
+  for (const { control, message, label } of errors.filter((e) => e.control)) {
+    const errorId = `${control.id}-err`;
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', `${control.getAttribute('aria-describedby') ?? ''} ${errorId}`.trim());
+    control.closest('.field').querySelector('label').after(h('span', { class: 'error-text', id: errorId }, message));
+    summary.querySelector('ul').append(h('li', null, h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, `${label}: ${message}`)));
+  }
+  summary.focus();
+}
+
+async function requestPage(id) {
+  const ref = await loadReference();
+  const r = await api('GET', `${base()}/requests/${id}`);
+  const deciding = r.status === 'open' || r.status === 'expired';
+  const decided = r.closeReason === 'supplier_selected' || r.status === 'closed';
+  const [comparison, offerList, selection] = await Promise.all([
+    deciding || decided ? api('GET', `${base()}/requests/${id}/comparison`).catch(() => null) : null,
+    deciding ? api('GET', `${base()}/requests/${id}/offers`).catch(() => null) : null,
+    decided || deciding ? api('GET', `${base()}/requests/${id}/selection`).then((x) => x.selection ?? x).catch(() => null) : null,
+  ]);
+  const actions = h('div', { class: 'actions' });
+  if (r.status === 'draft') {
+    actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
+    actions.append(button(t('publish'), { onclick: (event) => act(event.target, async () => {
+      const published = await api('POST', `${base()}/requests/${id}/publish`);
+      setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
+    }) }));
+  }
+  if (['draft', 'pending_moderation', 'open'].includes(r.status) && !selection) {
+    actions.append(button(t('cancelRequest'), { class: 'btn btn-danger', onclick: (event) => {
+      if (!confirm(t('cancelConfirm'))) return;
+      act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
+    } }));
+  }
+  const root = page(r.title,
+    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
+    r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
+    actions,
+    h('div', { class: 'panel' }, h('dl', { class: 'facts' },
+      h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
+      h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
+      h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
+      h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),
+      h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny')),
+      h('dt', null, t('paymentTerms')), h('dd', null, t({ prepay: 'ptPrepay', postpay: 'ptPostpay', on_delivery: 'ptOnDelivery', any: 'ptAny' }[r.paymentTerms] ?? 'ptAny')),
+      h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
+      r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
+    h('h2', null, t('secItems')),
+    itemsTable(r.items));
+  if (selection?.offerId) root.append(selectionPanel(id, selection));
+  else if (comparison) {
+    // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
+    const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o.id]));
+    root.append(comparisonPanel(id, r, { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo) })) }));
+  }
+  if (r.status === 'open' || r.status === 'expired') {
+    if (!selection?.offerId) root.append(closePanel(id));
+  }
+  root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
+    h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
+}
+async function act(control, work) {
+  control.disabled = true;
+  try {
+    await work();
+    route();
+  } catch (error) {
+    control.disabled = false;
+    if (!(error instanceof ApiError && error.status === 401)) {
+      const notice = h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error),
+        error instanceof ApiError && error.body.field === 'contact' ? [' ', h('a', { href: '#/company' }, t('contactTitle'))] : null);
+      control.closest('.actions, form, .panel')?.before(notice);
+    }
+  }
+}
+function itemsTable(items) {
+  return h('table', { class: 'stack panel' },
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, '№'), h('th', { scope: 'col' }, t('itemName')), h('th', { scope: 'col', class: 'num' }, t('qty')), h('th', { scope: 'col' }, t('analogsAllowed')))),
+    h('tbody', null, items.map((x) => h('tr', null,
+      h('td', { 'data-label': '№' }, x.lineNo),
+      h('td', { 'data-label': t('itemName') }, [x.name, x.brand, x.model].filter(Boolean).join(', '), x.specs ? h('div', { class: 'hint' }, x.specs) : null),
+      h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`),
+      h('td', { 'data-label': t('analogsAllowed') }, x.analogsAllowed ? t('yes') : t('no'))))));
+}
+function comparisonPanel(id, r, comparison) {
+  const offers = comparison.offers ?? [];
+  const section = h('section', { 'aria-labelledby': 'offers-h' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
+  if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
+  const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
+  for (const o of offers) {
+    const badges = [];
+    if (o.supplierVerified) badges.push(h('span', { class: 'badge badge-ok' }, t('verified')));
+    if (o.lowestTotal) badges.push(h('span', { class: 'badge badge-brand' }, t('lowestTotal')));
+    if (o.fastest) badges.push(h('span', { class: 'badge badge-brand' }, t('fastest')));
+    if (o.complete === false) badges.push(h('span', { class: 'badge badge-warn' }, t('incomplete')));
+    if (o.outdated) badges.push(h('span', { class: 'badge badge-warn' }, t('outdated')));
+    if (o.status === 'expired') badges.push(h('span', { class: 'badge' }, t('offerExpired')));
+    const rows = [];
+    for (const [lineNo, line] of lines) {
+      const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
+      if (!mine) continue;
+      rows.push(h('tr', null,
+        h('th', { scope: 'row', 'data-label': t('itemName') }, `${lineNo}. ${line.name}`),
+        h('td', { 'data-label': t('availability') }, t(`av_${mine.availability}`), mine.analog ? ` (${t('analog')}${mine.analogNote ? `: ${mine.analogNote}` : ''})` : ''),
+        h('td', { 'data-label': t('qty'), class: 'num' }, mine.qty ? `${mine.qty} ${unitName(line.unit)}` : '-'),
+        h('td', { 'data-label': t('unitPrice'), class: 'num' }, money(mine.unitPriceMinor)),
+        h('td', { 'data-label': t('lineTotal'), class: 'num' }, money(mine.lineTotalMinor))));
+    }
+    const card = h('article', { class: 'panel', 'aria-labelledby': `sup-${o.supplierNo}` },
+      h('h3', { id: `sup-${o.supplierNo}` }, t('supplierN', { n: o.supplierNo })),
+      badges.length ? h('p', { class: 'badges' }, badges) : null,
+      h('dl', { class: 'facts' },
+        h('dt', null, t('total')), h('dd', null, h('strong', null, money(o.totalMinor)), o.vatIncluded ? ` (${t('vatIncluded')})` : ''),
+        h('dt', null, t('itemsTotal')), h('dd', null, money(o.itemsTotalMinor)),
+        h('dt', null, t('deliveryCost')), h('dd', null, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
+        h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })),
+        h('dt', null, t('validUntil')), h('dd', null, dateTimeText(o.validUntil)),
+        o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null),
+      rows.length ? h('table', { class: 'stack' },
+        h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
+        h('tbody', null, rows)) : null);
+    if (r.status === 'open' || r.status === 'expired') {
+      if (o.status !== 'expired' && !o.outdated && o.id) card.append(selectForm(id, o));
+    }
+    section.append(card);
+  }
+  return section;
+}
+function selectForm(id, o) {
+  const form = h('form', { novalidate: true, class: 'select-form' },
+    h('details', null, h('summary', { class: 'btn btn-secondary' }, t('selectOffer')),
+      h('p', null, t('selectLead')),
+      check(t('consent'), h('input', { name: 'consent', required: true })),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('confirmSelect')))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!form.consent.checked) return showErrors(form, [{ name: 'consent', message: t('errConsent') }]);
+    submitting(form, async () => {
+      try {
+        await api('POST', `${base()}/requests/${id}/selection`, { offerId: o.id, consent: true });
+      } catch (error) {
+        if (error instanceof ApiError && error.body.field === 'contact') {
+          showErrors(form, [{ message: t('errContact') }]);
+          form.querySelector('.error-summary ul').append(h('li', null, h('a', { href: '#/company' }, t('contactTitle'))));
+          return;
+        }
+        throw error;
+      }
+      route();
+    });
+  });
+  return form;
+}
+function selectionPanel(id, s) {
+  const supplier = s.supplier ?? {};
+  const contact = supplier.contact ?? {};
+  const outcome = h('div', { class: 'actions' });
+  if (!s.purchaseOutcome) {
+    for (const [value, key] of [['purchased', 'outcomePurchased'], ['not_purchased', 'outcomeNotPurchased']]) {
+      outcome.append(button(t(key), { class: 'btn btn-secondary', onclick: (event) => act(event.target, async () => {
+        await api('POST', `${base()}/requests/${id}/selection/outcome`, { outcome: value });
+        setFlash(t('outcomeSaved'));
+      }) }));
+    }
+  }
+  return h('section', { class: 'panel', 'aria-labelledby': 'sel-h' },
+    h('h2', { id: 'sel-h' }, t('selectionTitle')),
+    h('dl', { class: 'facts' },
+      h('dt', null, t('company')), h('dd', null, [supplier.businessType === 'IP' ? t('btIP') : t('btTOO'), supplier.legalName].filter(Boolean).join(' '),
+        supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null),
+      h('dt', null, t('contactOf')), h('dd', null, [contact.personName, contact.phone, contact.email].filter(Boolean).join(', ') || '-'),
+      h('dt', null, t('total')), h('dd', null, money(s.totalMinor)),
+      h('dt', null, t('selectedAt')), h('dd', null, dateTimeText(s.selectedAt)),
+      s.purchaseOutcome ? [h('dt', null, t('outcomeTitle')), h('dd', null, t(s.purchaseOutcome === 'purchased' ? 'outcomePurchased' : 'outcomeNotPurchased'))] : null),
+    s.purchaseOutcome ? null : [h('h3', null, t('outcomeTitle')), outcome]);
+}
+function closePanel(id) {
+  const form = h('form', { novalidate: true },
+    field(t('closeReason'), select('reason', [['not_needed', t('crNotNeeded')], ['no_suitable_offers', t('crNoSuitable')], ['other', t('crOther')]], 'not_needed')),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-danger' }, t('closeSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitting(form, async () => { await api('POST', `${base()}/requests/${id}/close`, { reason: form.reason.value }); setFlash(t('closed')); route(); });
+  });
+  return h('details', { class: 'panel' }, h('summary', null, t('closeTitle')), form);
+}
+
+// ---------- Supplier ----------
+async function feedPage(scope) {
+  if (!company().isSupplier) return page(t('feedTitle'), h('p', null, t('supplierOnly')));
+  await loadReference();
+  const { items } = await api('GET', `${base()}/feed?scope=${scope}`);
+  const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': t('feedTitle') },
+    h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-pressed': String(scope === 'matching') }, t('feedMatching')),
+    h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-pressed': String(scope === 'invited') }, t('feedInvited')));
+  const root = page(t('feedTitle'), companySwitch(), tabs);
+  if (!items.length) {
+    root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
+    return;
+  }
+  root.append(h('ul', { class: 'cards' }, items.map((r) => h('li', { class: 'card' },
+    h('h2', null, h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title)),
+    r.invited ? h('p', { class: 'badges' }, h('span', { class: 'badge badge-brand' }, t('invited'))) : null,
+    h('p', { class: 'meta' },
+      h('span', null, `${t('requestNo')} ${r.publicNo}`),
+      h('span', null, categoryName(r.categoryCode)),
+      h('span', null, cityName(r.cityCode)),
+      h('span', null, `${t('items')}: ${r.itemCount}`),
+      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`))))));
+}
+
+async function feedItemPage(id) {
+  await loadReference();
+  const [requestResult, offerResult] = await Promise.all([
+    api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
+    api('GET', `${base()}/feed/${id}/offer`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
+  ]);
+  const r = requestResult?.item ?? requestResult;
+  const offer = offerResult?.offer ?? offerResult;
+  if (!r && !offer) throw new ApiError(404, {});
+  // A closed request is no longer in the feed: its title comes from the supplier's offer list.
+  const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
+  const root = page(title ?? t('requestNo'));
+  if (offer) root.append(myOfferPanel(id, offer));
+  if (offer?.outcome === 'selected') {
+    const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
+    const buyer = contacts?.buyer ?? contacts?.selection?.buyer ?? null;
+    if (buyer) {
+      root.append(h('section', { class: 'panel', 'aria-labelledby': 'buyer-h' }, h('h2', { id: 'buyer-h' }, t('buyerContact')),
+        h('dl', { class: 'facts' },
+          h('dt', null, t('company')), h('dd', null, `${buyer.businessType === 'IP' ? t('btIP') : t('btTOO')} ${buyer.legalName}`),
+          h('dt', null, t('contactOf')), h('dd', null, [buyer.contact?.personName, buyer.contact?.phone, buyer.contact?.email].filter(Boolean).join(', ') || '-'))));
+    }
+  }
+  if (!r) {
+    root.append(h('p', { class: 'notice' }, t('requestUnavailable')));
+    return;
+  }
+  root.append(
+    h('div', { class: 'panel' }, h('dl', { class: 'facts' },
+      h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
+      h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
+      h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
+      h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
+      h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),
+      h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny')),
+      h('dt', null, t('paymentTerms')), h('dd', null, t({ prepay: 'ptPrepay', postpay: 'ptPostpay', on_delivery: 'ptOnDelivery', any: 'ptAny' }[r.paymentTerms] ?? 'ptAny')),
+      h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
+      r.budgetMinor ? [h('dt', null, t('budget')), h('dd', null, money(r.budgetMinor))] : null,
+      r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
+    h('h2', null, t('secItems')),
+    itemsTable(r.items ?? []));
+  root.append(offerForm(id, r, offer));
+}
+function myOfferPanel(id, offer) {
+  const status = offer.outcome ? t(`oc_${offer.outcome}`) : t(`of_${offer.status}`);
+  const actions = h('div', { class: 'actions' });
+  if (offer.status === 'active' && !offer.outcome) {
+    actions.append(button(t('withdraw'), { class: 'btn btn-danger', onclick: (event) => {
+      if (!confirm(t('withdrawConfirm'))) return;
+      act(event.target, async () => { await api('POST', `${base()}/feed/${id}/offer/withdraw`); setFlash(t('withdrawn')); });
+    } }));
+  }
+  return h('section', { class: 'panel', 'aria-labelledby': 'my-offer-h' },
+    h('h2', { id: 'my-offer-h' }, t('offerFormTitle')),
+    h('dl', { class: 'facts' },
+      h('dt', null, t('myOfferStatus')), h('dd', null, h('span', { class: `badge ${offer.outcome === 'selected' ? 'badge-ok' : ''}` }, status)),
+      h('dt', null, t('total')), h('dd', null, money(offer.totalMinor)),
+      h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: offer.leadDays })),
+      h('dt', null, t('validUntil')), h('dd', null, dateTimeText(offer.validUntil)),
+      offer.outdated ? [h('dt', null, t('revision')), h('dd', null, t('outdated'))] : null),
+    actions);
+}
+function offerForm(id, r, offer) {
+  const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
+  const lines = (r.items ?? []).map((item) => {
+    const p = prior.get(item.lineNo);
+    const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo },
+      h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
+      h('div', { class: 'grid2' },
+        field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], p?.availability ?? 'in_stock')),
+        field(t('priceTenge'), input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
+      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', p?.qty ?? item.qty, { inputmode: 'decimal', maxlength: 20 })) : null,
+      item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
+        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null);
+    return block;
+  });
+  const validDefault = aktobeToday(10);
+  const form = h('form', { novalidate: true },
+    h('p', { class: 'hint' }, t('offerLead')),
+    lines,
+    h('fieldset', null, h('legend', null, t('secTerms')),
+      radios(t('offerDelivery'), 'deliveryMode', [['delivery', t('odDelivery')], ['pickup', t('odPickup')]], offer?.deliveryMode ?? 'delivery'),
+      h('div', { class: 'grid2' },
+        field(t('deliveryCostTenge'), input('deliveryCost', 'text', fromMinor(offer?.deliveryCostMinor ?? '0'), { inputmode: 'decimal', maxlength: 16 })),
+        field(t('leadDays'), input('leadDays', 'number', offer?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
+      field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: aktobeToday(0), max: aktobeToday(90) })),
+      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: offer?.vatIncluded ?? true })),
+      field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, offer?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, offer && offer.status === 'active' ? t('updateOffer') : t('sendOffer'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = [];
+    const items = lines.map((block) => {
+      const lineNo = Number(block.dataset.line);
+      const get = (name) => block.querySelector(`[name="${name}"]`);
+      const availability = get('availability').value;
+      const item = { lineNo, availability };
+      if (availability !== 'unavailable') {
+        const price = toMinor(get('price').value);
+        if (price === null) errors.push({ control: get('price'), message: t('errField'), label: `${lineNo}, ${t('priceTenge')}` });
+        item.unitPriceMinor = price;
+        if (get('qty')) item.qty = get('qty').value.trim().replace(',', '.');
+        if (get('analog')?.checked) { item.analog = true; if (get('analogNote').value.trim()) item.analogNote = get('analogNote').value.trim(); }
+      }
+      return item;
+    });
+    const deliveryCost = form.deliveryMode.value === 'pickup' ? '0' : toMinor(form.deliveryCost.value || '0');
+    if (deliveryCost === null) errors.push({ control: form.deliveryCost, message: t('errField'), label: t('deliveryCostTenge') });
+    if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
+    if (errors.length) return showItemErrors(form, errors);
+    const body = { deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
+      vatIncluded: form.vatIncluded.checked, validUntil: `${form.validUntil.value}T23:59:00+05:00`, items };
+    if (form.comment.value.trim()) body.comment = form.comment.value.trim();
+    submitting(form, async () => { await api('PUT', `${base()}/feed/${id}/offer`, body); setFlash(t('offerSent')); route(); });
+  });
+  return h('section', { 'aria-labelledby': 'offer-form-h' }, h('h2', { id: 'offer-form-h' }, offer ? t('updateOffer') : t('sendOffer')), h('div', { class: 'panel' }, form));
+}
+
+async function myOffersPage() {
+  if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
+  const { items } = await api('GET', `${base()}/offers`);
+  const root = page(t('offersListTitle'), companySwitch());
+  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
+  root.append(h('ul', { class: 'cards' }, items.map((o) => h('li', { class: 'card' },
+    h('h2', null, h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title)),
+    h('p', { class: 'badges' }, h('span', { class: `badge ${o.outcome === 'selected' ? 'badge-ok' : ''}` }, o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`))),
+    h('p', { class: 'meta' },
+      h('span', null, `${t('requestNo')} ${o.publicNo}`),
+      h('span', null, `${t('total')}: ${money(o.totalMinor)}`),
+      h('span', null, `${t('validUntil')}: ${dateTimeText(o.validUntil)}`))))));
+}
+
+// ---------- Moderation ----------
+async function moderationPage() {
+  let items;
+  try {
+    ({ items } = await api('GET', '/v1/moderation/requests'));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) {
+      return page(t('modTitle'), h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '/' }, t('modOpenCabinet'))));
+    }
+    throw error;
+  }
+  await loadReference();
+  const root = page(t('modTitle'));
+  if (!items.length) return root.append(h('p', { class: 'panel' }, t('modEmpty')));
+  for (const r of items) {
+    const reject = h('form', { novalidate: true },
+      field(t('rejectReason'), h('textarea', { name: 'reason', maxlength: 500, required: true }), { hint: t('rejectHint') }),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-danger' }, t('reject'))));
+    reject.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if ([...reject.reason.value.trim()].length < 3) return showErrors(reject, [{ name: 'reason', message: t('rejectHint') }]);
+      submitting(reject, async () => {
+        await api('POST', `/v1/moderation/requests/${r.id}/decision`, { decision: 'reject', reason: reject.reason.value.trim() });
+        setFlash(t('rejected'));
+        route();
+      });
+    });
+    root.append(h('article', { class: 'panel', 'aria-labelledby': `mod-${r.id}` },
+      h('h2', { id: `mod-${r.id}` }, r.title),
+      h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, r.company), h('span', null, categoryName(r.categoryCode)), h('span', null, cityName(r.cityCode))),
+      r.description ? h('p', null, r.description) : null,
+      itemsTable((r.items ?? []).map((x) => ({ ...x, qty: String(x.qty).replace(/\.?0+$/, '') }))),
+      h('div', { class: 'actions' }, button(t('approve'), { onclick: (event) => act(event.target, async () => {
+        await api('POST', `/v1/moderation/requests/${r.id}/decision`, { decision: 'approve' });
+        setFlash(t('approved'));
+      }) })),
+      h('details', null, h('summary', { class: 'btn btn-quiet' }, t('reject')), reject)));
+  }
+}
+
+// ---------- Start ----------
+function applyLang() {
+  document.documentElement.lang = state.lang;
+  document.getElementById('lang').value = state.lang;
+  for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
+}
+async function start() {
+  state.lang = pickLang();
+  applyLang();
+  document.getElementById('lang').addEventListener('change', (event) => {
+    state.lang = event.target.value;
+    safeSet('offerme-lang', state.lang);
+    applyLang();
+    route();
+  });
+  document.getElementById('logout').addEventListener('click', async () => {
+    try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
+    state.me = null;
+    state.companies = [];
+    go('#/login');
+  });
+  window.addEventListener('hashchange', () => route());
+  // The skip link moves focus without changing the route (WCAG 2.4.1).
+  document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
+  try {
+    await loadSession();
+  } catch (error) {
+    page(t('errServer'), h('p', null, errorText(error)));
+    return;
+  }
+  route();
+}
+start();

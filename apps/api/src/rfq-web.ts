@@ -1,0 +1,65 @@
+import { Controller, Get, Header, NotFoundException, Param, Res } from '@nestjs/common';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+// D1 / TAP-031: the request interface (apps/rfq-web) is served by the API itself, so it shares the origin and the
+// session cookie and runs in Kazakhstan with the API: no client data reaches the mock-up hosting (Vercel).
+// Files are read once at start; only the listed names are served. Strict CSP: scripts, styles and fonts from this
+// origin only, requests to this origin only, nothing inline.
+const root = join(__dirname, '../../rfq-web');
+const fontRoot = join(__dirname, '../../tap-web/public/fonts');
+const types: Record<string, string> = {
+  'app.js': 'text/javascript; charset=utf-8',
+  'i18n.js': 'text/javascript; charset=utf-8',
+  'app.css': 'text/css; charset=utf-8',
+};
+const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
+const page = readFileSync(join(root, 'index.html'), 'utf8');
+// Local interface work: RFQ_WEB_DEV=on re-reads the files on every request (never in production).
+const devReload = process.env.RFQ_WEB_DEV === 'on' && process.env.NODE_ENV !== 'production';
+const read = (name: string) => (devReload ? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));
+const fonts = new Map(existsSync(fontRoot)
+  ? readdirSync(fontRoot).filter((name) => /^plex-[a-z-]+-\d00\.woff2$/.test(name)).map((name) => [name, readFileSync(join(fontRoot, name))])
+  : []);
+
+export const rfqWebPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
+  + "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+interface HeaderResponse {
+  setHeader(name: string, value: string): void;
+}
+
+@Controller('app')
+export class RfqWebController {
+  @Get()
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header('Cache-Control', 'no-cache')
+  @Header('Content-Security-Policy', rfqWebPolicy)
+  @Header('Referrer-Policy', 'no-referrer')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('X-Frame-Options', 'DENY')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  index() {
+    return read('index.html');
+  }
+
+  @Get('fonts/:name')
+  @Header('Content-Type', 'font/woff2')
+  @Header('Cache-Control', 'public, max-age=604800')
+  @Header('X-Content-Type-Options', 'nosniff')
+  font(@Param('name') name: string) {
+    const font = fonts.get(name);
+    if (!font) throw new NotFoundException();
+    return font;
+  }
+
+  @Get(':name')
+  @Header('Cache-Control', 'no-cache')
+  @Header('X-Content-Type-Options', 'nosniff')
+  asset(@Param('name') name: string, @Res({ passthrough: true }) response: HeaderResponse) {
+    if (!files.has(name)) throw new NotFoundException();
+    const body = read(name);
+    response.setHeader('Content-Type', types[name]);
+    return body;
+  }
+}
