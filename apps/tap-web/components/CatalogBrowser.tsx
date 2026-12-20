@@ -6,7 +6,7 @@ import type { Lang } from '@/lib/data.ts';
 import { requests } from '@/lib/data.ts';
 import { catalog, catalogOf, findSection } from '@/lib/catalog.ts';
 import type { CatalogKind } from '@/lib/catalog.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { createHref, href, translator } from '@/lib/i18n.ts';
 import { Icon, type IconName } from '@/components/Icons.tsx';
 
 // The public catalogue (TAP-024): sections on the left as vertical tabs, the categories of the chosen section
@@ -130,7 +130,7 @@ export function CatalogBrowser({ lang }: { lang: Lang }) {
         <section className="catalog-results" aria-labelledby={`${id}-results`}>
           <h2 id={`${id}-results`}>{t('catSearchTitle')} <span className="muted" aria-live="polite">· {results.length}</span></h2>
           {results.length === 0 ? (
-            <p className="callout"><Icon name="info" />{t('catalogEmpty')} <a href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a></p>
+            <p className="callout"><Icon name="info" />{t('catalogEmpty')} <a href={createHref(lang)}>{t('ctaBuyer')}</a></p>
           ) : (
             <ul className="cat-tiles">
               {results.map(({ section, item }) => <li key={item.code}>{tile(item.code, item.name[lang], section.name[lang], section.kind === 'services')}</li>)}
@@ -189,7 +189,7 @@ export function CatalogBrowser({ lang }: { lang: Lang }) {
                 <ul className="cat-tiles">
                   {section.items.map((item) => <li key={item.code}>{tile(item.code, item.name[lang])}</li>)}
                 </ul>
-                <p className="panel-missing"><Icon name="sparkle" />{t('catMissing')} <a href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a></p>
+                <p className="panel-missing"><Icon name="sparkle" />{t('catMissing')} <a href={createHref(lang)}>{t('ctaBuyer')}</a></p>
               </section>
             );
           })}

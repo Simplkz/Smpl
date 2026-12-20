@@ -1,6 +1,6 @@
 import type { Lang } from '@/lib/data.ts';
 import { catalog, catalogItemCount } from '@/lib/catalog.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { createHref, href, translator } from '@/lib/i18n.ts';
 import { CatalogBrowser } from '@/components/CatalogBrowser.tsx';
 import { Icon } from '@/components/Icons.tsx';
 
@@ -15,7 +15,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ lang: 
           <h1>{t('catalogTitle')}</h1>
           <p className="lead">{t('catalogLead')}</p>
         </div>
-        <a className="btn btn-primary" href={href(lang, 'buyer/new')}>{t('ctaBuyer')}</a>
+        <a className="btn btn-primary" href={createHref(lang)}>{t('ctaBuyer')}</a>
       </div>
       <p className="note"><Icon name="info" />{t('catalogExcluded')}</p>
       <CatalogBrowser lang={lang} />

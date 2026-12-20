@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { langs, type Lang } from '@/lib/data.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { createHref, href, translator } from '@/lib/i18n.ts';
 import { Icon, type IconName } from '@/components/Icons.tsx';
 import { initials } from '@/components/CabinetBar.tsx';
 import { useThemeChoice, type ThemeChoice } from '@/components/Theme.tsx';
@@ -18,6 +18,11 @@ export function useCabinet(): 'buyer' | 'supplier' | null {
 export function HeaderCta({ lang, label }: { lang: Lang; label: string }) {
   if (!useCabinet()) return null;
   return <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{label}</a>;
+}
+
+// The footer link: straight to the form in a cabinet, through sign-in for a guest.
+export function CreateLink({ lang, label }: { lang: Lang; label: string }) {
+  return <a href={useCabinet() ? href(lang, 'buyer/new') : createHref(lang)}>{label}</a>;
 }
 
 const langNames: Record<Lang, [string, string]> = { ru: ['RU', 'Русский'], kk: ['KZ', 'Қазақша'], en: ['EN', 'English'] };

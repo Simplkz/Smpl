@@ -2,7 +2,7 @@ import type { Lang } from '@/lib/data.ts';
 import { offers, requests } from '@/lib/data.ts';
 import { faq, guides } from '@/lib/content.ts';
 import { catalog, catalogItemCount } from '@/lib/catalog.ts';
-import { formatMoney, href, translator } from '@/lib/i18n.ts';
+import { formatMoney, createHref, href, translator } from '@/lib/i18n.ts';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { Icon, type IconName } from '@/components/Icons.tsx';
 
@@ -45,7 +45,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
             <h1 id="home-title">{titleLead}{titleRest.length > 0 && <> - <span className="grad-text">{titleRest.join(' - ')}</span></>}</h1>
             <p className="lead">{t('homeLead')}</p>
             <div className="actions">
-              <a className="btn btn-primary btn-lg" href={href(lang, 'buyer/new')}>{t('ctaBuyer')} <Icon name="arrow" /></a>
+              <a className="btn btn-primary btn-lg" href={createHref(lang)}>{t('ctaBuyer')} <Icon name="arrow" /></a>
               <a className="btn btn-secondary btn-lg" href={href(lang, 'supplier')}><Icon name="search" />{t('ctaSupplier')}</a>
             </div>
             <h2 className="visually-hidden">{t('activityTitle')}</h2>
@@ -185,7 +185,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
           <p>{t('ctaText')}</p>
         </div>
         <div className="actions">
-          <a className="btn btn-primary btn-lg" href={href(lang, 'buyer/new')}>{t('ctaBuyer')} <Icon name="arrow" /></a>
+          <a className="btn btn-primary btn-lg" href={createHref(lang)}>{t('ctaBuyer')} <Icon name="arrow" /></a>
           <a className="btn btn-secondary btn-lg" href={href(lang, 'supplier')}>{t('ctaSupplier')}</a>
         </div>
       </section>
