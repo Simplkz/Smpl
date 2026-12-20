@@ -275,7 +275,7 @@ if (existsSync(out)) {
     if (!LANGS.includes(lang)) continue; // Next.js default 404 page
     assert.match(html, new RegExp(`<html lang="${lang}"`), `${relative(out, path)}: lang`);
     // Account menu (TAP-037): a closed toggle and a hidden panel with links to the page in all three languages.
-    assert.match(html, /class="acc-toggle" aria-expanded="false"/, `${relative(out, path)}: account menu toggle`);
+    assert.match(html, /class="acc-toggle[^"]*" aria-expanded="false"/, `${relative(out, path)}: account menu toggle`);
     assert.match(html, /class="acc-panel" role="region"[^>]* hidden=""/, `${relative(out, path)}: account menu hidden`);
     // "Create a request" in the header only for a signed-in company: in the mock-up, only on cabinet pages.
     const inCabinet = /[\\/](buyer|supplier)[\\/]/.test(relative(out, path));
