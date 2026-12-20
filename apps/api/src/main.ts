@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
+import { RfqWebController } from './rfq-web';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -122,7 +123,7 @@ class HealthController {
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
   ],
-  controllers: [HealthController, CabinetController],
+  controllers: [HealthController, CabinetController, RfqWebController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
 })
 class AppModule {}

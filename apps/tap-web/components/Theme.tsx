@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/Icons.tsx';
 // "as on this device". The only thing the mock-ups keep in the browser is this choice: the key 'tap-theme'
 // with the value 'light', 'dark' or 'system' (test/check.mjs allows nothing else).
 export type ThemeChoice = 'light' | 'dark' | 'system';
-const THEME_COLOR = { light: '#f4f7fb', dark: '#060a14' } as const;
+const THEME_COLOR = { light: '#f5f6f8', dark: '#0f1520' } as const;
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 // Runs in <head> before the page paints, so a dark choice does not flash light first.

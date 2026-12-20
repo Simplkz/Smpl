@@ -118,6 +118,10 @@ jobs:
         env:
           SMPL_PILOT_TRANSFERS_TEST_PORT: '3016'
         run: npm run test:pilot-transfers
+      - name: Check the request interface D1, its texts in ru, kk and en and how the API serves it (synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_WEB_TEST_PORT: '3019'
+        run: npm run test:rfq-web
       - name: Acceptance test 7, free access and a closed marketplace (C8, synthetic data; the test starts its own API twice)
         env:
           SMPL_FREE_ACCESS_TEST_PORT: '3014'

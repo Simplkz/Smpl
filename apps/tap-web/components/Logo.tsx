@@ -1,6 +1,6 @@
 // Offerme logo. The mark: an "O" left open at the top right, with a dot flying out of the gap - a new offer arriving.
-// The tile uses the brand gradient and the glyph a dark ink, so the mark reads the same on light and dark pages;
-// the word takes the page's text colour, with "me" in the brand gradient.
+// The tile is the solid brand blue with a white glyph, the same on light and dark pages (TAP-030);
+// the word takes the page's text colour, with "me" in the brand colour.
 // The same drawing is in public/icons/logo.svg and scripts/make-icons.ps1 (app icons).
 
 export function LogoGlyph() {

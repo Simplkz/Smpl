@@ -23,6 +23,7 @@
     "test:rfq-trust": "node test/rfq-trust.mjs",
     "test:rfq-allocations": "node test/rfq-allocations.mjs",
     "test:pilot-transfers": "node test/pilot-transfers.mjs",
+    "test:rfq-web": "node test/rfq-web.mjs",
     "test:free-access": "node test/free-access.mjs",
     "moderator": "node dist/moderator.js",
     "pilot": "node dist/pilot.js"
