@@ -166,6 +166,19 @@ try {
     }
   });
 
+  await check('search words find a request by its title and line names only, never by the private fields', async () => {
+    const q = (text) => `&q=${encodeURIComponent(text)}`;
+    assert.ok(await inFeed(open, q(`ЦЕХА ${runId}`)), 'a title word, any case, with the run id');
+    assert.ok(await inFeed(open, q(`вввнг ${runId}`.replace('вввнг', 'ввгнг'))), 'a line name word');
+    assert.ok(await inFeed(open, q('   ')), 'blank words are no filter');
+    assert.ok(!(await inFeed(open, q(`цеха нетакогослова${runId}`))), 'every word must occur');
+    for (const hidden of [secret, `Бренд${runId}`, `Модель${runId}`, `Скрытый Покупатель ${runId}`, '%', '_']) {
+      assert.ok(!(await inFeed(open, q(hidden))), `found by ${hidden}`);
+    }
+    const tooLong = await call(guest, 'GET', `/v1/public/requests${q('а'.repeat(101)).replace('&', '?')}`);
+    assert.equal(tooLong.status, 400);
+  });
+
   await check('a verified company publishes at once; an invitation-only request never becomes public', async () => {
     const vRequests = `/v1/companies/${verifiedCompany}/requests`;
     const made = (await call(verified, 'POST', vRequests, form({ title: `Опора ${runId}` }))).body;

@@ -8,7 +8,7 @@ import { formatDate, formatMoney, href, translator } from '@/lib/i18n.ts';
 
 // Open requests only, without the buyer's name and contacts (supplier projection).
 // Filters: words from the title or items, a catalogue section and a category in it.
-// The catalogue links here with ?section=…&cat=…; the filters are read from the address once, nothing is stored.
+// The catalogue links here with ?section=…&cat=…, the account menu with ?q=…; the filters are read from the address once, nothing is stored.
 export function SupplierFeed({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const id = useId();
@@ -18,6 +18,8 @@ export function SupplierFeed({ lang }: { lang: Lang }) {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    // "Find a purchase" in the account menu passes ?q=… (TAP-037).
+    setQuery((params.get('q') ?? '').slice(0, 100));
     const fromCat = findCatalogItem(params.get('cat') ?? '');
     const fromSection = findSection(params.get('section') ?? '');
     if (fromCat) { setSection(fromCat.section.code); setCat(fromCat.item.code); }
