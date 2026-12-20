@@ -268,6 +268,13 @@ a:hover { color: var(--brand-hover); }
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 16px 40px rgb(17 24 39 / .14), 0 2px 6px rgb(17 24 39 / .06); }
 .acc-panel[hidden] { display: none; }
 .acc-top { padding: 10px 10px 12px; }
+.acc-find { margin: 0 0 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.acc-find-label { display: block; margin: 0 0 6px; font-size: .82rem; font-weight: 600; color: var(--ink-2); }
+.acc-find-row { display: flex; gap: 6px; }
+.acc-find-row input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); font: inherit; font-size: .9rem; }
+.acc-find-row input:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.acc-find-row .btn { flex: none; width: 38px; height: 38px; min-height: 0; padding: 0; justify-content: center; }
+.acc-find-row .btn .icon { width: 17px; height: 17px; }
 .acc-title { margin: 0; font-size: .95rem; font-weight: 600; color: var(--ink); }
 .acc-sub { margin: 2px 0 12px; font-size: .82rem; line-height: 1.4; color: var(--muted); }
 .acc-auth { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

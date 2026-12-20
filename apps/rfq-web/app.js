@@ -478,6 +478,7 @@ const ICONS = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
   monitor: 'M3 4h18v12H3V4Zm6 16h6m-3-4v4',
   back: 'M19 12H5m6 6-6-6 6-6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
 };
 function icon(name, extra) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -516,6 +517,7 @@ function renderAccount() {
       h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, letter),
       h('span', { class: 'acc-who-text' }, h('b', null, name || state.me.email), name ? h('span', null, state.me.email) : null))
     : h('div', { class: 'acc-top' },
+      findForm(),
       h('p', { class: 'acc-title' }, t('accGuestTitle')),
       h('p', { class: 'acc-sub' }, t('accGuestSub')),
       h('div', { class: 'acc-auth' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
@@ -542,6 +544,21 @@ function renderAccount() {
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
     top, links, h('div', { class: 'acc-list' }, langRow, themeRow), out);
   accountBox().replaceChildren(toggle, panel);
+}
+// "Find a purchase" (TAP-037): words go to the public feed, which looks for them in titles and line names.
+function findForm() {
+  const input = h('input', { type: 'search', id: 'acc-find', name: 'q', maxlength: '100', autocomplete: 'off', placeholder: t('catalogSearchHint') });
+  const form = h('form', { class: 'acc-find', role: 'search', 'aria-label': t('accFind') },
+    h('label', { for: 'acc-find', class: 'acc-head' }, t('accFind')),
+    h('div', { class: 'acc-find-row' }, input,
+      h('button', { type: 'submit', class: 'btn', 'aria-label': t('accFindGo'), title: t('accFindGo') }, icon('search'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const words = input.value.trim();
+    accOpen = false;
+    go(words ? `#/public?q=${encodeURIComponent(words)}` : '#/public');
+  });
+  return form;
 }
 function setLang(code) {
   state.lang = code;
@@ -1410,6 +1427,8 @@ async function publicFeedPage() {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const groups = ref.categories.filter((x) => !x.parentCode);
   const filter = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
+    field(t('publicSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('catalogSearchHint') }),
+      { hint: t('publicSearchHint') }),
     h('div', { class: 'grid2' },
       field(t('category'), h('select', { name: 'category' },
         h('option', { value: '' }, t('allCategories')),
@@ -1422,12 +1441,13 @@ async function publicFeedPage() {
   filter.addEventListener('submit', (event) => {
     event.preventDefault();
     const query = new URLSearchParams();
+    if (filter.q.value.trim()) query.set('q', filter.q.value.trim());
     if (filter.category.value) query.set('category', filter.category.value);
     if (filter.city.value) query.set('city', filter.city.value);
     go(`#/public${query.size ? `?${query}` : ''}`);
   });
   const query = new URLSearchParams();
-  for (const key of ['category', 'city']) if (params.get(key)) query.set(key, params.get(key));
+  for (const key of ['q', 'category', 'city']) if (params.get(key)) query.set(key, params.get(key));
   const list = h('ul', { class: 'cards' });
   const count = h('p', { class: 'muted', role: 'status' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });

@@ -23,16 +23,26 @@ function readBefore(value: unknown): string | null {
   return new Date(value).toISOString();
 }
 
+// Search words (TAP-037, migrations/060_public_feed_search.sql): up to 100 characters, the first 5 words.
+function readSearch(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || value.length > 100) {
+    throw new BadRequestException({ message: 'Invalid field', field: 'q', statusCode: 400 });
+  }
+  const words = value.trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  return words.length ? words.join(' ') : null;
+}
+
 @Controller('v1/public/requests')
 export class PublicRequestsController {
   constructor(private readonly database: Database) {}
 
   @Get()
   @Header('Cache-Control', cache)
-  async feed(@Query('category') category: unknown, @Query('city') city: unknown, @Query('before') before: unknown) {
+  async feed(@Query('category') category: unknown, @Query('city') city: unknown, @Query('before') before: unknown, @Query('q') q: unknown) {
     const { rows: [{ items }] } = await this.database.pool.query(
-      'SELECT public.rfq_public_feed($1, $2, $3::timestamptz) AS items',
-      [readCode(category, 'category'), readCode(city, 'city'), readBefore(before)],
+      'SELECT public.rfq_public_feed($1, $2, $3::timestamptz, $4) AS items',
+      [readCode(category, 'category'), readCode(city, 'city'), readBefore(before), readSearch(q)],
     );
     return { items };
   }
