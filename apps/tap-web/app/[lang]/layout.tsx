@@ -9,7 +9,6 @@ import { RemoveOldApp } from '@/components/Pwa.tsx';
 import { Icon } from '@/components/Icons.tsx';
 import { themeInitScript } from '@/components/Theme.tsx';
 import { Logo } from '@/components/Logo.tsx';
-import { CityPicker } from '@/components/CityPicker.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -56,7 +55,6 @@ export default async function Layout({ children, params }: { children: ReactNode
           <div className="wrap header-row">
             <Logo href={href(lang)} />
             <Nav lang={lang} labels={{ catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose'), login: t('loginNav') }} />
-            <CityPicker lang={lang} />
             <div className="header-tools">
               <LangSwitch lang={lang} label={t('langLabel')} />
               <HeaderLogin lang={lang} label={t('loginNav')} />
