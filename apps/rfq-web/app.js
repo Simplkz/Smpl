@@ -265,7 +265,7 @@ async function loadSession() {
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) state.me = null; else throw error;
   }
-  if (state.me) await loadCompanies();
+  if (state.me) await Promise.all([loadCompanies(), loadAccess()]);
 }
 async function loadCompanies() {
   state.companies = (await api('GET', '/v1/companies')).items ?? [];
@@ -481,6 +481,7 @@ const ICONS = {
   monitor: 'M3 4h18v12H3V4Zm6 16h6m-3-4v4',
   back: 'M19 12H5m6 6-6-6 6-6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
+  shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
 };
 function icon(name, extra) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -524,9 +525,11 @@ function renderAccount() {
       h('p', { class: 'acc-sub' }, t('accGuestSub')),
       h('div', { class: 'acc-auth' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
   const item = (href, iconName, text) => h('li', null, h('a', { href }, icon(iconName), text));
-  const links = c ? h('ul', { class: 'acc-list' },
-    c.isBuyer ? item('#/requests/new', 'plus', t('newRequest')) : null,
-    item('#/company', 'briefcase', t('navCompany'))) : null;
+  const mod = state.me && state.access?.mfa;
+  const links = c || mod ? h('ul', { class: 'acc-list' },
+    c?.isBuyer ? item('#/requests/new', 'plus', t('newRequest')) : null,
+    c ? item('#/company', 'briefcase', t('navCompany')) : null,
+    mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
   const names = { ru: 'Русский', kk: 'Қазақша', en: 'English' };
   const codes = { ru: 'RU', kk: 'KZ', en: 'EN' };
   const langRow = h('div', { class: 'acc-row' },
@@ -583,6 +586,7 @@ async function signOut() {
   try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
   state.me = null;
   state.companies = [];
+  state.access = null;
   accOpen = false;
   go('#/login');
 }
@@ -623,6 +627,7 @@ const routes = [
   [/^\/moderation\/metrics$/, () => metricsPage(), { anyUser: true }],
   [/^\/reports$/, () => companyReportsPage()],
   [/^\/transfer$/, () => transferPage()],
+  [/^\/moderator-factor$/, () => factorPage(), { anyUser: true }],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
@@ -1684,7 +1689,7 @@ async function moderationPage() {
     ({ items } = await api('GET', '/v1/moderation/requests'));
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
-      return page(t('modTitle'), h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '/' }, t('modOpenCabinet'))));
+      return page(t('modTitle'), h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
     }
     throw error;
   }
@@ -1765,7 +1770,7 @@ async function moderatorOnly(load, title) {
     return await load();
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
-      page(title, h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '/' }, t('modOpenCabinet'))));
+      page(title, h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
       return null;
     }
     throw error;
@@ -1992,6 +1997,90 @@ function transferPreview(token, p, ref, c) {
     facts,
     h('p', { class: 'hint' }, t('transferForCompany', { name: c?.commercialName || c?.legalName || '' })),
     form);
+}
+
+// ---------- Moderator second factor ----------
+// The same API as the operator cabinet: a one-time connection (or recovery) code from the administrator gives a key
+// for an authenticator app; a 6-digit code from the app confirms it and starts a moderator session. Recovery codes
+// are shown once, right after the first confirmation.
+async function loadAccess() {
+  state.access = state.me ? await api('GET', '/v1/moderation/access').catch(() => null) : null;
+}
+async function factorPage() {
+  await loadAccess();
+  const access = state.access;
+  if (!access?.mfa) return page(t('factorTitle'), h('p', { class: 'panel' }, t('factorNotModerator')));
+  if (access.mfa === 'verified') {
+    return page(t('factorTitle'), h('div', { class: 'notice notice-ok' }, t('factorVerified')),
+      h('p', null, h('a', { class: 'btn', href: '#/moderation' }, t('modTitle'))));
+  }
+  const root = page(t('factorTitle'), h('p', null, t('factorLead')));
+  if (access.mfa === 'verify') return root.append(h('div', { class: 'panel' }, factorVerifyForm(false)));
+  const keyBox = h('div', { 'aria-live': 'polite' });
+  const showKey = (secret) => {
+    keyBox.replaceChildren(h('section', { class: 'panel', 'aria-labelledby': 'factor-key-h' },
+      h('h2', { id: 'factor-key-h', tabindex: '-1' }, t('factorKeyTitle')),
+      h('p', null, t('factorKeyLead')),
+      h('p', null, h('code', { class: 'factor-key' }, secret.replace(/(.{4})/g, '$1 ').trim())),
+      factorVerifyForm(true)));
+    keyBox.querySelector('h2').focus();
+  };
+  if (access.mfa === 'confirm') {
+    // The key was issued in this session: the API gives it again without a code.
+    const { secret } = await api('POST', '/v1/auth/moderator-factor/setup', { code: '' });
+    root.append(keyBox);
+    return showKey(secret);
+  }
+  const codeInput = input('connectCode', 'text', '', { autocomplete: 'off', spellcheck: 'false', maxlength: '80' });
+  const form = h('form', { novalidate: true },
+    field(t('factorConnectCode'), codeInput, { hint: t('factorConnectHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('factorConnect'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!codeInput.value.trim()) return showErrors(form, [{ name: 'connectCode', message: t('errRequired') }]);
+    submitting(form, async () => {
+      try {
+        const { secret } = await api('POST', '/v1/auth/moderator-factor/setup', { code: codeInput.value.trim() });
+        form.closest('.panel').hidden = true;
+        showKey(secret);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return showErrors(form, [{ name: 'connectCode', message: t('factorBadCode') }]);
+        throw error;
+      }
+    });
+  });
+  root.append(h('div', { class: 'panel' }, form), keyBox);
+}
+function factorVerifyForm(first) {
+  const code = input('factorCode', 'text', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', pattern: '[0-9]{6}' });
+  const form = h('form', { novalidate: true },
+    field(t('factorCode'), code, { hint: t('factorCodeHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t(first ? 'factorConfirm' : 'factorSignIn'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code.value.trim())) return showErrors(form, [{ name: 'factorCode', message: t('factorCodeHint') }]);
+    submitting(form, async () => {
+      try {
+        const result = await api('POST', '/v1/auth/moderator-factor/verify', { code: code.value.trim() });
+        await loadAccess();
+        renderNav(location.hash.slice(1).split('?')[0]);
+        if (result?.recoveryCodes?.length) return showRecovery(result.recoveryCodes);
+        setFlash(t('factorVerified'));
+        go('#/moderation');
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401 && state.me) return showErrors(form, [{ name: 'factorCode', message: t('factorBadCode') }]);
+        throw error;
+      }
+    });
+  });
+  return form;
+}
+// Shown once: the API keeps only their hashes.
+function showRecovery(codes) {
+  page(t('factorRecoveryTitle'),
+    h('div', { class: 'notice notice-warn' }, t('factorRecoveryLead')),
+    h('ol', { class: 'panel factor-codes' }, codes.map((x) => h('li', null, h('code', null, x)))),
+    h('p', null, h('a', { class: 'btn', href: '#/moderation' }, t('factorRecoverySaved'))));
 }
 
 // ---------- Start ----------
