@@ -256,3 +256,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px
 .alloc-form { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 td details summary { cursor: pointer; color: var(--brand); white-space: nowrap; }
 td details form { margin-top: 8px; min-width: 200px; }
+/* C7: reports and moderation */
+.tabs [aria-current="page"] { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+.btn-quiet[aria-current="true"] { font-weight: 600; text-decoration: underline; }
+details.report { margin-top: 12px; }
+details.report > summary, article details > summary { cursor: pointer; color: var(--brand); margin: 8px 0; }
+form.decision { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
