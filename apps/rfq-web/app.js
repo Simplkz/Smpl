@@ -619,6 +619,9 @@ const routes = [
   [/^\/feed\/([0-9a-f-]{36})$/, (m) => feedItemPage(m[1])],
   [/^\/offers$/, () => myOffersPage()],
   [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
+  [/^\/moderation\/reports$/, () => reportQueuePage(), { anyUser: true }],
+  [/^\/moderation\/metrics$/, () => metricsPage(), { anyUser: true }],
+  [/^\/reports$/, () => companyReportsPage()],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
@@ -849,7 +852,8 @@ async function companyPage() {
         h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
     ),
     h('h2', null, t('contactTitle')), h('div', { class: 'panel' }, contactForm),
-    profileForm ? [h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null);
+    profileForm ? [h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
+    h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))));
 }
 
 // ---------- Buyer: requests ----------
@@ -1126,6 +1130,7 @@ function comparisonPanel(id, r, comparison, allocated) {
     if (r.status === 'open' || r.status === 'expired') {
       if (o.status !== 'expired' && !o.outdated && o.id && !allocated) card.append(selectForm(id, o));
     }
+    if (o.id) card.append(reportForm({ offerId: o.id }));
     section.append(card);
   }
   return section;
@@ -1409,6 +1414,7 @@ async function feedItemPage(id) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   root.append(offerForm(id, r, offer));
+  root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
   const status = offer.outcome ? t(`oc_${offer.outcome}`) : t(`of_${offer.status}`);
@@ -1681,7 +1687,7 @@ async function moderationPage() {
     throw error;
   }
   await loadReference();
-  const root = page(t('modTitle'));
+  const root = page(t('modTitle'), modTabs('requests'));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('modEmpty')));
   for (const r of items) {
     const reject = h('form', { novalidate: true },
@@ -1709,7 +1715,194 @@ async function moderationPage() {
   }
 }
 
-// ---------- Start ----------
+// ---------- Reports and trust (C7) ----------
+const REPORT_CATEGORIES = ['spam', 'fraud', 'contacts', 'inappropriate', 'fake', 'other'];
+// A company reports an offer on its own request (buyer) or a request it can see or answered (supplier). The company
+// itself cannot be named: the moderator sees who is behind the target. One open report per target.
+function reportForm(target) {
+  const form = h('form', { novalidate: true },
+    h('p', { class: 'hint' }, t('reportLead')),
+    field(t('reportCategory'), select('category', REPORT_CATEGORIES.map((code) => [code, t(`rc_${code}`)]), '', { required: true, placeholder: t('reportChoose') })),
+    field(t('reportDetails'), h('textarea', { name: 'details', maxlength: 1000, rows: 3 }), { hint: t('reportDetailsHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('reportSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['category']);
+    if ([...form.details.value.trim()].length < 10) errors.push({ name: 'details', message: t('reportDetailsHint') });
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      const result = await api('POST', `${base()}/reports`, { ...target, category: form.category.value, details: form.details.value.trim() });
+      setFlash(result?.created === false ? t('reportAlready') : t('reportFiled'));
+      route();
+    });
+  });
+  return h('details', { class: 'report' }, h('summary', null, t('reportOpen')), form);
+}
+async function companyReportsPage() {
+  const { items } = await api('GET', `${base()}/reports`);
+  const root = page(t('reportsTitle'), h('p', null, t('reportsLead')));
+  if (!items.length) return root.append(h('p', { class: 'panel' }, t('reportsEmpty')));
+  root.append(h('table', { class: 'stack panel' },
+    h('thead', null, h('tr', null, ...[t('requestNo'), t('reportTarget'), t('reportCategory'), t('reportStatus'), t('reportFiledAt')].map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, items.map((r) => h('tr', null,
+      h('td', { 'data-label': t('requestNo') }, r.publicNo ?? '-'),
+      h('td', { 'data-label': t('reportTarget') }, t(r.offerId ? 'reportOnOffer' : 'reportOnRequest')),
+      h('td', { 'data-label': t('reportCategory') }, t(`rc_${r.category}`)),
+      h('td', { 'data-label': t('reportStatus') }, h('span', { class: `badge ${r.status === 'open' ? 'badge-warn' : ''}` }, t(`rs_${r.status}`))),
+      h('td', { 'data-label': t('reportFiledAt') }, dateTimeText(r.createdAt)))))));
+}
+
+// Moderator pages need a session with a confirmed second factor; without it the API answers 403.
+function modTabs(current) {
+  return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
+    [['requests', '#/moderation', 'modTabRequests'], ['reports', '#/moderation/reports', 'modTabReports'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
+      .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
+}
+async function moderatorOnly(load, title) {
+  try {
+    return await load();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) {
+      page(title, h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '/' }, t('modOpenCabinet'))));
+      return null;
+    }
+    throw error;
+  }
+}
+async function reportQueuePage() {
+  const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
+  const state_ = ['open', 'resolved', 'dismissed'].includes(status) ? status : 'open';
+  const data = await moderatorOnly(() => api('GET', `/v1/moderation/reports?status=${state_}`), t('modReportsTitle'));
+  if (!data) return;
+  const root = page(t('modReportsTitle'), modTabs('reports'),
+    h('p', { class: 'actions' }, ['open', 'resolved', 'dismissed'].map((s) =>
+      h('a', { class: 'btn btn-quiet', href: `#/moderation/reports?status=${s}`, 'aria-current': s === state_ ? 'true' : null }, t(`rs_${s}`)))));
+  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modReportsEmpty')));
+  for (const r of data.items) {
+    const subject = r.subject ?? {};
+    const card = h('article', { class: 'panel', 'aria-labelledby': `rep-${r.id}` },
+      h('h2', { id: `rep-${r.id}` }, `${t(`rc_${r.category}`)}: ${t(r.target === 'offer' ? 'reportOnOffer' : 'reportOnRequest')}`),
+      h('dl', { class: 'facts' },
+        h('dt', null, t('requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
+        h('dt', null, t('reportFrom')), h('dd', null, r.reporter?.legalName ?? '-'),
+        h('dt', null, t('reportAbout')), h('dd', null, subject.legalName ?? '-',
+          subject.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
+          subject.blocked ? [' ', h('span', { class: 'badge badge-warn' }, t('companyBlocked'))] : null,
+          h('div', { class: 'hint' }, t('openReportsN', { n: subject.openReports ?? 0 }))),
+        h('dt', null, t('reportDetails')), h('dd', null, r.details),
+        h('dt', null, t('reportFiledAt')), h('dd', null, dateTimeText(r.createdAt)),
+        r.decidedAt ? [h('dt', null, t('reportDecision')), h('dd', null, `${t(`rs_${r.status}`)}, ${dateTimeText(r.decidedAt)}: ${r.decisionReason ?? ''}`)] : null));
+    if (r.status === 'open') {
+      if (r.target === 'offer' && r.offerId) card.append(offerAccessForm(r));
+      card.append(decisionForm(r));
+    }
+    if (subject.companyId) card.append(blockForm(subject));
+    root.append(card);
+  }
+}
+// The offer is read only for an open report about it, with a reason of 10+ characters; every read is logged.
+function offerAccessForm(r) {
+  const out = h('div', { 'aria-live': 'polite' });
+  const form = h('form', { novalidate: true },
+    field(t('offerAccessReason'), input('accessReason', 'text', '', { maxlength: '500', autocomplete: 'off' }), { hint: t('offerAccessHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('offerAccessSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if ([...form.accessReason.value.trim()].length < 10) return showErrors(form, [{ name: 'accessReason', message: t('offerAccessHint') }]);
+    submitting(form, async () => {
+      const o = await api('POST', `/v1/moderation/offers/${r.offerId}/access`, { reportId: r.id, reason: form.accessReason.value.trim() });
+      out.replaceChildren(h('dl', { class: 'facts' },
+        h('dt', null, t('myOfferStatus')), h('dd', null, t(`of_${o.status}`)),
+        h('dt', null, t('total')), h('dd', null, money(o.totalMinor)),
+        h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })),
+        o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null),
+      h('table', { class: 'stack' },
+        h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x) => h('th', { scope: 'col' }, x)))),
+        h('tbody', null, (o.items ?? []).map((x) => h('tr', null,
+          h('td', { 'data-label': t('itemName') }, String(x.lineNo), x.analog ? ` (${t('analog')}${x.analogNote ? `: ${x.analogNote}` : ''})` : ''),
+          h('td', { 'data-label': t('availability') }, t(`av_${x.availability}`)),
+          h('td', { 'data-label': t('qty') }, x.qty || '-'),
+          h('td', { 'data-label': t('unitPrice') }, money(x.unitPriceMinor)),
+          h('td', { 'data-label': t('lineTotal') }, money(x.lineTotalMinor)))))));
+      form.closest('details').open = true;
+    });
+  });
+  return h('details', null, h('summary', null, t('offerAccessOpen')), form, out);
+}
+function decisionForm(r) {
+  const form = h('form', { novalidate: true, class: 'decision' },
+    radios(t('reportDecision'), 'decision', [['resolve', t('decisionResolve')], ['dismiss', t('decisionDismiss')]], 'resolve'),
+    r.target === 'offer' ? check(t('decisionHideOffer'), h('input', { name: 'hideOffer' })) : null,
+    check(t('decisionBlock'), h('input', { name: 'blockCompany' })),
+    field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t('decisionReasonHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('decisionSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const decision = form.querySelector('input[name="decision"]:checked')?.value ?? 'resolve';
+    const hideOffer = Boolean(form.hideOffer?.checked);
+    const blockCompany = form.blockCompany.checked;
+    const errors = [];
+    if ([...form.decisionReason.value.trim()].length < 3) errors.push({ name: 'decisionReason', message: t('decisionReasonHint') });
+    if (decision === 'dismiss' && (hideOffer || blockCompany)) errors.push({ name: 'decision', message: t('decisionDismissPlain') });
+    if (errors.length) return showErrors(form, errors);
+    if (blockCompany && !confirm(t('blockConfirm'))) return;
+    submitting(form, async () => {
+      await api('POST', `/v1/moderation/reports/${r.id}/decision`, { decision, reason: form.decisionReason.value.trim(), hideOffer, blockCompany });
+      setFlash(t('decisionSaved'));
+      route();
+    });
+  });
+  return form;
+}
+// A moderator blocks or unblocks a company directly too; both need a reason, the history stays.
+function blockForm(subject) {
+  const lift = Boolean(subject.blocked);
+  const form = h('form', { novalidate: true },
+    field(t('blockReason'), input('blockReason', 'text', '', { maxlength: '500', autocomplete: 'off' }), { hint: t('decisionReasonHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: lift ? 'btn btn-secondary' : 'btn btn-danger' }, t(lift ? 'unblockSubmit' : 'blockSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if ([...form.blockReason.value.trim()].length < 3) return showErrors(form, [{ name: 'blockReason', message: t('decisionReasonHint') }]);
+    if (!lift && !confirm(t('blockConfirm'))) return;
+    submitting(form, async () => {
+      await api('POST', `/v1/moderation/companies/${subject.companyId}/${lift ? 'unblock' : 'block'}`, { reason: form.blockReason.value.trim() });
+      setFlash(t(lift ? 'unblocked' : 'blocked'));
+      route();
+    });
+  });
+  return h('details', null, h('summary', null, t(lift ? 'unblockOpen' : 'blockOpen')), form);
+}
+async function metricsPage() {
+  const m = await moderatorOnly(() => api('GET', '/v1/moderation/metrics'), t('modMetricsTitle'));
+  if (!m) return;
+  await loadReference();
+  const share = (x) => (x === null || x === undefined ? '-' : `${Math.round(Number(x) * 100)}%`);
+  // Decimals with a comma in ru and kk, as in money().
+  const num = (x) => (x === null || x === undefined ? '-' : state.lang === 'en' ? String(x) : String(x).replace('.', ','));
+  const group = (title, rows) => h('section', { class: 'panel' }, h('h2', null, title),
+    h('dl', { class: 'facts' }, rows.map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
+  const root = page(t('modMetricsTitle'), modTabs('metrics'), h('p', { class: 'hint' }, `${t('metricsAt')}: ${dateTimeText(m.generatedAt)}`));
+  root.append(
+    group(t('metricsRequests'), [['mPublished', num(m.requests?.published)], ['mLast7', num(m.requests?.last7Days)], ['mLast30', num(m.requests?.last30Days)],
+      ['mOpen', num(m.requests?.open)], ['mPending', num(m.requests?.pendingModeration)]]),
+    group(t('metricsOffers'), [['mWithOffer', num(m.offers?.requestsWithOffer)], ['mWith3', num(m.offers?.requestsWith3Offers)], ['mShare', share(m.offers?.shareWithOffer)],
+      ['mAverage', num(m.offers?.averagePerRequest)], ['mMedianHours', num(m.offers?.medianHoursToFirstOffer)]]),
+    group(t('metricsOutcomes'), [['mSelected', num(m.outcomes?.selected)], ['mPurchased', num(m.outcomes?.purchased)], ['mNotPurchased', num(m.outcomes?.notPurchased)],
+      ['mClosedNoSelection', num(m.outcomes?.closedWithoutSelection)]]),
+    group(t('metricsCompanies'), [['mBuyers', num(m.companies?.buyers)], ['mSuppliers', num(m.companies?.suppliers)], ['mActiveSuppliers', num(m.companies?.suppliersActive30Days)],
+      ['mBlocked', num(m.companies?.blocked)], ['mOpenReports', num(m.reports?.open)]]));
+  const top = m.categories30Days ?? [];
+  if (top.length) {
+    root.append(h('section', { class: 'panel' }, h('h2', null, t('metricsCategories')),
+      h('table', { class: 'stack' },
+        h('thead', null, h('tr', null, ...[t('category'), t('mRequests'), t('mWithOffer')].map((x, i) => h('th', { scope: 'col', class: i ? 'num' : null }, x)))),
+        h('tbody', null, top.map((c) => h('tr', null,
+          h('td', { 'data-label': t('category') }, categoryName(c.code)),
+          h('td', { 'data-label': t('mRequests'), class: 'num' }, num(c.requests)),
+          h('td', { 'data-label': t('mWithOffer'), class: 'num' }, num(c.withOffer))))))));
+  }
+}
+
 function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
