@@ -92,6 +92,9 @@ GET /health/live|GET /health/ready|GET /assets/localization.js|GET /|GET /app|GE
 POST /v1/auth/moderator-factor/setup|POST /v1/auth/moderator-factor/verify|POST /v1/auth/register|POST /v1/auth/confirm-email
 POST /v1/auth/verify-email|POST /v1/auth/password-reset|POST /v1/auth/password-reset/confirm|POST /v1/auth/sessions
 GET /v1/auth/me|DELETE /v1/auth/sessions/current
+POST /v1/auth/passkeys/options|POST /v1/auth/passkeys|GET /v1/auth/passkeys|DELETE /v1/auth/passkeys/:id
+POST /v1/auth/passkey/options|POST /v1/auth/passkey/session|GET /v1/auth/sessions|POST /v1/auth/sessions/:id/revoke
+POST /v1/auth/sessions/revoke-others|GET /v1/auth/security-events
 GET /v1/companies|POST /v1/companies|GET /v1/companies/:id|PATCH /v1/companies/:id
 GET /v1/companies/:companyId/supplier-profile|PUT /v1/companies/:companyId/supplier-profile
 GET /v1/companies/:id/verification|POST /v1/companies/:id/verification
