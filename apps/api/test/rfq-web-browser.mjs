@@ -223,7 +223,7 @@ try {
     assert.equal(await evaluate('document.activeElement.id'), 'catalog-toggle');
     // Search in the chosen language, then a section link opens the public feed of that section and closes the catalog.
     await evaluate("document.getElementById('catalog-toggle').click(); true");
-    await waitFor("document.getElementById('catalog-search')", 'catalog search');
+    await waitFor("document.activeElement?.id === 'catalog-search'", 'catalog search');
     await evaluate("(() => { const s = document.getElementById('catalog-search'); s.value = 'кабел'; s.dispatchEvent(new Event('input')); return true; })()");
     await waitFor("document.querySelectorAll('#catalog .catalog-found a').length > 0", 'search results');
     const href = await evaluate("document.querySelector('#catalog .catalog-found a').getAttribute('href')");
@@ -232,7 +232,7 @@ try {
     await waitFor(`location.hash === ${JSON.stringify(href)} && document.getElementById('catalog').hidden`, 'link opens the feed');
     // Nothing is found: a plain message and a way to the whole feed.
     await evaluate("document.getElementById('catalog-toggle').click(); true");
-    await waitFor("document.getElementById('catalog-search')", 'catalog search again');
+    await waitFor("document.activeElement?.id === 'catalog-search'", 'catalog search again');
     await evaluate("(() => { const s = document.getElementById('catalog-search'); s.value = 'zzzqqq'; s.dispatchEvent(new Event('input')); return true; })()");
     await waitFor("document.querySelector('#catalog .catalog-body a[href=\"#/public\"]')", 'nothing found');
     // A narrow screen: groups first, a group opens its sections, "back" returns to the groups; nothing scrolls sideways.
