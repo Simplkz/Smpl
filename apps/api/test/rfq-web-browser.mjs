@@ -252,6 +252,37 @@ try {
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll at 375 px');
   });
 
+  await check('the request search in the header: words open the public feed, the field keeps them, a phone keeps the names', async () => {
+    await signIn(null);
+    await open('#/requests');
+    // The catalogue button sits under the logo, the search beside it.
+    const layout = await evaluate(`(() => {
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const logo = document.querySelector('.top .logo').getBoundingClientRect();
+      return { underLogo: box('catalog-toggle').top >= logo.bottom, beside: Math.abs(box('catalog-toggle').top - box('top-find-q').top) < 4 };
+    })()`);
+    assert.deepEqual(layout, { underLogo: true, beside: true });
+    assert.equal(await evaluate("document.getElementById('top-find-q').value"), '');
+    await evaluate(`(() => { document.getElementById('top-find-q').value = ${JSON.stringify(runId)};
+      document.getElementById('top-find').requestSubmit(); return true; })()`);
+    await waitFor(`location.hash === ${JSON.stringify('#/public?q=' + runId)}`, 'search opens the feed');
+    await waitFor(`document.getElementById('main').textContent.includes(${JSON.stringify('Кабель для склада ' + runId)})`, 'the request is found');
+    // Loaded anew with the words in the address: the field shows them; another page empties it.
+    await open(`#/public?q=${runId}`);
+    assert.equal(await evaluate("document.getElementById('top-find-q').value"), runId);
+    await evaluate("location.hash = '#/requests'; true");
+    await waitFor("document.getElementById('top-find-q').value === ''", 'field empties on another page');
+    // A phone: icons only, the names stay for assistive technology, nothing scrolls sideways.
+    await open('#/public', { width: 320 });
+    const phone = await evaluate(`(() => {
+      const visible = (el) => el.getBoundingClientRect().width > 2;
+      return { catalogText: visible(document.querySelector('.catalog-label')), goText: visible(document.querySelector('.top-find-text')),
+        catalogName: document.getElementById('catalog-toggle').textContent.trim(), goName: document.querySelector('.top-find-go').textContent.trim(),
+        fits: document.documentElement.scrollWidth <= innerWidth };
+    })()`);
+    assert.deepEqual(phone, { catalogText: false, goText: false, catalogName: 'Каталог', goName: 'Найти', fits: true });
+  });
+
   await check('a form is sent once: a double click on "save draft" makes one request', async () => {
     await signIn(buyer);
     await open('#/requests/new');

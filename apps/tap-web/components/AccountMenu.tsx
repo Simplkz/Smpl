@@ -82,18 +82,7 @@ export function AccountMenu({ lang }: { lang: Lang }) {
           </div>
         ) : (
           <div className="acc-top">
-            {/* "Find a purchase" (TAP-037): the words open the request feed; forms post nowhere, so the page moves itself. */}
-            <form className="acc-find" role="search" aria-label={t('accFind')} onSubmit={(event) => {
-              event.preventDefault();
-              const words = String(new FormData(event.currentTarget).get('q') ?? '').trim().slice(0, 100);
-              window.location.assign(href(lang, 'supplier') + (words ? '?q=' + encodeURIComponent(words) : ''));
-            }}>
-              <label htmlFor={`${id}-find`} className="acc-find-label">{t('accFind')}</label>
-              <span className="acc-find-row">
-                <input id={`${id}-find`} type="search" name="q" maxLength={100} autoComplete="off" placeholder={t('accFindHint')} />
-                <button type="submit" className="btn btn-primary btn-sm" aria-label={t('accFindGo')} title={t('accFindGo')}><Icon name="search" /></button>
-              </span>
-            </form>
+            {/* The request search moved from here to the header (TAP-039). */}
             <p className="acc-title">{t('accGuestTitle')}</p>
             <p className="acc-sub">{t('accSignupHint')}</p>
             <div className="acc-auth">

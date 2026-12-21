@@ -78,11 +78,6 @@ a:hover { color: var(--brand-hover); }
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 40px rgb(0 0 0 / .16), 0 2px 6px rgb(0 0 0 / .06); }
 .acc-panel:focus { outline: none; }
 .acc-top { padding: 10px 10px 12px; }
-.acc-find { margin: 0 0 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.acc-find .acc-head { display: block; margin: 0 0 6px; font-size: .82rem; font-weight: 600; color: var(--ink-2); }
-.acc-find-row { display: flex; gap: 6px; }
-.acc-find-row input { flex: 1; min-width: 0; min-height: 40px; }
-.acc-find-row .btn { flex: none; min-height: 40px; min-width: 40px; padding: 0 10px; }
 .acc-title { margin: 0; font-size: .95rem; font-weight: 600; }
 .acc-sub { margin: 2px 0 12px; font-size: .82rem; line-height: 1.4; color: var(--muted); }
 .acc-auth { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -111,7 +106,7 @@ a:hover { color: var(--brand-hover); }
   .acc-label { display: none; }
   .acc-panel { left: 12px; right: 12px; width: auto; }
 }
-/* Narrow phones: the logo, the catalogue and the account button keep one row. */
+/* Narrow phones: the logo and the account button keep one row. */
 @media (max-width: 400px) {
   .top-row { column-gap: 8px; }
   .acc-chevron { display: none; }
@@ -125,11 +120,24 @@ a:hover { color: var(--brand-hover); }
 .top-row { flex-wrap: wrap; }
 .top-row { justify-content: flex-start; }
 .top-row .top-tools { margin-left: auto; }
+/* Second row (TAP-039): the catalogue under the logo, the request search beside it as one field with its button. */
+.top-search { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
+.catalog-btn { flex: none; min-width: 148px; justify-content: flex-start; }
+.top-find { flex: 1; min-width: 0; display: flex; }
+.top-find input[type="search"] { flex: 1; min-width: 0; border-right: 0; border-radius: 6px 0 0 6px; }
+.top-find-go { flex: none; border-radius: 0 6px 6px 0; }
+/* Phones: the catalogue and the search button keep their icons, the words stay for screen readers. */
+@media (max-width: 559px) {
+  .top-search { gap: 8px; }
+  .catalog-btn { min-width: 44px; padding: 8px 12px; }
+  .catalog-label, .top-find-text { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .top-find-go { padding: 8px 12px; }
+}
 .catalog-btn[aria-expanded="true"] { background: var(--brand-hover); border-color: var(--brand-hover); }
 .catalog-icon { width: 18px; height: 18px; flex: none; }
 .catalog { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; background: var(--surface);
   border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); box-shadow: 0 12px 24px rgba(17, 24, 39, .14);
-  max-height: calc(100vh - 72px); overflow-y: auto; overscroll-behavior: contain; }
+  max-height: calc(100vh - 180px); overflow-y: auto; overscroll-behavior: contain; }
 .catalog-inner { padding-top: 16px; padding-bottom: 20px; }
 .catalog-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .catalog-head h2 { margin: 0; font-size: 1.15rem; flex: 1 1 auto; }
