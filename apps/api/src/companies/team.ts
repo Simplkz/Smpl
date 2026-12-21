@@ -1,0 +1,197 @@
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Put,
+  Req, UseGuards,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { AuthGuard } from '../auth/auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.guard';
+import { AuthRateLimit } from '../auth/auth-rate-limit';
+import { Database } from '../database';
+import { databaseError } from '../rfq/purchase-requests.module';
+
+// M4 (ADR-0003): members of a company and their roles, invitations, the BIN and the authority basis (migration 064).
+// The database decides who may do what; this layer checks the shape of the input and maps errors to HTTP.
+// An invitation is a one-time link: the token is shown once to the inviter, only its SHA-256 is stored, and it travels
+// in the body of a request, never in a URL the server sees (the page keeps it in the fragment).
+const uuid = new ParseUUIDPipe({ version: '4' });
+const roles = ['admin', 'procurement', 'sales', 'viewer'] as const;
+const ip = (request: AuthenticatedRequest) => request.ip ?? request.socket?.remoteAddress ?? 'unknown';
+const tokenHash = (token: string) => createHash('sha256').update(token, 'utf8').digest();
+
+function readToken(input: unknown) {
+  const token = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).token : undefined;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    throw new BadRequestException({ message: 'Invalid field', field: 'token', statusCode: 400 });
+  }
+  return token;
+}
+
+function readObject(input: unknown, allowed: string[]) {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an object');
+  const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
+  if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
+  return input as Record<string, unknown>;
+}
+
+function readRole(value: unknown) {
+  if (typeof value !== 'string' || !(roles as readonly string[]).includes(value)) {
+    throw new BadRequestException({ message: 'Invalid field', field: 'role', statusCode: 400 });
+  }
+  return value;
+}
+
+@Injectable()
+export class TeamService {
+  constructor(private readonly database: Database) {}
+
+  members(userId: string, companyId: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      const { rows: [{ team }] } = await client.query('SELECT public.rfq_company_members() AS team');
+      return team;
+    });
+  }
+
+  invite(userId: string, companyId: string, email: unknown, role: string) {
+    if (typeof email !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'email', statusCode: 400 });
+    const token = randomBytes(32).toString('base64url');
+    return this.inCompany(userId, companyId, async (client) => {
+      const { rows: [{ invitation }] } = await client.query('SELECT public.rfq_invite_member($1, $2, $3) AS invitation',
+        [email, role, tokenHash(token)]);
+      return { ...invitation, token };
+    });
+  }
+
+  revokeInvitation(userId: string, companyId: string, id: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      await client.query('SELECT public.rfq_revoke_invitation($1)', [id]);
+    });
+  }
+
+  setRole(userId: string, companyId: string, member: string, role: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      await client.query('SELECT public.rfq_set_member_role($1, $2)', [member, role]);
+      const { rows: [{ team }] } = await client.query('SELECT public.rfq_company_members() AS team');
+      return team;
+    });
+  }
+
+  remove(userId: string, companyId: string, member: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      await client.query('SELECT public.rfq_remove_member($1)', [member]);
+    });
+  }
+
+  preview(userId: string, token: string) {
+    return this.inCompany(userId, '', async (client) => {
+      const { rows: [{ invitation }] } = await client.query('SELECT public.rfq_invitation_preview($1) AS invitation', [tokenHash(token)]);
+      return invitation;
+    });
+  }
+
+  accept(userId: string, token: string) {
+    return this.inCompany(userId, '', async (client) => {
+      const { rows: [{ company }] } = await client.query<{ company: string }>(
+        'SELECT public.rfq_accept_invitation($1) AS company', [tokenHash(token)]);
+      return { companyId: company };
+    });
+  }
+
+  identity(userId: string, companyId: string, bin: unknown, basis: unknown) {
+    if (bin !== null && typeof bin !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'bin', statusCode: 400 });
+    if (typeof basis !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'authorityBasis', statusCode: 400 });
+    return this.inCompany(userId, companyId, async (client) => {
+      const { rows: [{ identity }] } = await client.query('SELECT public.rfq_set_company_identity($1, $2) AS identity', [bin, basis]);
+      return identity;
+    });
+  }
+
+  readIdentity(userId: string, companyId: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      await client.query(`SELECT public.rfq_require($1::uuid, 'read')`, [companyId]);
+      const { rows: [row] } = await client.query(
+        'SELECT bin, authority_basis AS "authorityBasis", business_type AS "businessType" FROM companies WHERE id = $1', [companyId]);
+      return row;
+    });
+  }
+
+  private async inCompany<T>(userId: string, companyId: string, operation: (client: PoolClient) => Promise<T>) {
+    try {
+      return await this.database.withCompanyContext(userId, companyId, operation);
+    } catch (error) {
+      return databaseError(error);
+    }
+  }
+}
+
+@Controller('v1')
+@UseGuards(AuthGuard)
+export class TeamController {
+  constructor(private readonly team: TeamService, private readonly limits: AuthRateLimit) {}
+
+  @Get('companies/:companyId/members')
+  @Header('Cache-Control', 'no-store, private')
+  members(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.team.members(request.auth.userId, companyId);
+  }
+
+  @Post('companies/:companyId/invitations')
+  @Header('Cache-Control', 'no-store, private')
+  async invite(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    const body = readObject(input, ['email', 'role']);
+    await this.limits.check('security', ip(request), 60, request.auth.email, 30);
+    return this.team.invite(request.auth.userId, companyId, body.email, readRole(body.role));
+  }
+
+  @Post('companies/:companyId/invitations/:id/revoke')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  revoke(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.team.revokeInvitation(request.auth.userId, companyId, id);
+  }
+
+  @Put('companies/:companyId/members/:userId')
+  @Header('Cache-Control', 'no-store, private')
+  setRole(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string,
+    @Param('userId', uuid) member: string, @Body() input: unknown) {
+    return this.team.setRole(request.auth.userId, companyId, member, readRole(readObject(input, ['role']).role));
+  }
+
+  @Delete('companies/:companyId/members/:userId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Header('Cache-Control', 'no-store')
+  remove(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('userId', uuid) member: string) {
+    return this.team.remove(request.auth.userId, companyId, member);
+  }
+
+  @Get('companies/:companyId/identity')
+  @Header('Cache-Control', 'no-store, private')
+  readIdentity(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.team.readIdentity(request.auth.userId, companyId);
+  }
+
+  @Put('companies/:companyId/identity')
+  @Header('Cache-Control', 'no-store, private')
+  identity(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    const body = readObject(input, ['bin', 'authorityBasis']);
+    return this.team.identity(request.auth.userId, companyId, body.bin ?? null, body.authorityBasis);
+  }
+
+  @Post('invitations/preview')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, private')
+  async preview(@Req() request: AuthenticatedRequest, @Body() input: unknown) {
+    const token = readToken(input);
+    await this.limits.check('security', ip(request), 60, request.auth.email, 30);
+    return this.team.preview(request.auth.userId, token);
+  }
+
+  @Post('invitations/accept')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, private')
+  async accept(@Req() request: AuthenticatedRequest, @Body() input: unknown) {
+    const token = readToken(input);
+    await this.limits.check('security', ip(request), 60, request.auth.email, 30);
+    return this.team.accept(request.auth.userId, token);
+  }
+}
