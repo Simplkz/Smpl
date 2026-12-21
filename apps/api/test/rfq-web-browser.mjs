@@ -1,0 +1,344 @@
+// The interface apps/rfq-web in a real browser (headless Chrome over the DevTools protocol, no extra driver):
+// - the drop-down catalog: open, groups and sections, arrows, search, a link, Escape, a narrow screen;
+// - one sending per form: a double click on "save draft" makes one request;
+// - the comparison as a CSV file: separators, decimal comma, no supplier names, a formula cell neutralised;
+// - accessibility: axe-core (WCAG 2.1 A and AA rules) on the main pages for a guest, a buyer, a supplier and a moderator,
+//   in light and dark themes and in Kazakh. Any violation fails the test.
+// Synthetic data only; local database only. Starts the built API itself. Needs MIGRATION_DATABASE_URL (owner role),
+// DATABASE_URL (smpl_app) and Chrome or Edge (CHROME_PATH, or a usual install path).
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import pg from 'pg';
+
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+assert.ok(ownerUrl && process.env.DATABASE_URL, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
+for (const url of [ownerUrl, process.env.DATABASE_URL]) {
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+}
+const port = Number(process.env.SMPL_RFQ_BROWSER_TEST_PORT ?? 3024);
+const origin = `http://127.0.0.1:${port}`;
+const runId = randomUUID().slice(0, 8).replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]);
+const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+let passed = 0;
+async function check(name, body) {
+  await body();
+  passed += 1;
+  console.log('PASS ' + name);
+}
+
+// ---------- Chrome over the DevTools protocol ----------
+function chromePath() {
+  const candidates = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
+    '/usr/bin/chromium-browser', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
+  const found = candidates.find((path) => existsSync(path));
+  assert.ok(found, 'Chrome or Edge is required (set CHROME_PATH)');
+  return found;
+}
+async function launchChrome() {
+  const profile = await mkdtemp(join(tmpdir(), 'offerme-chrome-'));
+  const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
+    '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--window-size=1280,900',
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+  const portFile = join(profile, 'DevToolsActivePort');
+  const deadline = Date.now() + 20000;
+  while (!existsSync(portFile) || !(await readFile(portFile, 'utf8')).includes('\n')) {
+    if (child.exitCode !== null || Date.now() > deadline) assert.fail('Chrome did not start');
+    await delay(100);
+  }
+  const debugPort = (await readFile(portFile, 'utf8')).split('\n')[0].trim();
+  let target;
+  while (!target) {
+    target = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find((x) => x.type === 'page');
+    if (!target) await delay(100);
+  }
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  let next = 0;
+  const waiting = new Map();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && waiting.has(message.id)) {
+      const { resolve, reject } = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    next += 1;
+    waiting.set(next, { resolve, reject });
+    socket.send(JSON.stringify({ id: next, method, params }));
+  });
+  const close = async () => {
+    socket.close();
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill();
+    await Promise.race([exited, delay(5000)]);
+    await rm(profile, { recursive: true, force: true }).catch(() => {});
+  };
+  return { send, close };
+}
+
+// ---------- Synthetic data ----------
+const owner = new pg.Client({ connectionString: ownerUrl });
+async function user(label, moderator = false) {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token).digest();
+  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id",
+    [`web-${label}-${runId}@example.test`]);
+  await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [hash, id]);
+  if (moderator) {
+    await owner.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [id]);
+    await owner.query("INSERT INTO moderator_factors (user_id, secret, enrollment_until, last_step) VALUES ($1, '\\x01', now(), 0)", [id]);
+    await owner.query('INSERT INTO moderator_sessions (token_hash, user_id) VALUES ($1, $2)', [hash, id]);
+  }
+  return { id, token, cookie: `smpl_session=${token}` };
+}
+async function call(who, method, path, body) {
+  if (body === undefined && method !== 'GET') body = {};
+  const response = await fetch(origin + path, {
+    method,
+    headers: { Origin: origin, Cookie: who.cookie, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : undefined };
+}
+async function company(who, name, extra = {}) {
+  const created = await call(who, 'POST', '/v1/companies', { legalName: `${name} ${runId}`, businessType: 'TOO', ...extra });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const contact = await call(who, 'PUT', `/v1/companies/${created.body.id}/contact`,
+    { personName: `Контакт ${name}`, phone: '+77010000000', email: `contact-${runId}@example.test` });
+  assert.equal(contact.status, 200, JSON.stringify(contact.body));
+  return created.body.id;
+}
+const day = 86400_000;
+const aktobeDate = (days) => new Date(Date.now() + 5 * 3600_000 + days * day).toISOString().slice(0, 10);
+
+// ---------- The run ----------
+const output = [];
+const api = spawn(process.execPath, ['dist/main.js'], {
+  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off', AUTH_SMTP_URL: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+api.stdout.on('data', (chunk) => output.push(chunk));
+api.stderr.on('data', (chunk) => output.push(chunk));
+let chrome;
+try {
+  const deadline = Date.now() + 15000;
+  while (!(await fetch(origin + '/health/ready').then((r) => r.ok, () => false))) {
+    if (api.exitCode !== null || Date.now() > deadline) assert.fail('API did not start: ' + Buffer.concat(output).toString());
+    await delay(200);
+  }
+  await owner.connect();
+  const buyer = await user('buyer');
+  const supplier = await user('supplier');
+  const moderator = await user('moderator', true);
+  const buyerCompany = await company(buyer, 'Склад покупатель');
+  await owner.query('BEGIN');
+  await owner.query('SET LOCAL session_replication_role = replica');
+  await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [buyerCompany]);
+  await owner.query('COMMIT');
+  const supplierCompany = await company(supplier, 'Кабель поставщик', { isBuyer: false, isSupplier: true });
+  assert.equal((await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`, { categories: ['cables'] })).status, 200);
+  const requests = `/v1/companies/${buyerCompany}/requests`;
+  const request = (await call(buyer, 'POST', requests, {
+    title: `Кабель для склада ${runId}`, categoryCode: 'cables', description: 'Нужна доставка на склад', neededBy: aktobeDate(14),
+    offersDueAt: new Date(Date.now() + 3 * day).toISOString(),
+    items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '300', unit: 'm' }, { name: 'Автомат 16 А', qty: '10', unit: 'pcs' }],
+  })).body;
+  assert.equal((await call(buyer, 'POST', `${requests}/${request.id}/publish`)).body.status, 'open');
+  const offer = await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/feed/${request.id}/offer`, {
+    deliveryMode: 'delivery', deliveryCostMinor: '1500050', leadDays: 3, vatIncluded: true,
+    validUntil: new Date(Date.now() + 10 * day).toISOString(), comment: '=СУММ(A1) без формул',
+    items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '125050', qty: '300' },
+      { lineNo: 2, availability: 'in_stock', unitPriceMinor: '50000', analog: true, analogNote: '+ аналог другой марки' }],
+  });
+  assert.equal(offer.status, 200, JSON.stringify(offer.body));
+
+  chrome = await launchChrome();
+  const { send } = chrome;
+  await send('Page.enable');
+  await send('Network.enable');
+  await send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+  // The page keeps its strict policy; only the test's own scripts (axe) are let in.
+  await send('Page.setBypassCSP', { enabled: true });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  };
+  const waitFor = async (expression, what, ms = 10000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      if (await evaluate(expression).catch(() => false)) return;
+      await delay(100);
+    }
+    assert.fail(`timed out: ${what}`);
+  };
+  const signIn = async (who) => {
+    await send('Network.clearBrowserCookies');
+    if (who) await send('Network.setCookie', { name: 'smpl_session', value: who.token, url: origin, httpOnly: true, sameSite: 'Strict' });
+  };
+  const open = async (hash, { lang = 'ru', theme = 'light', width = 1280 } = {}) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await send('Page.navigate', { url: `${origin}/app/` });
+    await waitFor("document.readyState === 'complete'", 'load');
+    await evaluate(`localStorage.setItem('offerme-lang', ${JSON.stringify(lang)}); localStorage.setItem('offerme-theme', ${JSON.stringify(theme)}); true`);
+    await send('Page.navigate', { url: `${origin}/app/${hash}` });
+    await waitFor("document.readyState === 'complete' && document.querySelector('#main h1') && !document.querySelector('[aria-busy=\"true\"]')", `page ${hash}`);
+    await delay(300);
+  };
+
+  await check('the drop-down catalog: groups, sections, arrows, search, a link, Escape and a narrow screen', async () => {
+    await signIn(null);
+    await open('#/public');
+    assert.equal(await evaluate("document.getElementById('catalog-toggle').getAttribute('aria-expanded')"), 'false');
+    assert.equal(await evaluate("document.getElementById('catalog').hidden"), true);
+    await evaluate("document.getElementById('catalog-toggle').click(); true");
+    await waitFor("document.querySelectorAll('#catalog .catalog-group').length > 3", 'catalog groups');
+    assert.equal(await evaluate("document.getElementById('catalog-toggle').getAttribute('aria-expanded')"), 'true');
+    const groups = await evaluate("[...document.querySelectorAll('#catalog .catalog-group')].map((b) => b.dataset.code)");
+    assert.ok(groups.length >= 4, 'groups are listed');
+    // Arrows move through the groups and show the sections of the focused one.
+    await evaluate("document.querySelector('#catalog .catalog-group').focus(); true");
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 });
+    assert.equal(await evaluate('document.activeElement.dataset.code'), groups[1]);
+    await waitFor(`document.querySelector('#catalog .catalog-group[data-code="${groups[1]}"]').getAttribute('aria-current') === 'true'`, 'group follows the arrow');
+    assert.ok(await evaluate("document.querySelectorAll('#catalog-leaves .catalog-leaf-list a').length > 0"), 'sections of the group');
+    // Escape closes the catalog and gives the focus back to its button.
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    assert.equal(await evaluate("document.getElementById('catalog').hidden"), true);
+    assert.equal(await evaluate('document.activeElement.id'), 'catalog-toggle');
+    // Search in the chosen language, then a section link opens the public feed of that section and closes the catalog.
+    await evaluate("document.getElementById('catalog-toggle').click(); true");
+    await waitFor("document.getElementById('catalog-search')", 'catalog search');
+    await evaluate("(() => { const s = document.getElementById('catalog-search'); s.value = 'кабел'; s.dispatchEvent(new Event('input')); return true; })()");
+    await waitFor("document.querySelectorAll('#catalog .catalog-found a').length > 0", 'search results');
+    const href = await evaluate("document.querySelector('#catalog .catalog-found a').getAttribute('href')");
+    assert.match(href, /^#\/public\?category=[a-z_-]+$/);
+    await evaluate("document.querySelector('#catalog .catalog-found a').click(); true");
+    await waitFor(`location.hash === ${JSON.stringify(href)} && document.getElementById('catalog').hidden`, 'link opens the feed');
+    // Nothing is found: a plain message and a way to the whole feed.
+    await evaluate("document.getElementById('catalog-toggle').click(); true");
+    await waitFor("document.getElementById('catalog-search')", 'catalog search again');
+    await evaluate("(() => { const s = document.getElementById('catalog-search'); s.value = 'zzzqqq'; s.dispatchEvent(new Event('input')); return true; })()");
+    await waitFor("document.querySelector('#catalog .catalog-body a[href=\"#/public\"]')", 'nothing found');
+    // A narrow screen: groups first, a group opens its sections, "back" returns to the groups; nothing scrolls sideways.
+    await open('#/public', { width: 375 });
+    await evaluate("document.getElementById('catalog-toggle').click(); true");
+    await waitFor("document.querySelectorAll('#catalog .catalog-group').length > 3", 'narrow catalog');
+    assert.equal(await evaluate("document.querySelector('#catalog .catalog-body').dataset.step"), 'groups');
+    await evaluate("document.querySelectorAll('#catalog .catalog-group')[2].click(); true");
+    await waitFor("document.querySelector('#catalog .catalog-body').dataset.step === 'leaves'", 'sections step');
+    await evaluate("document.querySelector('#catalog .catalog-back').click(); true");
+    await waitFor("document.querySelector('#catalog .catalog-body').dataset.step === 'groups'", 'back to groups');
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll at 375 px');
+  });
+
+  await check('a form is sent once: a double click on "save draft" makes one request', async () => {
+    await signIn(buyer);
+    await open('#/requests/new');
+    const before = (await call(buyer, 'GET', requests)).body.items.length;
+    await evaluate(`(() => {
+      const form = document.querySelector('#main form');
+      form.title.value = 'Двойной клик ${runId}';
+      form.categoryCode.value = 'cables';
+      form.querySelector('[data-item] [name="name"]').value = 'Кабель КГ 3x4';
+      form.querySelector('[data-item] [name="qty"]').value = '50';
+      const draft = form.querySelector('button[value="draft"]');
+      draft.click(); draft.click(); form.requestSubmit(draft);
+      return true;
+    })()`);
+    await waitFor("/^#\\/requests\\/[0-9a-f-]{36}$/.test(location.hash)", 'the draft opens');
+    await delay(800);
+    const after = (await call(buyer, 'GET', requests)).body.items;
+    assert.equal(after.length, before + 1, 'one request, not two');
+    assert.equal(after.filter((r) => r.title === `Двойной клик ${runId}`).length, 1);
+  });
+
+  await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
+    await signIn(buyer);
+    await open(`#/requests/${request.id}`);
+    await evaluate(`(() => {
+      window.__csv = null;
+      const original = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (blob) => {
+        blob.arrayBuffer().then((buffer) => {
+          const bytes = new Uint8Array(buffer);
+          window.__bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+          window.__csv = new TextDecoder().decode(bytes);
+        });
+        return original(blob);
+      };
+      [...document.querySelectorAll('#main button')].find((b) => b.textContent === 'Скачать сравнение (CSV)').click();
+      return true;
+    })()`);
+    await waitFor('window.__csv !== null', 'the CSV file');
+    const csv = await evaluate('window.__csv');
+    const rows = csv.replace(/^\ufeff/, '').trim().split('\r\n');
+    assert.equal(await evaluate('window.__bom'), true, 'a byte order mark for spreadsheets');
+    assert.equal(rows.length, 3, 'a header and one row per line');
+    assert.match(rows[0], /^"Поставщик";"№ позиции";"Наименование";/);
+    assert.match(rows[1], /^"Поставщик 1";"1";"Кабель ВВГнг-LS 3x2,5";"[^"]+";"Нет";"";"300";"[^"]+";"1250,50";"375150,00";/);
+    assert.match(rows[2], /"Да";"'\+ аналог другой марки"/, 'a cell that could start a formula is neutralised');
+    assert.match(rows[1], /"15000,50"/, 'delivery with a decimal comma');
+    assert.ok(!csv.includes('Кабель поставщик') && !csv.includes('+77010000000') && !csv.includes('contact-'), 'no supplier name or contact');
+    await waitFor("(document.getElementById('status')?.textContent ?? '').includes('Файл сравнения сохранён')", 'the file is announced');
+  });
+
+  const pages = [
+    [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
+    [null, '#/public', { theme: 'dark' }], [null, '#/login', { lang: 'kk' }],
+    [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
+    [buyer, `#/requests/${request.id}`, { theme: 'dark' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
+    [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
+    [supplier, '#/feed', {}], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { theme: 'dark' }],
+    [moderator, '#/moderation', {}], [moderator, '#/moderation/companies', {}], [moderator, '#/moderation/reports', {}],
+    [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}],
+  ];
+  const runAxe = async (where) => {
+    const result = await evaluate(`(async () => {
+      if (!window.axe) { ${axeSource}; }
+      const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ': ' + n.failureSummary.split('\\n').slice(0, 2).join(' ')) }));
+    })()`);
+    return result.map((v) => `${where}: ${v.id} (${v.impact}) ${v.nodes.join(' | ')}`);
+  };
+
+  await check(`accessibility: axe finds no WCAG 2.1 A/AA violation on ${pages.length} page views and the open menus`, async () => {
+    const problems = [];
+    let signedAs;
+    for (const [who, hash, options] of pages) {
+      if (who !== signedAs) { await signIn(who); signedAs = who; }
+      await open(hash, options);
+      problems.push(...await runAxe(`${hash} ${JSON.stringify(options)}`));
+    }
+    // The open account menu and the open catalog.
+    await signIn(buyer);
+    await open('#/requests');
+    await evaluate("document.getElementById('acc-toggle').click(); true");
+    await waitFor("!document.getElementById('acc-panel').hidden", 'account menu');
+    problems.push(...await runAxe('account menu'));
+    await evaluate("document.getElementById('acc-toggle').click(); document.getElementById('catalog-toggle').click(); true");
+    await waitFor("document.querySelectorAll('#catalog .catalog-group').length > 3", 'catalog for axe');
+    problems.push(...await runAxe('catalog'));
+    assert.deepEqual(problems, [], problems.join('\n'));
+  });
+} finally {
+  await chrome?.close();
+  api.kill();
+  await owner.end().catch(() => {});
+}
+console.log(`rfq-web in a browser: ${passed} checks passed`);

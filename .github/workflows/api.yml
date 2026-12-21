@@ -122,6 +122,10 @@ jobs:
         env:
           SMPL_RFQ_WEB_TEST_PORT: '3019'
         run: npm run test:rfq-web
+      - name: Check the interface in headless Chrome, the catalog, one sending per form, the comparison file and axe WCAG 2.1 AA (synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_BROWSER_TEST_PORT: '3024'
+        run: npm run test:rfq-web-browser
       - name: Check the public request feed D2, a minimal projection after moderation (synthetic data; the test starts its own API)
         env:
           SMPL_PUBLIC_FEED_TEST_PORT: '3020'
