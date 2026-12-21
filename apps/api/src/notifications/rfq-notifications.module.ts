@@ -18,7 +18,8 @@ import { Database, DatabaseModule } from '../database';
 // No buyer name, contact, price or supplier name is ever put into an email: only the request number, its title and a link.
 
 type Locale = 'ru' | 'kk' | 'en';
-type Kind = 'request_matched' | 'request_invited' | 'offer_received' | 'supplier_selected' | 'lines_allocated';
+type Kind = 'request_matched' | 'request_invited' | 'offer_received' | 'supplier_selected' | 'lines_allocated'
+  | 'request_rejected' | 'report_resolved' | 'request_revised';
 interface Claimed {
   id: string; kind: Kind; email: string; locale: Locale; requestId: string; publicNo: string; title: string; offersDueAt: string;
 }
@@ -29,6 +30,9 @@ const subjects: Record<Kind, Record<Locale, string>> = {
   offer_received: { ru: 'Новое предложение по вашей заявке', kk: 'Өтініміңізге жаңа ұсыныс', en: 'A new offer on your request' },
   supplier_selected: { ru: 'Ваше предложение выбрали', kk: 'Ұсынысыңыз таңдалды', en: 'Your offer was selected' },
   lines_allocated: { ru: 'Вам передали позиции заявки', kk: 'Сізге өтінім позициялары берілді', en: 'Request lines were allocated to you' },
+  request_rejected: { ru: 'Заявку вернули на доработку', kk: 'Өтінім пысықтауға қайтарылды', en: 'Your request was returned for changes' },
+  report_resolved: { ru: 'По вашей жалобе принято решение', kk: 'Шағымыңыз бойынша шешім қабылданды', en: 'A decision was made on your report' },
+  request_revised: { ru: 'Покупатель изменил заявку', kk: 'Сатып алушы өтінімді өзгертті', en: 'The buyer changed a request' },
 };
 const bodies: Record<Kind, Record<Locale, string>> = {
   request_matched: {
@@ -56,6 +60,21 @@ const bodies: Record<Kind, Record<Locale, string>> = {
     kk: 'Сатып алушы сізге өтінім позицияларының бір бөлігін берді. Толығы және байланыс - кабинетте.',
     en: 'The buyer allocated some request lines to you. Details and the buyer contacts are in your account.',
   },
+  request_rejected: {
+    ru: 'Модератор вернул заявку в черновик. Причина и кнопка для исправления - в кабинете.',
+    kk: 'Модератор өтінімді жобаға қайтарды. Себебі мен түзету батырмасы - кабинетте.',
+    en: 'A moderator returned the request to the draft. The reason and the way to fix it are in your account.',
+  },
+  report_resolved: {
+    ru: 'Модератор рассмотрел вашу жалобу по этой заявке. Решение - в списке жалоб компании.',
+    kk: 'Модератор осы өтінім бойынша шағымыңызды қарады. Шешім - компанияның шағымдар тізімінде.',
+    en: 'A moderator reviewed your report on this request. The decision is in your company report list.',
+  },
+  request_revised: {
+    ru: 'Покупатель изменил заявку, на которую вы ответили. Проверьте, подходит ли ваше предложение. Предложения принимаются до {due}.',
+    kk: 'Сатып алушы сіз жауап берген өтінімді өзгертті. Ұсынысыңыз сәйкес келетінін тексеріңіз. Ұсыныстар {due} дейін қабылданады.',
+    en: 'The buyer changed a request you answered. Check that your offer still fits. Offers are accepted until {due}.',
+  },
 };
 const footer: Record<Locale, string> = {
   ru: 'Это письмо от Offerme. Настроить уведомления: {settings}',
@@ -80,7 +99,8 @@ export function dueText(iso: string, locale: Locale): string {
 
 /** The link in an email: the request page for the side that receives it. */
 export function noticeLink(appUrl: string, kind: Kind, requestId: string): string {
-  const path = kind === 'offer_received' ? `/requests/${requestId}` : `/feed/${requestId}`;
+  const path = kind === 'offer_received' || kind === 'request_rejected' ? `/requests/${requestId}`
+    : kind === 'report_resolved' ? '/reports' : `/feed/${requestId}`;
   return `${appUrl}#${path}`;
 }
 

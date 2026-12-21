@@ -216,6 +216,40 @@ try {
     assert.deepEqual(await kinds(supplierA, split.id), ['lines_allocated', 'request_matched']);
   });
 
+  // 062: a rejection, a new revision and a report decision.
+  const newBuyer = await user('new-buyer');
+  const newBuyerCompany = await company(newBuyer, 'Новый покупатель');
+  const newRequests = `/v1/companies/${newBuyerCompany}/requests`;
+  const returned = (await call(newBuyer, 'POST', newRequests, form({ title: `Возврат на доработку ${runId}` }))).body;
+  const revisedRequest = (await call(buyer, 'POST', requests, form({ title: `Заявка с правкой ${runId}` }))).body;
+  await check('a rejection reaches the buyer, a revision the suppliers with an active offer, a report decision the reporter', async () => {
+    assert.equal((await call(newBuyer, 'POST', `${newRequests}/${returned.id}/publish`)).body.status, 'pending_moderation');
+    const rejected = await call(op, 'POST', `/v1/moderation/requests/${returned.id}/decision`, { decision: 'reject', reason: 'Уточните марку кабеля' });
+    assert.equal(rejected.body.status, 'draft', JSON.stringify(rejected.body));
+    assert.deepEqual(await kinds(newBuyer, returned.id), ['request_rejected']);
+    assert.deepEqual(await kinds(supplierA, returned.id), [], 'suppliers never hear of a rejection');
+
+    assert.equal((await call(buyer, 'POST', `${requests}/${revisedRequest.id}/publish`)).body.status, 'open');
+    assert.equal((await call(supplierA, 'PUT', `/v1/companies/${companyA}/feed/${revisedRequest.id}/offer`, offerForm(1000))).status, 200);
+    const revised = await call(buyer, 'POST', `${requests}/${revisedRequest.id}/revisions`, form({ title: `Заявка с правкой, срок сдвинут ${runId}` }));
+    assert.equal(revised.body.status, 'open', JSON.stringify(revised.body));
+    assert.deepEqual(await kinds(supplierA, revisedRequest.id), ['request_matched', 'request_revised']);
+    assert.deepEqual(await kinds(colleagueA, revisedRequest.id), ['request_matched', 'request_revised']);
+    assert.deepEqual(await kinds(supplierFar, revisedRequest.id), ['request_matched'], 'no offer, no revision notice');
+    assert.deepEqual(await kinds(buyer, revisedRequest.id), ['offer_received']);
+
+    const filed = await call(supplierA, 'POST', `/v1/companies/${companyA}/reports`,
+      { requestId: revisedRequest.id, category: 'spam', details: 'Синтетическая жалоба для проверки' });
+    assert.equal(filed.status, 201, JSON.stringify(filed.body));
+    assert.deepEqual(await kinds(supplierA, revisedRequest.id), ['request_matched', 'request_revised'], 'nothing before the decision');
+    const decided = await call(op, 'POST', `/v1/moderation/reports/${filed.body.id}/decision`, { decision: 'dismiss', reason: 'Нарушения не нашли' });
+    assert.ok(decided.status < 300, JSON.stringify(decided.body));
+    assert.deepEqual(await kinds(supplierA, revisedRequest.id), ['report_resolved', 'request_matched', 'request_revised']);
+    assert.deepEqual(await kinds(buyer, revisedRequest.id), ['offer_received'], 'the reported side is not told');
+    // Their emails wait for the worker part below.
+    await asOwner("UPDATE rfq_notifications SET email_due_at = now() + interval '30 days' WHERE request_id = ANY($1)", [[returned.id, revisedRequest.id]]);
+  });
+
   await check('a person reads and marks only their own notifications', async () => {
     const mine = (await notices(supplierA)).items.find((n) => n.requestId === draft.id && n.kind === 'supplier_selected');
     assert.equal((await call(supplierB, 'POST', `/v1/rfq/notifications/${mine.id}/read`)).status, 404);
@@ -297,7 +331,7 @@ try {
   });
 
   await stopApi(api);
-  await asOwner("UPDATE rfq_notifications SET email_due_at = now() WHERE request_id = ANY($1) AND email_state = 'pending'", [[draft.id, split.id]]);
+  await asOwner("UPDATE rfq_notifications SET email_due_at = now() WHERE request_id = ANY($1) AND email_state = 'pending'", [[draft.id, split.id, returned.id, revisedRequest.id]]);
   api = await startApi({ AUTH_MAIL_DIRECTORY: mailDirectory, NOTIFY_INTERVAL_MS: '500' });
 
   await check('the worker emails every due notification once, in the chosen language, with no buyer, contact or price', async () => {
@@ -305,7 +339,7 @@ try {
     let states;
     do {
       await delay(500);
-      states = [...await rows(draft.id), ...await rows(split.id)];
+      states = [...await rows(draft.id), ...await rows(split.id), ...await rows(returned.id), ...await rows(revisedRequest.id)];
     } while (states.some((n) => ['pending', 'sending'].includes(n.email_state)) && Date.now() < deadline);
     const byState = (state) => states.filter((n) => n.email_state === state);
     assert.deepEqual(byState('pending').concat(byState('sending')), [], 'everything due was handled');
@@ -323,7 +357,7 @@ try {
     const mails = await Promise.all((await readdir(folder)).map(async (name) => JSON.parse(await readFile(join(folder, name), 'utf8'))));
     const ours = mails.filter((m) => m.to.includes(runId));
     // One email per notification of this run sent by the worker (the one finished by hand above wrote no file).
-    const people = [buyer, buyerColleague, supplierA, colleagueA, supplierB, supplierFar, dual].map((who) => who.id);
+    const people = [buyer, buyerColleague, supplierA, colleagueA, supplierB, supplierFar, dual, newBuyer].map((who) => who.id);
     assert.equal(ours.length, byState('sent').filter((n) => people.includes(n.recipient_id)).length - 1, 'one email per sent notification');
     assert.equal(new Set(ours.map((m) => m.messageId)).size, ours.length);
     const selectedMail = ours.find((m) => m.to === supplierA.email && m.subject.startsWith('Ұсынысыңыз таңдалды'));
@@ -331,6 +365,10 @@ try {
     assert.match(selectedMail.subject, new RegExp(draft.publicNo));
     assert.match(selectedMail.text, new RegExp(`${origin}/app/#/feed/${draft.id}`));
     assert.match(selectedMail.text, /#\/notifications/);
+    const rejectedMail = ours.find((m) => m.to === newBuyer.email && m.subject === `Заявку вернули на доработку: ${returned.publicNo}`);
+    assert.match(rejectedMail.text, new RegExp(`/app/#/requests/${returned.id}`));
+    assert.ok(ours.some((m) => m.to === supplierA.email && m.subject.startsWith('Сатып алушы өтінімді өзгертті')), 'revision, in Kazakh');
+    assert.ok(ours.some((m) => m.to === supplierA.email && m.subject.startsWith('Шағымыңыз бойынша шешім') && m.text.includes('/app/#/reports')));
     const offerMail = ours.find((m) => m.to === buyer.email && m.subject === `Новое предложение по вашей заявке: ${draft.publicNo}`);
     assert.match(offerMail.text, new RegExp(`/app/#/requests/${draft.id}`));
     for (const mail of ours) {

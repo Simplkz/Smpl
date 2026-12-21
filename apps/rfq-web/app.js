@@ -1516,9 +1516,11 @@ async function myOffersPage() {
 const noticeKinds = {
   request_matched: 'nk_matched', request_invited: 'nk_invited', offer_received: 'nk_offer',
   supplier_selected: 'nk_selected', lines_allocated: 'nk_allocated',
+  request_rejected: 'nk_rejected', report_resolved: 'nk_report', request_revised: 'nk_revised',
 };
 function noticeTarget(n) {
-  return n.kind === 'offer_received' ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
+  if (n.kind === 'report_resolved') return '#/reports';
+  return ['offer_received', 'request_rejected'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
   const data = await api('GET', '/v1/rfq/notifications');
