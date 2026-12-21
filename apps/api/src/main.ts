@@ -6,7 +6,7 @@ import { RfqNotificationsModule } from './notifications/rfq-notifications.module
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ConsoleLogger, Controller, Get, Header, Logger, Module, ServiceUnavailableException,
+  ConsoleLogger, Controller, Get, Header, Logger, Module, Res, ServiceUnavailableException,
 } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -66,6 +66,9 @@ const localization = readFileSync(join(__dirname, '../../web/localization.js'), 
 const cabinetScripts = [...cabinet.matchAll(/<script>([\s\S]*?)<\/script>/g)]
   .map(([, script]) => "'sha256-" + createHash('sha256').update(script.replace(/\r\n/g, '\n')).digest('base64') + "'");
 
+/** The little of an Express response that the root page needs (no @types/express in this package). */
+interface Response { setHeader(name: string, value: string): void; redirect(status: number, url: string): void; send(body: string): void }
+
 @Controller()
 class CabinetController {
   @Get('assets/localization.js')
@@ -76,15 +79,22 @@ class CabinetController {
     return localization;
   }
 
+  // The old Smpl cabinet (catalog, cart, orders, subscriptions) is closed (C8). Everyone goes to the Offerme interface;
+  // the fragment of an email link (#token=..., #reset=...) survives the redirect. The old page stays only for the
+  // legacy regression tests (SMPL_LEGACY_PAID_ROUTES=on, refused in production); its code is kept, not deleted.
   @Get()
-  @Header('Content-Type', 'text/html; charset=utf-8')
-  @Header('Cache-Control', 'no-store')
-  @Header('Referrer-Policy', 'no-referrer')
-  @Header('X-Content-Type-Options', 'nosniff')
-  @Header('Content-Security-Policy', "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self' " +
-    cabinetScripts.join(' ') + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-  read() {
-    return cabinet;
+  read(@Res() response: Response) {
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!legacyPaidRoutesEnabled()) {
+      response.redirect(302, '/app/');
+      return;
+    }
+    response.setHeader('Content-Type', 'text/html; charset=utf-8');
+    response.setHeader('Content-Security-Policy', "default-src 'none'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; script-src 'self' " +
+      cabinetScripts.join(' ') + "; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    response.send(cabinet);
   }
 }
 
