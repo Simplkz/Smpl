@@ -623,6 +623,7 @@ const routes = [
   [/^\/feed\/([0-9a-f-]{36})$/, (m) => feedItemPage(m[1])],
   [/^\/offers$/, () => myOffersPage()],
   [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
+  [/^\/moderation\/companies$/, () => companyQueuePage(), { anyUser: true }],
   [/^\/moderation\/reports$/, () => reportQueuePage(), { anyUser: true }],
   [/^\/moderation\/metrics$/, () => metricsPage(), { anyUser: true }],
   [/^\/reports$/, () => companyReportsPage()],
@@ -792,9 +793,10 @@ async function companyPage() {
   const ref = await loadReference();
   const c = company();
   const owner = c.role === 'owner';
-  const [contactResult, profileResult] = await Promise.all([
+  const [contactResult, profileResult, verification] = await Promise.all([
     api('GET', `${base()}/contact`),
     c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
+    api('GET', `${base()}/verification`).catch(() => null),
   ]);
   const contact = contactResult?.contact ?? null;
   const profile = profileResult?.profile ?? profileResult ?? null;
@@ -857,10 +859,27 @@ async function companyPage() {
         h('dt', null, t('city')), h('dd', null, cityName(c.cityCode)),
         h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
     ),
+    verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), h('div', { class: 'panel' }, contactForm),
-    profileForm ? [h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
+    profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
     h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
     h('p', null, h('a', { href: '#/transfer' }, t('transferTitle'))));
+}
+
+// Company check by a moderator (the same API as the old cabinet): a checked buyer's requests open without moderation.
+function verificationPanel(v, owner) {
+  const canSubmit = owner && ['draft', 'rejected'].includes(v.status);
+  const submit = canSubmit ? button(t('verifySubmit'), { class: 'btn', onclick: (event) => act(event.target, async () => {
+    await api('POST', `${base()}/verification`);
+    setFlash(t('verifySent'));
+  }) }) : null;
+  return h('section', { class: 'panel', 'aria-labelledby': 'verify-h' },
+    h('h2', { id: 'verify-h' }, t('verifyTitle')),
+    h('p', null, h('span', { class: `badge ${v.status === 'approved' ? 'badge-ok' : v.status === 'rejected' ? 'badge-warn' : 'badge-brand'}` }, t(`vs_${v.status}`)),
+      v.decidedAt ? ` ${dateTimeText(v.decidedAt)}` : v.submittedAt ? ` ${dateTimeText(v.submittedAt)}` : null),
+    v.status === 'rejected' && v.reason ? h('p', null, `${t('verifyReason')}: ${v.reason}`) : null,
+    h('p', { class: 'hint' }, t(v.status === 'approved' ? 'verifyApprovedLead' : 'verifyLead')),
+    submit ? h('div', { class: 'actions' }, submit) : !owner && ['draft', 'rejected'].includes(v.status) ? h('p', { class: 'hint' }, t('ownerOnly')) : null);
 }
 
 // ---------- Buyer: requests ----------
@@ -1764,7 +1783,7 @@ async function companyReportsPage() {
 // Moderator pages need a session with a confirmed second factor; without it the API answers 403.
 function modTabs(current) {
   return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
-    [['requests', '#/moderation', 'modTabRequests'], ['reports', '#/moderation/reports', 'modTabReports'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
+    [['requests', '#/moderation', 'modTabRequests'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
       .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
 }
 async function moderatorOnly(load, title) {
@@ -1778,7 +1797,44 @@ async function moderatorOnly(load, title) {
     throw error;
   }
 }
-async function reportQueuePage() {
+// Company checks: a moderator approves a company (its requests then open without moderation) or returns it with a reason.
+async function companyQueuePage() {
+  const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
+  const state_ = ['pending', 'approved', 'rejected'].includes(status) ? status : 'pending';
+  const data = await moderatorOnly(() => api('GET', `/v1/moderation/company-verifications?status=${state_}`), t('modCompaniesTitle'));
+  if (!data) return;
+  const root = page(t('modCompaniesTitle'), modTabs('companies'),
+    h('p', { class: 'actions' }, ['pending', 'approved', 'rejected'].map((s) =>
+      h('a', { class: 'btn btn-quiet', href: `#/moderation/companies?status=${s}`, 'aria-current': s === state_ ? 'true' : null }, t(`vs_${s}`)))));
+  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modCompaniesEmpty')));
+  for (const c of data.items) {
+    const card = h('article', { class: 'panel', 'aria-labelledby': `vc-${c.companyId}` },
+      h('h2', { id: `vc-${c.companyId}` }, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
+      h('dl', { class: 'facts' },
+        c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
+        h('dt', null, t('verifySubmittedAt')), h('dd', null, c.submittedAt ? dateTimeText(c.submittedAt) : '-'),
+        c.decidedAt ? [h('dt', null, t('reportDecision')), h('dd', null, `${t(`vs_${c.status}`)}, ${dateTimeText(c.decidedAt)}${c.reason ? `: ${c.reason}` : ''}`)] : null));
+    if (c.status === 'pending') {
+      const reject = h('form', { novalidate: true },
+        field(t('verifyRejectReason'), h('textarea', { name: 'verifyReason', maxlength: 1000, required: true }), { hint: t('verifyRejectHint') }),
+        h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-danger' }, t('reject'))));
+      reject.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if ([...reject.verifyReason.value.trim()].length < 3) return showErrors(reject, [{ name: 'verifyReason', message: t('verifyRejectHint') }]);
+        submitting(reject, async () => {
+          await api('PATCH', `/v1/moderation/company-verifications/${c.companyId}`, { decision: 'rejected', reason: reject.verifyReason.value.trim() });
+          setFlash(t('verifyRejected'));
+          route();
+        });
+      });
+      card.append(h('div', { class: 'actions' }, button(t('approve'), { onclick: (event) => act(event.target, async () => {
+        await api('PATCH', `/v1/moderation/company-verifications/${c.companyId}`, { decision: 'approved' });
+        setFlash(t('verifyApproved'));
+      }) })), h('details', null, h('summary', { class: 'btn btn-quiet' }, t('reject')), reject));
+    }
+    root.append(card);
+  }
+}async function reportQueuePage() {
   const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
   const state_ = ['open', 'resolved', 'dismissed'].includes(status) ? status : 'open';
   const data = await moderatorOnly(() => api('GET', `/v1/moderation/reports?status=${state_}`), t('modReportsTitle'));

@@ -100,6 +100,17 @@ try {
       assert.equal((await fetch(origin + path)).status, 404, path);
     }
   });
+
+  await check('the old Smpl cabinet is closed: the root leads to the Offerme interface', async () => {
+    for (const path of ['/', '/?lang=kk']) {
+      const response = await fetch(origin + path, { redirect: 'manual' });
+      assert.equal(response.status, 302, path);
+      assert.equal(response.headers.get('location'), '/app/', path);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.doesNotMatch(await response.text(), /Кабинет компании|Корзина|Мои заказы/);
+    }
+    for (const path of ['/catalog', '/cart', '/orders']) assert.equal((await fetch(origin + path, { redirect: 'manual' })).status, 404, path);
+  });
 } finally {
   api.kill();
 }

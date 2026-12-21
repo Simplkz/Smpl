@@ -77,7 +77,7 @@ class AuditController {
       const message = session ? 'Журнал доступен только аудитору после подтверждения второго фактора в кабинете.'
         : 'Войдите в кабинет, чтобы открыть журнал аудита.';
       return renderPublicPage('Журнал аудита',
-        `<div class="empty-state"><p>${message}</p><a href="/">Перейти в кабинет</a></div>`);
+        `<div class="empty-state"><p>${message}</p><a href="/app/#/moderation">Перейти в Offerme</a></div>`);
     }
     return renderPublicPage('Журнал аудита', `
       <section id="audit-feed" aria-label="Журнал аудита">
