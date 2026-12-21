@@ -131,6 +131,7 @@ services:
     volumes:
       - ../pilot/backup.sh:/pilot/backup.sh:ro
       - ./restore-check.sh:/offerme/restore-check.sh:ro
+      - ./restore.sh:/offerme/restore.sh:ro
       - backups:/backups
     depends_on:
       migrate:
