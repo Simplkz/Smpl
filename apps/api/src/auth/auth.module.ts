@@ -10,11 +10,12 @@ import { ModeratorMfa } from './moderator-mfa';
 import { ModeratorAudit } from './moderator-audit';
 import { PasskeyController } from './passkey.controller';
 import { PasskeyService } from './passkey.service';
+import { AccountController, AccountService } from './account';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [AuthController, PasskeyController],
-  providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail, ModeratorMfa, ModeratorAudit, PasskeyService],
+  controllers: [AuthController, PasskeyController, AccountController],
+  providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail, ModeratorMfa, ModeratorAudit, PasskeyService, AccountService],
   exports: [AuthGuard, AuthRateLimit, AuthService, ModeratorMfa, ModeratorAudit],
 })
 export class AuthModule {}

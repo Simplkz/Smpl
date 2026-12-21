@@ -9,6 +9,8 @@ export interface AuthSession {
   token: string;
   /** The public id of the session (the token hash stays secret). */
   sessionId: string;
+  /** When this session was signed in (kept when a moderator session is rotated). */
+  signedInAt: Date;
 }
 
 export interface AuthRequest {

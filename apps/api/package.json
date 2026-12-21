@@ -30,6 +30,7 @@
     "test:security": "node test/security.mjs",
     "test:passkeys": "node test/passkeys.mjs",
     "test:roles": "node test/roles.mjs",
+    "test:account": "node test/account.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",
     "test:free-access": "node test/free-access.mjs",
     "moderator": "node dist/moderator.js",

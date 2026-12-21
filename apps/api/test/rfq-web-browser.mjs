@@ -377,8 +377,9 @@ try {
       await open('#/security');
       await evaluate(`(() => { const form = [...document.querySelectorAll('#main form')].find((f) => f.passkeyName);
         form.passkeyName.value = 'Тестовый ключ'; form.requestSubmit(); return true; })()`);
-      await waitFor("document.querySelector('#main .notice') || document.querySelector('#main .error-summary')", 'the passkey answer');
-      assert.match(await evaluate("(document.querySelector('#main .notice') ?? document.querySelector('#main .error-summary')).textContent"), /Ключ добавлен/);
+      // The status message, not the account deletion notice further down the same page.
+      await waitFor("document.querySelector('#main .notice[role=status]') || document.querySelector('#main .error-summary')", 'the passkey answer');
+      assert.match(await evaluate("(document.querySelector('#main .notice[role=status]') ??document.querySelector('#main .error-summary')).textContent"), /Ключ добавлен/);
       assert.ok(await evaluate("[...document.querySelectorAll('#main .card h3')].some((h) => h.textContent === 'Тестовый ключ')"));
       const { credentials } = await send('WebAuthn.getCredentials', { authenticatorId });
       assert.equal(credentials.length, 1);

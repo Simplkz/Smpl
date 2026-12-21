@@ -4,6 +4,7 @@ import { readSessionCookie, sessionCookie } from './auth-tokens';
 import { AuthRateLimit } from './auth-rate-limit';
 import type { AuthenticatedRequest, AuthRequest } from './auth.types';
 import { deviceLabel } from './device';
+import { requireRecentSignIn } from './recent-sign-in';
 import { PasskeyService, passkeyCookie, readPasskeyCookie } from './passkey.service';
 
 interface CookieResponse {
@@ -22,6 +23,7 @@ export class PasskeyController {
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   async registrationOptions(@Req() request: AuthenticatedRequest) {
+    requireRecentSignIn(request.auth);
     await this.limits.check('passkey', ip(request), 120, request.auth.email, 40);
     return this.passkeys.registrationOptions(request.auth);
   }
@@ -30,6 +32,7 @@ export class PasskeyController {
   @UseGuards(AuthGuard)
   @Header('Cache-Control', 'no-store')
   async register(@Body() body: unknown, @Req() request: AuthenticatedRequest) {
+    requireRecentSignIn(request.auth);
     await this.limits.check('passkey', ip(request), 120, request.auth.email, 40);
     return this.passkeys.register(request.auth, body, device(request));
   }
@@ -46,6 +49,7 @@ export class PasskeyController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @Header('Cache-Control', 'no-store')
   async remove(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    requireRecentSignIn(request.auth);
     await this.limits.check('security', ip(request), 60, request.auth.email, 30);
     await this.passkeys.remove(request.auth, id, device(request));
   }
