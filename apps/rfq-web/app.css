@@ -262,3 +262,6 @@ td details form { margin-top: 8px; min-width: 200px; }
 details.report { margin-top: 12px; }
 details.report > summary, article details > summary { cursor: pointer; color: var(--brand); margin: 8px 0; }
 form.decision { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* Moderator second factor */
+.factor-key { font-size: 1.05rem; letter-spacing: .04em; word-break: break-all; }
+.factor-codes code { font-size: .95rem; }
