@@ -46,7 +46,8 @@ function chromePath() {
 async function launchChrome() {
   const profile = await mkdtemp(join(tmpdir(), 'offerme-chrome-'));
   const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
-    '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--window-size=1280,900',
+    // The same browser language on every machine, so the chosen language of the page always comes from the test.
+    '--lang=en-US', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--window-size=1280,900',
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
   const portFile = join(profile, 'DevToolsActivePort');
   const deadline = Date.now() + 20000;
@@ -194,7 +195,11 @@ try {
     await send('Page.navigate', { url: `${origin}/app/` });
     await waitFor("document.readyState === 'complete'", 'load');
     await evaluate(`localStorage.setItem('offerme-lang', ${JSON.stringify(lang)}); localStorage.setItem('offerme-theme', ${JSON.stringify(theme)}); true`);
+    // A hash alone would stay in the same document, which keeps the language it picked at load: load the page anew.
+    await send('Page.navigate', { url: 'about:blank' });
+    await waitFor("location.href === 'about:blank'", 'blank page');
     await send('Page.navigate', { url: `${origin}/app/${hash}` });
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, `language ${lang}`);
     await waitFor("document.readyState === 'complete' && document.querySelector('#main h1') && !document.querySelector('[aria-busy=\"true\"]')", `page ${hash}`);
     await delay(300);
   };
