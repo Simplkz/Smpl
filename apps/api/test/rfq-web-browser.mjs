@@ -399,6 +399,21 @@ try {
     }
   });
 
+  await check('the team page (M4): members with roles, an invitation link, the BIN form for the owner', async () => {
+    await signIn(buyer);
+    await open('#/team');
+    const view = await evaluate(`(() => ({
+      title: document.querySelector('h1').textContent,
+      owner: [...document.querySelectorAll('tbody td')].some((td) => td.textContent === 'Владелец'),
+      bin: Boolean(document.querySelector('input[name="bin"]')),
+      invite: Boolean(document.querySelector('input[name="inviteEmail"]')),
+    }))()`);
+    assert.deepEqual(view, { title: 'Команда компании', owner: true, bin: true, invite: true });
+    await evaluate(`(() => { const f = document.querySelector('input[name="inviteEmail"]').form;
+      f.inviteEmail.value = 'colleague-browser@example.test'; f.requestSubmit(); return true; })()`);
+    await waitFor("document.getElementById('invite-link')?.value.includes('#/invite/')", 'invitation link');
+  });
+
   const pages = [
     [buyer, '#/security', {}], [buyer, '#/security', { lang: 'kk' }],
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
@@ -409,6 +424,8 @@ try {
     [supplier, '#/feed', {}], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { lang: 'kk' }],
     [moderator, '#/moderation', {}], [moderator, '#/moderation/companies', {}], [moderator, '#/moderation/reports', {}],
     [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}],
+    [buyer, '#/team', {}], [buyer, '#/team', { lang: 'kk' }], [supplier, '#/team', { lang: 'en' }],
+    [null, `#/invite/${'A'.repeat(43)}`, {}], [moderator, '#/moderation/risk', {}], [moderator, '#/moderation/appeals', {}],
   ];
   const runAxe = async (where) => {
     const result = await evaluate(`(async () => {

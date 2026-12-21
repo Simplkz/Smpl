@@ -142,6 +142,10 @@ jobs:
         env:
           SMPL_PASSKEYS_TEST_PORT: '3025'
         run: npm run test:passkeys
+      - name: Roles M4-M6, invitations, BIN, the role check on RFQ actions, risk signals and appeals (synthetic data; the test starts its own API)
+        env:
+          SMPL_ROLES_TEST_PORT: '3026'
+        run: npm run test:roles
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
           SMPL_RFQ_LOAD_TEST_PORT: '3022'

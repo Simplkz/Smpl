@@ -27,8 +27,10 @@ import { Database, DatabaseModule } from '../database';
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
+// M5: what a role may do in a company (rfq_role_allows, migration 064).
+export type Permission = 'read' | 'act' | 'buy' | 'sell' | 'members';
 
-function databaseError(error: unknown): never {
+export function databaseError(error: unknown): never {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
   const detail = typeof error === 'object' && error !== null && 'detail' in error ? error.detail : undefined;
@@ -37,7 +39,8 @@ function databaseError(error: unknown): never {
   }
   if (code === 'SM141') throw new ConflictException(message);
   if (code === 'SM142') {
-    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found'].includes(message) ? message : 'Request not found');
+    throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found',
+      'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found'].includes(message) ? message : 'Request not found');
   }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
@@ -71,8 +74,7 @@ export class PurchaseRequestsService {
     if (status !== undefined && !(statuses as readonly string[]).includes(status)) {
       throw new BadRequestException({ message: 'Invalid field', field: 'status', statusCode: 400 });
     }
-    return this.buyer(userId, companyId, async (client) => {
-      await this.member(client, companyId);
+    return this.buyer(userId, companyId, 'read', async (client) => {
       await client.query('SELECT public.rfq_expire_requests()');
       const { rows } = await client.query(
         `SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
@@ -89,15 +91,14 @@ export class PurchaseRequestsService {
   }
 
   get(userId: string, companyId: string, id: string) {
-    return this.buyer(userId, companyId, async (client) => {
-      await this.member(client, companyId);
+    return this.buyer(userId, companyId, 'read', async (client) => {
       await client.query('SELECT public.rfq_expire_requests()');
       return this.read(client, companyId, id);
     });
   }
 
   save(userId: string, companyId: string, id: string | null, form: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'buy', async (client) => {
       const { rows: [{ request }] } = await client.query<{ request: string }>(
         'SELECT public.rfq_save_request($1, $2::jsonb) AS request', [id, form]);
       await this.visibility(client, request, form);
@@ -106,7 +107,7 @@ export class PurchaseRequestsService {
   }
 
   act(userId: string, companyId: string, id: string, action: 'publish' | 'cancel' | 'close' | 'revise', argument?: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'buy', async (client) => {
       await client.query('SELECT public.rfq_expire_requests()');
       if (action === 'publish') await client.query('SELECT public.rfq_publish_request($1)', [id]);
       if (action === 'cancel') await client.query('SELECT public.rfq_cancel_request($1)', [id]);
@@ -159,7 +160,7 @@ export class PurchaseRequestsService {
     if (value !== 'matching' && value !== 'invited') {
       throw new BadRequestException({ message: 'Invalid field', field: 'scope', statusCode: 400 });
     }
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_supplier_feed($1) AS items', [value]);
       return { items };
     });
@@ -175,7 +176,7 @@ export class PurchaseRequestsService {
       if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
       form = JSON.stringify(input);
     }
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, action === 'get' ? 'read' : 'sell', async (client) => {
       const sql = action === 'submit' ? 'SELECT public.rfq_submit_offer($1, $2::jsonb) AS offer'
         : action === 'withdraw' ? 'SELECT public.rfq_withdraw_offer($1) AS offer' : 'SELECT public.rfq_supplier_offer($1) AS offer';
       const { rows: [{ offer }] } = await client.query(sql, action === 'submit' ? [request, form] : [request]);
@@ -184,7 +185,7 @@ export class PurchaseRequestsService {
   }
 
   supplierOffers(userId: string, companyId: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_supplier_offers() AS items');
       return { items };
     });
@@ -199,7 +200,7 @@ export class PurchaseRequestsService {
       if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
       form = JSON.stringify(input);
     }
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ contact }] } = form === undefined
         ? await client.query('SELECT public.rfq_company_contact() AS contact')
         : await client.query('SELECT public.rfq_save_company_contact($1::jsonb) AS contact', [form]);
@@ -211,7 +212,8 @@ export class PurchaseRequestsService {
   // 'select' takes the offer id and the buyer's consent; 'outcome' takes the voluntary purchase outcome.
   selection(userId: string, companyId: string, request: string, side: 'buyer' | 'select' | 'supplier' | 'outcome',
     argument?: string, consent?: boolean) {
-    return this.buyer(userId, companyId, async (client) => {
+    const permission = side === 'select' || side === 'outcome' ? 'buy' : 'read';
+    return this.buyer(userId, companyId, permission, async (client) => {
       const sql = side === 'select' ? 'SELECT public.rfq_select_offer($1, $2, $3) AS selection'
         : side === 'outcome' ? 'SELECT public.rfq_mark_purchase_outcome($1, $2) AS selection'
         : side === 'buyer' ? 'SELECT public.rfq_buyer_selection($1) AS selection' : 'SELECT public.rfq_supplier_selection($1) AS selection';
@@ -224,7 +226,7 @@ export class PurchaseRequestsService {
   // C9: the buyer's split by lines. 'allocate' takes the form and the Idempotency-Key, 'cancel' the allocation and a reason.
   allocations(userId: string, companyId: string, request: string, action: 'read' | 'allocate' | 'cancel',
     argument?: string, extra?: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, action === 'read' ? 'read' : 'buy', async (client) => {
       if (action === 'allocate') {
         const { rows: [{ allocation }] } = await client.query(
           'SELECT public.rfq_allocate($1, $2::jsonb, $3) AS allocation', [request, argument, extra ?? null]);
@@ -242,7 +244,7 @@ export class PurchaseRequestsService {
 
   // C10: preview a pilot transfer (any signed-in user with the token) and confirm it for a company (its owner).
   pilotTransfer(userId: string, companyId: string, token: string, form?: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, form === undefined ? null : 'read', async (client) => {
       if (form === undefined) {
         const { rows: [{ preview }] } = await client.query('SELECT public.pilot_transfer_preview($1) AS preview', [token]);
         return preview;
@@ -261,7 +263,7 @@ export class PurchaseRequestsService {
       if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
       form = JSON.stringify(input);
     }
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, form === undefined ? 'read' : 'act', async (client) => {
       if (form === undefined) {
         const { rows: [{ items }] } = await client.query('SELECT public.rfq_company_reports() AS items');
         return { items };
@@ -329,23 +331,77 @@ export class PurchaseRequestsService {
   }
 
   comparison(userId: string, companyId: string, request: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ comparison }] } = await client.query('SELECT public.rfq_buyer_comparison($1) AS comparison', [request]);
       return comparison;
     });
   }
 
   buyerOffers(userId: string, companyId: string, request: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_buyer_offers($1) AS items', [request]);
       return { items };
     });
   }
 
   feedItem(userId: string, companyId: string, id: string) {
-    return this.buyer(userId, companyId, async (client) => {
+    return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ item }] } = await client.query('SELECT public.rfq_supplier_request($1) AS item', [id]);
       return item;
+    });
+  }
+
+  // M6 (ADR-0003, migration 065): risk signals are only a reason for a human check; the moderator decides with a reason.
+  riskQueue(auth: AuthSession) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_risk_queue() AS items');
+      await recordModeratorAudit(client, 'risk_queue', 'succeeded', null);
+      return { items };
+    });
+  }
+
+  decideRisk(auth: AuthSession, id: string, input: Record<string, unknown>) {
+    const block = input.blockCompany;
+    if (block !== undefined && typeof block !== 'boolean') throw new BadRequestException({ message: 'Invalid field', field: 'blockCompany', statusCode: 400 });
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query<{ result: { companyId: string; companyBlocked: string | null } }>(
+        'SELECT public.rfq_decide_risk($1, $2, $3, $4) AS result',
+        [id, typeof input.decision === 'string' ? input.decision : null, typeof input.reason === 'string' ? input.reason : null, block === true]);
+      await recordModeratorAudit(client, 'risk_decision', 'succeeded', id);
+      if (result.companyBlocked) {
+        await recordModeratorAudit(client, 'company_block', result.companyBlocked === 'blocked' ? 'succeeded' : 'unchanged', result.companyId);
+      }
+      return result;
+    });
+  }
+
+  appealQueue(auth: AuthSession) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.rfq_appeal_queue() AS items');
+      await recordModeratorAudit(client, 'appeal_queue', 'succeeded', null);
+      return { items };
+    });
+  }
+
+  decideAppeal(auth: AuthSession, id: string, input: Record<string, unknown>) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query<{ result: { companyId: string; status: string } }>(
+        'SELECT public.rfq_decide_appeal($1, $2, $3) AS result',
+        [id, typeof input.decision === 'string' ? input.decision : null, typeof input.reason === 'string' ? input.reason : null]);
+      await recordModeratorAudit(client, 'appeal_decision', 'succeeded', id);
+      if (result.status === 'lifted') await recordModeratorAudit(client, 'company_unblock', 'succeeded', result.companyId);
+      return result;
+    });
+  }
+
+  // M6: a company sees its block and files one appeal per block (owner or admin); works while the company is blocked.
+  blockStatus(userId: string, companyId: string, text?: unknown) {
+    return this.buyer(userId, companyId, text === undefined ? 'read' : 'members', async (client) => {
+      if (text !== undefined) {
+        await client.query('SELECT public.rfq_file_appeal($1)', [typeof text === 'string' ? text : null]);
+      }
+      const { rows: [{ status }] } = await client.query('SELECT public.rfq_company_block_status() AS status');
+      return status;
     });
   }
 
@@ -362,13 +418,6 @@ export class PurchaseRequestsService {
       await recordModeratorAudit(client, decision === 'approve' ? 'request_approve' : 'request_reject', 'succeeded', id);
       return { id, status };
     });
-  }
-
-  private async member(client: PoolClient, companyId: string) {
-    const { rowCount } = await client.query(
-      `SELECT 1 FROM company_members WHERE company_id = $1
-         AND user_id = nullif(current_setting('smpl.user_id', true), '')::uuid`, [companyId]);
-    if (!rowCount) throw new NotFoundException('Company not found');
   }
 
   private async read(client: PoolClient, companyId: string, id: string) {
@@ -401,9 +450,15 @@ export class PurchaseRequestsService {
     return { ...request, items: items.map((item) => ({ ...item, qty: item.qty.includes('.') ? item.qty.replace(/\.?0+$/, '') : item.qty })), history };
   }
 
-  private async buyer<T>(userId: string, companyId: string, operation: (client: PoolClient) => Promise<T>) {
+  // M5 (ADR-0003): every company action first checks membership and the role (migration 064); the database functions
+  // behind it still check the company, its status and its type. null: no company yet (a pilot transfer preview).
+  private async buyer<T>(userId: string, companyId: string, permission: Permission | null,
+    operation: (client: PoolClient) => Promise<T>) {
     try {
-      return await this.database.withCompanyContext(userId, companyId, operation);
+      return await this.database.withCompanyContext(userId, companyId, async (client) => {
+        if (permission) await client.query('SELECT public.rfq_require($1::uuid, $2)', [companyId, permission]);
+        return operation(client);
+      });
     } catch (error) {
       return databaseError(error);
     }
@@ -783,6 +838,61 @@ class TrustModerationController {
   }
 }
 
+// M6: the company's block and its appeal.
+@Controller('v1/companies/:companyId/block')
+@UseGuards(AuthGuard)
+class CompanyBlockController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store, private')
+  status(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.requests.blockStatus(request.auth.userId, companyId);
+  }
+
+  @Post('appeal')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  appeal(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    const text = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).text : undefined;
+    if (typeof text !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'text', statusCode: 400 });
+    return this.requests.blockStatus(request.auth.userId, companyId, text);
+  }
+}
+
+// M6: the moderator's risk queue and appeals (second factor required, every view and decision audited).
+@Controller('v1/moderation')
+@UseGuards(AuthGuard)
+class RiskModerationController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get('risk')
+  @Header('Cache-Control', 'no-store, private')
+  risk(@Req() request: AuthenticatedRequest) {
+    return this.requests.riskQueue(request.auth);
+  }
+
+  @Post('risk/:id/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  decideRisk(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    return this.requests.decideRisk(request.auth, id, typeof input === 'object' && input !== null ? input as Record<string, unknown> : {});
+  }
+
+  @Get('appeals')
+  @Header('Cache-Control', 'no-store, private')
+  appeals(@Req() request: AuthenticatedRequest) {
+    return this.requests.appealQueue(request.auth);
+  }
+
+  @Post('appeals/:id/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  decideAppeal(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() input: unknown) {
+    return this.requests.decideAppeal(request.auth, id, typeof input === 'object' && input !== null ? input as Record<string, unknown> : {});
+  }
+}
+
 // C4: all offers of a supplier company.
 @Controller('v1/companies/:companyId/offers')
 @UseGuards(AuthGuard)
@@ -799,7 +909,7 @@ class SupplierOffersController {
 @Module({
   imports: [AuthModule, DatabaseModule],
   controllers: [PurchaseRequestsController, PilotTransfersController, RequestModerationController, SupplierFeedController, SupplierOffersController,
-    CompanyContactController, CompanyReportsController, TrustModerationController],
+    CompanyContactController, CompanyReportsController, TrustModerationController, CompanyBlockController, RiskModerationController],
   providers: [PurchaseRequestsService],
 })
 export class PurchaseRequestsModule {}

@@ -19,6 +19,7 @@ import { DatabaseModule } from '../database';
 import { CompaniesService } from './companies.service';
 import { CompanyBankDetailsController } from './company-bank-details';
 import { SupplierProfileController } from './supplier-profile';
+import { TeamController, TeamService } from './team';
 
 function readChanges(input: unknown) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -142,7 +143,7 @@ class CompaniesController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [CompaniesController, CompanyBankDetailsController, SupplierProfileController],
-  providers: [CompaniesService],
+  controllers: [CompaniesController, CompanyBankDetailsController, SupplierProfileController, TeamController],
+  providers: [CompaniesService, TeamService],
 })
 export class CompaniesModule {}

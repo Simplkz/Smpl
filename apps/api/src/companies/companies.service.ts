@@ -22,7 +22,7 @@ interface CompanyView {
   isSupplier: boolean;
   createdAt: Date;
   updatedAt: Date;
-  role: 'owner' | 'member';
+  role: 'owner' | 'admin' | 'procurement' | 'sales' | 'viewer' | 'member';
 }
 
 interface CompanySubscription {

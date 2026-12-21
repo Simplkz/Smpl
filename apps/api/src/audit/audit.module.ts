@@ -26,6 +26,8 @@ const actions = {
   request_open_list: 'Открытые заявки', request_candidates: 'Подбор поставщиков', request_invite: 'Приглашение поставщика',
   report_queue: 'Очередь жалоб', report_decision: 'Решение по жалобе', company_block: 'Блокировка компании',
   company_unblock: 'Снятие блокировки', offer_view: 'Просмотр предложения по жалобе', metrics_view: 'Счётчики ликвидности',
+  risk_queue: 'Очередь сигналов риска', risk_decision: 'Решение по сигналу риска', appeal_queue: 'Очередь обжалований',
+  appeal_decision: 'Решение по обжалованию',
 };
 const outcomes = { succeeded: 'Выполнено', unchanged: 'Без изменений', denied: 'Отказано', failed: 'Ошибка' };
 const script = readFileSync(join(__dirname, '../../../web/audit-viewer.js'), 'utf8');

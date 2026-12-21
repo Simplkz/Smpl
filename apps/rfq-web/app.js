@@ -288,6 +288,13 @@ async function loadReference() {
 }
 const company = () => state.companies.find((c) => c.id === state.companyId) ?? null;
 const base = () => `/v1/companies/${state.companyId}`;
+// M5: what the member's role allows (the API checks it again: rfq_role_allows, migration 064). 'member' is the role
+// of members added before roles existed: it buys and sells.
+const ROLE_RIGHTS = {
+  read: ['owner', 'admin', 'procurement', 'sales', 'viewer', 'member'], act: ['owner', 'admin', 'procurement', 'sales', 'member'],
+  buy: ['owner', 'admin', 'procurement', 'member'], sell: ['owner', 'admin', 'sales', 'member'], members: ['owner', 'admin'],
+};
+const can = (right, c = company()) => Boolean(c && ROLE_RIGHTS[right].includes(c.role));
 
 function renderNav(route) {
   const nav = document.getElementById('nav');
@@ -481,6 +488,7 @@ const ICONS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
   shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
   lock: 'M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3',
+  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0m1-9a3 3 0 1 0 0-6m2 15a5 5 0 0 0-3-4.6',
 };
 function icon(name, extra) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -525,8 +533,9 @@ function renderAccount() {
   const item = (href, iconName, text) => h('li', null, h('a', { href }, icon(iconName), text));
   const mod = state.me && state.access?.mfa;
   const links = c || mod ? h('ul', { class: 'acc-list' },
-    c?.isBuyer ? item('#/requests/new', 'plus', t('newRequest')) : null,
+    c?.isBuyer && can('buy', c) ? item('#/requests/new', 'plus', t('newRequest')) : null,
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
+    c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
   const out = state.me ? h('ul', { class: 'acc-list' }, item('#/security', 'lock', t('navSecurity')), h('li', null,
     h('button', { type: 'button', onclick: () => signOut() }, icon('back'), t('logout')))) : null;
@@ -611,8 +620,14 @@ function setupAccount() {
 function go(hash) {
   if (location.hash === hash) route(); else location.hash = hash;
 }
+let pendingInvite = null;
 function home() {
   if (!state.me) return '#/public';
+  if (pendingInvite) {
+    const hash = `#/invite/${pendingInvite}`;
+    pendingInvite = null;
+    return hash;
+  }
   const c = company();
   if (!c) return '#/company/new';
   return c.isBuyer ? '#/requests' : '#/feed';
@@ -640,6 +655,10 @@ const routes = [
   [/^\/moderator-factor$/, () => factorPage(), { anyUser: true }],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
   [/^\/security$/, () => securityPage(), { anyUser: true }],
+  [/^\/team$/, () => teamPage()],
+  [/^\/invite\/([A-Za-z0-9_-]{43})$/, (m) => invitePage(m[1]), { open: true }],
+  [/^\/moderation\/risk$/, () => riskQueuePage(), { anyUser: true }],
+  [/^\/moderation\/appeals$/, () => appealQueuePage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
@@ -1029,6 +1048,7 @@ async function companyPage() {
     verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), h('div', { class: 'panel' }, contactForm),
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
+    h('p', null, h('a', { href: '#/team' }, t('teamTitle'))),
     h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
     h('p', null, h('a', { href: '#/transfer' }, t('transferTitle'))));
 }
@@ -1054,7 +1074,7 @@ async function requestsPage() {
   if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
   const { items } = await api('GET', `${base()}/requests`);
   await loadReference();
-  const { node } = head(t('requestsTitle'), h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest')));
+  const { node } = head(t('requestsTitle'), can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest')) : null);
   const root = page(t('requestsTitle'));
   root.querySelector('h1').replaceWith(node);
   node.querySelector('h1').focus();
@@ -1097,6 +1117,7 @@ function renumber(list) {
 
 async function requestFormPage(id) {
   if (!company().isBuyer) return page(t('newRequest'), h('p', null, t('buyerOnly')));
+  if (!can('buy')) return page(t('newRequest'), h('p', { class: 'panel' }, t('roleCannot')));
   const ref = await loadReference();
   const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
   if (current && current.status !== 'draft') return go(`#/requests/${id}`);
@@ -1325,7 +1346,7 @@ function comparisonPanel(id, r, comparison, allocated) {
     if (r.status === 'open' || r.status === 'expired') {
       if (o.status !== 'expired' && !o.outdated && o.id && !allocated) card.append(selectForm(id, o));
     }
-    if (o.id) card.append(reportForm({ offerId: o.id }));
+    if (o.id && can('act')) card.append(reportForm({ offerId: o.id }));
     section.append(card);
   }
   return section;
@@ -1649,7 +1670,7 @@ async function feedItemPage(id) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   root.append(offerForm(id, r, offer));
-  root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
+  if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
   const status = offer.outcome ? t(`oc_${offer.outcome}`) : t(`of_${offer.status}`);
@@ -1952,6 +1973,257 @@ async function moderationPage() {
   }
 }
 
+// ---------- Team, invitations, BIN, block and appeal (M4-M6, ADR-0003) ----------
+const TEAM_ROLES = ['admin', 'procurement', 'sales', 'viewer'];
+const roleName = (role) => t(`role_${role}`);
+async function teamPage() {
+  const c = company();
+  const [team, identity, block] = await Promise.all([
+    api('GET', `${base()}/members`), api('GET', `${base()}/identity`), api('GET', `${base()}/block`)]);
+  const manage = can('members', c);
+  const owner = c.role === 'owner';
+  const choices = (current) => TEAM_ROLES.filter((role) => owner || role !== 'admin' || role === current).map((role) => [role, roleName(role)]);
+
+  const rows = team.members.map((m) => {
+    const fixed = m.role === 'owner' || m.me || !manage || (!owner && m.role === 'admin');
+    let roleCell = roleName(m.role);
+    if (!fixed) {
+      const control = select('role', choices(m.role), m.role);
+      control.setAttribute('aria-label', `${t('teamRole')}: ${m.email}`);
+      control.addEventListener('change', async () => {
+        try {
+          await api('PUT', `${base()}/members/${m.userId}`, { role: control.value });
+          setFlash(t('teamRoleChanged'));
+        } catch (error) {
+          setFlash(errorText(error), 'warn');
+        }
+        route();
+      });
+      roleCell = control;
+    }
+    const removable = m.role !== 'owner' && (m.me || (manage && (owner || m.role !== 'admin')));
+    const remove = removable ? button(m.me ? t('teamLeave') : t('teamRemove'), { class: 'btn btn-secondary',
+      'aria-label': `${m.me ? t('teamLeave') : t('teamRemove')}: ${m.email}`, onclick: async () => {
+        if (!confirm(m.me ? t('teamLeaveConfirm') : t('teamRemoveConfirm'))) return;
+        try {
+          await api('DELETE', `${base()}/members/${m.userId}`);
+          if (m.me) { await loadCompanies(); setFlash(t('teamLeft')); return go(home()); }
+          setFlash(t('teamRemoved'));
+        } catch (error) {
+          setFlash(errorText(error), 'warn');
+        }
+        route();
+      } }) : null;
+    return h('tr', null,
+      h('td', { 'data-label': t('email') }, m.email, m.me ? [' ', h('span', { class: 'badge badge-brand' }, t('teamYou'))] : null),
+      h('td', { 'data-label': t('teamRole') }, roleCell),
+      h('td', { 'data-label': t('teamSince') }, dateText(m.since)),
+      h('td', { 'data-label': t('actionsCol') }, remove ?? '-'));
+  });
+  const membersTable = h('table', { class: 'stack panel' },
+    h('thead', null, h('tr', null, ...[t('email'), t('teamRole'), t('teamSince'), t('actionsCol')].map((x) => h('th', { scope: 'col' }, x)))),
+    h('tbody', null, rows));
+
+  let inviteBox = null;
+  if (manage) {
+    const out = h('div', { 'aria-live': 'polite' });
+    const form = h('form', { novalidate: true },
+      h('p', { class: 'hint' }, t('inviteLead')),
+      field(t('email'), input('inviteEmail', 'email', '', { autocomplete: 'off', required: true })),
+      field(t('teamRole'), select('inviteRole', choices(''), 'procurement')),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('inviteSubmit'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const errors = required(form, ['inviteEmail']);
+      if (errors.length) return showErrors(form, errors);
+      submitting(form, async () => {
+        const made = await api('POST', `${base()}/invitations`, { email: form.inviteEmail.value.trim(), role: form.inviteRole.value });
+        clearErrors(form);
+        const link = `${location.origin}${location.pathname}#/invite/${made.token}`;
+        const field_ = input('inviteLink', 'text', link, { readonly: true, id: 'invite-link' });
+        out.replaceChildren(h('div', { class: 'notice notice-ok', role: 'status' },
+          h('p', null, t('inviteMade', { email: made.email })),
+          field(t('inviteLink'), field_, { hint: t('inviteLinkHint') }),
+          h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
+            field_.select();
+            try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
+          } }))));
+        form.reset();
+      });
+    });
+    const open = team.invitations.length ? h('ul', { class: 'cards' }, team.invitations.map((i) => h('li', { class: 'card' },
+      h('h3', null, i.email),
+      h('p', { class: 'meta' }, h('span', null, roleName(i.role)), h('span', null, `${t('inviteUntil')}: ${dateTimeText(i.expiresAt)}`)),
+      h('div', { class: 'actions' }, button(t('inviteRevoke'), { class: 'btn btn-secondary', 'aria-label': `${t('inviteRevoke')}: ${i.email}`,
+        onclick: (event) => act(event.target, async () => {
+          await api('POST', `${base()}/invitations/${i.id}/revoke`);
+          setFlash(t('inviteRevoked'));
+        }) }))))) : h('p', { class: 'hint' }, t('inviteNone'));
+    inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, form, out), h('h3', null, t('inviteOpen')), open];
+  }
+
+  // The BIN and the authority basis: the owner fills them before the check; a sole proprietor has no BIN, and the
+  // IIN is not collected here (TAP-041).
+  const identityForm = h('form', { novalidate: true },
+    h('p', { class: 'hint' }, t(identity.businessType === 'TOO' ? 'binLead' : 'binLeadIp')),
+    identity.businessType === 'TOO'
+      ? field(t('bin'), input('bin', 'text', identity.bin ?? '', { inputmode: 'numeric', autocomplete: 'off', maxlength: '14', disabled: !owner }), { hint: t('binHint') })
+      : null,
+    radios(t('authorityBasis'), 'authorityBasis', [['director', t('basisDirector')], ['power_of_attorney', t('basisPoa')]], identity.authorityBasis ?? 'director'),
+    owner ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : h('p', { class: 'hint' }, t('ownerOnly')));
+  if (!owner) identityForm.querySelectorAll('input').forEach((x) => { x.disabled = true; });
+  identityForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const bin = identityForm.bin ? identityForm.bin.value.replace(/\s/g, '') : null;
+    if (identityForm.bin && !/^\d{12}$/.test(bin)) return showErrors(identityForm, [{ name: 'bin', message: t('binHint') }]);
+    submitting(identityForm, async () => {
+      try {
+        await api('PUT', `${base()}/identity`, { bin, authorityBasis: identityForm.querySelector('input[name="authorityBasis"]:checked').value });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 400 && error.body.field === 'bin') return showErrors(identityForm, [{ name: 'bin', message: t('binInvalid') }]);
+        if (error instanceof ApiError && error.status === 409) return showErrors(identityForm, [{ name: identityForm.bin ? 'bin' : null, message: t('binTaken') }]);
+        throw error;
+      }
+      clearErrors(identityForm);
+      announce(t('saved'));
+      identityForm.prepend(h('div', { class: 'notice notice-ok', role: 'status' }, t('saved')));
+    });
+  });
+
+  page(t('teamTitle'), companySwitch(),
+    h('p', null, t('teamLead')),
+    blockPanel(block),
+    h('h2', null, t('teamMembers')), membersTable,
+    inviteBox,
+    h('h2', null, t('identityTitle')), h('div', { class: 'panel' }, identityForm),
+    h('details', { class: 'panel' }, h('summary', null, t('rolesExplained')),
+      h('dl', { class: 'facts' }, ['owner', ...TEAM_ROLES].map((role) => [h('dt', null, roleName(role)), h('dd', null, t(`roleHint_${role}`))]))));
+}
+// M6: a blocked company sees why and may ask once for a review (owner or admin).
+function blockPanel(block) {
+  if (!block.blocked && !block.appeals.length) return null;
+  const last = block.appeals[0];
+  let form = null;
+  if (block.canAppeal) {
+    form = h('form', { novalidate: true },
+      field(t('appealText'), h('textarea', { name: 'appealText', maxlength: 2000, rows: 4 }), { hint: t('appealHint') }),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('appealSubmit'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if ([...form.appealText.value.trim()].length < 20) return showErrors(form, [{ name: 'appealText', message: t('appealHint') }]);
+      submitting(form, async () => {
+        await api('POST', `${base()}/block/appeal`, { text: form.appealText.value.trim() });
+        setFlash(t('appealFiled'));
+        route();
+      });
+    });
+  }
+  return h('section', { class: 'panel', 'aria-labelledby': 'block-h' },
+    h('h2', { id: 'block-h' }, t(block.blocked ? 'blockedTitle' : 'appealHistory')),
+    block.blocked ? h('p', null, h('span', { class: 'badge badge-warn' }, t('companyBlocked')), ` ${dateTimeText(block.blockedAt)}`) : null,
+    block.blocked ? h('p', null, `${t('blockReasonShown')}: ${block.reason}`) : null,
+    last ? h('p', null, `${t('appealStatus')}: ${t(`ap_${last.status}`)}${last.decisionReason ? `. ${last.decisionReason}` : ''}`) : null,
+    form ?? (block.blocked && !last ? h('p', { class: 'hint' }, t('appealOwnerAdmin')) : null));
+}
+async function invitePage(token) {
+  if (!state.me) {
+    pendingInvite = token;
+    return page(t('inviteAcceptTitle'), h('p', { class: 'panel' }, t('inviteSignIn')),
+      h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
+  }
+  let preview;
+  try {
+    preview = await api('POST', '/v1/invitations/preview', { token });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return page(t('inviteAcceptTitle'), h('p', { class: 'panel' }, t('inviteGone', { email: state.me.email })));
+    }
+    throw error;
+  }
+  const accept = button(t('inviteAccept'), { onclick: (event) => act(event.target, async () => {
+    const { companyId } = await api('POST', '/v1/invitations/accept', { token });
+    await loadCompanies();
+    state.companyId = companyId;
+    safeSet('offerme-company', companyId);
+    setFlash(t('inviteAccepted'));
+    go(home());
+  }) });
+  page(t('inviteAcceptTitle'), h('div', { class: 'panel' },
+    h('p', null, t('inviteWhat', { company: preview.companyName, role: roleName(preview.role) })),
+    h('p', { class: 'hint' }, t(`roleHint_${preview.role}`)),
+    h('p', { class: 'hint' }, `${t('inviteUntil')}: ${dateTimeText(preview.expiresAt)}`),
+    h('div', { class: 'actions' }, accept)));
+}
+// M6: risk signals are only a reason to look; the moderator decides with a reason and may block the company.
+async function riskQueuePage() {
+  const data = await moderatorOnly(() => api('GET', '/v1/moderation/risk'), t('modRiskTitle'));
+  if (!data) return;
+  const root = page(t('modRiskTitle'), modTabs('risk'), h('p', null, t('modRiskLead')));
+  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modRiskEmpty')));
+  for (const s of data.items) {
+    const form = h('form', { novalidate: true, class: 'decision' },
+      radios(t('reportDecision'), 'decision', [['dismiss', t('riskDismiss')], ['confirm', t('riskConfirm')]], 'dismiss'),
+      check(t('decisionBlock'), h('input', { name: 'blockCompany' })),
+      field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t('decisionReasonHint') }),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('decisionSubmit'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const decision = form.querySelector('input[name="decision"]:checked')?.value ?? 'dismiss';
+      const blockCompany = form.blockCompany.checked;
+      const errors = [];
+      if ([...form.decisionReason.value.trim()].length < 3) errors.push({ name: 'decisionReason', message: t('decisionReasonHint') });
+      if (decision === 'dismiss' && blockCompany) errors.push({ name: 'decision', message: t('decisionDismissPlain') });
+      if (errors.length) return showErrors(form, errors);
+      if (blockCompany && !confirm(t('blockConfirm'))) return;
+      submitting(form, async () => {
+        await api('POST', `/v1/moderation/risk/${s.id}/decision`, { decision, reason: form.decisionReason.value.trim(), blockCompany });
+        setFlash(t('decisionSaved'));
+        route();
+      });
+    });
+    root.append(h('article', { class: 'panel', 'aria-labelledby': `risk-${s.id}` },
+      h('h2', { id: `risk-${s.id}` }, t(`risk_${s.rule}`)),
+      h('dl', { class: 'facts' },
+        h('dt', null, t('reportAbout')), h('dd', null, s.company.legalName,
+          s.company.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
+          s.company.blocked ? [' ', h('span', { class: 'badge badge-warn' }, t('companyBlocked'))] : null),
+        h('dt', null, t('riskScore')), h('dd', null, t('riskScoreText', { n: s.score, total: s.company.totalScore })),
+        h('dt', null, t('riskEvidence')), h('dd', null, Object.entries(s.evidence ?? {}).map(([k, v]) => `${t(`ev_${k}`)}: ${v}`).join(', ') || '-'),
+        h('dt', null, t('reportFiledAt')), h('dd', null, dateTimeText(s.createdAt))),
+      form));
+  }
+}
+async function appealQueuePage() {
+  const data = await moderatorOnly(() => api('GET', '/v1/moderation/appeals'), t('modAppealsTitle'));
+  if (!data) return;
+  const root = page(t('modAppealsTitle'), modTabs('appeals'));
+  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modAppealsEmpty')));
+  for (const a of data.items) {
+    const form = h('form', { novalidate: true, class: 'decision' },
+      radios(t('reportDecision'), 'decision', [['lift', t('appealLift')], ['keep', t('appealKeep')]], 'keep'),
+      field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t('decisionReasonHint') }),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('decisionSubmit'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if ([...form.decisionReason.value.trim()].length < 3) return showErrors(form, [{ name: 'decisionReason', message: t('decisionReasonHint') }]);
+      submitting(form, async () => {
+        await api('POST', `/v1/moderation/appeals/${a.id}/decision`, {
+          decision: form.querySelector('input[name="decision"]:checked')?.value ?? 'keep', reason: form.decisionReason.value.trim() });
+        setFlash(t('decisionSaved'));
+        route();
+      });
+    });
+    root.append(h('article', { class: 'panel', 'aria-labelledby': `appeal-${a.id}` },
+      h('h2', { id: `appeal-${a.id}` }, a.company.legalName),
+      h('dl', { class: 'facts' },
+        h('dt', null, t('blockReasonShown')), h('dd', null, a.block.reason),
+        h('dt', null, t('blockedAt')), h('dd', null, dateTimeText(a.block.blockedAt)),
+        h('dt', null, t('appealText')), h('dd', null, a.text),
+        h('dt', null, t('reportFiledAt')), h('dd', null, dateTimeText(a.createdAt))),
+      form));
+  }
+}
+
 // ---------- Reports and trust (C7) ----------
 const REPORT_CATEGORIES = ['spam', 'fraud', 'contacts', 'inappropriate', 'fake', 'other'];
 // A company reports an offer on its own request (buyer) or a request it can see or answered (supplier). The company
@@ -1992,7 +2264,8 @@ async function companyReportsPage() {
 // Moderator pages need a session with a confirmed second factor; without it the API answers 403.
 function modTabs(current) {
   return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
-    [['requests', '#/moderation', 'modTabRequests'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
+    [['requests', '#/moderation', 'modTabRequests'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
+      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
       .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
 }
 async function moderatorOnly(load, title) {
