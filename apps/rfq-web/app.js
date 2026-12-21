@@ -530,7 +530,6 @@ function renderAccount() {
       h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, letter),
       h('span', { class: 'acc-who-text' }, h('b', null, name || state.me.email), name ? h('span', null, state.me.email) : null))
     : h('div', { class: 'acc-top' },
-      findForm(),
       h('p', { class: 'acc-title' }, t('accGuestTitle')),
       h('p', { class: 'acc-sub' }, t('accGuestSub')),
       h('div', { class: 'acc-auth' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
@@ -560,20 +559,22 @@ function renderAccount() {
     top, links, h('div', { class: 'acc-list' }, langRow, themeRow), out);
   accountBox().replaceChildren(toggle, panel);
 }
-// "Find a purchase" (TAP-037): words go to the public feed, which looks for them in titles and line names.
-function findForm() {
-  const input = h('input', { type: 'search', id: 'acc-find', name: 'q', maxlength: '100', autocomplete: 'off', placeholder: t('catalogSearchHint') });
-  const form = h('form', { class: 'acc-find', role: 'search', 'aria-label': t('accFind') },
-    h('label', { for: 'acc-find', class: 'acc-head' }, t('accFind')),
-    h('div', { class: 'acc-find-row' }, input,
-      h('button', { type: 'submit', class: 'btn', 'aria-label': t('accFindGo'), title: t('accFindGo') }, icon('search'))));
+// The request search in the header (TAP-039, before in the account menu, TAP-037): words go to the public feed,
+// which looks for them in titles and line names. The field shows the words of the feed that is open.
+function setupFind() {
+  const form = document.getElementById('top-find');
+  const input = document.getElementById('top-find-q');
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const words = input.value.trim();
-    accOpen = false;
+    closeCatalog();
     go(words ? `#/public?q=${encodeURIComponent(words)}` : '#/public');
   });
-  return form;
+}
+function syncFind() {
+  const [path, query = ''] = location.hash.slice(1).split('?');
+  const input = document.getElementById('top-find-q');
+  if (document.activeElement !== input) input.value = path === '/public' ? new URLSearchParams(query).get('q') ?? '' : '';
 }
 function setLang(code) {
   state.lang = code;
@@ -2197,6 +2198,7 @@ function showRecovery(codes) {
 function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
+  document.getElementById('top-find-q').placeholder = t('catalogSearchHint');
 }
 async function start() {
   state.lang = pickLang();
@@ -2205,8 +2207,10 @@ async function start() {
   applyLang();
   setupAccount();
   renderAccount();
-  window.addEventListener('hashchange', () => { accOpen = false; route(); });
+  window.addEventListener('hashchange', () => { accOpen = false; syncFind(); route(); });
   setupCatalog();
+  setupFind();
+  syncFind();
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
   try {

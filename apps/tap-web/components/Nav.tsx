@@ -8,14 +8,14 @@ import { href } from '@/lib/i18n.ts';
 // On narrow screens the links fold into a panel behind a menu button; from 1180 px they sit in the header.
 // Sign-in, the language and the theme live in the account menu (components/AccountMenu.tsx).
 export function Nav({ lang, labels }: {
-  lang: Lang; labels: { catalog: string; buyer: string; supplier: string; guides: string; open: string; close: string };
+  lang: Lang; labels: { buyer: string; supplier: string; guides: string; open: string; close: string };
 }) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
   const id = useId();
   const [open, setOpen] = useState(false);
-  // No Home link: the logo leads home (TAP-026).
-  const items = [['catalog', labels.catalog], ['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
+  // No Home link: the logo leads home (TAP-026). The catalogue sits under the logo (components/HeaderSearch.tsx, TAP-039).
+  const items = [['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
 
   useEffect(() => {
     if (!open) return;

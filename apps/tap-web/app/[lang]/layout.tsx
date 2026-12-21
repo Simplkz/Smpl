@@ -5,6 +5,7 @@ import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { Nav } from '@/components/Nav.tsx';
+import { HeaderSearch } from '@/components/HeaderSearch.tsx';
 import { AccountMenu, CreateLink, HeaderCta } from '@/components/AccountMenu.tsx';
 import { RemoveOldApp } from '@/components/Pwa.tsx';
 import { Icon } from '@/components/Icons.tsx';
@@ -55,12 +56,13 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <Logo href={href(lang)} />
-            <Nav lang={lang} labels={{ catalog: t('navCatalog'), buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
+            <Nav lang={lang} labels={{ buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
             <div className="header-tools">
               <HeaderCta lang={lang} label={t('ctaBuyer')} />
               <AccountMenu lang={lang} />
             </div>
           </div>
+          <HeaderSearch lang={lang} labels={{ catalog: t('navCatalog'), find: t('accFind'), go: t('accFindGo'), hint: t('accFindHint') }} />
         </header>
         <main id="main" className="wrap" tabIndex={-1}>{children}</main>
         <footer className="site-footer">
