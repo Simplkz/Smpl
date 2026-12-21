@@ -4,12 +4,11 @@ import '../globals.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
-import { Nav } from '@/components/Nav.tsx';
+import { LangSwitch, Nav } from '@/components/Nav.tsx';
 import { HeaderSearch } from '@/components/HeaderSearch.tsx';
 import { AccountMenu, CreateLink, HeaderCta } from '@/components/AccountMenu.tsx';
 import { RemoveOldApp } from '@/components/Pwa.tsx';
 import { Icon } from '@/components/Icons.tsx';
-import { themeInitScript } from '@/components/Theme.tsx';
 import { Logo } from '@/components/Logo.tsx';
 
 export const dynamicParams = false;
@@ -29,9 +28,9 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  // Light theme by default; the theme chosen in the profile settings updates this colour (components/Theme.tsx).
+  // One light theme (TAP-040).
   themeColor: '#f5f6f8',
-  colorScheme: 'light dark',
+  colorScheme: 'light',
 };
 
 // Static export cannot send headers, so the page carries its policy itself. Next.js needs inline
@@ -48,7 +47,6 @@ export default async function Layout({ children, params }: { children: ReactNode
       <head>
         {process.env.NODE_ENV === 'production' && <meta httpEquiv="Content-Security-Policy" content={csp} />}
         <meta name="referrer" content="no-referrer" />
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body>
         <a className="skip" href="#main">{t('skip')}</a>
@@ -59,6 +57,7 @@ export default async function Layout({ children, params }: { children: ReactNode
             <Nav lang={lang} labels={{ buyer: t('navBuyer'), supplier: t('navSupplier'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
             <div className="header-tools">
               <HeaderCta lang={lang} label={t('ctaBuyer')} />
+              <LangSwitch lang={lang} label={t('langLabel')} />
               <AccountMenu lang={lang} />
             </div>
           </div>

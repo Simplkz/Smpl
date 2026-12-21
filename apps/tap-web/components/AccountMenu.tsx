@@ -2,11 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { langs, type Lang } from '@/lib/data.ts';
+import type { Lang } from '@/lib/data.ts';
 import { createHref, href, translator } from '@/lib/i18n.ts';
-import { Icon, type IconName } from '@/components/Icons.tsx';
+import { Icon } from '@/components/Icons.tsx';
 import { initials } from '@/components/CabinetBar.tsx';
-import { useThemeChoice, type ThemeChoice } from '@/components/Theme.tsx';
 
 // The mock-up has no session: the cabinet pages stand for "signed in", every other page for "signed out".
 export function useCabinet(): 'buyer' | 'supplier' | null {
@@ -25,17 +24,12 @@ export function CreateLink({ lang, label }: { lang: Lang; label: string }) {
   return <a href={useCabinet() ? href(lang, 'buyer/new') : createHref(lang)}>{label}</a>;
 }
 
-const langNames: Record<Lang, [string, string]> = { ru: ['RU', 'Русский'], kk: ['KZ', 'Қазақша'], en: ['EN', 'English'] };
-
 // One drop-down in the header (TAP-037): sign-in and sign-up for a guest; the cabinet, a new request, settings
-// and sign-out for a signed-in company; the language and the theme for everyone. Escape, a click outside or
-// moving focus out of it closes the panel.
+// and sign-out for a signed-in company. The language sits beside it (LangSwitch, TAP-040); there is one light theme.
+// Escape, a click outside or moving focus out of it closes the panel.
 export function AccountMenu({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const role = useCabinet();
-  const path = usePathname() ?? `/${lang}/`;
-  const inLang = (to: Lang) => path.replace(/^\/(ru|kk|en)(?=\/|$)/, '/' + to);
-  const [theme, pickTheme] = useThemeChoice();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -59,9 +53,6 @@ export function AccountMenu({ lang }: { lang: Lang }) {
     };
   }, [open, id]);
 
-  const themes: ReadonlyArray<readonly [ThemeChoice, string, IconName]> = [
-    ['light', t('themeLight'), 'sun'], ['dark', t('themeDarkName'), 'moon'], ['system', t('accThemeAuto'), 'monitor'],
-  ];
   const cabinetName = role === 'buyer' ? t('cabBuyer') : t('cabSupplier');
 
   return (
@@ -98,30 +89,6 @@ export function AccountMenu({ lang }: { lang: Lang }) {
             <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
           </ul>
         )}
-        <div className="acc-list">
-          <div className="acc-row">
-            <span className="acc-row-label" id={`${id}-lang`}><Icon name="globe" />{t('langLabel')}</span>
-            <ul className="acc-seg" aria-labelledby={`${id}-lang`}>
-              {langs.map((code) => (
-                <li key={code}>
-                  <a href={inLang(code)} hrefLang={code} lang={code} aria-current={code === lang ? 'true' : undefined} title={langNames[code][1]}>
-                    {langNames[code][0]}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="acc-row">
-            <span className="acc-row-label" id={`${id}-theme`}><Icon name={theme === 'dark' ? 'moon' : 'sun'} />{t('accTheme')}</span>
-            <ul className="acc-seg" aria-labelledby={`${id}-theme`}>
-              {themes.map(([value, label, icon]) => (
-                <li key={value}>
-                  <button type="button" aria-pressed={theme === value} aria-label={label} title={label} onClick={() => pickTheme(value)}><Icon name={icon} /></button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
         {role && (
           <ul className="acc-list">
             <li><a href={href(lang, 'login') + '?role=' + role}><Icon name="back" />{t('logout')}</a></li>

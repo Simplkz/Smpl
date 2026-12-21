@@ -2,13 +2,12 @@ import type { Lang } from '@/lib/data.ts';
 import { langs } from '@/lib/data.ts';
 import { defaultCity } from '@/lib/cities.ts';
 import { href, translator } from '@/lib/i18n.ts';
-import { ThemeSettings } from '@/components/Theme.tsx';
 import { Icon } from '@/components/Icons.tsx';
 
 const langNames: Record<Lang, string> = { ru: 'Русский', kk: 'Қазақша', en: 'English' };
 
-// Profile settings of a cabinet (TAP-024): the theme, the interface language and the city.
-// In the mock-up only the theme choice is kept (on this device); nothing is sent anywhere.
+// Profile settings of a cabinet (TAP-024): the interface language and the city. One light theme, no choice (TAP-040).
+// Nothing is kept or sent anywhere.
 export function ProfileSettings({ lang, role }: { lang: Lang; role: 'buyer' | 'supplier' }) {
   const t = translator(lang);
   return (
@@ -19,9 +18,6 @@ export function ProfileSettings({ lang, role }: { lang: Lang; role: 'buyer' | 's
           <p className="muted">{t('settingsLead')}</p>
         </div>
       </div>
-      <section className="card settings-card">
-        <ThemeSettings labels={{ title: t('themeTitle'), hint: t('themeHint'), light: t('themeLight'), dark: t('themeDarkName'), system: t('themeSystem'), saved: t('themeSaved') }} />
-      </section>
       <div className="grid-2">
         <section className="card settings-card" aria-labelledby="settings-lang">
           <h2 id="settings-lang">{t('settingsLang')}</h2>

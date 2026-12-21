@@ -208,11 +208,9 @@ const walk = (dir) => {
 for (const dir of ['app', 'components', 'lib', 'public']) walk(join(root, dir));
 const forbidden = [/\bfetch\s*\(/, /XMLHttpRequest/, /localStorage/, /sessionStorage/, /document\.cookie/, /sendBeacon/,
   /next\/font\/google/, /https?:\/\/(?!localhost)/];
-// The one exception: the theme choice, only under the key 'tap-theme' and only in components/Theme.tsx.
-const themeStorage = /localStorage\.(getItem\('tap-theme'\)|setItem\('tap-theme', next\))/g;
+// No exceptions: with one light theme (TAP-040) the mock-ups keep nothing in the browser.
 for (const path of sources) {
-  let text = readFileSync(path, 'utf8');
-  if (relative(root, path).replace(/\\/g, '/') === 'components/Theme.tsx') text = text.replace(themeStorage, 'THEME_CHOICE');
+  const text = readFileSync(path, 'utf8');
   for (const pattern of forbidden) assert.doesNotMatch(text, pattern, `${relative(root, path)}: ${pattern}`);
 }
 
@@ -361,17 +359,26 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
   assert.match(css, /--brand: #1f4fa3;/, 'design v5: one brand colour');
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
-  // Every page starts in the light theme, offers the theme in the account menu and carries the Offerme logo.
+  // One light theme (TAP-040): no dark styles, no theme script or choice. The language sits in the header beside
+  // the account menu, a link to the same page in each language. Every page carries the Offerme logo.
+  assert.doesNotMatch(css, /data-theme|theme-card|theme-choice/, 'no dark theme styles');
   for (const lang of ['ru', 'kk', 'en']) {
     const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
-    assert.match(home, /<html lang="(ru|kk|en)">/, `${lang}: light by default`);
+    assert.match(home, /<html lang="(ru|kk|en)">/, `${lang}: html lang`);
+    assert.ok(!home.includes('tap-theme') && !home.includes('data-theme'), `${lang}: no theme script`);
+    assert.match(home, /<meta name="color-scheme" content="light"\/?>/, `${lang}: light colour scheme only`);
+    const header = home.slice(home.indexOf('<header'), home.indexOf('</header>'));
+    const picker = header.slice(header.indexOf('class="lang-picker"'), header.indexOf('class="acc"'));
+    assert.ok(header.indexOf('class="lang-picker"') > 0 && header.indexOf('class="lang-picker"') < header.indexOf('class="acc"'), `${lang}: language before the account menu`);
+    for (const code of ['ru', 'kk', 'en']) assert.match(picker, new RegExp(`href="/${code}/" hrefLang="${code}"`, 'i'), `${lang}: language link ${code}`);
+    assert.match(picker, new RegExp(`href="/${lang}/"[^>]*aria-current="true"`, 'i'), `${lang}: current language marked`);
     const menu = home.slice(home.indexOf('class="acc-panel"'), home.indexOf('</header>'));
-    assert.equal((menu.match(/aria-pressed=/g) ?? []).length, 3, `${lang}: light, dark and auto themes in the account menu`);
+    assert.equal((menu.match(/aria-pressed=|hrefLang=/gi) ?? []).length, 0, `${lang}: no theme or language in the account menu`);
     assert.match(menu, new RegExp(`href="/${lang}/login/"`), `${lang}: sign-in in the account menu`);
     assert.match(menu, /#no-account"/, `${lang}: sign-up in the account menu`);
     for (const role of ['buyer', 'supplier']) {
       const settings = readFileSync(join(out, lang, role, 'settings', 'index.html'), 'utf8');
-      assert.equal((settings.match(/type="radio"/g) ?? []).length, 3, `${lang}/${role}/settings: light, dark and device themes`);
+      assert.equal((settings.match(/type="radio"/g) ?? []).length, 0, `${lang}/${role}/settings: no theme choice`);
     }
     assert.match(home, /class="logo-word">Offer<span class="logo-me">me<\/span>/, `${lang}: Offerme logo`);
     assert.ok(!home.includes('TAP B2B'), `${lang}: no old product name`);

@@ -3,7 +3,7 @@
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
 
-const state = { lang: 'ru', theme: 'light', me: null, companies: [], companyId: null, ref: null };
+const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
 
 // ---------- Language ----------
 function pickLang() {
@@ -467,28 +467,16 @@ function companySwitch() {
 
 // ---------- Account menu (TAP-037) ----------
 // One drop-down in the header, as in the mock-ups: sign-in and sign-up for a guest; the company, a new request
-// and sign-out for a member; the language and the theme for everyone. Escape, a click outside or moving focus
-// out of it closes the panel. The theme is kept like the language, in this browser only.
-const THEMES = ['light', 'dark', 'system'];
-const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+// and sign-out for a member. The language has its own drop-down beside it (TAP-040); there is one light theme.
+// Escape, a click outside or moving focus out of a drop-down closes it.
 let accOpen = false;
-function pickTheme() {
-  const saved = safeGet('offerme-theme');
-  return THEMES.includes(saved) ? saved : 'light';
-}
-function applyTheme() {
-  const dark = state.theme === 'dark' || (state.theme === 'system' && darkQuery.matches);
-  if (dark) document.documentElement.dataset.theme = 'dark'; else delete document.documentElement.dataset.theme;
-}
+let langOpen = false;
 const ICONS = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   chevron: 'm6 9 6 6 6-6',
   plus: 'M12 5v14M5 12h14',
   briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z',
-  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-14v2m0 16v2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4M2 12h2m16 0h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
-  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
-  monitor: 'M3 4h18v12H3V4Zm6 16h6m-3-4v4',
   back: 'M19 12H5m6 6-6-6 6-6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
   shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
@@ -521,7 +509,7 @@ function renderAccount() {
   const letter = (name || state.me?.email || '?').trim().charAt(0).toUpperCase();
   const toggle = h('button', {
     type: 'button', id: 'acc-toggle', class: state.me ? 'acc-toggle is-user' : 'acc-toggle', 'aria-expanded': String(accOpen),
-    'aria-controls': 'acc-panel', 'aria-label': state.me ? t('accMenu') : `${t('navLogin')}, ${t('accMenu')}`, onclick: () => setAccOpen(!accOpen),
+    'aria-controls': 'acc-panel', 'aria-label': state.me ? t('accMenu') : `${t('navLogin')}, ${t('accMenu')}`, onclick: () => { if (langOpen) setLangOpen(false); setAccOpen(!accOpen); },
   }, state.me ? h('span', { class: 'acc-avatar', 'aria-hidden': 'true' }, letter) : [icon('user'), h('span', { class: 'acc-label' }, t('navLogin'))],
   icon('chevron', 'acc-chevron'));
 
@@ -539,25 +527,33 @@ function renderAccount() {
     c?.isBuyer ? item('#/requests/new', 'plus', t('newRequest')) : null,
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
-  const names = { ru: 'Русский', kk: 'Қазақша', en: 'English' };
-  const codes = { ru: 'RU', kk: 'KZ', en: 'EN' };
-  const langRow = h('div', { class: 'acc-row' },
-    h('span', { class: 'acc-row-label', id: 'acc-lang' }, icon('globe'), t('language')),
-    h('ul', { class: 'acc-seg', 'aria-labelledby': 'acc-lang' }, LANGS.map((code) => h('li', null,
-      h('button', { type: 'button', lang: code, title: names[code], 'aria-label': `${codes[code]}, ${names[code]}`, 'aria-pressed': String(code === state.lang),
-        onclick: () => setLang(code) }, codes[code])))));
-  const themeNames = { light: t('themeLight'), dark: t('themeDark'), system: t('themeAuto') };
-  const themeIcons = { light: 'sun', dark: 'moon', system: 'monitor' };
-  const themeRow = h('div', { class: 'acc-row' },
-    h('span', { class: 'acc-row-label', id: 'acc-theme' }, icon(state.theme === 'dark' ? 'moon' : 'sun'), t('accTheme')),
-    h('ul', { class: 'acc-seg', 'aria-labelledby': 'acc-theme' }, THEMES.map((value) => h('li', null,
-      h('button', { type: 'button', title: themeNames[value], 'aria-label': themeNames[value], 'aria-pressed': String(value === state.theme), 'data-acc': value,
-        onclick: () => setTheme(value) }, icon(themeIcons[value]))))));
   const out = state.me ? h('ul', { class: 'acc-list' }, h('li', null,
     h('button', { type: 'button', onclick: () => signOut() }, icon('back'), t('logout')))) : null;
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
-    top, links, h('div', { class: 'acc-list' }, langRow, themeRow), out);
+    top, links, out);
   accountBox().replaceChildren(toggle, panel);
+}
+// The language drop-down in the header (TAP-040): the short code on the button, the language's own name in the list.
+const LANG_NAMES = { ru: ['RU', 'Русский'], kk: ['KZ', 'Қазақша'], en: ['EN', 'English'] };
+const langBox = () => document.getElementById('lang-picker');
+function setLangOpen(open, focusToggle) {
+  langOpen = open;
+  const list = document.getElementById('lang-list');
+  const toggle = document.getElementById('lang-toggle');
+  list.hidden = !open;
+  toggle.setAttribute('aria-expanded', String(open));
+  if (!open && focusToggle) toggle.focus();
+}
+function renderLangPicker() {
+  const [code, name] = LANG_NAMES[state.lang];
+  const toggle = h('button', { type: 'button', id: 'lang-toggle', class: 'lang-toggle', 'aria-expanded': String(langOpen), 'aria-controls': 'lang-list',
+    // The visible code starts the name, so voice control finds the button by what it shows (WCAG 2.5.3).
+    'aria-label': `${code}, ${t('language')}: ${name}`, onclick: () => { setAccOpen(false); setLangOpen(!langOpen); } },
+  icon('globe'), h('span', null, code), icon('chevron', 'acc-chevron'));
+  const list = h('ul', { id: 'lang-list', class: 'lang-list', 'aria-label': t('language'), hidden: !langOpen }, LANGS.map((lang) => h('li', null,
+    h('button', { type: 'button', lang, 'aria-pressed': String(lang === state.lang), onclick: () => setLang(lang) },
+      h('span', { class: 'lang-code', 'aria-hidden': 'true' }, LANG_NAMES[lang][0]), LANG_NAMES[lang][1]))));
+  langBox().replaceChildren(toggle, list);
 }
 // The request search in the header (TAP-039, before in the account menu, TAP-037): words go to the public feed,
 // which looks for them in titles and line names. The field shows the words of the feed that is open.
@@ -581,17 +577,11 @@ function setLang(code) {
   safeSet('offerme-lang', state.lang);
   applyLang();
   if (!catalogPanel().hidden && state.ref) renderCatalog();
-  // The page is drawn again in the new language and takes the focus, so the menu closes.
+  // The page is drawn again in the new language and takes the focus, so the drop-downs close.
   accOpen = false;
+  langOpen = false;
+  renderLangPicker();
   route();
-}
-function setTheme(value) {
-  state.theme = value;
-  safeSet('offerme-theme', value);
-  applyTheme();
-  // Only the pressed state changes, so the focus stays on the button.
-  for (const button of document.querySelectorAll('#acc-panel [data-acc]')) button.setAttribute('aria-pressed', String(button.dataset.acc === value));
-  document.querySelector('#acc-theme .icon')?.replaceWith(icon(value === 'dark' ? 'moon' : 'sun'));
 }
 async function signOut() {
   try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
@@ -602,10 +592,17 @@ async function signOut() {
   go('#/login');
 }
 function setupAccount() {
-  darkQuery.addEventListener('change', () => { if (state.theme === 'system') applyTheme(); });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && accOpen) setAccOpen(false, true); });
-  document.addEventListener('pointerdown', (event) => { if (accOpen && !accountBox().contains(event.target)) setAccOpen(false); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (accOpen) setAccOpen(false, true);
+    if (langOpen) setLangOpen(false, true);
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (accOpen && !accountBox().contains(event.target)) setAccOpen(false);
+    if (langOpen && !langBox().contains(event.target)) setLangOpen(false);
+  });
   accountBox().addEventListener('focusout', (event) => { if (accOpen && !accountBox().contains(event.relatedTarget)) setAccOpen(false); });
+  langBox().addEventListener('focusout', (event) => { if (langOpen && !langBox().contains(event.relatedTarget)) setLangOpen(false); });
   accountBox().addEventListener('click', (event) => { if (event.target.closest('#acc-panel a')) setAccOpen(false); });
 }
 
@@ -2202,12 +2199,11 @@ function applyLang() {
 }
 async function start() {
   state.lang = pickLang();
-  state.theme = pickTheme();
-  applyTheme();
   applyLang();
   setupAccount();
   renderAccount();
-  window.addEventListener('hashchange', () => { accOpen = false; syncFind(); route(); });
+  renderLangPicker();
+  window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); route(); });
   setupCatalog();
   setupFind();
   syncFind();

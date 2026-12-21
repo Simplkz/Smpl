@@ -1,9 +1,10 @@
 // The interface apps/rfq-web in a real browser (headless Chrome over the DevTools protocol, no extra driver):
 // - the drop-down catalog: open, groups and sections, arrows, search, a link, Escape, a narrow screen;
+// - the request search and the language in the header; one light theme;
 // - one sending per form: a double click on "save draft" makes one request;
 // - the comparison as a CSV file: separators, decimal comma, no supplier names, a formula cell neutralised;
 // - accessibility: axe-core (WCAG 2.1 A and AA rules) on the main pages for a guest, a buyer, a supplier and a moderator,
-//   in light and dark themes and in Kazakh. Any violation fails the test.
+//   in Russian, Kazakh and English. Any violation fails the test.
 // Synthetic data only; local database only. Starts the built API itself. Needs MIGRATION_DATABASE_URL (owner role),
 // DATABASE_URL (smpl_app) and Chrome or Edge (CHROME_PATH, or a usual install path).
 import assert from 'node:assert/strict';
@@ -190,11 +191,11 @@ try {
     await send('Network.clearBrowserCookies');
     if (who) await send('Network.setCookie', { name: 'smpl_session', value: who.token, url: origin, httpOnly: true, sameSite: 'Strict' });
   };
-  const open = async (hash, { lang = 'ru', theme = 'light', width = 1280 } = {}) => {
+  const open = async (hash, { lang = 'ru', width = 1280 } = {}) => {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
     await send('Page.navigate', { url: `${origin}/app/` });
     await waitFor("document.readyState === 'complete'", 'load');
-    await evaluate(`localStorage.setItem('offerme-lang', ${JSON.stringify(lang)}); localStorage.setItem('offerme-theme', ${JSON.stringify(theme)}); true`);
+    await evaluate(`localStorage.setItem('offerme-lang', ${JSON.stringify(lang)}); true`);
     // A hash alone would stay in the same document, which keeps the language it picked at load: load the page anew.
     await send('Page.navigate', { url: 'about:blank' });
     await waitFor("location.href === 'about:blank'", 'blank page');
@@ -283,6 +284,35 @@ try {
     assert.deepEqual(phone, { catalogText: false, goText: false, catalogName: 'Каталог', goName: 'Найти', fits: true });
   });
 
+  await check('the language in the header: one theme, a list of three, the choice redraws the page and stays', async () => {
+    await signIn(null);
+    await open('#/public');
+    const before = await evaluate(`(() => ({ theme: document.documentElement.dataset.theme ?? null,
+      label: document.getElementById('lang-toggle').getAttribute('aria-label'), hidden: document.getElementById('lang-list').hidden,
+      inMenu: !!document.querySelector('#acc-panel [lang]'), themeControls: document.querySelectorAll('[data-acc]').length }))()`);
+    assert.deepEqual(before, { theme: null, label: 'RU, Язык: Русский', hidden: true, inMenu: false, themeControls: 0 });
+    // A dark theme chosen here before does not come back.
+    await evaluate("localStorage.setItem('offerme-theme', 'dark'); true");
+    await open('#/public');
+    assert.equal(await evaluate('document.documentElement.dataset.theme ?? null'), null, 'no dark theme');
+    await evaluate("document.getElementById('lang-toggle').click(); true");
+    await waitFor("!document.getElementById('lang-list').hidden", 'list opens');
+    assert.equal(await evaluate("document.querySelectorAll('#lang-list button').length"), 3);
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true");
+    await waitFor("document.getElementById('lang-list').hidden && document.activeElement?.id === 'lang-toggle'", 'Escape closes and returns focus');
+    await evaluate("document.getElementById('lang-toggle').click(); document.querySelector('#lang-list button[lang=\"kk\"]').click(); true");
+    await waitFor("document.documentElement.lang === 'kk' && document.getElementById('lang-list').hidden", 'Kazakh chosen');
+    const after = await evaluate(`({ label: document.getElementById('lang-toggle').getAttribute('aria-label'), saved: localStorage.getItem('offerme-lang'),
+      pressed: document.querySelector('#lang-list [aria-pressed="true"]').lang })`);
+    assert.deepEqual(after, { label: 'KZ, Тіл: Қазақша', saved: 'kk', pressed: 'kk' });
+    // The narrowest phone: the logo, the language and the account keep one row; nothing scrolls sideways.
+    await open('#/public', { lang: 'kk', width: 320 });
+    const row = await evaluate(`(() => { const box = (s) => document.querySelector(s).getBoundingClientRect();
+      return { oneRow: box('#lang-toggle').top < box('.top .logo').bottom && box('#acc-toggle').top < box('.top .logo').bottom,
+        fits: document.documentElement.scrollWidth <= innerWidth }; })()`);
+    assert.deepEqual(row, { oneRow: true, fits: true });
+  });
+
   await check('a form is sent once: a double click on "save draft" makes one request', async () => {
     await signIn(buyer);
     await open('#/requests/new');
@@ -336,11 +366,11 @@ try {
 
   const pages = [
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
-    [null, '#/public', { theme: 'dark' }], [null, '#/login', { lang: 'kk' }],
+    [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
-    [buyer, `#/requests/${request.id}`, { theme: 'dark' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
+    [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
-    [supplier, '#/feed', {}], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { theme: 'dark' }],
+    [supplier, '#/feed', {}], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { lang: 'kk' }],
     [moderator, '#/moderation', {}], [moderator, '#/moderation/companies', {}], [moderator, '#/moderation/reports', {}],
     [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}],
   ];
@@ -361,13 +391,16 @@ try {
       await open(hash, options);
       problems.push(...await runAxe(`${hash} ${JSON.stringify(options)}`));
     }
-    // The open account menu and the open catalog.
+    // The open account menu, the open language list and the open catalog.
     await signIn(buyer);
     await open('#/requests');
     await evaluate("document.getElementById('acc-toggle').click(); true");
     await waitFor("!document.getElementById('acc-panel').hidden", 'account menu');
     problems.push(...await runAxe('account menu'));
-    await evaluate("document.getElementById('acc-toggle').click(); document.getElementById('catalog-toggle').click(); true");
+    await evaluate("document.getElementById('lang-toggle').click(); true");
+    await waitFor("!document.getElementById('lang-list').hidden && document.getElementById('acc-panel').hidden", 'language list');
+    problems.push(...await runAxe('language list'));
+    await evaluate("document.getElementById('lang-toggle').click(); document.getElementById('catalog-toggle').click(); true");
     await waitFor("document.querySelectorAll('#catalog .catalog-group').length > 3", 'catalog for axe');
     problems.push(...await runAxe('catalog'));
     assert.deepEqual(problems, [], problems.join('\n'));
