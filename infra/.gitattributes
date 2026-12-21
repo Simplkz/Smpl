@@ -1,0 +1,8 @@
+# Files mounted into Linux containers keep LF on every machine: a Windows checkout with CRLF breaks the shell
+# scripts ("cannot execute: required file not found") and the database role is never created.
+*.sh text eol=lf
+*.mjs text eol=lf
+*.yaml text eol=lf
+*.env.example text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf
