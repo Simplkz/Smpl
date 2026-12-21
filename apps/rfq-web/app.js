@@ -109,6 +109,8 @@ function errorText(error) {
   if (status === 401) return t('errSession');
   if (status === 403) return /blocked/i.test(body.message ?? '') ? t('errBlocked') : t('errForbidden');
   if (status === 404) return t('errNotFound');
+  if (status === 409 && /left on the line/.test(body?.message ?? '')) return t('errAllocLeft');
+  if (status === 409 && /supplier offered/.test(body?.message ?? '')) return t('errAllocOffered');
   if (status === 409) return t('errState');
   if (status === 429) return t('errRate');
   return t('errServer');
@@ -1008,11 +1010,14 @@ async function requestPage(id) {
   const r = await api('GET', `${base()}/requests/${id}`);
   const deciding = r.status === 'open' || r.status === 'expired';
   const decided = r.closeReason === 'supplier_selected' || r.status === 'closed';
-  const [comparison, offerList, selection] = await Promise.all([
+  const [comparison, offerList, selection, split] = await Promise.all([
     deciding || decided ? api('GET', `${base()}/requests/${id}/comparison`).catch(() => null) : null,
     deciding ? api('GET', `${base()}/requests/${id}/offers`).catch(() => null) : null,
     decided || deciding ? api('GET', `${base()}/requests/${id}/selection`).then((x) => x.selection ?? x).catch(() => null) : null,
+    decided || deciding ? api('GET', `${base()}/requests/${id}/allocations`).catch(() => null) : null,
   ]);
+  // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
+  const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const actions = h('div', { class: 'actions' });
   if (r.status === 'draft') {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
@@ -1021,7 +1026,7 @@ async function requestPage(id) {
       setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
     }) }));
   }
-  if (['draft', 'pending_moderation', 'open'].includes(r.status) && !selection) {
+  if (['draft', 'pending_moderation', 'open'].includes(r.status) && !selection && !allocated) {
     actions.append(button(t('cancelRequest'), { class: 'btn btn-danger', onclick: (event) => {
       if (!confirm(t('cancelConfirm'))) return;
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
@@ -1046,10 +1051,13 @@ async function requestPage(id) {
   else if (comparison) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o.id]));
-    root.append(comparisonPanel(id, r, { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo) })) }));
+    const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo) })) };
+    root.append(comparisonPanel(id, r, withIds, allocated));
+    if (split && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding));
   }
   if (r.status === 'open' || r.status === 'expired') {
-    if (!selection?.offerId) root.append(closePanel(id));
+    if (allocated) root.append(finishPanel(id));
+    else if (!selection?.offerId) root.append(closePanel(id));
   }
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
@@ -1078,7 +1086,7 @@ function itemsTable(items) {
       h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`),
       h('td', { 'data-label': t('analogsAllowed') }, x.analogsAllowed ? t('yes') : t('no'))))));
 }
-function comparisonPanel(id, r, comparison) {
+function comparisonPanel(id, r, comparison, allocated) {
   const offers = comparison.offers ?? [];
   const section = h('section', { 'aria-labelledby': 'offers-h' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
@@ -1116,7 +1124,7 @@ function comparisonPanel(id, r, comparison) {
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
         h('tbody', null, rows)) : null);
     if (r.status === 'open' || r.status === 'expired') {
-      if (o.status !== 'expired' && !o.outdated && o.id) card.append(selectForm(id, o));
+      if (o.status !== 'expired' && !o.outdated && o.id && !allocated) card.append(selectForm(id, o));
     }
     section.append(card);
   }
@@ -1169,6 +1177,147 @@ function selectionPanel(id, s) {
       h('dt', null, t('selectedAt')), h('dd', null, dateTimeText(s.selectedAt)),
       s.purchaseOutcome ? [h('dt', null, t('outcomeTitle')), h('dd', null, t(s.purchaseOutcome === 'purchased' ? 'outcomePurchased' : 'outcomeNotPurchased'))] : null),
     s.purchaseOutcome ? null : [h('h3', null, t('outcomeTitle')), outcome]);
+}
+// C9 in the interface: the buyer gives a line, or part of its quantity, to one supplier at the price of its offer.
+// Allowed while the request is open; an allocation can be cancelled with a reason until the buyer finishes the
+// selection (the request closes as supplier_selected and the split is final).
+function allocationPanel(id, comparison, data, open) {
+  const lines = data?.lines ?? [];
+  const all = data?.allocations ?? [];
+  const active = all.filter((a) => a.status === 'active');
+  const names = new Map(lines.map((line) => [line.lineNo, line]));
+  const section = h('section', { class: 'panel', 'aria-labelledby': 'alloc-h' },
+    h('h2', { id: 'alloc-h' }, t('allocTitle')),
+    open ? h('p', null, t('allocLead')) : null,
+    h('table', { class: 'stack' },
+      h('thead', null, h('tr', null, ...[t('itemName'), t('allocRequested'), t('allocAllocated'), t('allocRemaining')]
+        .map((x, i) => h('th', { scope: 'col', class: i ? 'num' : null }, x)))),
+      h('tbody', null, lines.map((line) => h('tr', null,
+        h('th', { scope: 'row', 'data-label': t('itemName') }, `${line.lineNo}. ${line.name}`),
+        h('td', { 'data-label': t('allocRequested'), class: 'num' }, `${line.requestedQty} ${unitName(line.unit)}`),
+        h('td', { 'data-label': t('allocAllocated'), class: 'num' }, `${line.allocatedQty} ${unitName(line.unit)}`),
+        h('td', { 'data-label': t('allocRemaining'), class: 'num' }, `${line.remainingQty} ${unitName(line.unit)}`))))));
+  if (open) section.append(allocForm(id, comparison, data));
+  section.append(h('h3', null, t('allocList')));
+  if (!active.length) section.append(h('p', null, t('allocNone')));
+  else {
+    section.append(h('table', { class: 'stack' },
+      h('thead', null, h('tr', null, ...[t('itemName'), t('allocSupplier'), t('qty'), t('unitPrice'), t('lineTotal')]
+        .map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)), open ? h('td') : null)),
+      h('tbody', null, active.map((a) => {
+        const line = names.get(a.lineNo);
+        return h('tr', null,
+          h('th', { scope: 'row', 'data-label': t('itemName') }, `${a.lineNo}. ${line?.name ?? ''}`),
+          h('td', { 'data-label': t('allocSupplier') }, t('supplierN', { n: a.supplierNo })),
+          h('td', { 'data-label': t('qty'), class: 'num' }, `${a.qty} ${unitName(line?.unit)}`),
+          h('td', { 'data-label': t('unitPrice'), class: 'num' }, money(a.unitPriceMinor)),
+          h('td', { 'data-label': t('lineTotal'), class: 'num' }, money(a.lineTotalMinor)),
+          open ? h('td', null, allocCancelForm(id, a)) : null);
+      }))),
+    h('p', null, h('strong', null, `${t('total')}: ${money(data.totalMinor)}`)));
+  }
+  const suppliers = data?.suppliers ?? [];
+  if (suppliers.length) {
+    section.append(h('h3', null, t('allocSuppliers')), h('dl', { class: 'facts' }, suppliers.map(({ supplierNo, supplier = {} }) => {
+      const contact = supplier.contact ?? {};
+      return [h('dt', null, t('supplierN', { n: supplierNo })),
+        h('dd', null, [supplier.businessType === 'IP' ? t('btIP') : t('btTOO'), supplier.legalName].filter(Boolean).join(' '),
+          supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
+          h('div', null, [contact.personName, contact.phone, contact.email].filter(Boolean).join(', ') || '-'))];
+    })));
+  }
+  return section;
+}
+function allocForm(id, comparison, data) {
+  const lines = (data?.lines ?? []).filter((line) => Number(line.remainingQty) > 0);
+  if (!lines.length) return h('p', { class: 'notice' }, t('allocAllDone'));
+  const taken = new Map();
+  for (const a of data.allocations ?? []) {
+    if (a.status === 'active') taken.set(`${a.offerId}:${a.lineNo}`, (taken.get(`${a.offerId}:${a.lineNo}`) ?? 0) + Number(a.qty));
+  }
+  const byNo = new Map((comparison?.offers ?? []).map((o) => [o.supplierNo, o]));
+  const rows = new Map((comparison?.lines ?? []).map((line) => [line.lineNo, line]));
+  // Offers that can take the line: active, valid, answering the current revision and priced on that line.
+  const choices = (lineNo) => (rows.get(lineNo)?.offers ?? []).flatMap((x) => {
+    const o = byNo.get(x.supplierNo);
+    if (!o?.id || o.status === 'expired' || o.outdated || x.unitPriceMinor == null) return [];
+    const left = Number(x.qty ?? 0) - (taken.get(`${o.id}:${lineNo}`) ?? 0);
+    return left > 0 ? [{ id: o.id, no: x.supplierNo, price: x.unitPriceMinor, left }] : [];
+  });
+  const lineSelect = select('lineNo', lines.map((line) => [String(line.lineNo), `${line.lineNo}. ${line.name}`]), String(lines[0].lineNo));
+  const offerSelect = h('select', { name: 'offerId' });
+  const qty = input('qty', 'text', '', { inputmode: 'decimal', autocomplete: 'off' });
+  const note = h('p', { class: 'hint', 'aria-live': 'polite' });
+  let key = null;
+  const fill = () => {
+    const line = lines.find((x) => String(x.lineNo) === lineSelect.value);
+    const options = choices(line.lineNo);
+    offerSelect.replaceChildren(...options.map((o) => h('option', { value: o.id },
+      `${t('supplierN', { n: o.no })}, ${money(o.price)} / ${unitName(line.unit)}`)));
+    offerSelect.disabled = !options.length;
+    note.textContent = options.length ? '' : t('allocNoOffers');
+    setQty();
+  };
+  const setQty = () => {
+    const line = lines.find((x) => String(x.lineNo) === lineSelect.value);
+    const chosen = choices(line.lineNo).find((o) => o.id === offerSelect.value);
+    qty.value = chosen ? String(Math.min(Number(line.remainingQty), chosen.left)) : '';
+  };
+  const form = h('form', { novalidate: true, class: 'alloc-form' },
+    h('h3', null, t('allocGive')),
+    h('div', { class: 'grid2' }, field(t('allocLineLabel'), lineSelect), field(t('allocSupplier'), offerSelect)),
+    note,
+    field(t('qty'), qty),
+    check(t('allocConsent'), h('input', { name: 'consent' })),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocSubmit'))));
+  lineSelect.addEventListener('change', fill);
+  offerSelect.addEventListener('change', setQty);
+  form.addEventListener('input', () => { key = null; });
+  form.addEventListener('change', () => { key = null; });
+  fill();
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = [];
+    if (!offerSelect.value) errors.push({ name: 'offerId', message: t('allocNoOffers') });
+    if (!/^\d{1,12}([.,]\d{1,3})?$/.test(qty.value.trim()) || Number(qty.value.trim().replace(',', '.')) <= 0) errors.push({ name: 'qty', message: t('errField') });
+    if (!form.consent.checked) errors.push({ name: 'consent', message: t('errConsent') });
+    if (errors.length) return showErrors(form, errors);
+    // One key per attempt: a retried click repeats the same allocation instead of adding a second one.
+    key ??= (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+    submitting(form, async () => {
+      await api('POST', `${base()}/requests/${id}/allocations`,
+        { offerId: offerSelect.value, lineNo: Number(lineSelect.value), qty: qty.value.trim().replace(',', '.'), consent: true },
+        { 'Idempotency-Key': key });
+      setFlash(t('allocDone'));
+      route();
+    });
+  });
+  return form;
+}
+function allocCancelForm(id, a) {
+  const form = h('form', { novalidate: true },
+    field(t('allocCancelReason'), input('cancelReason', 'text', '', { maxlength: '300', autocomplete: 'off' })),
+    h('button', { type: 'submit', class: 'btn btn-secondary' }, t('allocCancel')));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (form.cancelReason.value.trim().length < 3) return showErrors(form, [{ name: 'cancelReason', message: t('errReasonShort') }]);
+    submitting(form, async () => {
+      await api('POST', `${base()}/requests/${id}/allocations/${a.id}/cancel`, { reason: form.cancelReason.value.trim() });
+      setFlash(t('allocCancelled'));
+      route();
+    });
+  });
+  return h('details', null, h('summary', null, t('allocCancel')), form);
+}
+function finishPanel(id) {
+  const form = h('form', { novalidate: true },
+    h('p', null, t('allocFinishLead')),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocFinishSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitting(form, async () => { await api('POST', `${base()}/requests/${id}/close`, { reason: 'supplier_selected' }); setFlash(t('closed')); route(); });
+  });
+  return h('section', { class: 'panel', 'aria-labelledby': 'finish-h' }, h('h2', { id: 'finish-h' }, t('allocFinishTitle')), form);
 }
 function closePanel(id) {
   const form = h('form', { novalidate: true },
@@ -1226,6 +1375,19 @@ async function feedItemPage(id) {
         h('dl', { class: 'facts' },
           h('dt', null, t('company')), h('dd', null, `${buyer.businessType === 'IP' ? t('btIP') : t('btTOO')} ${buyer.legalName}`),
           h('dt', null, t('contactOf')), h('dd', null, [buyer.contact?.personName, buyer.contact?.phone, buyer.contact?.email].filter(Boolean).join(', ') || '-'))));
+    }
+    // C9: the buyer gave this supplier some lines only; it sees just its own lines.
+    if (contacts?.partial) {
+      const names = new Map([...(r?.items ?? []), ...(contacts.allocations ?? []).filter((a) => a.name)].map((x) => [x.lineNo, x]));
+      root.append(h('section', { class: 'panel', 'aria-labelledby': 'mine-h' }, h('h2', { id: 'mine-h' }, t('allocMine')),
+        h('table', { class: 'stack' },
+          h('thead', null, h('tr', null, ...[t('itemName'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i ? 'num' : null }, x)))),
+          h('tbody', null, (contacts.allocations ?? []).map((a) => h('tr', null,
+            h('th', { scope: 'row', 'data-label': t('itemName') }, `${a.lineNo}. ${names.get(a.lineNo)?.name ?? ''}`),
+            h('td', { 'data-label': t('qty'), class: 'num' }, `${a.qty} ${names.get(a.lineNo)?.unit ? unitName(names.get(a.lineNo).unit) : ''}`.trim()),
+            h('td', { 'data-label': t('unitPrice'), class: 'num' }, money(a.unitPriceMinor)),
+            h('td', { 'data-label': t('lineTotal'), class: 'num' }, money(a.lineTotalMinor)))))),
+        h('p', null, h('strong', null, `${t('total')}: ${money(contacts.totalMinor)}`))));
     }
   }
   if (!r) {

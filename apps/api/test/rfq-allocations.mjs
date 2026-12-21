@@ -146,6 +146,8 @@ try {
     assert.equal((await allocate({ offerId: randomUUID(), lineNo: 1, qty: '1' })).status, 404);
     assert.equal((await allocate({ offerId: offerC, lineNo: 1, qty: '7' })).status, 409, 'more than the supplier offered');
     assert.equal(await active(), 0);
+    // Nothing allocated yet reads as 0, not as an empty text (migration 061).
+    assert.deepEqual((await call(buyer, 'GET', base)).body.lines.map((l) => [l.allocatedQty, l.remainingQty]), [['0', '10'], ['0', '4']]);
   });
 
   await check('acceptance test 2: two simultaneous allocations of 7 of 10 give one conflict', async () => {
@@ -196,6 +198,9 @@ try {
       assert.equal(read.status, 200, JSON.stringify(read.body));
       assert.equal(read.body.partial, true);
       assert.equal(read.body.buyer.contact.email, 'alloc-0@example.test');
+      // Each own line carries its name and unit, for the screen after the request leaves the feed (migration 061).
+      const names = { 1: ['Кабель ВВГнг 3x1,5', 'm'], 2: ['Автомат 16А', 'pcs'] };
+      for (const line of read.body.allocations) assert.deepEqual([line.name, line.unit], names[line.lineNo]);
       const text = JSON.stringify(read.body);
       for (const other of [a, b, c].filter((x) => x !== s)) assert.ok(!text.includes(other.id));
       assert.equal(await outcome(s), 'selected');
