@@ -7,10 +7,12 @@ export interface AuthSession {
   userId: string;
   email: string;
   token: string;
+  /** The public id of the session (the token hash stays secret). */
+  sessionId: string;
 }
 
 export interface AuthRequest {
-  headers: { cookie?: string };
+  headers: { cookie?: string; 'user-agent'?: string };
   ip?: string;
   socket?: { remoteAddress?: string };
   auth?: AuthSession;
@@ -19,3 +21,5 @@ export interface AuthRequest {
 export interface AuthenticatedRequest extends AuthRequest {
   auth: AuthSession;
 }
+
+export type SessionMethod = 'password' | 'passkey' | 'email_link' | 'password_reset';

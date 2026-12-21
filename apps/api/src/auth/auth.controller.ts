@@ -11,6 +11,7 @@ import type { AuthenticatedRequest, AuthRequest } from './auth.types';
 import { verificationLocale } from './verification-mail';
 import { ModeratorMfa } from './moderator-mfa';
 import { ModeratorAudit } from './moderator-audit';
+import { deviceLabel } from './device';
 
 interface CookieResponse {
   setHeader(name: string, value: string): void;
@@ -75,7 +76,7 @@ export class AuthController {
       throw new BadRequestException('Invalid or expired verification link');
     }
     await this.limits.check('verify', requestIp(request), 20);
-    const { user, token: session } = await this.auth.confirm(token);
+    const { user, token: session } = await this.auth.confirm(token, deviceLabel(request.headers['user-agent']));
     response.setHeader('Set-Cookie', sessionCookie(session));
     return { user };
   }
@@ -112,7 +113,7 @@ export class AuthController {
     const { token, password } = requestBody(body);
     if (!isToken(token)) throw new BadRequestException('Invalid or expired password reset link');
     const { user, token: session } = await this.auth.confirmPasswordReset(
-      token, readPassword(password), readSessionCookie(request.headers.cookie),
+      token, readPassword(password), readSessionCookie(request.headers.cookie), deviceLabel(request.headers['user-agent']),
     );
     response.setHeader('Set-Cookie', sessionCookie(session));
     return { user };
@@ -129,7 +130,8 @@ export class AuthController {
     const email = readEmail(input.email);
     const password = readPassword(input.password);
     await this.limits.check('login', requestIp(request), 30, email, 8);
-    const { user, token } = await this.auth.createSession(email, password, readSessionCookie(request.headers.cookie));
+    const { user, token } = await this.auth.createSession(email, password, readSessionCookie(request.headers.cookie),
+      deviceLabel(request.headers['user-agent']));
     response.setHeader('Set-Cookie', sessionCookie(token));
     return { user };
   }

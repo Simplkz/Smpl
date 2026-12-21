@@ -1,9 +1,29 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import { Database } from '../database';
 import { createToken, sessionLifetimeSeconds, tokenHash } from './auth-tokens';
-import type { AuthSession, AuthUser } from './auth.types';
+import type { AuthSession, AuthUser, SessionMethod } from './auth.types';
 import { PasswordHasher } from './password-hasher';
 import { VerificationMail, verificationLocale } from './verification-mail';
+
+export type SecurityEventKind = 'login_password' | 'login_passkey' | 'passkey_added' | 'passkey_removed'
+  | 'passkey_clone_suspected' | 'session_revoked' | 'other_sessions_revoked' | 'password_reset';
+
+/** Opens a session inside a transaction whose smpl.user_id is the user; returns the secret token. */
+export async function startSession(client: PoolClient, userId: string, method: SessionMethod, device: string | null) {
+  const token = createToken();
+  await client.query(
+    `INSERT INTO sessions (token_hash, user_id, expires_at, method, device)
+     VALUES ($1, $2, now() + make_interval(secs => $3), $4, $5)`,
+    [tokenHash(token), userId, sessionLifetimeSeconds, method, device],
+  );
+  return token;
+}
+
+/** Writes a security event; the transaction's smpl.user_id must be the user (row-level security). */
+export async function recordSecurityEvent(client: PoolClient, userId: string, kind: SecurityEventKind, device: string | null) {
+  await client.query('INSERT INTO security_events (user_id, kind, device) VALUES ($1, $2, $3)', [userId, kind, device]);
+}
 
 @Injectable()
 export class AuthService {
@@ -37,7 +57,7 @@ export class AuthService {
   }
 
   /** Opens the emailed link of a standard sign-up: creates the account and signs it in. */
-  async confirm(token: string) {
+  async confirm(token: string, device: string | null = null) {
     const { rows: [account] } = await this.database.pool.query<AuthUser>(
       `WITH invitation AS (
          UPDATE email_verifications SET consumed_at = now()
@@ -53,12 +73,8 @@ export class AuthService {
     if (!account) {
       throw new BadRequestException('Invalid or expired verification link');
     }
-    const session = createToken();
-    await this.database.pool.query(
-      `INSERT INTO sessions (token_hash, user_id, expires_at)
-       VALUES ($1, $2, now() + make_interval(secs => $3))`,
-      [tokenHash(session), account.id, sessionLifetimeSeconds],
-    );
+    const session = await this.database.withCompanyContext(account.id, '', client =>
+      startSession(client, account.id, 'email_link', device));
     return { token: session, user: { id: account.id, email: account.email } };
   }
 
@@ -101,7 +117,7 @@ export class AuthService {
     return this.mail.testLinks && await delivery ? token : null;
   }
 
-  async confirmPasswordReset(token: string, password: string, currentToken: string | null) {
+  async confirmPasswordReset(token: string, password: string, currentToken: string | null, device: string | null = null) {
     const invalid = () => new BadRequestException('Invalid or expired password reset link');
     const hash = tokenHash(token);
     const { rows: [candidate] } = await this.database.pool.query<{ user_id: string }>(
@@ -127,16 +143,13 @@ export class AuthService {
       await client.query('UPDATE password_resets SET consumed_at = clock_timestamp() WHERE user_id = $1 AND consumed_at IS NULL', [account.id]);
       await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [account.id, passwordHash]);
       await client.query('DELETE FROM sessions WHERE user_id = $1', [account.id]);
-      const session = createToken();
-      await client.query(
-        'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))',
-        [tokenHash(session), account.id, sessionLifetimeSeconds],
-      );
+      const session = await startSession(client, account.id, 'password_reset', device);
+      await recordSecurityEvent(client, account.id, 'password_reset', device);
       return { token: session, user: account };
     });
   }
 
-  async createSession(email: string, password: string, oldToken: string | null) {
+  async createSession(email: string, password: string, oldToken: string | null, device: string | null = null) {
     const { rows: [account] } = await this.database.pool.query<AuthUser & { password_hash: string }>(
       'SELECT id, email, password_hash FROM users WHERE email = $1',
       [email],
@@ -146,28 +159,31 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const token = createToken();
-    await this.database.withCompanyContext(account.id, '', async (client) => {
+    const token = await this.database.withCompanyContext(account.id, '', async (client) => {
       const current = await client.query('SELECT 1 FROM users WHERE id = $1 AND password_hash = $2 FOR UPDATE',
         [account.id, account.password_hash]);
       if (!current.rowCount) throw new UnauthorizedException('Invalid email or password');
       if (oldToken) await client.query('DELETE FROM sessions WHERE token_hash = $1', [tokenHash(oldToken)]);
-      await client.query(
-        'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))',
-        [tokenHash(token), account.id, sessionLifetimeSeconds],
-      );
+      const session = await startSession(client, account.id, 'password', device);
+      await recordSecurityEvent(client, account.id, 'login_password', device);
+      return session;
     });
     return { token, user: { id: account.id, email: account.email } };
   }
 
   async getSession(token: string): Promise<AuthSession | null> {
-    const { rows: [account] } = await this.database.pool.query<AuthUser>(
-      `SELECT users.id, users.email
+    // The last activity is written at most every five minutes, so that reading pages does not write on every request.
+    const { rows: [account] } = await this.database.pool.query<AuthUser & { session_id: string }>(
+      `WITH touched AS (
+         UPDATE sessions SET last_seen_at = now()
+         WHERE token_hash = $1 AND expires_at > now() AND last_seen_at < now() - interval '5 minutes'
+       )
+       SELECT users.id, users.email, sessions.id AS session_id
        FROM sessions JOIN users ON users.id = sessions.user_id
        WHERE sessions.token_hash = $1 AND sessions.expires_at > now()`,
       [tokenHash(token)],
     );
-    return account ? { userId: account.id, email: account.email, token } : null;
+    return account ? { userId: account.id, email: account.email, token, sessionId: account.session_id } : null;
   }
 
   async revokeSession(token: string): Promise<void> {

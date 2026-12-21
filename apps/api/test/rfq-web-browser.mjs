@@ -24,7 +24,10 @@ for (const url of [ownerUrl, process.env.DATABASE_URL]) {
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
 }
 const port = Number(process.env.SMPL_RFQ_BROWSER_TEST_PORT ?? 3024);
-const origin = `http://127.0.0.1:${port}`;
+// The test talks to the API on 127.0.0.1; the page opens as localhost, because WebAuthn (passkeys) refuses an IP address
+// as the site. The API knows the page origin (APP_ORIGIN), so cookies, Origin checks and passkeys all use it.
+const apiUrl = `http://127.0.0.1:${port}`;
+const origin = `http://localhost:${port}`;
 const runId = randomUUID().slice(0, 8).replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]);
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 let passed = 0;
@@ -46,7 +49,7 @@ function chromePath() {
 }
 async function launchChrome() {
   const profile = await mkdtemp(join(tmpdir(), 'offerme-chrome-'));
-  const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
+  const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--host-resolver-rules=MAP localhost 127.0.0.1',
     // The same browser language on every machine, so the chosen language of the page always comes from the test.
     '--lang=en-US', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--window-size=1280,900',
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
@@ -106,7 +109,7 @@ async function user(label, moderator = false) {
 }
 async function call(who, method, path, body) {
   if (body === undefined && method !== 'GET') body = {};
-  const response = await fetch(origin + path, {
+  const response = await fetch(apiUrl + path, {
     method,
     headers: { Origin: origin, Cookie: who.cookie, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -137,7 +140,7 @@ api.stderr.on('data', (chunk) => output.push(chunk));
 let chrome;
 try {
   const deadline = Date.now() + 15000;
-  while (!(await fetch(origin + '/health/ready').then((r) => r.ok, () => false))) {
+  while (!(await fetch(apiUrl + '/health/ready').then((r) => r.ok, () => false))) {
     if (api.exitCode !== null || Date.now() > deadline) assert.fail('API did not start: ' + Buffer.concat(output).toString());
     await delay(200);
   }
@@ -364,7 +367,40 @@ try {
     await waitFor("(document.getElementById('status')?.textContent ?? '').includes('Файл сравнения сохранён')", 'the file is announced');
   });
 
+  await check('passkeys in the browser: a virtual authenticator adds a key, signs in without a password, the security page shows it', async () => {
+    await send('WebAuthn.enable', { enableUI: false });
+    const { authenticatorId } = await send('WebAuthn.addVirtualAuthenticator', { options: {
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true } });
+    try {
+      await signIn(buyer);
+      await open('#/security');
+      await evaluate(`(() => { const form = [...document.querySelectorAll('#main form')].find((f) => f.passkeyName);
+        form.passkeyName.value = 'Тестовый ключ'; form.requestSubmit(); return true; })()`);
+      await waitFor("document.querySelector('#main .notice') || document.querySelector('#main .error-summary')", 'the passkey answer');
+      assert.match(await evaluate("(document.querySelector('#main .notice') ?? document.querySelector('#main .error-summary')).textContent"), /Ключ добавлен/);
+      assert.ok(await evaluate("[...document.querySelectorAll('#main .card h3')].some((h) => h.textContent === 'Тестовый ключ')"));
+      const { credentials } = await send('WebAuthn.getCredentials', { authenticatorId });
+      assert.equal(credentials.length, 1);
+      assert.equal(credentials[0].isResidentCredential, true, 'a discoverable key, no email needed to sign in');
+
+      await signIn(null);
+      await open('#/login');
+      await evaluate("document.querySelector('.passkey-login button').click(); true");
+      await waitFor("location.hash === '#/requests'", 'signed in with the passkey');
+      await open('#/security');
+      const view = await evaluate(`({ current: document.querySelector('#main .card .badge')?.textContent,
+        method: [...document.querySelectorAll('#main .card .meta span')].some((s) => s.textContent === 'по Passkey'),
+        event: [...document.querySelectorAll('#main .event-list li')].some((li) => li.textContent.startsWith('Вход по Passkey')) })`);
+      assert.deepEqual(view, { current: 'Это устройство', method: true, event: true });
+    } finally {
+      await send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+      await send('WebAuthn.disable');
+    }
+  });
+
   const pages = [
+    [buyer, '#/security', {}], [buyer, '#/security', { lang: 'kk' }],
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
