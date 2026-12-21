@@ -198,17 +198,25 @@ function required(form, names) {
   }
   return errors;
 }
+// One sending at a time: a second click, Enter or submit while the form is busy does nothing. After a success the page
+// is usually drawn again, so the form stays locked a little longer: a click in between cannot send it twice.
 async function submitting(form, work) {
+  if (form.dataset.busy) return;
+  form.dataset.busy = 'true';
   const buttons = [...form.querySelectorAll('button')];
   buttons.forEach((b) => { b.disabled = true; });
   form.setAttribute('aria-busy', 'true');
-  try {
-    await work();
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 401)) apiErrors(form, error);
-  } finally {
+  const release = () => {
+    delete form.dataset.busy;
     buttons.forEach((b) => { b.disabled = false; });
     form.removeAttribute('aria-busy');
+  };
+  try {
+    await work();
+    setTimeout(release, 1500);
+  } catch (error) {
+    release();
+    if (!(error instanceof ApiError && error.status === 401)) apiErrors(form, error);
   }
 }
 
@@ -511,7 +519,7 @@ function renderAccount() {
   const letter = (name || state.me?.email || '?').trim().charAt(0).toUpperCase();
   const toggle = h('button', {
     type: 'button', id: 'acc-toggle', class: state.me ? 'acc-toggle is-user' : 'acc-toggle', 'aria-expanded': String(accOpen),
-    'aria-controls': 'acc-panel', 'aria-label': t('accMenu'), onclick: () => setAccOpen(!accOpen),
+    'aria-controls': 'acc-panel', 'aria-label': state.me ? t('accMenu') : `${t('navLogin')}, ${t('accMenu')}`, onclick: () => setAccOpen(!accOpen),
   }, state.me ? h('span', { class: 'acc-avatar', 'aria-hidden': 'true' }, letter) : [icon('user'), h('span', { class: 'acc-label' }, t('navLogin'))],
   icon('chevron', 'acc-chevron'));
 
@@ -535,7 +543,7 @@ function renderAccount() {
   const langRow = h('div', { class: 'acc-row' },
     h('span', { class: 'acc-row-label', id: 'acc-lang' }, icon('globe'), t('language')),
     h('ul', { class: 'acc-seg', 'aria-labelledby': 'acc-lang' }, LANGS.map((code) => h('li', null,
-      h('button', { type: 'button', lang: code, title: names[code], 'aria-label': names[code], 'aria-pressed': String(code === state.lang),
+      h('button', { type: 'button', lang: code, title: names[code], 'aria-label': `${codes[code]}, ${names[code]}`, 'aria-pressed': String(code === state.lang),
         onclick: () => setLang(code) }, codes[code])))));
   const themeNames = { light: t('themeLight'), dark: t('themeDark'), system: t('themeAuto') };
   const themeIcons = { light: 'sun', dark: 'moon', system: 'monitor' };
@@ -1093,6 +1101,7 @@ async function requestPage(id) {
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
 }
 async function act(control, work) {
+  if (control.disabled) return;
   control.disabled = true;
   try {
     await work();
@@ -1121,6 +1130,7 @@ function comparisonPanel(id, r, comparison, allocated) {
   const section = h('section', { 'aria-labelledby': 'offers-h' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
+  section.append(h('p', { class: 'actions' }, button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) })));
   for (const o of offers) {
     const badges = [];
     if (o.supplierVerified) badges.push(h('span', { class: 'badge badge-ok' }, t('verified')));
@@ -1160,6 +1170,46 @@ function comparisonPanel(id, r, comparison, allocated) {
     section.append(card);
   }
   return section;
+}
+// The comparison as a CSV file for a spreadsheet: one row per offer and line, as the buyer sees it (suppliers stay
+// numbered, no names or contacts). Russian and Kazakh use ";" and a decimal comma, as their spreadsheets expect.
+// A cell that could start a formula gets a leading apostrophe. Built in the browser: nothing is sent anywhere.
+function downloadComparison(r, offers, lines) {
+  const en = state.lang === 'en';
+  const sep = en ? ',' : ';';
+  const amount = (minor) => {
+    if (minor === null || minor === undefined) return '';
+    const value = BigInt(minor);
+    const abs = value < 0n ? -value : value;
+    return `${value < 0n ? '-' : ''}${abs / 100n}${en ? '.' : ','}${String(abs % 100n).padStart(2, '0')}`;
+  };
+  const cell = (value) => {
+    let text = String(value ?? '');
+    if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+    return `"${text.replaceAll('"', '""')}"`;
+  };
+  const rows = [[t('supplierCol'), t('lineNoCol'), t('itemName'), t('availability'), t('analog'), t('analogNoteCol'), t('qty'), t('unit'),
+    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil')]];
+  for (const o of offers) {
+    const common = [amount(o.itemsTotalMinor), o.deliveryMode === 'pickup' ? t('odPickup') : amount(o.deliveryCostMinor),
+      amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil)];
+    for (const [lineNo, line] of lines) {
+      const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
+      if (!mine) continue;
+      rows.push([t('supplierN', { n: o.supplierNo }), lineNo, line.name, t(`av_${mine.availability}`),
+        mine.analog ? t('yes') : t('no'), mine.analog ? mine.analogNote ?? '' : '',
+        mine.qty ? (en ? mine.qty : String(mine.qty).replace('.', ',')) : '', unitName(line.unit),
+        amount(mine.unitPriceMinor), amount(mine.lineTotalMinor), ...common]);
+    }
+  }
+  const text = '﻿' + rows.map((row) => row.map(cell).join(sep)).join('\r\n') + '\r\n';
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const link = h('a', { href: url, download: `offerme-${r.publicNo}-${t('comparisonFile')}.csv`, hidden: true });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  announce(t('exportDone'));
 }
 function selectForm(id, o) {
   const form = h('form', { novalidate: true, class: 'select-form' },
@@ -1366,9 +1416,9 @@ async function feedPage(scope) {
   if (!company().isSupplier) return page(t('feedTitle'), h('p', null, t('supplierOnly')));
   await loadReference();
   const { items } = await api('GET', `${base()}/feed?scope=${scope}`);
-  const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': t('feedTitle') },
-    h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-pressed': String(scope === 'matching') }, t('feedMatching')),
-    h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-pressed': String(scope === 'invited') }, t('feedInvited')));
+  const tabs = h('nav', { class: 'tabs', 'aria-label': t('feedTitle') },
+    h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-current': scope === 'matching' ? 'page' : null }, t('feedMatching')),
+    h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-current': scope === 'invited' ? 'page' : null }, t('feedInvited')));
   const root = page(t('feedTitle'), companySwitch(), tabs);
   if (!items.length) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));

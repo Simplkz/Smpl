@@ -24,6 +24,7 @@
     "test:rfq-allocations": "node test/rfq-allocations.mjs",
     "test:pilot-transfers": "node test/pilot-transfers.mjs",
     "test:rfq-web": "node test/rfq-web.mjs",
+    "test:rfq-web-browser": "node test/rfq-web-browser.mjs",
     "test:public-feed": "node test/public-feed.mjs",
     "test:rfq-notifications": "node test/rfq-notifications.mjs",
     "test:security": "node test/security.mjs",
@@ -52,6 +53,7 @@
     "@types/pdfkit": "0.17.7",
     "@types/pg": "^8.0.0",
     "@types/yauzl": "3.4.0",
+    "axe-core": "4.14.1",
     "typescript": "~5.9.3"
   }
 }
