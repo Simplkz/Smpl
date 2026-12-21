@@ -252,3 +252,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px
 /* D3: unread notifications */
 #nav .count { display: inline-block; min-width: 1.5em; padding: 0 6px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-size: .85rem; text-align: center; }
 .card.unread { border-left: 4px solid var(--brand); }
+/* C9: selection by line */
+.alloc-form { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+td details summary { cursor: pointer; color: var(--brand); white-space: nowrap; }
+td details form { margin-top: 8px; min-width: 200px; }
