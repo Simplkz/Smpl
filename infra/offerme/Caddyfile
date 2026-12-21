@@ -1,0 +1,34 @@
+{
+	admin off
+}
+
+# No access log: visitor addresses and form traffic are not written anywhere by the gateway.
+{$OFFERME_HOST} {
+	tls {$OFFERME_TLS}
+	encode gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# Until the founder decides to open the public feed to search engines.
+		X-Robots-Tag "{$OFFERME_ROBOTS}"
+		-Server
+		-X-Powered-By
+	}
+
+	# Health probes are for the monitor inside the server only.
+	@internal path /health /health/*
+	respond @internal 404
+
+	# Forms are small: a request with all its lines is far below this.
+	request_body {
+		max_size 1MB
+	}
+
+	# Everything else goes to the API: it serves /app (with its own strict CSP), /v1 and /audit, redirects / to /app/
+	# and answers 404 for the closed marketplace. Caddy replaces any X-Forwarded-For sent by the visitor with the real
+	# address, and the API trusts exactly this one hop (TRUST_PROXY=1).
+	reverse_proxy api:3001
+}
