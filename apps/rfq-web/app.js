@@ -622,6 +622,7 @@ const routes = [
   [/^\/moderation\/reports$/, () => reportQueuePage(), { anyUser: true }],
   [/^\/moderation\/metrics$/, () => metricsPage(), { anyUser: true }],
   [/^\/reports$/, () => companyReportsPage()],
+  [/^\/transfer$/, () => transferPage()],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
@@ -853,7 +854,8 @@ async function companyPage() {
     ),
     h('h2', null, t('contactTitle')), h('div', { class: 'panel' }, contactForm),
     profileForm ? [h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
-    h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))));
+    h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
+    h('p', null, h('a', { href: '#/transfer' }, t('transferTitle'))));
 }
 
 // ---------- Buyer: requests ----------
@@ -1273,7 +1275,7 @@ function allocForm(id, comparison, data) {
     h('div', { class: 'grid2' }, field(t('allocLineLabel'), lineSelect), field(t('allocSupplier'), offerSelect)),
     note,
     field(t('qty'), qty),
-    check(t('allocConsent'), h('input', { name: 'consent' })),
+    check(t('allocConsent'), h('input', { name: 'allocConsent' })),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocSubmit'))));
   lineSelect.addEventListener('change', fill);
   offerSelect.addEventListener('change', setQty);
@@ -1285,7 +1287,7 @@ function allocForm(id, comparison, data) {
     const errors = [];
     if (!offerSelect.value) errors.push({ name: 'offerId', message: t('allocNoOffers') });
     if (!/^\d{1,12}([.,]\d{1,3})?$/.test(qty.value.trim()) || Number(qty.value.trim().replace(',', '.')) <= 0) errors.push({ name: 'qty', message: t('errField') });
-    if (!form.consent.checked) errors.push({ name: 'consent', message: t('errConsent') });
+    if (!form.allocConsent.checked) errors.push({ name: 'allocConsent', message: t('errConsent') });
     if (errors.length) return showErrors(form, errors);
     // One key per attempt: a retried click repeats the same allocation instead of adding a second one.
     key ??= (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
@@ -1903,6 +1905,96 @@ async function metricsPage() {
   }
 }
 
+// ---------- Pilot transfer (C10) ----------
+// The operator gives the person a one-time code by the person's own channel. The person pastes it here (the code is
+// never put in a link), sees what the pilot kept, and confirms for a company they own. Nothing moves without that.
+async function transferPage() {
+  const ref = await loadReference();
+  const c = company();
+  const tokenInput = input('transferToken', 'text', '', { autocomplete: 'off', spellcheck: 'false', maxlength: '60' });
+  const out = h('div', { 'aria-live': 'polite' });
+  const form = h('form', { novalidate: true },
+    field(t('transferCode'), tokenInput, { hint: t('transferCodeHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('transferCheck'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const token = tokenInput.value.trim();
+    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return showErrors(form, [{ name: 'transferToken', message: t('transferCodeBad') }]);
+    submitting(form, async () => {
+      try {
+        const preview = await api('POST', '/v1/pilot-transfers/preview', { token });
+        out.replaceChildren(transferPreview(token, preview, ref, c));
+        out.querySelector('h2')?.focus();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return showErrors(form, [{ name: 'transferToken', message: t('transferNotFound') }]);
+        throw error;
+      }
+    });
+  });
+  page(t('transferTitle'), h('p', null, t('transferLead')), companySwitch(), h('div', { class: 'panel' }, form), out);
+}
+function transferPreview(token, p, ref, c) {
+  const buyer = p.kind === 'buyer';
+  const facts = h('dl', { class: 'facts' },
+    h('dt', null, t('transferKind')), h('dd', null, t(buyer ? 'roleBuyer' : 'roleSupplier')),
+    p.company ? [h('dt', null, t('transferCompanyName')), h('dd', null, p.company)] : null,
+    h('dt', null, t('transferReceived')), h('dd', null, dateTimeText(p.receivedAt)),
+    h('dt', null, t('transferExpires')), h('dd', null, dateTimeText(p.expiresAt)),
+    buyer ? [h('dt', null, t('transferNeed')), h('dd', null, p.need),
+      h('dt', null, t('qty')), h('dd', null, `${p.qty} ${unitName(p.unit)}`),
+      p.neededBy ? [h('dt', null, t('neededBy')), h('dd', null, dateText(p.neededBy))] : null,
+      h('dt', null, t('category')), h('dd', null, categoryName(p.categoryGroup))]
+      : [h('dt', null, t('categories')), h('dd', null, (p.categories ?? []).map(categoryName).join(', ')),
+        p.stock ? [h('dt', null, t('transferStock')), h('dd', null, p.stock)] : null]);
+  const form = h('form', { novalidate: true },
+    buyer ? [
+      field(t('category'), select('categoryCode', (p.categoryChoices ?? []).map((code) => [code, categoryName(code)]), '', { required: true, placeholder: t('transferChooseCategory') }), { hint: t('transferCategoryHint') }),
+      h('div', { class: 'grid2' },
+        field(t('qty'), input('qty', 'text', p.qty, { inputmode: 'decimal', autocomplete: 'off' })),
+        field(t('unit'), select('unit', ref.units.map((u) => [u.code, named(u.name)]), p.unit))),
+      field(t('neededBy'), input('neededBy', 'date', p.neededBy && p.neededBy >= aktobeToday(1) ? p.neededBy : aktobeToday(14), { min: aktobeToday(1) })),
+    ] : h('p', null, t('transferSupplierLead')),
+    check(t('transferConsent'), h('input', { name: 'transferConsent' })),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t(buyer ? 'transferClaimBuyer' : 'transferClaimSupplier'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = buyer ? required(form, ['categoryCode', 'qty', 'neededBy']) : [];
+    if (buyer && form.qty.value.trim() && !/^\d{1,11}([.,]\d{1,3})?$/.test(form.qty.value.trim())) errors.push({ name: 'qty', message: t('errField') });
+    if (!form.transferConsent.checked) errors.push({ name: 'transferConsent', message: t('errTransferConsent') });
+    if (errors.length) return showErrors(form, errors);
+    const body = buyer
+      ? { token, consent: true, categoryCode: form.categoryCode.value, qty: form.qty.value.trim().replace(',', '.'), unit: form.unit.value, neededBy: form.neededBy.value }
+      : { token, consent: true };
+    submitting(form, async () => {
+      try {
+        const result = await api('POST', `${base()}/pilot-transfers/claim`, body);
+        if (result.kind === 'buyer') {
+          setFlash(t('transferDoneBuyer'));
+          go(`#/requests/${result.requestId}`);
+        } else {
+          setFlash(result.categoriesAdded ? t('transferDoneSupplier', { n: result.categoriesAdded }) : t('transferDoneSupplierNone'));
+          go('#/company');
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403 && /owner/i.test(error.body?.message ?? '')) return showErrors(form, [{ message: t('transferOwnerOnly') }]);
+        if (error instanceof ApiError && error.status === 409 && /not a (buyer|supplier)/.test(error.body?.message ?? '')) return showErrors(form, [{ message: t('transferWrongRole') }]);
+        if (error instanceof ApiError && error.body?.field === 'supplierProfile') {
+          showErrors(form, [{ message: t('transferNeedProfile') }]);
+          form.querySelector('.error-summary ul').append(h('li', null, h('a', { href: '#/company' }, t('profileTitle'))));
+          return;
+        }
+        throw error;
+      }
+    });
+  });
+  return h('section', { class: 'panel', 'aria-labelledby': 'transfer-h' },
+    h('h2', { id: 'transfer-h', tabindex: '-1' }, t('transferPreview')),
+    facts,
+    h('p', { class: 'hint' }, t('transferForCompany', { name: c?.commercialName || c?.legalName || '' })),
+    form);
+}
+
+// ---------- Start ----------
 function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
