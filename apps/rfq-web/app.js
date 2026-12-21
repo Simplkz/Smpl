@@ -347,6 +347,8 @@ function closeCatalog(focusToggle = false) {
 async function openCatalog() {
   const panel = catalogPanel();
   catalogToggle().setAttribute('aria-expanded', 'true');
+  // Each opening renders afresh: the old search field never shows and never swallows what is typed into it.
+  panel.replaceChildren();
   panel.hidden = false;
   try {
     await loadReference();
