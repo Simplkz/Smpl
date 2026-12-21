@@ -480,6 +480,7 @@ const ICONS = {
   back: 'M19 12H5m6 6-6-6 6-6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
   shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
+  lock: 'M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3',
 };
 function icon(name, extra) {
   const ns = 'http://www.w3.org/2000/svg';
@@ -527,7 +528,7 @@ function renderAccount() {
     c?.isBuyer ? item('#/requests/new', 'plus', t('newRequest')) : null,
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
-  const out = state.me ? h('ul', { class: 'acc-list' }, h('li', null,
+  const out = state.me ? h('ul', { class: 'acc-list' }, item('#/security', 'lock', t('navSecurity')), h('li', null,
     h('button', { type: 'button', onclick: () => signOut() }, icon('back'), t('logout')))) : null;
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
     top, links, out);
@@ -638,6 +639,7 @@ const routes = [
   [/^\/transfer$/, () => transferPage()],
   [/^\/moderator-factor$/, () => factorPage(), { anyUser: true }],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
+  [/^\/security$/, () => securityPage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
@@ -690,10 +692,167 @@ function loginPage() {
       go(home());
     });
   });
-  page(t('loginTitle'), h('div', { class: 'panel' }, form),
+  page(t('loginTitle'), h('div', { class: 'panel' }, form), passkeyLoginBox(),
     h('p', null, `${t('noAccount')} `, h('a', { href: '#/signup' }, t('toSignup'))),
     h('p', null, h('a', { href: '#/reset' }, t('forgot'))));
 }
+// ---------- Passkeys (M2, ADR-0003) ----------
+// The key stays on the device; the server keeps only the public key. The browser shows its own dialog
+// (fingerprint, face, PIN or a phone), we never see or store biometrics.
+const passkeysSupported = () => typeof window.PublicKeyCredential === 'function' && Boolean(navigator.credentials?.create);
+const fromB64 = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+const toB64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function passkeyError(error) {
+  // The person closed the browser dialog or the time ran out: not an error of theirs.
+  if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') return t('passkeyCancelled');
+  if (error?.name === 'InvalidStateError') return t('passkeyExists');
+  if (error instanceof ApiError && error.status === 409) return t('passkeyExists');
+  if (error instanceof ApiError && error.status === 429) return t('errRate');
+  if (error instanceof ApiError && (error.status === 400 || error.status === 401)) return t('passkeyFailed');
+  return error instanceof ApiError ? errorText(error) : t('passkeyFailed');
+}
+function passkeyLoginBox() {
+  if (!passkeysSupported()) return null;
+  const message = h('div', { class: 'passkey-msg', role: 'alert' });
+  const run = button(t('passkeyLogin'), { class: 'btn btn-secondary', onclick: async () => {
+    if (run.disabled) return;
+    run.disabled = true;
+    message.replaceChildren();
+    try {
+      const options = await api('POST', '/v1/auth/passkey/options');
+      const credential = await navigator.credentials.get({ publicKey: {
+        challenge: fromB64(options.challenge), rpId: options.rpId, timeout: options.timeout,
+        userVerification: options.userVerification, allowCredentials: [],
+      } });
+      const r = credential.response;
+      await api('POST', '/v1/auth/passkey/session', {
+        id: credential.id, rawId: toB64(credential.rawId), type: credential.type,
+        response: { clientDataJSON: toB64(r.clientDataJSON), authenticatorData: toB64(r.authenticatorData), signature: toB64(r.signature),
+          userHandle: r.userHandle ? toB64(r.userHandle) : null },
+      });
+      await loadSession();
+      go(home());
+    } catch (error) {
+      message.replaceChildren(h('p', { class: 'notice notice-warn' }, passkeyError(error)));
+      run.disabled = false;
+    }
+  } });
+  run.replaceChildren(icon('lock'), t('passkeyLogin'));
+  return h('section', { class: 'panel passkey-login', 'aria-labelledby': 'passkey-login-h' },
+    h('h2', { id: 'passkey-login-h' }, t('passkeyLoginTitle')),
+    h('p', null, t('passkeyLoginLead')), message, h('div', { class: 'actions' }, run));
+}
+
+const SESSION_METHODS = { password: 'methodPassword', passkey: 'methodPasskey', email_link: 'methodEmailLink', password_reset: 'methodReset' };
+const SECURITY_EVENTS = {
+  login_password: 'evLoginPassword', login_passkey: 'evLoginPasskey', passkey_added: 'evPasskeyAdded', passkey_removed: 'evPasskeyRemoved',
+  passkey_clone_suspected: 'evPasskeyClone', session_revoked: 'evSessionRevoked', other_sessions_revoked: 'evOthersRevoked', password_reset: 'evPasswordReset',
+};
+async function securityPage() {
+  const [{ passkeys }, { sessions }, { events }] = await Promise.all([
+    api('GET', '/v1/auth/passkeys'), api('GET', '/v1/auth/sessions'), api('GET', '/v1/auth/security-events')]);
+
+  // Passkeys
+  const keyList = passkeys.length
+    ? h('ul', { class: 'cards' }, passkeys.map((key) => h('li', { class: 'card' },
+      h('h3', null, key.name),
+      h('p', { class: 'meta' },
+        h('span', null, `${t('passkeyAdded')}: ${dateTimeText(key.createdAt)}`),
+        h('span', null, `${t('passkeyUsed')}: ${key.lastUsedAt ? dateTimeText(key.lastUsedAt) : t('passkeyNeverUsed')}`)),
+      h('div', { class: 'actions' }, button(t('passkeyRemove'), { class: 'btn btn-secondary', 'aria-label': `${t('passkeyRemove')}: ${key.name}`, onclick: async () => {
+        if (!confirm(t('passkeyRemoveConfirm'))) return;
+        try {
+          await api('DELETE', `/v1/auth/passkeys/${key.id}`);
+          setFlash(t('passkeyRemoved'));
+        } catch (error) {
+          setFlash(errorText(error), 'warn');
+        }
+        route();
+      } })))))
+    : h('p', null, t('passkeyNone'));
+  const addForm = h('form', { novalidate: true },
+    field(t('passkeyName'), input('passkeyName', 'text', '', { maxlength: 60, autocomplete: 'off' }), { hint: t('passkeyNameHint'), optional: true }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, icon('plus'), t('passkeyAdd'))));
+  addForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitting(addForm, async () => {
+      try {
+        const o = await api('POST', '/v1/auth/passkeys/options');
+        const credential = await navigator.credentials.create({ publicKey: {
+          challenge: fromB64(o.challenge), rp: o.rp, timeout: o.timeout, attestation: o.attestation,
+          user: { id: fromB64(o.user.id), name: o.user.name, displayName: o.user.displayName },
+          pubKeyCredParams: o.pubKeyCredParams, authenticatorSelection: o.authenticatorSelection,
+          excludeCredentials: o.excludeCredentials.map((c) => ({ type: c.type, id: fromB64(c.id), transports: c.transports })),
+        } });
+        const r = credential.response;
+        await api('POST', '/v1/auth/passkeys', {
+          id: credential.id, rawId: toB64(credential.rawId), type: credential.type, name: addForm.passkeyName.value.trim() || undefined,
+          response: { clientDataJSON: toB64(r.clientDataJSON), attestationObject: toB64(r.attestationObject), transports: r.getTransports?.() ?? [] },
+        });
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) throw error;
+        showErrors(addForm, [{ message: passkeyError(error) }]);
+        return;
+      }
+      setFlash(t('passkeyAddedOk'));
+      route();
+    });
+  });
+
+  // Sessions
+  const sessionList = h('ul', { class: 'cards' }, sessions.map((s) => h('li', { class: 'card' },
+    h('h3', null, s.device || t('deviceUnknown'), s.current ? h('span', { class: 'badge badge-brand' }, t('sessionCurrent')) : null),
+    h('p', { class: 'meta' },
+      h('span', null, t(SESSION_METHODS[s.method] ?? 'methodPassword')),
+      h('span', null, `${t('sessionStarted')}: ${dateTimeText(s.createdAt)}`),
+      h('span', null, `${t('sessionSeen')}: ${dateTimeText(s.lastSeenAt)}`)),
+    s.current ? null : h('div', { class: 'actions' }, button(t('sessionRevoke'), { class: 'btn btn-secondary',
+      'aria-label': `${t('sessionRevoke')}: ${s.device || t('deviceUnknown')}, ${dateTimeText(s.createdAt)}`, onclick: async () => {
+        try {
+          await api('POST', `/v1/auth/sessions/${s.id}/revoke`);
+          setFlash(t('sessionRevoked'));
+        } catch (error) {
+          setFlash(errorText(error), 'warn');
+        }
+        route();
+      } })))));
+  const others = sessions.filter((s) => !s.current).length;
+  const revokeOthers = others ? button(t('sessionRevokeOthers'), { class: 'btn btn-secondary', onclick: async () => {
+    if (!confirm(t('sessionRevokeOthersConfirm'))) return;
+    try {
+      await api('POST', '/v1/auth/sessions/revoke-others');
+      setFlash(t('sessionOthersRevoked'));
+    } catch (error) {
+      setFlash(errorText(error), 'warn');
+    }
+    route();
+  } }) : null;
+
+  // Events
+  const eventList = events.length
+    ? h('ul', { class: 'event-list' }, events.map((e) => h('li', { class: e.kind === 'passkey_clone_suspected' ? 'event-warn' : null },
+      h('span', null, t(SECURITY_EVENTS[e.kind] ?? 'evLoginPassword')),
+      h('span', { class: 'hint' }, [dateTimeText(e.createdAt), e.device].filter(Boolean).join(', ')))))
+    : h('p', null, t('eventsNone'));
+
+  page(t('securityTitle'),
+    h('p', null, t('securityLead')),
+    h('section', { class: 'panel', 'aria-labelledby': 'sec-passkeys-h' },
+      h('h2', { id: 'sec-passkeys-h' }, t('passkeysTitle')),
+      h('p', null, t('passkeysLead')),
+      keyList,
+      passkeysSupported() ? addForm : h('p', { class: 'notice notice-warn' }, t('passkeyUnsupported'))),
+    h('section', { class: 'panel', 'aria-labelledby': 'sec-sessions-h' },
+      h('h2', { id: 'sec-sessions-h' }, t('sessionsTitle')),
+      h('p', null, t('sessionsLead')),
+      sessionList,
+      revokeOthers ? h('div', { class: 'actions' }, revokeOthers) : null),
+    h('section', { class: 'panel', 'aria-labelledby': 'sec-events-h' },
+      h('h2', { id: 'sec-events-h' }, t('eventsTitle')),
+      h('p', null, t('eventsLead')),
+      eventList));
+}
+
 function testLinkNode(path) {
   if (!path) return null;
   const hash = path.slice(path.indexOf('#'));

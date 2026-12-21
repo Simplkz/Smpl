@@ -58,9 +58,9 @@ await check('database: the application role is plain, owns nothing, and reaches 
     "SELECT c.relname FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner WHERE r.rolname = 'smpl_app'");
   assert.deepEqual(owned, []);
   // Tables the API reaches without row-level security, each for a reviewed reason: sign-in and its limits, moderator
-  // factors (secrets are encrypted with MODERATOR_MFA_KEY), the migration list (read only), legacy categories.
+  // factors (secrets are encrypted with MODERATOR_MFA_KEY), passkey challenges (hashes, one use, five minutes), the migration list (read only), legacy categories.
   const reviewed = ['auth_rate_limits', 'email_verifications', 'moderator_factors', 'moderator_recovery_codes', 'moderator_sessions',
-    'password_resets', 'product_categories', 'sessions', 'smpl_schema_migrations', 'users'];
+    'passkey_challenges', 'password_resets', 'product_categories', 'sessions', 'smpl_schema_migrations', 'users'];
   const { rows } = await owner.query(`
     SELECT c.relname FROM pg_class c
     WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'

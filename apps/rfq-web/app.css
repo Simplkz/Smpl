@@ -193,6 +193,14 @@ dl.facts dd { margin: 0 0 8px; overflow-wrap: anywhere; }
 .badge-ok { background: var(--ok-bg); color: var(--ok); border-color: #a9cfb8; }
 .badge-warn { background: var(--warn-bg); color: var(--warn-ink); border-color: #e3cb93; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+/* Security page and passkey sign-in (M2) */
+.card h3 .badge { margin-left: 8px; vertical-align: middle; font-size: .8rem; }
+.passkey-login .btn .icon { margin-right: 6px; }
+.passkey-msg:empty { display: none; }
+.event-list { list-style: none; margin: 0; padding: 0; }
+.event-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.event-list li:last-child { border-bottom: 0; }
+.event-list .event-warn { color: var(--err); font-weight: 600; }
 
 /* Tables become stacked rows below 600 px */
 table { width: 100%; border-collapse: collapse; font-size: .95rem; }

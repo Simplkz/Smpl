@@ -138,6 +138,10 @@ jobs:
         env:
           SMPL_SECURITY_TEST_PORT: '3023'
         run: npm run test:security
+      - name: Passkeys M2, WebAuthn registration and sign-in, replay, origin, site, counter, other users, sessions and security events (synthetic data and a software authenticator; the test starts its own API)
+        env:
+          SMPL_PASSKEYS_TEST_PORT: '3025'
+        run: npm run test:passkeys
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
           SMPL_RFQ_LOAD_TEST_PORT: '3022'

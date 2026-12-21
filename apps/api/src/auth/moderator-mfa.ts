@@ -159,9 +159,11 @@ export class ModeratorMfa {
       const hash = tokenHash(token);
       const rotated = await client.query(
         `WITH old_session AS (
-           DELETE FROM sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > now() RETURNING expires_at
+           DELETE FROM sessions WHERE token_hash = $1 AND user_id = $2 AND expires_at > now()
+           RETURNING expires_at, created_at, method, device
          )
-         INSERT INTO sessions (token_hash, user_id, expires_at) SELECT $3, $2, expires_at FROM old_session`,
+         INSERT INTO sessions (token_hash, user_id, expires_at, created_at, method, device)
+         SELECT $3, $2, expires_at, created_at, method, device FROM old_session`,
         [tokenHash(auth.token), auth.userId, hash],
       );
       if (!rotated.rowCount) throw new UnauthorizedException();
