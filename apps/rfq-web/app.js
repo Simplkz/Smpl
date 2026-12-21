@@ -107,6 +107,7 @@ function errorText(error) {
   if (status === 400 && body.field === 'contact') return t('errContact');
   if (status === 400) return t('errField');
   if (status === 401) return t('errSession');
+  if (status === 403 && body?.reauth) return t('errReauth');
   if (status === 403) return /blocked/i.test(body.message ?? '') ? t('errBlocked') : t('errForbidden');
   if (status === 404) return t('errNotFound');
   if (status === 409 && /left on the line/.test(body?.message ?? '')) return t('errAllocLeft');
@@ -727,6 +728,7 @@ function passkeyError(error) {
   if (error?.name === 'InvalidStateError') return t('passkeyExists');
   if (error instanceof ApiError && error.status === 409) return t('passkeyExists');
   if (error instanceof ApiError && error.status === 429) return t('errRate');
+  if (error instanceof ApiError && error.status === 403 && error.body?.reauth) return t('errReauth');
   if (error instanceof ApiError && (error.status === 400 || error.status === 401)) return t('passkeyFailed');
   return error instanceof ApiError ? errorText(error) : t('passkeyFailed');
 }
@@ -768,8 +770,9 @@ const SECURITY_EVENTS = {
   passkey_clone_suspected: 'evPasskeyClone', session_revoked: 'evSessionRevoked', other_sessions_revoked: 'evOthersRevoked', password_reset: 'evPasswordReset',
 };
 async function securityPage() {
-  const [{ passkeys }, { sessions }, { events }] = await Promise.all([
-    api('GET', '/v1/auth/passkeys'), api('GET', '/v1/auth/sessions'), api('GET', '/v1/auth/security-events')]);
+  const [{ passkeys }, { sessions }, { events }, blockers] = await Promise.all([
+    api('GET', '/v1/auth/passkeys'), api('GET', '/v1/auth/sessions'), api('GET', '/v1/auth/security-events'),
+    api('GET', '/v1/auth/account/deletion')]);
 
   // Passkeys
   const keyList = passkeys.length
@@ -854,6 +857,44 @@ async function securityPage() {
       h('span', { class: 'hint' }, [dateTimeText(e.createdAt), e.device].filter(Boolean).join(', ')))))
     : h('p', null, t('eventsNone'));
 
+  // M7: deleting the account. What stops it is shown first, with a way to fix each item.
+  const toCompany = (c, label) => h('li', null, c.name, ' - ', h('a', { href: '#/team', onclick: () => {
+    state.companyId = c.companyId; safeSet('offerme-company', c.companyId);
+  } }, label));
+  const blocked = blockers.staff || blockers.ownerWithMembers.length > 0 || blockers.liveWork.length > 0;
+  let deleteBox;
+  if (blocked) {
+    deleteBox = h('div', { class: 'notice notice-warn' },
+      h('p', null, t('deleteBlocked')),
+      h('ul', null,
+        blockers.staff ? h('li', null, t('deleteStaff')) : null,
+        blockers.ownerWithMembers.map((c) => toCompany(c, t('deleteHandOver'))),
+        blockers.liveWork.map((c) => toCompany(c, t('deleteFinishWork')))));
+  } else {
+    deleteBox = h('form', { novalidate: true },
+      field(t('deleteConfirmEmail'), input('confirmEmail', 'email', '', { autocomplete: 'off', required: true }), { hint: t('deleteConfirmHint') }),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-danger' }, t('deleteSubmit'))));
+    deleteBox.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const typed = deleteBox.confirmEmail.value.trim().toLowerCase();
+      if (typed !== String(state.me.email).toLowerCase()) return showErrors(deleteBox, [{ name: 'confirmEmail', message: t('deleteEmailMismatch') }]);
+      if (!confirm(t('deleteFinalConfirm'))) return;
+      submitting(deleteBox, async () => {
+        try {
+          await api('POST', '/v1/auth/account/delete', { confirmEmail: typed });
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409) { setFlash(t('deleteBlocked'), 'warn'); return route(); }
+          throw error;
+        }
+        state.me = null;
+        state.companies = [];
+        state.access = null;
+        setFlash(t('deleteDone'));
+        go('#/public');
+      });
+    });
+  }
+
   page(t('securityTitle'),
     h('p', null, t('securityLead')),
     h('section', { class: 'panel', 'aria-labelledby': 'sec-passkeys-h' },
@@ -869,7 +910,11 @@ async function securityPage() {
     h('section', { class: 'panel', 'aria-labelledby': 'sec-events-h' },
       h('h2', { id: 'sec-events-h' }, t('eventsTitle')),
       h('p', null, t('eventsLead')),
-      eventList));
+      eventList),
+    h('section', { class: 'panel', 'aria-labelledby': 'sec-delete-h' },
+      h('h2', { id: 'sec-delete-h' }, t('deleteTitle')),
+      h('p', null, t('deleteLead')),
+      deleteBox));
 }
 
 function testLinkNode(path) {
@@ -2062,6 +2107,29 @@ async function teamPage() {
     inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, form, out), h('h3', null, t('inviteOpen')), open];
   }
 
+  // M7: the owner hands the company to another member and stays as an admin.
+  const others = team.members.filter((m) => !m.me);
+  let handOver = null;
+  if (owner && others.length) {
+    const form = h('form', { novalidate: true },
+      h('p', { class: 'hint' }, t('ownerTransferLead')),
+      field(t('ownerTransferTo'), select('newOwner', others.map((m) => [m.userId, m.email]), '', { required: true, placeholder: t('ownerTransferChoose') })),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('ownerTransferSubmit'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const errors = required(form, ['newOwner']);
+      if (errors.length) return showErrors(form, errors);
+      if (!confirm(t('ownerTransferConfirm'))) return;
+      submitting(form, async () => {
+        await api('POST', `${base()}/owner`, { userId: form.newOwner.value });
+        await loadCompanies();
+        setFlash(t('ownerTransferred'));
+        route();
+      });
+    });
+    handOver = [h('h2', null, t('ownerTransferTitle')), h('div', { class: 'panel' }, form)];
+  }
+
   // The BIN and the authority basis: the owner fills them before the check; a sole proprietor has no BIN, and the
   // IIN is not collected here (TAP-041).
   const identityForm = h('form', { novalidate: true },
@@ -2095,6 +2163,7 @@ async function teamPage() {
     blockPanel(block),
     h('h2', null, t('teamMembers')), membersTable,
     inviteBox,
+    handOver,
     h('h2', null, t('identityTitle')), h('div', { class: 'panel' }, identityForm),
     h('details', { class: 'panel' }, h('summary', null, t('rolesExplained')),
       h('dl', { class: 'facts' }, ['owner', ...TEAM_ROLES].map((role) => [h('dt', null, roleName(role)), h('dd', null, t(`roleHint_${role}`))]))));

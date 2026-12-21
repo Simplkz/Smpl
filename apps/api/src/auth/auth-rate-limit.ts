@@ -62,6 +62,7 @@ export class AuthRateLimit {
          )`,
       );
       await this.database.pool.query('SELECT prune_security_events()');
+      await this.database.pool.query('SELECT prune_personal_data()');
       await this.database.pool.query(
         `DELETE FROM passkey_challenges WHERE challenge_hash IN (
            SELECT challenge_hash FROM passkey_challenges WHERE expires_at <= now()

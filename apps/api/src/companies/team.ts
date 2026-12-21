@@ -7,6 +7,7 @@ import type { PoolClient } from 'pg';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthRateLimit } from '../auth/auth-rate-limit';
+import { requireRecentSignIn } from '../auth/recent-sign-in';
 import { Database } from '../database';
 import { databaseError } from '../rfq/purchase-requests.module';
 
@@ -71,6 +72,15 @@ export class TeamService {
   setRole(userId: string, companyId: string, member: string, role: string) {
     return this.inCompany(userId, companyId, async (client) => {
       await client.query('SELECT public.rfq_set_member_role($1, $2)', [member, role]);
+      const { rows: [{ team }] } = await client.query('SELECT public.rfq_company_members() AS team');
+      return team;
+    });
+  }
+
+  // M7: the owner hands the company over to another member before leaving or deleting the account.
+  transferOwnership(userId: string, companyId: string, member: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      await client.query('SELECT public.rfq_transfer_ownership($1)', [member]);
       const { rows: [{ team }] } = await client.query('SELECT public.rfq_company_members() AS team');
       return team;
     });
@@ -155,6 +165,18 @@ export class TeamController {
   setRole(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string,
     @Param('userId', uuid) member: string, @Body() input: unknown) {
     return this.team.setRole(request.auth.userId, companyId, member, readRole(readObject(input, ['role']).role));
+  }
+
+  @Post('companies/:companyId/owner')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store, private')
+  transfer(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
+    const member = readObject(input, ['userId']).userId;
+    if (typeof member !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(member)) {
+      throw new BadRequestException({ message: 'Invalid field', field: 'userId', statusCode: 400 });
+    }
+    requireRecentSignIn(request.auth);
+    return this.team.transferOwnership(request.auth.userId, companyId, member.toLowerCase());
   }
 
   @Delete('companies/:companyId/members/:userId')

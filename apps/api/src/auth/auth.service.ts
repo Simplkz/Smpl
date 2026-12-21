@@ -173,17 +173,17 @@ export class AuthService {
 
   async getSession(token: string): Promise<AuthSession | null> {
     // The last activity is written at most every five minutes, so that reading pages does not write on every request.
-    const { rows: [account] } = await this.database.pool.query<AuthUser & { session_id: string }>(
+    const { rows: [account] } = await this.database.pool.query<AuthUser & { session_id: string; signed_in_at: Date }>(
       `WITH touched AS (
          UPDATE sessions SET last_seen_at = now()
          WHERE token_hash = $1 AND expires_at > now() AND last_seen_at < now() - interval '5 minutes'
        )
-       SELECT users.id, users.email, sessions.id AS session_id
+       SELECT users.id, users.email, sessions.id AS session_id, sessions.created_at AS signed_in_at
        FROM sessions JOIN users ON users.id = sessions.user_id
        WHERE sessions.token_hash = $1 AND sessions.expires_at > now()`,
       [tokenHash(token)],
     );
-    return account ? { userId: account.id, email: account.email, token, sessionId: account.session_id } : null;
+    return account ? { userId: account.id, email: account.email, token, sessionId: account.session_id, signedInAt: account.signed_in_at } : null;
   }
 
   async revokeSession(token: string): Promise<void> {
