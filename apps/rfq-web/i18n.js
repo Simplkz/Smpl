@@ -285,14 +285,10 @@ export const T = {
   navPublic: ['Открытые заявки', 'Ашық өтінімдер', 'Open requests'],
   navLogin: ['Войти', 'Кіру', 'Sign in'],
   navSignup: ['Регистрация', 'Тіркелу', 'Sign up'],
-  // Account menu in the header (TAP-037): sign-in, the language and the theme in one drop-down.
+  // Account menu in the header (TAP-037): sign-in and the company; the language has its own drop-down (TAP-040).
   accMenu: ['Аккаунт и настройки', 'Аккаунт және баптаулар', 'Account and settings'],
   accGuestTitle: ['Вход для компаний', 'Компанияларға кіру', 'Sign in for companies'],
   accGuestSub: ['Заявки и предложения - бесплатно, без комиссий.', 'Өтінімдер мен ұсыныстар - тегін, комиссиясыз.', 'Requests and offers are free, with no commission.'],
-  accTheme: ['Тема', 'Тақырып', 'Theme'],
-  themeLight: ['Светлая', 'Ашық', 'Light'],
-  themeDark: ['Тёмная', 'Қараңғы', 'Dark'],
-  themeAuto: ['Авто', 'Автоматты', 'Auto'],
   allocTitle: ['Выбор по позициям', 'Позициялар бойынша таңдау', 'Selection by line'],
   allocLead: ['Можно отдать разные позиции или часть количества разным поставщикам по ценам их предложений. Пока заявка открыта, распределение можно отменить. Когда всё распределено, завершите выбор - заявка закроется.', 'Әр түрлі позицияларды немесе санның бір бөлігін әр түрлі жеткізушілерге олардың ұсыныс бағасымен беруге болады. Өтінім ашық тұрғанда бөлуді болдырмауға болады. Барлығы бөлінгенде таңдауды аяқтаңыз - өтінім жабылады.', 'You can give different lines, or part of a quantity, to different suppliers at their offer prices. While the request is open, an allocation can be cancelled. When everything is allocated, finish the selection and the request closes.'],
   allocRequested: ['Нужно', 'Қажет', 'Needed'],
