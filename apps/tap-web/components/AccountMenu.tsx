@@ -5,11 +5,7 @@ import { usePathname } from 'next/navigation';
 import type { Lang } from '@/lib/data.ts';
 import { createHref, href, translator } from '@/lib/i18n.ts';
 import { Icon } from '@/components/Icons.tsx';
-import { noticesFor } from '@/lib/notifications.ts';
-import { useReadIds } from '@/lib/read-state.ts';
-
-// Avatar letter: "buyer" in each language for the demo buyer, "Alfa" for the demo supplier.
-const initials = { buyer: { ru: 'П', kk: 'С', en: 'B' }, supplier: { ru: 'А', kk: 'А', en: 'A' } } as const;
+import { initials } from '@/components/CabinetBar.tsx';
 
 // The mock-up has no session: the cabinet pages stand for "signed in", every other page for "signed out".
 export function useCabinet(): 'buyer' | 'supplier' | null {
@@ -28,9 +24,8 @@ export function CreateLink({ lang, label }: { lang: Lang; label: string }) {
   return <a href={useCabinet() ? href(lang, 'buyer/new') : createHref(lang)}>{label}</a>;
 }
 
-// One drop-down in the header (TAP-037): sign-in and sign-up for a guest; for a signed-in company everything about the
-// cabinet (TAP-046): which one is open, notifications, settings, the switch to the other cabinet and sign-out.
-// The button shows the open cabinet and the unread count, which follows the feed on the same page. The language sits beside it (LangSwitch, TAP-040); there is one light theme.
+// One drop-down in the header (TAP-037): sign-in and sign-up for a guest; the cabinet, a new request, settings
+// and sign-out for a signed-in company. The language sits beside it (LangSwitch, TAP-040); there is one light theme.
 // Escape, a click outside or moving focus out of it closes the panel.
 export function AccountMenu({ lang }: { lang: Lang }) {
   const t = translator(lang);
@@ -59,19 +54,14 @@ export function AccountMenu({ lang }: { lang: Lang }) {
   }, [open, id]);
 
   const cabinetName = role === 'buyer' ? t('cabBuyer') : t('cabSupplier');
-  const read = useReadIds(role ?? 'buyer');
-  const unread = role ? noticesFor(role).filter((n) => !read.includes(n.id)).length : 0;
 
   return (
     <div className="acc" ref={box}
       onBlur={(event) => { if (!box.current?.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
       <button type="button" id={`${id}-button`} className={'acc-toggle' + (role ? ' is-user' : '')} aria-expanded={open}
-        aria-controls={`${id}-panel`} aria-label={role ? undefined : `${t('loginNav')}, ${t('accMenu')}`} onClick={() => setOpen((value) => !value)}>
+        aria-controls={`${id}-panel`} aria-label={role ? t('accMenu') : `${t('loginNav')}, ${t('accMenu')}`} onClick={() => setOpen((value) => !value)}>
         {role
-          ? <>
-              <span className="acc-avatar" aria-hidden="true">{initials[role][lang]}</span><span className="acc-label" aria-hidden="true">{cabinetName}</span>
-              <span className="sr-only">{`${cabinetName}, ${t('accMenu')}. ${t('ntfBell', { n: unread })}`}</span>{unread > 0 && <span className="acc-count" aria-hidden="true">{unread}</span>}
-            </>
+          ? <span className="acc-avatar" aria-hidden="true">{initials[role][lang]}</span>
           : <><Icon name="user" /><span className="acc-label">{t('loginNav')}</span></>}
         <Icon name="chevron" className="icon acc-chevron" />
       </button>
@@ -83,6 +73,7 @@ export function AccountMenu({ lang }: { lang: Lang }) {
           </div>
         ) : (
           <div className="acc-top">
+            {/* The request search moved from here to the header (TAP-039). */}
             <p className="acc-title">{t('accGuestTitle')}</p>
             <p className="acc-sub">{t('accSignupHint')}</p>
             <div className="acc-auth">
@@ -95,14 +86,7 @@ export function AccountMenu({ lang }: { lang: Lang }) {
           <ul className="acc-list">
             <li><a href={href(lang, 'buyer/new')}><Icon name="plus" />{t('ctaBuyer')}</a></li>
             <li><a href={href(lang, role)}><Icon name="home" />{t('accCabinet')}</a></li>
-            <li>
-              <a href={href(lang, `${role}/notifications`)}>
-                <Icon name="bell" /><span aria-hidden="true">{t('ntfTitle')}</span><span className="sr-only">{t('ntfBell', { n: unread })}</span>
-                {unread > 0 && <span className="acc-item-count" aria-hidden="true">{unread}</span>}
-              </a>
-            </li>
             <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
-            <li><a href={href(lang, role === 'buyer' ? 'supplier' : 'buyer')}><Icon name="swap" />{t('switchCabinet')}</a></li>
           </ul>
         )}
         {role && (
