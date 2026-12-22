@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { noticesFor, type Role } from '@/lib/notifications.ts';
 
-// Which notifications are read, shared by the bell and the feed on the same page.
+// Which notifications are read, shared by the account menu and the feed on the same page.
 // Mock-up: kept in memory only, so a reload starts again from the demo data (nothing is stored).
 const initial = (role: Role) => noticesFor(role).filter((n) => n.read).map((n) => n.id);
 const state: Record<Role, string[]> = { buyer: initial('buyer'), supplier: initial('supplier') };
