@@ -8,7 +8,8 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...name) => readFileSync(join(root, ...name), 'utf8');
-const html = read('index.html');
+const pages = Object.fromEntries(['index', 'rfq', 'wholesale'].map((name) => [name, read(`${name}.html`)]));
+const html = Object.values(pages).join('\n');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
 const css = read('styles.css');
@@ -63,10 +64,17 @@ const links = [...html.matchAll(/<a\b[^>]*\bdata-app="([^"]+)"[^>]*>/g)];
 check(links.length >= 8, 'index.html: links to /app not found');
 for (const [tag, path] of links) {
   check(tag.includes(`href="/app/#/${path}"`), `link ${path}: href must work without scripts`);
-  const [first, second] = path.split('/');
+  const [first, second] = path.split('?')[0].split('/');
   check(site.includes(second ? `/^\\/${first}\\/(` : `/^\\/${first}$/`), `link ${path}: /app has no such page`);
 }
-const count = (path) => links.filter(([, p]) => p === path).length;
+const count = (path) => links.filter(([, p]) => p.split('?')[0] === path).length;
+check(links.some(([, p]) => p === 'signup?service=rfq') && links.some(([, p]) => p === 'signup?service=wholesale'), 'each path leads to its own service (CR-003)');
+check([...pages.rfq.matchAll(/data-app="signup([^"]*)"/g)].every((m) => m[1] === '?service=rfq') && [...pages.wholesale.matchAll(/data-app="signup([^"]*)"/g)].every((m) => m[1] === '?service=wholesale'), 'a page of a service signs up to that service only');
+for (const [name, source] of Object.entries(pages)) {
+  check([...source.matchAll(/<h1\b/g)].length === 1, `${name}.html: one main heading`);
+  check((source.match(/<[^>]+service=wholesale[^>]*>/g) ?? []).length === 0 || /data-module="wholesale" hidden/.test(source), `${name}.html: Wholesale is hidden until the server runs it`);
+}
+check(!/consumer|розничн|b2c/i.test(html + i18nJs), 'two business services only, no retail (CR-003)');
 check(count('signup') >= 5 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 check(/get\('lang'\)/.test(site), '/app must accept the language chosen on the landing');
 check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /data-docs hidden/.test(html), 'index.html: hold note and operator details are hidden until the server answers');
@@ -89,13 +97,14 @@ check(fontFiles.length === 3 && fontFiles.every((f) => /^fonts\/inter-[a-z-]+\.w
 check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the Inter licence is missing');
 
 // 6. The server: the gateway gives out the page and exactly the files it needs
-const caddy = read('..', '..', 'infra', 'offerme', 'Caddyfile');
+const caddy = read('..', '..', 'infra', 'proffer', 'Caddyfile');
 const paths = /@landing path ([^\n]+)/.exec(caddy)?.[1].trim().split(/\s+/) ?? [];
-const needed = [...html.matchAll(/(?:src|href)="([a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => '/' + m[1]);
-check(needed.length === 4 && JSON.stringify([...needed, '/', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
-  `infra/offerme/Caddyfile: @landing must list ${[...needed, '/', '/fonts/*'].join(' ')}`);
-check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/offerme/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
-check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'offerme', 'compose.yaml')), 'infra/offerme/compose.yaml: the landing is not mounted');
+const needed = [...html.matchAll(/(?:src|href)="(\/[a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => m[1]).filter((x, i, list) => list.indexOf(x) === i);
+check(needed.length === 4 && JSON.stringify([...needed, '/', '/rfq', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
+  `infra/proffer/Caddyfile: @landing must list ${[...needed, '/', '/rfq', '/fonts/*'].join(' ')}`);
+check(/rewrite \/rfq \/rfq\.html/.test(caddy) && !/^[^#\n]*\/wholesale/m.test(caddy), 'infra/proffer/Caddyfile: /rfq is served, /wholesale is not before its release');
+check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/proffer/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
+check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'proffer', 'compose.yaml')), 'infra/proffer/compose.yaml: the landing is not mounted');
 
 if (failures.length) {
   console.error(`Landing checks failed (${failures.length}):\n- ${failures.join('\n- ')}`);

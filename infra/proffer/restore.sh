@@ -1,12 +1,12 @@
 #!/bin/sh
 # Full restore of the working database from one copy, after a lost server or a broken database. Destroys the current
 # contents of the database. All or nothing: one transaction, the first error rolls everything back. Prints no data.
-# Run from infra/offerme with the API stopped (README, "Полное восстановление"):
+# Run from infra/proffer with the API stopped (README, "Полное восстановление"):
 #   docker compose stop api backup deletions
-#   docker compose run --rm --no-deps -e RESTORE_CONFIRM=smpl -v /srv/offerme-restore:/restore:ro \
-#     --entrypoint sh backup /offerme/restore.sh /restore/<file>.dump
+#   docker compose run --rm --no-deps -e RESTORE_CONFIRM=smpl -v /srv/proffer-restore:/restore:ro \
+#     --entrypoint sh backup /proffer/restore.sh /restore/<file>.dump
 #   docker compose run --rm migrate
-#   docker compose run --rm --entrypoint node -v /srv/offerme-restore:/restore:ro migrate \
+#   docker compose run --rm --entrypoint node -v /srv/proffer-restore:/restore:ro migrate \
 #     dist/legal/privacy-cli.js tombstones replay /restore/deletions.json
 #   docker compose start api backup deletions
 # Until the replay the application cannot connect: people deleted since the copy must not come back.

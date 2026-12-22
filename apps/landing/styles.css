@@ -1,11 +1,11 @@
-/* Offerme landing, design v7 "Soft" (TAP-052): the palette, typeface and shapes of apps/rfq-web/app.css.
+/* Proffer landing, design v7 "Soft" (TAP-052): the palette, typeface and shapes of apps/rfq-web/app.css.
    One light theme, flat colour only, nothing moves. Files come from this folder only (CSP: no inline styles).
    Text contrast >= 4.5:1, control borders >= 3:1. test/check.mjs compares the palette with /app. */
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("fonts/inter-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("fonts/inter-cyrillic.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("fonts/inter-cyrillic-ext.woff2") format("woff2"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
 
 :root {
@@ -21,7 +21,7 @@
   --radius: 14px; --radius-lg: 22px; --pill: 999px;
   --shadow: 0 1px 2px rgb(28 35 51 / .05), 0 6px 20px rgb(28 35 51 / .05);
   --shadow-lg: 0 4px 10px rgb(28 35 51 / .08), 0 18px 44px rgb(28 35 51 / .16);
-  --font: "Offerme Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --font: "Proffer Inter", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -48,9 +48,11 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .site-header { position: relative; z-index: 20; background: var(--dark); color: var(--on-dark); border-radius: 0 0 26px 26px; }
 .site-header :focus-visible { outline-color: var(--signal); }
 .header-row { display: flex; align-items: center; justify-content: space-between; min-height: 68px; gap: 12px; }
-.logo { display: inline-flex; align-items: center; gap: 10px; color: var(--on-dark); text-decoration: none; font-weight: 700; font-size: 1.2rem; }
+/* The logo (TAP-063): the mark in the signal colour, the word light; always on the deep blue header. */
+.logo { display: inline-flex; align-items: center; min-height: 40px; color: var(--on-dark); text-decoration: none; }
 .logo:hover { color: #ffffff; }
-.logo-mark { width: 36px; height: 36px; flex: none; }
+.logo-img { display: block; width: 125px; height: 34px; flex: none; }
+.logo-mark { fill: var(--signal); }
 .header-tools { display: flex; align-items: center; gap: 8px; }
 .header-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--pill); color: var(--on-dark); font-size: .95rem; font-weight: 600; text-decoration: none; }
 .header-link:hover { background: var(--dark-2); color: #ffffff; }
@@ -181,3 +183,9 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .compare-card { padding: 16px 12px; }
   .cc-row { gap: 9px; padding: 10px; }
 }
+
+/* The front page with two paths and the pages of services (CR-003) */
+[hidden] { display: none !important; }
+.services .card { display: flex; flex-direction: column; align-items: flex-start; }
+.services .cta-row { margin-top: auto; padding-top: 16px; }
+.all-services { margin: 0 0 12px; font-size: .95rem; }

@@ -3,20 +3,22 @@
 import {
   announce, api, base, can, categoryName, cityName, company, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, state, t,
 } from './app.js';
+import { serviceSwitch } from './services.js';
 
 // ---------- Side menu ----------
 /** The sections of the member's company, by what the company does and what the role allows. */
 function groups(c) {
-  return [
+  if (state.service === 'wholesale') return tidy(state.ws.wholesaleSections(c));
+  return tidy([
     [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
-    ...(state.ws?.wholesaleSections(c) ?? []),
     ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star']]],
     ['groupMarket', [['#/public', 'navPublic', 'globe']]],
-  ].filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
+  ]);
 }
+const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
 /** Draws the menu; on a narrow screen it opens under a button that names the current section. */
 export function renderSide(route) {
   const side = document.getElementById('side');
@@ -34,7 +36,7 @@ export function renderSide(route) {
   const current = all.flatMap(([, links]) => links.map(([href]) => href.slice(1)))
     .filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
   let name = t('navMenu');
-  nav.append(h('div', { class: 'side-company' }, h('b', null, c.commercialName || c.legalName), h('span', null, t(`role_${c.role}`)), companySwitch()));
+  nav.append(h('div', { class: 'side-company' }, h('b', null, c.commercialName || c.legalName), h('span', null, t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)), companySwitch(), serviceSwitch()));
   for (const [title, links] of all) {
     const id = title ? `side-${title}` : null;
     nav.append(...[title ? h('p', { class: 'side-title', id }, t(title)) : null, h('ul', { 'aria-labelledby': id }, links.map(([href, key, picture]) => {
@@ -173,7 +175,6 @@ const URGENT = ['returned', 'decide', 'offer_ends', 'no_offers'];
 export async function homePage() {
   const c = company();
   const data = await api('GET', `${base()}/home`);
-  const wholesale = await state.ws?.wholesaleHome();
   const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
   const { buyer, supplier, setup } = data;
 
@@ -215,7 +216,7 @@ export async function homePage() {
     h('div', { class: 'actions' },
       buyer && can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null,
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
-    start, todo, wholesale,
+    start, todo,
     buyer ? tiles('buy-h', 'groupBuy', [tile(buyer.open, 'tl_open', '#/requests?status=open'), tile(buyer.offers, 'tl_offers', '#/requests?sort=due'),
       buyer.moderation ? tile(buyer.moderation, 'tl_moderation', '#/requests?status=pending_moderation') : null,
       tile(buyer.draft, 'tl_draft', '#/requests?status=draft')].filter(Boolean)) : null,

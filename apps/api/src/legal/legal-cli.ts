@@ -29,7 +29,7 @@ type Config = Record<string, string>;
 function sampleConfig(version: string): Config {
   return {
     OPERATOR_LEGAL_NAME: `ИП «${sampleMark} Оператор»`, OPERATOR_ID: `${sampleMark}-000000`, OPERATOR_ADDRESS: `${sampleMark}, г. Актобе, адрес не указан`,
-    SUPPORT_EMAIL: 'support@offerme.test', PRIVACY_EMAIL: 'privacy@offerme.test', OPERATOR_PHONE: `${sampleMark}, телефон не указан`, SERVICE_URL: 'http://localhost',
+    SUPPORT_EMAIL: 'support@proffer.test', PRIVACY_EMAIL: 'privacy@proffer.test', OPERATOR_PHONE: `${sampleMark}, телефон не указан`, SERVICE_URL: 'http://localhost',
     PRIMARY_PROVIDER: `${sampleMark} Хостинг`, PRIMARY_DC: `${sampleMark}, дата-центр в РК`, MAIL_PROVIDER: `${sampleMark} Почта`, MAIL_LOCATION: `${sampleMark}, почта в РК`,
     BACKUP_PROVIDER: 'не используется', BACKUP_LOCATION: 'не используется', SMS_PROVIDER: `${sampleMark} SMS`, SMS_LOCATION: `${sampleMark}, SMS в РК`,
     APPROVED_LEGAL_VERSION_RU: version, APPROVED_LEGAL_VERSION_KK: version, EFFECTIVE_AT: new Date().toISOString().slice(0, 10),

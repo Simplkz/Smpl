@@ -106,6 +106,7 @@ try {
   const buyerCompany = await company(buyer, 'Подстанция покупатель');
   await approve(buyerCompany);
   await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')", [buyerCompany, colleague.id]);
+    await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'member')", [buyerCompany, colleague.id]);
   const suppliers = {};
   for (const [index, name] of ['a', 'b', 'c', 'd'].entries()) {
     const who = await user(`supplier-${name}`);

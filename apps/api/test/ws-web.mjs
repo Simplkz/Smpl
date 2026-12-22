@@ -13,11 +13,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { launchChrome } from './chrome.mjs';
-import { check, client, count, gtin13, owner, startApi, xlsx } from './ws-fixture.mjs';
+import { addMember, check, client, count, gtin13, owner, startApi, xlsx } from './ws-fixture.mjs';
 
 const port = Number(process.env.SMPL_WS_WEB_TEST_PORT ?? 3034);
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const folder = await mkdtemp(join(tmpdir(), 'offerme-ws-web-'));
+const folder = await mkdtemp(join(tmpdir(), 'proffer-ws-web-'));
 const { child, origin } = await startApi(port, { WHOLESALE_ENABLED: 'true', RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' });
 let chrome;
 try {
@@ -27,7 +27,7 @@ try {
   const rival = await party('резерв', { isBuyer: false, isSupplier: true });
   const buyer = await party('магазин', { isBuyer: true, isSupplier: false });
   const viewer = await user('viewer');
-  await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [seller.company, viewer.id]);
+  await addMember(seller.company, viewer.id, 'viewer');
   const operator = await user('operator');
   await owner.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [operator.id]);
   await owner.query("INSERT INTO moderator_factors (user_id, secret, enrollment_until, last_step) VALUES ($1, '\\x01', now(), 0)", [operator.id]);
@@ -81,10 +81,12 @@ try {
 
   await check('the menu shows the section by what the company does; a viewer gets no buttons', async () => {
     await signIn(seller);
-    await open('#/home');
-    const links = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href')).filter((x) => x.includes('wholesale'))");
-    assert.deepEqual(links, ['#/wholesale/incoming', '#/wholesale/goods', '#/wholesale/import', '#/wholesale/prices', '#/wholesale/terms']);
-    await says('Опт: первые шаги');
+    await open('#/wholesale');
+    const links = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))");
+    assert.deepEqual(links, ['#/wholesale', '#/wholesale/notifications', '#/wholesale/incoming', '#/wholesale/goods', '#/wholesale/import', '#/wholesale/prices', '#/wholesale/terms',
+      '#/company', '#/team', '#/wholesale/reports']);
+    assert.equal(await evaluate("document.querySelector('.top-search').checkVisibility()"), false, 'the search of price requests is not here');
+    await says('Первые шаги');
     await signIn(viewer);
     await open('#/wholesale/goods');
     assert.equal(await evaluate("document.querySelectorAll('#main a[href=\"#/wholesale/import\"], #main a[href=\"#/wholesale/goods/new\"]').length"), 0);
@@ -94,12 +96,18 @@ try {
 
   await check('the seller uploads a price list: columns are matched by hand, a wrong row is explained and left out', async () => {
     const file = join(folder, 'price.xlsx');
+    const csv = join(folder, 'price.csv');
+    await writeFile(csv, 'Артикул;Наименование;Единица продажи;Цена\r\nCSV-1;Перчатки;пара?;100\r\nCSV-2;Каска;шт;"1 200,50"\r\n');
     await writeFile(file, xlsx([['Артикул', 'Наименование', 'Штрихкод', 'Единица продажи', 'В упаковке', 'Единица внутри', 'Кратность', 'Минимум', 'Стоимость опт'],
       ['CAB-1', 'Кабель ВВГнг-LS 3x2,5', code, 'м', null, null, 10, 20, '450,50'], ['BOX-1', 'Саморезы 4x40', null, 'упак.', 100, 'шт.', 1, 1, 1200], ['BAD-1', 'Без цены', null, 'шт', null, null, null, null, null]]));
     await signIn(seller);
     await open('#/wholesale/import');
     const { root } = await send('DOM.getDocument');
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#main input[type="file"]' });
+    await send('DOM.setFileInputFiles', { nodeId, files: [csv] });
+    await fill('#main form', { vat: 'included', categoryCode: 'cables' });
+    await says('Новых товаров: 1. Обновится: 0. Строк с ошибками: 1.');
+    await delay(1600);
     await send('DOM.setFileInputFiles', { nodeId, files: [file] });
     await fill('#main form', { vat: 'included', categoryCode: 'cables' });
     await says('Мы не узнали часть колонок');
@@ -199,8 +207,8 @@ try {
 
   await check('the seller takes the request on and proposes less at another price; the buyer sees what changed and agrees', async () => {
     await signIn(seller);
-    await open('#/home');
-    await says('Опт: ждут вашего ответа');
+    await open('#/wholesale');
+    await says('Ждут вашего ответа');
     await click('Открыть запрос');
     await says('Новый запрос');
     await click('Взять в работу');
@@ -231,8 +239,8 @@ try {
 
   await check('notifications lead to the request; a complaint about goods is decided, the seller sees why they are hidden, the moderator gives them back', async () => {
     await signIn(seller);
-    await open('#/notifications');
-    for (const words of ['Новый запрос на поставку', 'Покупатель просит свои цены', 'Для опта: первая отметка']) await says(words);
+    await open('#/wholesale/notifications');
+    for (const words of ['Новый запрос на поставку', 'Покупатель просит свои цены', 'пришёл новый запрос на поставку']) await says(words);
     await shot('notices');
     await click(request.publicNo);
     await waitFor(`location.hash === '#/wholesale/incoming/${request.id}'`, 'the request behind the notification');
@@ -245,7 +253,7 @@ try {
     await waitFor("document.querySelector('#main [data-field=details] [aria-invalid]')", 'a short text is marked');
     await fill('#main details.report form', { details: 'В описании другой размер' });
     await says('Жалоба отправлена модератору');
-    await open('#/reports');
+    await open('#/wholesale/reports');
     await says('товар: Саморезы 4x40');
     const card = `[...document.querySelectorAll('#main article')].find((x) => x.textContent.includes('В описании другой размер'))`;
     await signIn(operator);
@@ -255,7 +263,7 @@ try {
     await evaluate(`(() => { const f = ${card}.querySelector('form.decision'); f.elements.hideOffer.checked = true; f.elements.decisionReason.value = 'Размер в описании неверный'; f.querySelector('button[type=submit]').click(); return true; })()`);
     await waitFor(`!(${card})`, 'the decided complaint leaves the queue');
     await signIn(seller);
-    await open('#/notifications');
+    await open('#/wholesale/notifications');
     await says('Модератор скрыл ваш товар');
     await click('BOX-1');
     await says('Причина: Размер в описании неверный');
@@ -270,13 +278,48 @@ try {
     request.box = box.id;
   });
 
+  await check('two services (CR-003): the other cabinet asks to connect it, then a switch appears; roles are given per service; one is switched off', async () => {
+    await signIn(rival);
+    await open('#/home');
+    await says('Подключить «Запросы цен»');
+    assert.equal(await evaluate("document.querySelectorAll('.service-switch').length"), 0, 'no switch to a service that is not connected');
+    await evaluate("document.querySelector('#main form').requestSubmit(); true");
+    await says('Подтвердите полномочия.');
+    await evaluate("(() => { const f = document.querySelector('#main form'); f.isBuyer.checked = true; f.isSupplier.checked = false; f.authority.checked = true; f.rules.checked = true; f.requestSubmit(); return true; })()");
+    await says('Сервис «Запросы цен» подключён.');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.service-switch a')].map((a) => a.textContent + (a.getAttribute('aria-current') ? '*' : ''))"), ['Запросы цен*', 'Опт']);
+    const menu = () => evaluate("[...document.querySelectorAll('#nav ul a')].map((a) => a.getAttribute('href'))");
+    assert.ok((await menu()).includes('#/requests') && !(await menu()).some((x) => x.includes('wholesale')), 'price requests have their own menu');
+    await shot('rfq-cabinet');
+    await click('Опт', '#nav');
+    await waitFor("location.hash === '#/wholesale' && document.querySelector('#nav a[href=\"#/wholesale/goods\"]')", 'the wholesale cabinet');
+    assert.ok(!(await menu()).includes('#/requests'));
+    await open('#/team');
+    await says('Доступ к компании');
+    await fill('#main form', { inviteEmail: 'switch@example.test', 'invite-wholesale': 'sales', 'invite-rfq': '' });
+    await waitFor("document.getElementById('invite-link')", 'an invitation');
+    await open('#/team');
+    await says('Оптовые закупки и продажи - Продажи');
+    await says('Подключён сервис «Запросы цен»');
+    await shot('team');
+    await open('#/company');
+    await says('Сервисы компании');
+    await shot('company');
+    await evaluate("window.confirm = () => true; document.querySelector('[aria-label=\"Отключить: Запросы цен\"]').closest('details').open = true; true");
+    await evaluate("document.querySelector('[aria-label=\"Отключить: Запросы цен\"]').click(); true");
+    await says('Сервис «Запросы цен» отключён.');
+    assert.equal(await evaluate("document.querySelectorAll('.service-switch').length"), 0);
+    await open('#/wholesale/goods');
+    await says('Товары');
+  });
+
   await check('every screen in ru, kk and en: axe finds nothing, nothing scrolls sideways at 320, 375 and 1280 px', async () => {
     await ok(rival, 'POST', rival.at('listings'), { sku: 'X-1', nameRu: 'Кабель ВВГнг-LS 3x2,5 ГОСТ', gtin: code, categoryCode: 'cables', sellUnit: 'm', packSize: '1', baseUnit: 'm', minQty: '1', orderMultiple: '1', basePriceMinor: '44000', vat: 'included' });
     const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
     const { items } = await ok(seller, 'GET', seller.at('price-lists'));
     const screens = [
-      [seller, ['home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'notifications']],
-      [buyer, ['home', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'notifications', 'reports']],
+      [seller, ['wholesale', 'company', 'team', 'home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'wholesale/notifications']],
+      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
       [operator, ['moderation/reports', 'moderation/reports?status=resolved']],
     ];
     const problems = [];

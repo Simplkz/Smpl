@@ -32,9 +32,10 @@ export const W = {
   lgReport_supply: ['Пожаловаться на запрос', 'Сұрауға шағым беру', 'Report the supply request'],
   lgTarget_listing: ['товар', 'тауар', 'goods'],
   lgTarget_supply: ['запрос на поставку', 'жеткізу сұрауы', 'a supply request'],
-  wsEmailHint: ['Для опта: первая отметка - новые запросы и просьбы о ценах, вторая - ответы поставщика, третья - согласие покупателя или отзыв запроса.',
-    'Көтерме үшін: бірінші белгі - жаңа сұраулар мен баға сұраулары, екінші - жеткізушінің жауаптары, үшінші - сатып алушының келісімі немесе сұрауды қайтарып алуы.',
-    'For wholesale: the first covers new requests and requests for prices, the second the supplier\'s answers, the third the buyer\'s agreement or withdrawal.'],
+  wsNoticeSettingsLead: ['Уведомления оптового кабинета приходят всегда. Письма можно отключить; письмо о решении по жалобе приходит всегда.', 'Көтерме кабинеттің хабарландырулары әрдайым келеді. Хаттарды өшіруге болады; шағым бойынша шешім туралы хат әрдайым келеді.', 'Notifications of the wholesale cabinet always arrive. Emails can be turned off; the email about a report decision always arrives.'],
+  wsEmailNewRequests: ['пришёл новый запрос на поставку или просьба о ценах', 'жаңа жеткізу сұрауы немесе баға туралы өтініш келсе', 'there is a new supply request or a request for prices'],
+  wsEmailOffers: ['поставщик ответил на мой запрос', 'жеткізуші сұрауыма жауап берсе', 'a supplier answers my request'],
+  wsEmailSelection: ['покупатель согласился с условиями или отозвал запрос', 'сатып алушы шарттарға келіссе немесе сұрауды қайтарып алса', 'a buyer agrees to the terms or withdraws the request'],
   wsHidden: ['Модератор скрыл этот товар: покупатели его не видят.', 'Модератор бұл тауарды жасырды: сатып алушылар оны көрмейді.', 'A moderator hid these goods: buyers do not see them.'],
   wsHiddenWhy: ['Причина', 'Себебі', 'Reason'],
   wsHiddenHint: ['Данные можно исправить, но вернуть товар в каталог может только модератор.', 'Деректерді түзетуге болады, бірақ тауарды каталогқа тек модератор қайтара алады.', 'You can correct the data, but only a moderator can lift this.'],
@@ -72,7 +73,7 @@ export const W = {
   wsAddGoods: ['Добавить товар', 'Тауар қосу', 'Add goods'],
   wsEditGoods: ['Изменить товар', 'Тауарды өзгерту', 'Edit goods'],
   wsImport: ['Загрузить прайс', 'Прайсты жүктеу', 'Upload a price list'],
-  wsGoodsEmpty: ['Товаров пока нет. Загрузите прайс из Excel или добавьте товар вручную.', 'Әзірге тауар жоқ. Excel прайсын жүктеңіз немесе тауарды қолмен қосыңыз.', 'No goods yet. Upload a price list from Excel or add goods by hand.'],
+  wsGoodsEmpty: ['Товаров пока нет. Загрузите прайс из Excel или CSV либо добавьте товар вручную.', 'Әзірге тауар жоқ. Excel немесе CSV прайсын жүктеңіз не тауарды қолмен қосыңыз.', 'No goods yet. Upload a price list from Excel or CSV, or add goods by hand.'],
   wsOnSale: ['В каталоге', 'Каталогта', 'In the catalog'],
   wsArchived: ['Снятые', 'Алынғандар', 'Withdrawn'],
   wsWithdraw: ['Снять с каталога', 'Каталогтан алу', 'Withdraw from the catalog'],
@@ -86,8 +87,8 @@ export const W = {
   wsFind: ['Название, бренд, артикул или штрихкод', 'Атауы, бренді, артикулы немесе штрихкоды', 'Name, brand, SKU or barcode'],
 
   // Import
-  wsFile: ['Файл Excel', 'Excel файлы', 'Excel file'],
-  wsFileHint: ['Формат XLSX, до 1 000 строк и 512 КБ. Читается первый лист, названия колонок - в первой строке.', 'XLSX пішімі, 1 000 жолға және 512 КБ дейін. Бірінші парақ оқылады, баған атаулары бірінші жолда.', 'XLSX, up to 1,000 rows and 512 KB. The first sheet is read, with column names in the first row.'],
+  wsFile: ['Файл прайса', 'Прайс файлы', 'Price list file'],
+  wsFileHint: ['Excel (XLSX) или CSV, до 1 000 строк и 512 КБ. Названия колонок - в первой строке, в Excel читается первый лист. Если в CSV есть казахские буквы, сохраняйте его как «CSV UTF-8».', 'Excel (XLSX) немесе CSV, 1 000 жолға және 512 КБ дейін. Баған атаулары бірінші жолда, Excel файлында бірінші парақ оқылады. CSV файлында қазақ әріптері болса, оны «CSV UTF-8» түрінде сақтаңыз.', 'Excel (XLSX) or CSV, up to 1,000 rows and 512 KB. Column names go in the first row; in Excel the first sheet is read. If a CSV has Kazakh letters, save it as "CSV UTF-8".'],
   wsColumnsTitle: ['Какие колонки нужны', 'Қандай бағандар қажет', 'Which columns are needed'],
   wsColumnsNeed: ['Обязательные: Артикул, Наименование, Единица продажи, Цена.', 'Міндетті: Артикул, Наименование, Единица продажи, Цена.', 'Required: Артикул, Наименование, Единица продажи, Цена.'],
   wsColumnsMore: ['Можно добавить: Категория, Штрихкод, Бренд, Название (каз), В упаковке, Единица внутри, Минимум, Кратность, Наличие.', 'Қосуға болады: Категория, Штрихкод, Бренд, Название (каз), В упаковке, Единица внутри, Минимум, Кратность, Наличие.', 'You may add: Категория, Штрихкод, Бренд, Название (каз), В упаковке, Единица внутри, Минимум, Кратность, Наличие.'],
@@ -244,7 +245,7 @@ export const W = {
   wsNow_seller_UNDER_REVIEW: ['Подтвердите условия, предложите изменения или откажите с причиной.', 'Шарттарды растаңыз, өзгеріс ұсыныңыз немесе себебін жазып бас тартыңыз.', 'Confirm the terms, propose changes or decline with a reason.'],
   wsNow_seller_PROPOSED_CHANGE: ['Ждём ответа покупателя на ваши изменения.', 'Өзгерістеріңізге сатып алушының жауабын күтудеміз.', 'Waiting for the buyer\'s answer to your changes.'],
   wsNow_seller_BUYER_CONFIRMED: ['Покупатель согласен с изменениями. Подтвердите условия.', 'Сатып алушы өзгерістермен келісті. Шарттарды растаңыз.', 'The buyer agrees to the changes. Confirm the terms.'],
-  wsNow_SUPPLIER_CONFIRMED: ['Обе стороны подтвердили условия. Договор, оплату и поставку вы оформляете сами вне Offerme.', 'Екі тарап та шарттарды растады. Шартты, төлемді және жеткізуді Offerme-ден тыс өзіңіз рәсімдейсіз.', 'Both sides confirmed the terms. You arrange the contract, payment and delivery yourselves outside Offerme.'],
+  wsNow_SUPPLIER_CONFIRMED: ['Обе стороны подтвердили условия. Договор, оплату и поставку вы оформляете сами вне Proffer.', 'Екі тарап та шарттарды растады. Шартты, төлемді және жеткізуді Proffer-ден тыс өзіңіз рәсімдейсіз.', 'Both sides confirmed the terms. You arrange the contract, payment and delivery yourselves outside Proffer.'],
   wsNow_CLOSED_EXTERNALLY: ['Запрос закрыт одной из сторон.', 'Сұрауды тараптардың бірі жапты.', 'One of the sides closed the request.'],
   wsNow_REJECTED: ['Поставщик не сможет выполнить запрос. Причина - в истории ниже.', 'Жеткізуші сұрауды орындай алмайды. Себебі төмендегі тарихта.', 'The supplier cannot meet the request. The reason is in the history below.'],
   wsNow_CANCELLED: ['Покупатель отозвал запрос.', 'Сатып алушы сұрауды қайтарып алды.', 'The buyer withdrew the request.'],
@@ -288,8 +289,8 @@ export const W = {
   wsState: ['Состояние', 'Күйі', 'State'],
 
   // Home
-  wsHomeTitle: ['Опт: ждут вашего ответа', 'Көтерме: жауабыңызды күтуде', 'Wholesale: waiting for you'],
-  wsHomeStart: ['Опт: первые шаги', 'Көтерме: алғашқы қадамдар', 'Wholesale: first steps'],
+  wsHomeTitle: ['Ждут вашего ответа', 'Жауабыңызды күтуде', 'Waiting for you'],
+  wsHomeStart: ['Первые шаги', 'Алғашқы қадамдар', 'First steps'],
   wsHomeOpen: ['Открыть запрос', 'Сұрауды ашу', 'Open the request'],
 
   // Errors
@@ -321,7 +322,7 @@ export const W = {
   wsWhy_same_unit: ['Если единицы одинаковые, внутри должна быть 1', 'Бірліктер бірдей болса, ішінде 1 болуы керек', 'When both units are the same, it must be 1'],
   wsWhy_weekday: ['Поставщик не работает в этот день', 'Жеткізуші бұл күні жұмыс істемейді', 'The supplier does not work on this day'],
   wsWhy_range: ['Слишком рано или больше чем через 90 дней', 'Тым ерте немесе 90 күннен кеш', 'Too early or more than 90 days ahead'],
-  wsWhy_unreadable: ['Не удалось прочитать. Нужен файл XLSX до 1 000 строк', 'Оқу мүмкін болмады. 1 000 жолға дейінгі XLSX файлы керек', 'Could not be read. An XLSX file of up to 1,000 rows is needed'],
+  wsWhy_unreadable: ['Не удалось прочитать. Нужен файл XLSX или CSV до 1 000 строк', 'Оқу мүмкін болмады. 1 000 жолға дейінгі XLSX немесе CSV файлы керек', 'Could not be read. An XLSX or CSV file of up to 1,000 rows is needed'],
   wsWhy_contacts: ['Уберите телефоны, почту и ссылки', 'Телефон, пошта және сілтемелерді алып тастаңыз', 'Remove phone numbers, emails and links'],
   wsWhy_gtin: ['Проверьте цифры: контрольная цифра не сходится', 'Сандарды тексеріңіз: бақылау саны сәйкес емес', 'Check the digits: the check digit does not match'],
 };

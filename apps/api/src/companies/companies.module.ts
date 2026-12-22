@@ -18,6 +18,7 @@ import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database';
 import { CompaniesService } from './companies.service';
 import { CompanyBankDetailsController } from './company-bank-details';
+import { readConnection, readService, ServicesController } from './services';
 import { SupplierProfileController } from './supplier-profile';
 import { TeamController, TeamService } from './team';
 
@@ -104,12 +105,16 @@ class CompaniesController {
   @Post()
   @Header('Cache-Control', 'no-store')
   create(@Req() request: AuthenticatedRequest, @Body() input: unknown) {
-    const changes = readChanges(input);
+    // CR-003: a company is created for one service. Without a word about it this is RFQ, as it was when there was only one.
+    const { service, authority, rules, ...details } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+    const changes = readChanges(Array.isArray(input) ? input : details);
+    const chosen = service === undefined ? 'rfq' : readService(service);
+    const connection = service === undefined ? { implied: true } : readConnection({ authority, rules });
     const { legalName, businessType } = changes;
     if (legalName === undefined || businessType === undefined) {
       throw new BadRequestException('legalName and businessType are required');
     }
-    return this.companies.create(request.auth.userId, { ...changes, legalName, businessType });
+    return this.companies.create(request.auth.userId, { ...changes, legalName, businessType }, chosen, connection);
   }
 
   @Get(':id')
@@ -143,7 +148,7 @@ class CompaniesController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [CompaniesController, CompanyBankDetailsController, SupplierProfileController, TeamController],
+  controllers: [CompaniesController, CompanyBankDetailsController, ServicesController, SupplierProfileController, TeamController],
   providers: [CompaniesService, TeamService],
 })
 export class CompaniesModule {}

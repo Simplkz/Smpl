@@ -34,7 +34,7 @@ while true; do
     temporary=''
     [ "$failed" -eq 0 ] || break
   done
-  # The list of deletions (infra/offerme/deletions.sh), whenever it changes, under a new name each time. An empty list
+  # The list of deletions (infra/proffer/deletions.sh), whenever it changes, under a new name each time. An empty list
   # is not sent: it is what a new, not yet restored server has.
   if [ "$failed" -eq 0 ] && [ -s /backups/deletions.json ] && [ "$(tr -d '[:space:]' < /backups/deletions.json)" != '[]' ]; then
     temporary=$(mktemp /tmp/offsite.XXXXXX)

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-// Offerme starts as a website, without an installable app (TAP-026). A browser that installed the earlier app
+// Proffer starts as a website, without an installable app (TAP-026). A browser that installed the earlier app
 // still has its service worker: remove it and the page copies it kept, so every page comes from the site.
 export function RemoveOldApp() {
   useEffect(() => {

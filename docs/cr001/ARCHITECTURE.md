@@ -1,5 +1,7 @@
 # CR-001: архитектура Wholesale и Consumer
 
+> **Заменено.** 23.12.2026 вместо CR-001 действует [CR-003](../cr003/DELTA.md): только два B2B-сервиса, RFQ и Wholesale. Розничное направление исключено решением основателя, его разделы ниже - история, а не план. Описание самого Wholesale (разделы 2-6 и 9) действует; общая схема, роли и раздел 7 заменены [новой архитектурой](../cr003/ARCHITECTURE.md).
+
 Wholesale (разделы 1-6, 9) описан так, как построен: миграции 077-080, `apps/api/src/wholesale`, экраны `apps/rfq-web/wholesale.js`. Весь Consumer - проект. Общие правила (деньги в тиынах `bigint`, количества `numeric(18,3)`, RLS с FORCE, SECURITY DEFINER, время в UTC) - из [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0005](../adr/0005-wholesale-consumer-modules.md).
 
 ## 1. Модули
@@ -134,7 +136,7 @@ stateDiagram-v2
 
 - Компания берётся из адреса и проверяется `rfq_require(company, permission)`. Чужой идентификатор даёт 404.
 - Модератор: видит W только по жалобе и со вторым фактором (080). О товаре - название и бренд, о запросе - только то, что написала сторона, на которую жалуются: без товаров, цен и адреса. Дела своей компании ему не видны. Решение требует причины и пишется в журнал.
-- Выгрузка CSV: ячейки с `=`, `+`, `-`, `@` экранируются. Импорт: формулы не вычисляются, до 1 000 строк и 512 КБ, не больше двух разборов сразу. Принимается только XLSX, без CSV.
+- Выгрузка CSV: ячейки с `=`, `+`, `-`, `@` экранируются. Импорт: формулы не вычисляются, до 1 000 строк и 512 КБ, не больше двух разборов сразу. Принимаются XLSX и CSV (TAP-062).
 
 ## 6. API
 
@@ -144,7 +146,7 @@ stateDiagram-v2
 |---|---|
 | Обзор | `GET home`: сколько точек и товаров, заполнены ли условия, какие запросы ждут ответа |
 | Товары продавца | `GET, POST listings`; `GET, PUT listings/:id` (отсутствующее поле не меняется) |
-| Импорт | `POST imports/preview` (та же работа с отменой); `POST imports?vat&category&columns&skipErrors`; `GET imports`; `POST imports/:id/undo`. Тело - сам файл XLSX |
+| Импорт | `POST imports/preview` (та же работа с отменой); `POST imports?vat&category&columns&skipErrors`; `GET imports`; `POST imports/:id/undo`. Тело - сам файл XLSX или CSV |
 | Прайсы и цены | `GET, PUT price-lists`; `GET, PUT price-lists/:id/prices` |
 | Группы и клиенты | `GET clients` (с группами); `POST groups`; `PUT groups/:id`; `PUT clients/:buyerId`; `POST sellers/:sellerId/introduce` - шаг покупателя |
 | Условия и точки | `GET, PUT terms`; `GET, POST locations`; `PUT, DELETE locations/:id` |

@@ -184,6 +184,7 @@ try {
     assert.equal((await call(stranger, 'PUT', path, { categories: ['tools'] })).status, 404);
     assert.equal((await call(null, 'GET', path)).status, 401);
     await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [supplierCompany, stranger.id]);
+    await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'viewer')", [supplierCompany, stranger.id]);
     assert.equal((await call(stranger, 'GET', path)).status, 200);
     assert.equal((await call(stranger, 'PUT', path, { categories: ['tools'] })).status, 403);
     assert.deepEqual((await call(supplier, 'GET', path)).body.categories, ['electrical']);

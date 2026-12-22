@@ -5,7 +5,7 @@ import { RfqPublicModule } from './rfq/rfq-public.module';
 import { switchedOnFeatures } from './legal/flags';
 import { LegalGate } from './legal/legal-gate';
 import { LegalModule } from './legal/legal.module';
-import { RfqNotificationsModule } from './notifications/rfq-notifications.module';
+import { RfqNotificationsModule, WholesaleNotificationsModule } from './notifications/rfq-notifications.module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -34,7 +34,7 @@ import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
 import { moduleRefusal, wholesaleEnabled } from './modules';
 import { WholesaleModule } from './wholesale/wholesale.module';
-import { importType, maxImportSize } from './wholesale/import-file';
+import { importTypes, maxImportSize } from './wholesale/import-file';
 
 const requiredMigrations = [
   '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
@@ -87,7 +87,7 @@ class CabinetController {
     return localization;
   }
 
-  // The old Smpl cabinet (catalog, cart, orders, subscriptions) is closed (C8). Everyone goes to the Offerme interface;
+  // The old Smpl cabinet (catalog, cart, orders, subscriptions) is closed (C8). Everyone goes to the Proffer interface;
   // the fragment of an email link (#token=..., #reset=...) survives the redirect. The old page stays only for the
   // legacy regression tests (SMPL_LEGACY_PAID_ROUTES=on, refused in production); its code is kept, not deleted.
   @Get()
@@ -143,7 +143,7 @@ class HealthController {
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
     // TAP-058: Wholesale is built on synthetic data only. Without WHOLESALE_ENABLED=on its routes do not exist.
-    ...(wholesaleEnabled() ? [WholesaleModule] : []),
+    ...(wholesaleEnabled() ? [WholesaleModule, WholesaleNotificationsModule] : []),
   ],
   controllers: [HealthController, CabinetController, RfqWebController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }, { provide: APP_GUARD, useExisting: LegalGate }],
@@ -201,7 +201,7 @@ async function bootstrap() {
     }
     if (wholesaleEnabled()) {
       // A price list is sent as the file itself; every other body keeps the usual limit.
-      app.useBodyParser('raw', { type: importType, limit: maxImportSize });
+      app.useBodyParser('raw', { type: importTypes, limit: maxImportSize });
       Logger.warn('Wholesale is enabled for synthetic data only', 'Bootstrap');
     }
     await app.get(Database).assertRuntimeRole();

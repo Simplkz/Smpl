@@ -1,10 +1,11 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { readCsv } from '../csv-reader';
 import { readWorkbook } from '../xlsx-reader';
 
-// A seller's price list as an XLSX file. This only turns cells into the fields of a listing; whether they are right is decided
+// A seller's price list as an XLSX or CSV file. This only turns cells into the fields of a listing; whether they are right is decided
 // by ws_import in the database, by the same rules as for a listing entered by hand.
-export const importType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const importTypes = ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'text/csv'];
 export const maxImportSize = 512 * 1024;
 export const maxImportRows = 1000;
 
@@ -62,7 +63,10 @@ export async function readPriceList(file: unknown, options: ImportOptions, dicti
   if (!Buffer.isBuffer(file) || !file.length) throw new BadRequestException({ message: 'Invalid field', field: 'file', reason: 'empty', statusCode: 400 });
   let sheet: unknown[][];
   try {
-    sheet = await readWorkbook(file, { maxExpandedSize: 16 * 1024 * 1024, maxRows: maxImportRows, maxColumns: 32 });
+    // The content decides, not the name: every XLSX is a ZIP archive.
+    sheet = file.subarray(0, 2).toString('latin1') === 'PK'
+      ? await readWorkbook(file, { maxExpandedSize: 16 * 1024 * 1024, maxRows: maxImportRows, maxColumns: 32 })
+      : readCsv(file, { maxRows: maxImportRows, maxColumns: 32 }, (cells) => cells.filter((title) => titles.has(key(title))).length);
   } catch (error) {
     if (error instanceof ServiceUnavailableException) throw error;
     throw new BadRequestException({ message: 'Invalid field', field: 'file', reason: 'unreadable', statusCode: 400 });

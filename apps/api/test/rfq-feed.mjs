@@ -348,6 +348,7 @@ try {
     assert.deepEqual(list.map((x) => [x.id, x.status, x.answered]), [[open.id, 'open', false]]);
     const viewer = await user('home-viewer');
     await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [companyA, viewer.id]);
+    await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'viewer')", [companyA, viewer.id]);
     assert.equal((await call(viewer, 'PUT', saved(open.id))).status, 403, 'a viewer changes nothing');
 
     const home = async (who, id) => (await call(who, 'GET', `/v1/companies/${id}/home`));

@@ -1,7 +1,6 @@
-# Draws the app icons of the Offerme mock-up app (PWA) into public/icons with System.Drawing (Windows).
+# Draws the app icons of the Proffer mock-up app (PWA) into public/icons with System.Drawing (Windows).
 # The icons are committed; run this again only to change them:  powershell -File scripts/make-icons.ps1
-# Same mark as the site logo (components/Logo.tsx, public/icons/logo.svg): a round-cornered signal tile (#c9f55b, TAP-047) with a deep blue
-# open "O" and a dot flying out of its gap. The glyph is drawn in the logo's 40-unit grid.
+# Same mark as in public/icons/logo.svg (TAP-063): deep blue on a tile in the signal colour (#c9f55b).
 Add-Type -AssemblyName System.Drawing
 $out = Join-Path $PSScriptRoot '..\public\icons'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -16,23 +15,42 @@ function New-Icon([int]$size, [string]$file, [bool]$fullBleed) {
   if ($fullBleed) {
     # Maskable and Apple icons: the platform cuts the shape, so the background fills the square.
     $g.FillRectangle($brush, $rect)
-    $glyph = 0.62
+    $glyph = 0.5
   } else {
     $d = [single]($size * 0.65)
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
     $path.AddArc(0, 0, $d, $d, 180, 90); $path.AddArc($size - $d, 0, $d, $d, 270, 90)
     $path.AddArc($size - $d, $size - $d, $d, $d, 0, 90); $path.AddArc(0, $size - $d, $d, $d, 90, 90); $path.CloseFigure()
     $g.FillPath($brush, $path)
-    $glyph = 0.8
+    $glyph = 0.65
   }
-  # Glyph: arc of a circle (centre 18,22, radius 9.5) from -20 deg clockwise over 310 deg, and a dot at 28.6,11.4.
-  $k = $size / 40 * $glyph; $o = $size * (1 - $glyph) / 2
-  $inkColor = [System.Drawing.Color]::FromArgb(27, 35, 56)
-  $pen = New-Object System.Drawing.Pen $inkColor, ([single](4.8 * $k))
-  $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
-  $g.DrawArc($pen, [single]($o + 8.5 * $k), [single]($o + 12.5 * $k), [single](19 * $k), [single](19 * $k), [single]-20, [single]310)
-  $dot = New-Object System.Drawing.SolidBrush $inkColor
-  $g.FillEllipse($dot, [single]($o + (28.6 - 3.6) * $k), [single]($o + (11.4 - 3.6) * $k), [single](7.2 * $k), [single](7.2 * $k))
+  # The mark: M, L, H, V, C and Z with absolute coordinates, in a box of 322 x 326 around (366, 285.3).
+  $svg = [IO.File]::ReadAllText((Join-Path $out 'logo.svg'))
+  $d = [regex]::Match($svg, ' d="([^"]+)"').Groups[1].Value
+  $k = $size * $glyph / 326; $ox = $size / 2 - 366 * $k; $oy = $size / 2 - 285.3 * $k
+  $shape = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $x = 0.0; $y = 0.0
+  foreach ($part in [regex]::Matches($d, '([MLHVCZ])([^MLHVCZ]*)')) {
+    $n = @([regex]::Matches($part.Groups[2].Value, '-?[\d.]+') | ForEach-Object { [double]::Parse($_.Value, [Globalization.CultureInfo]::InvariantCulture) })
+    $px = $x; $py = $y
+    switch ($part.Groups[1].Value) {
+      'M' { $shape.StartFigure(); $x = $n[0]; $y = $n[1] }
+      'L' { $x = $n[0]; $y = $n[1] }
+      'H' { $x = $n[0] }
+      'V' { $y = $n[0] }
+      'C' { $x = $n[4]; $y = $n[5] }
+      'Z' { $shape.CloseFigure() }
+    }
+    $p1 = New-Object System.Drawing.PointF ([single]($ox + $px * $k)), ([single]($oy + $py * $k))
+    $p2 = New-Object System.Drawing.PointF ([single]($ox + $x * $k)), ([single]($oy + $y * $k))
+    if ('L', 'H', 'V' -contains $part.Groups[1].Value) { $shape.AddLine($p1, $p2) }
+    if ($part.Groups[1].Value -eq 'C') {
+      $c1 = New-Object System.Drawing.PointF ([single]($ox + $n[0] * $k)), ([single]($oy + $n[1] * $k))
+      $c2 = New-Object System.Drawing.PointF ([single]($ox + $n[2] * $k)), ([single]($oy + $n[3] * $k))
+      $shape.AddBezier($p1, $c1, $c2, $p2)
+    }
+  }
+  $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(27, 35, 56))), $shape)
   $bmp.Save((Join-Path $out $file), [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose()
 }

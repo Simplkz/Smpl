@@ -139,6 +139,8 @@ try {
     assert.equal(read.status, 200);
     assert.deepEqual(read.body.events.map(line).reverse(), [
       `joined ${boss.email} ${boss.email}  owner`,
+      // CR-003: a company made the old way works in RFQ; a change of the role applies there too.
+      `service_connected ${boss.email} ${boss.email}  admin`,
       `invited ${boss.email}   procurement`,
       `joined ${deputy.email} ${deputy.email}  procurement`,
       `invited ${boss.email}   viewer`,
@@ -146,6 +148,7 @@ try {
       `invited ${boss.email}   viewer`,
       `joined ${clerk.email} ${clerk.email}  viewer`,
       `role_changed ${boss.email} ${deputy.email} procurement admin`,
+      `service_role ${boss.email} ${deputy.email} procurement admin`,
       `role_changed ${boss.email} ${boss.email} owner admin`,
       `role_changed ${boss.email} ${deputy.email} admin owner`,
     ]);

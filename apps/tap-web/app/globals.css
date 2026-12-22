@@ -1,15 +1,15 @@
 /* Font: Inter (SIL Open Font License 1.1, public/fonts/inter-OFL.txt), one variable file per subset, served from this site.
    Kazakh letters: ә ғ қ ң ө ү һ are in cyrillic-ext, ұ і in cyrillic. */
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("/fonts/inter-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("/fonts/inter-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("/fonts/inter-cyrillic.woff2") format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: "Offerme Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
+@font-face { font-family: "Proffer Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("/fonts/inter-cyrillic-ext.woff2") format("woff2"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
 
-/* Offerme design v7 "Soft" (TAP-047), the same look as the working interface (apps/rfq-web/app.css): round shapes, calm
+/* Proffer design v7 "Soft" (TAP-047), the same look as the working interface (apps/rfq-web/app.css): round shapes, calm
    colours, pill buttons, large card corners, light shadows, a deep blue header and footer with one lime accent.
    Flat colour only, nothing moves. One light theme (TAP-040). Text contrast >= 4.5:1, control borders >= 3:1. */
 :root {
@@ -29,7 +29,7 @@
   --shadow-lg: 0 4px 10px rgb(28 35 51 / .08), 0 18px 44px rgb(28 35 51 / .16);
   --placeholder: #626b80; --line-strong: #c3cbdb; --bg-alt: #eef1f8;
   --tint: 28 35 51; --backdrop: rgb(28 35 51 / .5);
-  --font: "Offerme Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
+  --font: "Proffer Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
 }
 /* Dark areas: the same rules with light text; the signal colour takes the place of the blue. */
 .site-footer, .cta-band {
@@ -72,16 +72,10 @@ a:hover { color: var(--brand-hover); }
 /* Header (colours in the v6 layer at the end) */
 .site-header { position: sticky; top: 0; z-index: 20; background: var(--dark); border-bottom: 1px solid var(--line); }
 .header-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 66px; padding-block: 8px; }
-/* Offerme logo (components/Logo.tsx): a square signal tile with a graphite glyph, the word beside it. Always on graphite. */
-.logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font); font-weight: 700; font-size: 1.2rem;
-  color: var(--ink); text-decoration: none; letter-spacing: -.015em; line-height: 1; margin-right: auto; }
-.logo:hover { color: var(--ink); }
-.logo-mark { position: relative; flex: none; width: 36px; height: 36px; border-radius: var(--radius); display: grid; place-items: center; color: var(--on-brand);
-  background: none;
- }
-.logo-mark svg { width: 80%; height: 80%; display: block; }
-.logo-word { white-space: nowrap; }
-.logo-me { color: var(--brand); }
+/* The Proffer logo (components/Logo.tsx, TAP-063): the mark in the signal colour, the word light. Always on deep blue. */
+.logo { display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; margin-right: auto; }
+.logo-img { display: block; flex: none; width: 125px; height: 34px; }
+.logo-mark { fill: var(--signal); }
 /* Mobile: links fold into a panel under the header, opened by the menu button. */
 .nav { display: none; order: 4; width: 100%; flex-direction: column; gap: 2px; padding: 8px 0 12px; border-top: 1px solid var(--line); margin-top: 4px; }
 .nav.is-open { display: flex; }
@@ -99,8 +93,7 @@ a:hover { color: var(--brand-hover); }
 @media (max-width: 430px) {
   .header-row { column-gap: 8px; }
   .header-tools { gap: 6px; }
-  .logo { gap: 8px; font-size: 1.08rem; }
-  .logo-mark { width: 32px; height: 32px; border-radius: var(--radius); }
+  .logo-img { width: 110px; height: 30px; }
 }
 @media (max-width: 500px) { .menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .menu-toggle { padding: 0 11px; } }
 .header-tools { order: 2; display: flex; align-items: center; gap: 10px; }
@@ -680,8 +673,7 @@ a.photo-thumb:hover { border-color: var(--brand); }
 .feed-reset { justify-self: start; }
 /* Narrowest phones (up to 360 px): a smaller logo and no chevron at the account menu, so the logo and buttons keep one row. */
 @media (max-width: 360px) {
-  .logo { font-size: 1rem; gap: 7px; }
-  .logo-mark { width: 30px; height: 30px; border-radius: var(--radius); }
+  .logo-img { width: 99px; height: 27px; }
   .header-tools .acc-chevron, .header-tools .lang-chevron { display: none; }
 }
 
@@ -704,9 +696,7 @@ h1 { font-weight: 700; letter-spacing: -.025em; }
 /* Header: deep blue with round lower corners, the signal colour marks what is active. */
 .site-header { color: var(--on-dark); border: 0; border-radius: 0 0 26px 26px; }
 .site-header :focus-visible { outline-color: var(--signal); }
-.logo, .logo:hover { color: var(--on-dark); letter-spacing: -.01em; }
-.logo-mark { background: var(--signal); color: var(--dark); border-radius: 12px; }
-.logo-me { color: inherit; }
+.logo, .logo:hover { color: var(--on-dark); }
 .nav { border-top-color: var(--dark-line); }
 .nav a { color: var(--on-dark-muted); border-radius: var(--pill); padding-inline: 16px; }
 .nav a:hover { background: var(--dark-2); color: var(--on-dark); }

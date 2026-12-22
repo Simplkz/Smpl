@@ -1,7 +1,11 @@
-// Offerme D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
+// Proffer D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
+import {
+  chooseService, companyRole, connectionBody, connectionErrors, connectPage, firstService, inviteAccess, journalLine, memberRoles, opened, rolesText, separateRoles,
+  serviceError, serviceHome, serviceName, serviceOf, services, servicesPanel, staffed,
+} from './services.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
@@ -11,10 +15,10 @@ import {
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, loadReference, main, moderatorOnly, modTabs, page, radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
-  act, FIELD_LABELS, fromMinor, money, named, T, toMinor, unitName,
+  act, FIELD_LABELS, fromMinor, loadCompanies, money, named, T, toMinor, unitName,
 };
 
-const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
+const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null, service: null };
 
 // ---------- Language ----------
 function pickLang() {
@@ -24,9 +28,9 @@ function pickLang() {
   if (asked !== null) {
     url.searchParams.delete('lang');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
-    if (LANGS.includes(asked)) { safeSet('offerme-lang', asked); return asked; }
+    if (LANGS.includes(asked)) { safeSet('proffer-lang', asked); return asked; }
   }
-  const saved = safeGet('offerme-lang');
+  const saved = safeGet('proffer-lang');
   if (LANGS.includes(saved)) return saved;
   const nav = (navigator.language || '').slice(0, 2);
   return nav === 'kk' ? 'kk' : nav === 'en' ? 'en' : 'ru';
@@ -81,7 +85,7 @@ function page(title, ...content) {
     flash = null;
   }
   append(root, [heading, ...content]);
-  document.title = `${title} - Offerme`;
+  document.title = `${title} - Proffer`;
   heading.focus();
   return root;
 }
@@ -123,6 +127,8 @@ function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
   const own = state.ws?.wholesaleError(error);
   if (own) return own;
+  const about = serviceError(error);
+  if (about) return about;
   const { status, body } = error;
   if (status === 0) return t('errNetwork');
   const legal = legalError(error);
@@ -323,7 +329,7 @@ async function loadSession() {
 }
 async function loadCompanies() {
   state.companies = (await api('GET', '/v1/companies')).items ?? [];
-  const saved = safeGet('offerme-company');
+  const saved = safeGet('proffer-company');
   state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
 }
 async function loadReference() {
@@ -332,26 +338,35 @@ async function loadReference() {
   state.ref = { cities: cities.items, categories: categories.items, units: units.items };
   return state.ref;
 }
-const company = () => state.companies.find((c) => c.id === state.companyId) ?? null;
+/** The company as the open cabinet sees it: what it does in this service and the person's role there. */
+const company = () => {
+  const c = state.companies.find((x) => x.id === state.companyId);
+  if (!c) return null;
+  const mine = c.services?.[state.service];
+  const on = mine?.status === 'active' && mine.role;
+  return { ...c, isBuyer: Boolean(on && mine.isBuyer), isSupplier: Boolean(on && mine.isSupplier), serviceRole: on ? mine.role : null };
+};
 const base = () => `/v1/companies/${state.companyId}`;
 // M5: what the member's role allows (the API checks it again: rfq_role_allows, migration 064). 'member' is the role
-// of members added before roles existed: it buys and sells.
+// of members added before roles existed: it buys and sells. 'members' is about the company, the rest about the open service.
 const ROLE_RIGHTS = {
-  read: ['owner', 'admin', 'procurement', 'sales', 'viewer', 'member'], act: ['owner', 'admin', 'procurement', 'sales', 'member'],
-  buy: ['owner', 'admin', 'procurement', 'member'], sell: ['owner', 'admin', 'sales', 'member'], members: ['owner', 'admin'],
+  read: ['admin', 'procurement', 'sales', 'viewer', 'member'], act: ['admin', 'procurement', 'sales', 'member'],
+  buy: ['admin', 'procurement', 'member'], sell: ['admin', 'sales', 'member'], admin: ['admin'], members: ['owner', 'admin'],
 };
-const can = (right, c = company()) => Boolean(c && ROLE_RIGHTS[right].includes(c.role));
+const can = (right, c = company()) => Boolean(c && ROLE_RIGHTS[right].includes(right === 'members' ? c.role : c.serviceRole));
 
 function renderNav(route) {
   renderAccount();
   renderSide(route); // Sign-in and sign-up are in the account menu (TAP-037), the sections in the side menu (TAP-055).
-  if (state.me && company()) refreshUnread();
+  // The search and the catalogue of the header are those of price requests.
+  document.querySelector('.top-search').hidden = Boolean(state.me && state.service === 'wholesale');
+  if (state.me && opened(state.service)) refreshUnread();
 }
 /** The unread count in the menu (D3). It is a hint only, so a failure leaves the plain link. */
 async function refreshUnread(known) {
   let unread = known;
   if (unread === undefined) {
-    try { unread = (await api('GET', '/v1/rfq/notifications')).unread; } catch { return; }
+    try { unread = (await api('GET', `/v1/${state.service}/notifications`)).unread; } catch { return; }
   }
   showUnread(unread);
 }
@@ -489,7 +504,7 @@ function companySwitch() {
   if (state.companies.length < 2) return null;
   const control = select('company', state.companies.map((c) => [c.id, c.commercialName || c.legalName]), state.companyId);
   control.id = 'company-switch';
-  control.addEventListener('change', () => { state.companyId = control.value; safeSet('offerme-company', control.value); route(); });
+  control.addEventListener('change', () => { state.companyId = control.value; safeSet('proffer-company', control.value); if (serviceOf(location.hash.slice(1).split('?')[0]) && !opened(state.service)) go(home()); else route(); });
   return h('div', { class: 'company-switch' }, h('label', { for: 'company-switch' }, t('companySwitch')), control);
 }
 
@@ -564,7 +579,7 @@ function renderAccount() {
   const item = (href, iconName, text) => h('li', null, h('a', { href }, icon(iconName), text));
   const mod = state.me && state.access?.mfa;
   const links = c || mod ? h('ul', { class: 'acc-list' },
-    c?.isBuyer && can('buy', c) ? item('#/requests/new', 'plus', t('newRequest')) : null,
+    state.service === 'rfq' && c?.isBuyer && can('buy', c) ? item('#/requests/new', 'plus', t('newRequest')) : null,
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
@@ -621,7 +636,7 @@ function syncFind() {
 }
 function setLang(code) {
   state.lang = code;
-  safeSet('offerme-lang', state.lang);
+  safeSet('proffer-lang', state.lang);
   applyLang();
   if (!catalogPanel().hidden && state.ref) renderCatalog();
   // The page is drawn again in the new language and takes the focus, so the drop-downs close.
@@ -669,7 +684,8 @@ function home() {
   if (strict() && state.person && !state.person.agreed) return '#/privacy';
   const c = company();
   if (!c) return '#/company/new';
-  return '#/home';
+  const service = [state.service, ...services()].find((x) => opened(x, c));
+  return service ? serviceHome(service) : '#/company';
 }
 const routes = [
   [/^\/login$/, () => loginPage(), { guest: true }],
@@ -720,6 +736,7 @@ async function route() {
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   closeCatalog();
+  chooseService(path, hash.split('?')[1]);
   renderNav(path);
   if (path === '/') return go(home());
   for (const [pattern, render, options = {}] of routes) {
@@ -731,7 +748,9 @@ async function route() {
       if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
     }
     try {
-      await render(match);
+      // A cabinet of a service that is not connected, or where the person has no role, does not open.
+      const service = serviceOf(path);
+      if (service && company() && !opened(service)) connectPage(service); else await render(match);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
     }
@@ -908,7 +927,7 @@ async function securityPage() {
 
   // M7: deleting the account. What stops it is shown first, with a way to fix each item.
   const toCompany = (c, label) => h('li', null, c.name, ' - ', h('a', { href: '#/team', onclick: () => {
-    state.companyId = c.companyId; safeSet('offerme-company', c.companyId);
+    state.companyId = c.companyId; safeSet('proffer-company', c.companyId);
   } }, label));
   const blocked = blockers.staff || blockers.ownerWithMembers.length > 0 || (!strict() && blockers.liveWork.length > 0);
   let deleteBox;
@@ -1060,36 +1079,28 @@ function resetConfirmPage(token) {
 // ---------- Company ----------
 async function companyNewPage() {
   const ref = await loadReference();
-  const role = (name, title, why, picture, checked) => {
-    const box = check(t(title), h('input', { name, checked }));
-    box.className = 'role-card';
-    box.querySelector('label').append(h('span', { class: 'hint' }, t(why)));
-    box.append(icon(picture));
-    return box;
-  };
+  const first = firstService();
   const form = h('form', { novalidate: true },
-    h('fieldset', { 'data-field': 'isBuyer' }, h('legend', null, t('roles')), h('p', { class: 'hint' }, t('rolesBoth')),
-      h('div', { class: 'role-cards' }, role('isBuyer', 'roleBuyer', 'roleBuyerWhy', 'list', true), role('isSupplier', 'roleSupplier', 'roleSupplierWhy', 'send', false))),
     field(t('legalName'), input('legalName', 'text', '', { autocomplete: 'organization', required: true, maxlength: 200 }), { hint: t('legalNameHint') }),
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
     field(t('city'), select('cityCode', ref.cities.map((c) => [c.code, named(c.name)]), ref.cities[0]?.code, { required: true })),
+    first.nodes,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const errors = required(form, ['legalName']);
-    if (!form.isBuyer.checked && !form.isSupplier.checked) errors.push({ name: 'isBuyer', message: t('rolesError') });
+    const errors = [...required(form, ['legalName']), ...connectionErrors(form)];
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const body = { legalName: form.legalName.value.trim(), businessType: form.businessType.value, cityCode: form.cityCode.value,
-        isBuyer: form.isBuyer.checked, isSupplier: form.isSupplier.checked };
+        service: first.value(), ...connectionBody(form) };
       if (form.commercialName.value.trim()) body.commercialName = form.commercialName.value.trim();
       const created = await api('POST', '/v1/companies', body);
       await loadCompanies();
       state.companyId = created.id;
-      safeSet('offerme-company', created.id);
+      safeSet('proffer-company', created.id);
       setFlash(t('companyCreated'));
-      go('#/home');
+      go(serviceHome(body.service));
     });
   });
   page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), form);
@@ -1100,9 +1111,11 @@ async function companyPage() {
   const c = company();
   const owner = c.role === 'owner';
   const seller = can('sell', c);
+  // The profile of a supplier, reviews and complaints here are those of price requests.
+  const rfq = state.service === 'rfq' && opened('rfq', c);
   const [contactResult, profileResult, verification, personal, risk] = await Promise.all([
     strict() ? null : api('GET', `${base()}/contact`),
-    c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
+    rfq && c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
     api('GET', `${base()}/verification`).catch(() => null),
     strict() ? contactPanel() : null,
     riskPanel(),
@@ -1129,7 +1142,7 @@ async function companyPage() {
   });
 
   let profileForm = null;
-  if (c.isSupplier) {
+  if (rfq && c.isSupplier) {
     const chosen = new Set(profile?.categories ?? []);
     const groups = ref.categories.filter((x) => !x.parentCode);
     profileForm = h('form', { novalidate: true },
@@ -1179,16 +1192,16 @@ async function companyPage() {
         h('dt', null, t('legalName')), h('dd', null, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('city')), h('dd', null, cityName(c.cityCode)),
-        h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
-    ),
+        services().length < 2 ? [h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))] : null)),
+    servicesPanel(),
     verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), personal ?? h('div', { class: 'panel' }, contactForm),
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
     risk,
     h('p', null, h('a', { href: '#/team' }, t('teamTitle'))),
-    h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
-    h('p', null, h('a', { href: '#/reviews' }, t('reviewsAboutTitle'))),
-    h('p', null, h('a', { href: '#/transfer' }, t('transferTitle'))));
+    rfq ? [h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
+      h('p', null, h('a', { href: '#/reviews' }, t('reviewsAboutTitle'))),
+      h('p', null, h('a', { href: '#/transfer' }, t('transferTitle')))] : null);
 }
 
 // Company check by a moderator (the same API as the old cabinet): a checked buyer's requests open without moderation.
@@ -1596,7 +1609,7 @@ function downloadComparison(r, offers, lines) {
   }
   const text = '﻿' + rows.map((row) => row.map(cell).join(sep)).join('\r\n') + '\r\n';
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  const link = h('a', { href: url, download: `offerme-${r.publicNo}-${t('comparisonFile')}.csv`, hidden: true });
+  const link = h('a', { href: url, download: `proffer-${r.publicNo}-${t('comparisonFile')}.csv`, hidden: true });
   document.body.append(link);
   link.click();
   link.remove();
@@ -1995,8 +2008,11 @@ function noticeTarget(n) {
   return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
-  const data = await api('GET', '/v1/rfq/notifications');
-  const settings = await api('GET', '/v1/rfq/notifications/settings');
+  // Each service has its own list and its own mail switches.
+  const box = `/v1/${state.service}/notifications`;
+  const about = (key) => t(state.service === 'wholesale' ? `ws${key}` : key.charAt(0).toLowerCase() + key.slice(1));
+  const data = await api('GET', box);
+  const settings = await api('GET', `${box}/settings`);
   refreshUnread(data.unread);
   const list = h('ul', { class: 'cards' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
@@ -2005,8 +2021,8 @@ async function notificationsPage() {
     link.addEventListener('click', async (event) => {
       event.preventDefault();
       // The notification belongs to one of the person's companies: open the request as that company.
-      if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('offerme-company', n.companyId); }
-      if (!n.readAt) await api('POST', `/v1/rfq/notifications/${n.id}/read`).catch(() => null);
+      if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('proffer-company', n.companyId); }
+      if (!n.readAt) await api('POST', `${box}/${n.id}/read`).catch(() => null);
       // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
       const own = ['contacts_opened', 'contact_revoked'].includes(n.kind)
         && await api('GET', `${base()}/requests/${n.requestId}`).then(() => true, () => false);
@@ -2026,30 +2042,29 @@ async function notificationsPage() {
   }
   more.addEventListener('click', async () => {
     const first = list.children.length;
-    add((await api('GET', `/v1/rfq/notifications?before=${encodeURIComponent(more.dataset.before)}`)).items);
+    add((await api('GET', `${box}?before=${encodeURIComponent(more.dataset.before)}`)).items);
     list.children[first]?.querySelector('a')?.focus();
   });
   const readAll = button(t('markAllRead'), { class: 'btn btn-secondary', hidden: !data.unread });
   readAll.addEventListener('click', async () => {
-    await api('POST', '/v1/rfq/notifications/read');
+    await api('POST', `${box}/read`);
     setFlash(t('allMarkedRead'));
     route();
   });
 
   const form = h('form', { class: 'panel', novalidate: true, 'aria-labelledby': 'notice-settings-h' },
     h('h2', { id: 'notice-settings-h' }, t('noticeSettings')),
-    h('p', null, t('noticeSettingsLead')),
+    h('p', null, about('NoticeSettingsLead')),
     h('fieldset', null, h('legend', null, t('emailAbout')),
-      check(t('emailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
-      check(t('emailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
-      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection })),
-      state.ws ? h('p', { class: 'hint' }, state.ws.emailHint()) : null),
+      check(about('EmailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
+      check(about('EmailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
+      check(about('EmailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection }))),
     field(t('emailLanguage'), select('locale', [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']], settings.locale)),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     submitting(form, async () => {
-      await api('PUT', '/v1/rfq/notifications/settings', {
+      await api('PUT', `${box}/settings`, {
         locale: form.locale.value, emailNewRequests: form.emailNewRequests.checked,
         emailOffers: form.emailOffers.checked, emailSelection: form.emailSelection.checked,
       });
@@ -2213,21 +2228,23 @@ async function teamPage() {
   const owner = c.role === 'owner';
   const choices = (current) => TEAM_ROLES.filter((role) => owner || role !== 'admin' || role === current).map((role) => [role, roleName(role)]);
 
+  const save = async (m, body) => {
+    try {
+      await api('PUT', `${base()}/members/${m.userId}`, body);
+      setFlash(t('teamRoleChanged'));
+    } catch (error) {
+      setFlash(errorText(error), 'warn');
+    }
+    route();
+  };
+  const separate = separateRoles();
   const rows = team.members.map((m) => {
     const fixed = m.role === 'owner' || m.me || !manage || (!owner && m.role === 'admin');
     let roleCell = roleName(m.role);
-    if (!fixed) {
+    if (!fixed && !separate) {
       const control = select('role', choices(m.role), m.role);
       control.setAttribute('aria-label', `${t('teamRole')}: ${m.email}`);
-      control.addEventListener('change', async () => {
-        try {
-          await api('PUT', `${base()}/members/${m.userId}`, { role: control.value });
-          setFlash(t('teamRoleChanged'));
-        } catch (error) {
-          setFlash(errorText(error), 'warn');
-        }
-        route();
-      });
+      control.addEventListener('change', () => save(m, { role: control.value }));
       roleCell = control;
     }
     const removable = m.role !== 'owner' && (m.me || (manage && (owner || m.role !== 'admin')));
@@ -2245,21 +2262,23 @@ async function teamPage() {
       } }) : null;
     return h('tr', null,
       h('td', { 'data-label': t('email') }, m.email, m.me ? [' ', h('span', { class: 'badge badge-brand' }, t('teamYou'))] : null),
-      h('td', { 'data-label': t('teamRole') }, roleCell),
+      separate ? memberRoles(m, { fixed, manage, withAdmin: owner, save }) : h('td', { 'data-label': t('teamRole') }, roleCell),
       h('td', { 'data-label': t('teamSince') }, dateText(m.since)),
       h('td', { 'data-label': t('actionsCol') }, remove ?? '-'));
   });
   const membersTable = h('table', { class: 'stack panel' },
-    h('thead', null, h('tr', null, ...[t('email'), t('teamRole'), t('teamSince'), t('actionsCol')].map((x) => h('th', { scope: 'col' }, x)))),
+    h('thead', null, h('tr', null, ...[t('email'), ...(separate ? [t('svAccess'), ...staffed().map(serviceName)] : [t('teamRole')]), t('teamSince'), t('actionsCol')].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, rows));
 
   let inviteBox = null;
   if (manage) {
     const out = h('div', { 'aria-live': 'polite' });
-    const form = h('form', { novalidate: true },
+    const plain = () => { const node = select('inviteRole', choices(''), 'procurement'); return { nodes: [field(t('teamRole'), node)], value: () => ({ role: node.value }) }; };
+    const access = separate ? inviteAccess(owner) : plain();
+    const form = strict() ? null : h('form', { novalidate: true },
       h('p', { class: 'hint' }, t('inviteLead')),
       field(t('email'), input('inviteEmail', 'email', '', { autocomplete: 'off', required: true })),
-      field(t('teamRole'), select('inviteRole', choices(''), 'procurement')),
+      access.nodes,
       h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('inviteSubmit'))));
     const showLink = (made) => {
       const link = `${location.origin}${location.pathname}#/invite/${made.token}`;
@@ -2272,12 +2291,12 @@ async function teamPage() {
           try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
         } }))));
     };
-    form.addEventListener('submit', (event) => {
+    form?.addEventListener('submit', (event) => {
       event.preventDefault();
       const errors = required(form, ['inviteEmail']);
       if (errors.length) return showErrors(form, errors);
       submitting(form, async () => {
-        const made = await api('POST', `${base()}/invitations`, { email: form.inviteEmail.value.trim(), role: form.inviteRole.value, locale: state.lang });
+        const made = await api('POST', `${base()}/invitations`, { email: form.inviteEmail.value.trim(), ...access.value(), locale: state.lang });
         clearErrors(form);
         showLink(made);
         form.reset();
@@ -2285,25 +2304,27 @@ async function teamPage() {
     });
     const open = team.invitations.length ? h('ul', { class: 'cards' }, team.invitations.map((i) => h('li', { class: 'card' },
       h('h3', null, i.email ?? t('lgInviteOne')),
-      h('p', { class: 'meta' }, h('span', null, roleName(i.role)), h('span', null, `${t('inviteUntil')}: ${dateTimeText(i.expiresAt)}`)),
+      h('p', { class: 'meta' }, h('span', null, separate ? rolesText(i.services) || t('svNone') : roleName(i.role)), h('span', null, `${t('inviteUntil')}: ${dateTimeText(i.expiresAt)}`)),
       h('div', { class: 'actions' }, button(t('inviteRevoke'), { class: 'btn btn-secondary', 'aria-label': `${t('inviteRevoke')}: ${i.email ?? t('lgInviteOne')}`,
         onclick: (event) => act(event.target, async () => {
           await api('POST', `${base()}/invitations/${i.id}/revoke`);
           setFlash(t('inviteRevoked'));
         }) }))))) : h('p', { class: 'hint' }, t('inviteNone'));
-    inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, strict() ? inviteForm(choices(''), showLink) : form, out), h('h3', null, t('inviteOpen')), open];
+    inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, form ?? inviteForm(access, showLink), out), h('h3', null, t('inviteOpen')), open];
   }
 
   // M8: who changed the team and when (owner and admins).
   const person = (email, deleted) => (deleted ? t('journalDeleted') : email ?? t('journalSystem'));
   const journalText = (e) => {
     const target = person(e.target, e.targetDeleted);
-    if (e.action === 'joined') return t('journalJoined', { who: target, role: roleName(e.newRole) });
-    if (e.action === 'role_changed') return t('journalRole', { who: target, from: roleName(e.oldRole), to: roleName(e.newRole) });
+    const line = journalLine(e, target);
+    if (line) return line;
+    if (e.action === 'joined') return t('journalJoined', { who: target, role: companyRole(e.newRole) });
+    if (e.action === 'role_changed') return t('journalRole', { who: target, from: companyRole(e.oldRole), to: companyRole(e.newRole) });
     if (e.action === 'removed') return t('journalRemoved', { who: target });
     if (e.action === 'left') return t('journalLeft', { who: target });
-    if (e.action === 'invited') return t('journalInvited', { role: roleName(e.newRole) });
-    return t('journalRevoked', { role: roleName(e.oldRole) });
+    if (e.action === 'invited') return t('journalInvited', { role: companyRole(e.newRole) });
+    return t('journalRevoked', { role: companyRole(e.oldRole) });
   };
   const journalBox = journal ? [h('h2', null, t('journalTitle')), h('p', { class: 'hint' }, t('journalLead')),
     journal.events.length
@@ -2419,13 +2440,14 @@ async function invitePage(token) {
     const { companyId } = await api('POST', '/v1/invitations/accept', { token });
     await loadCompanies();
     state.companyId = companyId;
-    safeSet('offerme-company', companyId);
+    safeSet('proffer-company', companyId);
     setFlash(t('inviteAccepted'));
     go(home());
   }) });
   page(t('inviteAcceptTitle'), h('div', { class: 'panel' },
-    h('p', null, t('inviteWhat', { company: preview.companyName, role: roleName(preview.role) })),
-    h('p', { class: 'hint' }, t(`roleHint_${preview.role}`)),
+    separateRoles()
+      ? [h('p', null, t('svInvite', { company: preview.companyName })), h('p', null, rolesText(preview.services) || t('svInviteNone'))]
+      : [h('p', null, t('inviteWhat', { company: preview.companyName, role: roleName(preview.role) })), h('p', { class: 'hint' }, t(`roleHint_${preview.role}`))],
     h('p', { class: 'hint' }, `${t('inviteUntil')}: ${dateTimeText(preview.expiresAt)}`),
     h('div', { class: 'actions' }, accept)));
 }
@@ -2525,8 +2547,7 @@ function reportForm(target, { path = 'reports', kind = REPORT_TARGETS[Object.key
   return h('details', { class: 'report' }, h('summary', null, t(`lgReport_${kind}`)), form);
 }
 async function companyReportsPage() {
-  const parts = await Promise.all(['reports', ...(state.ws ? ['wholesale/reports'] : [])].map((path) => api('GET', `${base()}/${path}`)));
-  const items = parts.flatMap((part) => part.items).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const { items } = await api('GET', `${base()}/${state.service === 'wholesale' ? 'wholesale/' : ''}reports`);
   const root = page(t('reportsTitle'), h('p', null, t('reportsLead')));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('reportsEmpty')));
   root.append(h('table', { class: 'stack panel' },
@@ -3083,7 +3104,7 @@ async function start() {
     // TAP-059: the Wholesale screens exist only when the server runs with the module; otherwise the file is not even served.
     if (state.legal?.modules?.includes('wholesale')) {
       state.ws = await import('./wholesale.js');
-      routes.push(...state.ws.wholesaleRoutes);
+      routes.push(...state.ws.wholesaleRoutes, [/^\/wholesale\/notifications$/, () => notificationsPage()], [/^\/wholesale\/reports$/, () => companyReportsPage()]);
     }
     await loadSession();
   } catch (error) {

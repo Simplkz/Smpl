@@ -12,6 +12,8 @@ Object.assign(T, W);
 Object.assign(FIELD_LABELS, W_FIELDS);
 
 const fileType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+// Windows names a CSV differently from computer to computer, so the extension is looked at.
+const typeOf = (file) => (/\.(csv|txt)$/i.test(file.name) ? 'text/csv' : fileType);
 const importFields = ['sku', 'nameRu', 'sellUnit', 'price', 'categoryCode', 'nameKk', 'gtin', 'brand', 'packSize', 'baseUnit', 'minQty', 'orderMultiple', 'availability'];
 const availabilities = ['in_stock', 'to_order', 'unavailable'];
 const vats = ['included', 'excluded', 'not_applicable'];
@@ -42,12 +44,11 @@ function wpage(title, ...content) {
 }
 /** Where a notification of Wholesale leads; the person is already acting for its company. */
 export function wholesaleNoticeTarget(n) {
-  if (n.kind === 'ws_report_decided') return '#/reports';
+  if (n.kind === 'ws_report_decided') return '#/wholesale/reports';
   if (n.kind === 'ws_prices_asked') return '#/wholesale/prices';
   if (n.listingId) return can('sell') ? `#/wholesale/goods/${n.listingId}` : '#/wholesale/goods?status=archived';
   return `#/wholesale/${pathOf(n.side)}/${n.requestId}`;
 }
-export const emailHint = () => t('wsEmailHint');
 /** For a moderator: hidden goods can be given back to the seller, with a reason. */
 export function restorePart(r) {
   if (r.restoredAt) return h('p', { class: 'notice' }, `${t('wsRestoredAt', { date: dateTimeText(r.restoredAt) })}: ${r.restoreReason}`);
@@ -112,16 +113,16 @@ const unitSelect = (name, value) => select(name, state.ref.units.map((u) => [u.c
 /** The place the selection is for; the choice is kept on this device. */
 async function places() {
   const { items } = await api('GET', ws('locations'));
-  const saved = safeGet('offerme-ws-place');
+  const saved = safeGet('proffer-ws-place');
   return { items, current: items.find((x) => x.id === saved) ?? items[0] };
 }
 function placeSelect({ items, current }, after) {
   const node = select('place', items.map((x) => [x.id, x.name]), current.id);
-  node.addEventListener('change', () => { safeSet('offerme-ws-place', node.value); after?.(node.value); });
+  node.addEventListener('change', () => { safeSet('proffer-ws-place', node.value); after?.(node.value); });
   return field(t('wsPlaceFor'), node);
 }
 const needPlace = () => h('div', { class: 'panel' }, h('p', null, t('wsPlaceNeed')),
-  can('members') ? h('div', { class: 'actions' }, link('#/wholesale/places', t('wsAddPlace'), '')) : h('p', null, t('wsPlaceAsk')));
+  can('admin') ? h('div', { class: 'actions' }, link('#/wholesale/places', t('wsAddPlace'), '')) : h('p', null, t('wsPlaceAsk')));
 const refuse = (side) => wpage(t(side === 'buyer' ? 'wsBuy' : 'wsSell'), h('p', null, t(side === 'buyer' ? 'buyerOnly' : 'supplierOnly')));
 const buyer = (render) => (match) => (company().isBuyer ? render(match) : refuse('buyer'));
 const seller = (render) => (match) => (company().isSupplier ? render(match) : refuse('seller'));
@@ -206,7 +207,7 @@ async function importPage() {
   const result = h('div', { 'aria-live': 'polite' });
   const mapping = h('div');
   let columns = null;
-  const file = input('file', 'file', '', { accept: `.xlsx,${fileType}`, required: true });
+  const file = input('file', 'file', '', { accept: `.xlsx,.csv,${fileType},text/csv`, required: true });
   const form = h('form', { class: 'panel', novalidate: true },
     field(t('wsFile'), file, { hint: t('wsFileHint') }), vatSelect(baseList?.vat),
     field(t('wsDefaultCategory'), categorySelect('categoryCode', '', t('wsMapNone')), { optional: true }),
@@ -220,7 +221,7 @@ async function importPage() {
       const chosen = [...mapping.querySelectorAll('select')].filter((s) => s.value !== '').map((s) => `${s.name.slice(4)}:${s.value}`);
       if (chosen.length) params.set('columns', chosen.join(','));
     }
-    return api('POST', ws(`${path}?${params}`), file.files[0], { 'Content-Type': fileType });
+    return api('POST', ws(`${path}?${params}`), file.files[0], { 'Content-Type': typeOf(file.files[0]) });
   };
   const label = (name) => t(name === 'categoryCode' ? 'category' : W_FIELDS[name]);
   function drawMapping(found) {
@@ -364,7 +365,7 @@ const priceSteps = (tiers, g) => h('ul', { class: 'price-steps' }, tiers.filter(
 // ---------- Terms and places ----------
 async function termsPage() {
   const [{ terms }] = await Promise.all([api('GET', ws('terms')), loadReference()]);
-  const edits = can('members');
+  const edits = can('admin');
   const v = terms ?? { minTotalMinor: '0', delivery: true, pickup: false, cityCodes: state.ref.cities.map((c) => c.code), weekdays: [1, 2, 3, 4, 5], cutoff: '', note: '' };
   const many = (name, legend, options, chosen) => h('fieldset', { 'data-field': name }, h('legend', null, legend), h('div', { class: 'check-row' },
     options.map(([value, label]) => check(label, h('input', { name, value: String(value), checked: chosen.includes(value) })))));
@@ -393,7 +394,7 @@ async function termsPage() {
 
 async function placesPage() {
   const [{ items }] = await Promise.all([api('GET', ws('locations')), loadReference()]);
-  const edits = can('members');
+  const edits = can('admin');
   function placeForm(place) {
     const form = h('form', { class: place ? null : 'panel', novalidate: true }, place ? null : h('h2', null, t('wsAddPlace')),
       field(t('wsPlaceName'), input('name', 'text', place?.name, { maxlength: '100', autocomplete: 'off' })),
@@ -719,30 +720,35 @@ async function requestPage(id) {
 }
 
 // ---------- Home, menu and routes ----------
-/** What waits for this company and the first steps. A failure leaves the rest of the home page as it is. */
-export async function wholesaleHome() {
+/** The overview of the Wholesale cabinet: what waits for this company, the first steps, the sections. */
+async function homePage() {
   const c = company();
-  const data = await api('GET', ws('home')).catch(() => null);
-  if (!data) return null;
-  const first = [c.isSupplier && !data.listings && can('sell') && ['#/wholesale/import', 'wsImport'], c.isSupplier && !data.terms && can('members') && ['#/wholesale/terms', 'wsTerms'],
-    c.isBuyer && !data.locations && can('members') && ['#/wholesale/places', 'wsAddPlace']].filter(Boolean);
+  const data = await api('GET', ws('home'));
+  const first = [c.isSupplier && !data.listings && can('sell') && ['#/wholesale/import', 'wsImport'], c.isSupplier && !data.terms && can('admin') && ['#/wholesale/terms', 'wsTerms'],
+    c.isBuyer && !data.locations && can('admin') && ['#/wholesale/places', 'wsAddPlace']].filter(Boolean);
   const waiting = data.waiting.filter((r) => can(r.side === 'seller' ? 'sell' : 'buy'));
-  return [
-    waiting.length ? h('section', { 'aria-labelledby': 'ws-home-h' }, h('h2', { id: 'ws-home-h' }, t('wsHomeTitle')), h('ul', { class: 'cards' }, waiting.map((r) => h('li', { class: 'card todo' },
+  wpage(t('navHome'),
+    h('div', { class: 'actions' }, c.isBuyer ? h('a', { class: 'btn', href: '#/wholesale/catalog' }, icon('search'), t('wsCatalog')) : null,
+      c.isSupplier ? h('a', { class: c.isBuyer ? 'btn btn-secondary' : 'btn', href: '#/wholesale/incoming' }, icon('mail'), t('wsIncoming')) : null),
+    first.length ? h('section', { class: 'panel', 'aria-labelledby': 'ws-start-h' }, h('h2', { id: 'ws-start-h' }, t('wsHomeStart')), h('div', { class: 'actions' }, first.map(([href, key]) => link(href, t(key))))) : null,
+    h('section', { 'aria-labelledby': 'ws-home-h' }, h('h2', { id: 'ws-home-h' }, t('wsHomeTitle')), waiting.length ? h('ul', { class: 'cards' }, waiting.map((r) => h('li', { class: 'card todo' },
       h('div', null, h('p', { class: 'badges' }, stateBadge(r.state)), h('h3', null, `${r.publicNo}, ${r.party}`), h('p', { class: 'meta' }, h('span', null, `${t('wsReplyDue')}: ${dateTimeText(r.replyDueAt)}`))),
-      h('a', { class: 'btn btn-secondary', href: `#/wholesale/${pathOf(r.side)}/${r.id}` }, t('wsHomeOpen'), hidden(`: ${r.publicNo}`)))))) : null,
-    first.length ? h('section', { class: 'panel', 'aria-labelledby': 'ws-start-h' }, h('h2', { id: 'ws-start-h' }, t('wsHomeStart')), h('div', { class: 'actions' }, first.map(([href, key]) => link(href, t(key))))) : null];
+      h('a', { class: 'btn btn-secondary', href: `#/wholesale/${pathOf(r.side)}/${r.id}` }, t('wsHomeOpen'), hidden(`: ${r.publicNo}`))))) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer'))));
 }
+/** The whole menu of this cabinet. */
 export function wholesaleSections(c) {
   return [
+    [null, [['#/wholesale', 'navHome', 'home'], ['#/wholesale/notifications', 'navNotices', 'bell']]],
     c.isBuyer && ['wsBuy', [['#/wholesale/catalog', 'wsCatalog', 'search'], ['#/wholesale/selection', 'wsSelection', 'bookmark'], ['#/wholesale/sent', 'wsSent', 'send'], ['#/wholesale/places', 'wsPlaces', 'home']]],
     c.isSupplier && ['wsSell', [['#/wholesale/incoming', 'wsIncoming', 'mail'], ['#/wholesale/goods', 'wsGoods', 'list'], can('sell', c) && ['#/wholesale/import', 'wsImport', 'plus'],
       ['#/wholesale/prices', 'wsPrices', 'users'], ['#/wholesale/terms', 'wsTerms', 'check']]],
+    ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/wholesale/reports', 'reportsTitle', 'shield']]],
   ];
 }
 const id = '([0-9a-f-]{36})';
 const to = (path, render) => [new RegExp(`^/wholesale/${path}$`), render];
 export const wholesaleRoutes = [
+  [/^\/wholesale$/, homePage],
   to('goods', seller(goodsPage)), to('goods/new', seller(() => goodsForm(null))), to(`goods/${id}`, seller((m) => goodsForm(m[1]))), to('import', seller(importPage)),
   to('prices', seller(pricesPage)), to(`prices/${id}`, seller((m) => priceListPage(m[1]))), to('terms', seller(termsPage)), to('incoming', seller(() => requestsPage('seller'))),
   to('catalog', buyer(catalogPage)), to(`catalog/${id}`, buyer((m) => itemPage(m[1]))), to('selection', buyer(selectionPage)), to('places', buyer(placesPage)), to('sent', buyer(() => requestsPage('buyer'))),

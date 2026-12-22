@@ -100,6 +100,7 @@ async function asOwner(sql, values) {
 const approveCompany = (id) => asOwner("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [id]);
 async function join_(member, companyId) {
   await asOwner("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')", [companyId, member.id]);
+    await asOwner("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'member')", [companyId, member.id]);
 }
 const notices = async (who) => (await call(who, 'GET', '/v1/rfq/notifications')).body;
 const kinds = async (who, requestId) => (await notices(who)).items.filter((n) => n.requestId === requestId).map((n) => n.kind).sort();
@@ -361,7 +362,7 @@ try {
     assert.equal(ours.length, byState('sent').filter((n) => people.includes(n.recipient_id)).length - 1, 'one email per sent notification');
     assert.equal(new Set(ours.map((m) => m.messageId)).size, ours.length);
     // TAP-051: every letter is the same neutral line in the person's language, with a link to the account only.
-    const said = { ru: 'Обновление в Offerme', kk: 'Offerme жүйесіндегі жаңарту' };
+    const said = { ru: 'Обновление в Proffer', kk: 'Proffer жүйесіндегі жаңарту' };
     assert.ok(ours.some((m) => m.to === supplierA.email) && ours.filter((m) => m.to === supplierA.email).every((m) => m.subject === said.kk), 'Kazakh, as chosen in the settings');
     assert.ok(ours.some((m) => m.to === buyer.email) && ours.filter((m) => m.to === buyer.email).every((m) => m.subject === said.ru));
     for (const mail of ours) {

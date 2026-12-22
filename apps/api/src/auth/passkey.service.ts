@@ -98,7 +98,7 @@ export class PasskeyService {
     const challenge = await this.newChallenge('register', auth.userId, auth.token);
     return {
       challenge,
-      rp: { id: this.party.id, name: 'Offerme' },
+      rp: { id: this.party.id, name: 'Proffer' },
       user: { id: userHandle(auth.userId).toString('base64url'), name: auth.email, displayName: auth.email },
       pubKeyCredParams: passkeyAlgorithms.map(alg => ({ type: 'public-key', alg })),
       timeout: challengeSeconds * 1000,

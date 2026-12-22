@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
+import { databaseError } from '../database-error';
+import { type CompanyServices, type ServiceName, visibleServices } from './services';
 
 interface CompanyChanges {
   legalName?: string;
@@ -22,8 +24,11 @@ interface CompanyView {
   isSupplier: boolean;
   createdAt: Date;
   updatedAt: Date;
+  /** The role in the company itself; what the person may do in a service is in `services`. */
   role: 'owner' | 'admin' | 'procurement' | 'sales' | 'viewer' | 'member';
+  services: CompanyServices;
 }
+const shown = (row: CompanyView): CompanyView => ({ ...row, services: visibleServices(row.services) });
 
 interface CompanySubscription {
   plan: string;
@@ -44,7 +49,8 @@ const selectCompanies = `
     c.is_supplier AS "isSupplier",
     c.created_at AS "createdAt",
     c.updated_at AS "updatedAt",
-    m.role
+    m.role,
+    public.company_services(c.id) AS services
   FROM companies c
   JOIN company_members m ON m.company_id = c.id AND m.user_id = $1
 `;
@@ -59,22 +65,26 @@ export class CompaniesService {
         `${selectCompanies} ORDER BY c.created_at DESC, c.id DESC`,
         [userId],
       );
-      return result.rows;
+      return result.rows.map(shown);
     });
   }
 
   async create(
     userId: string,
     input: CompanyChanges & Required<Pick<CompanyChanges, 'legalName' | 'businessType'>>,
+    service: ServiceName,
+    connection: Record<string, unknown>,
   ) {
+    const sides = { isBuyer: input.isBuyer ?? true, isSupplier: input.isSupplier ?? false };
     const id = randomUUID();
     return this.inCompanyContext(userId, id, async (client) => {
       await client.query(
         `INSERT INTO companies (id, legal_name, business_type, commercial_name, city_code, is_buyer, is_supplier)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [id, input.legalName, input.businessType, input.commercialName ?? null, input.cityCode ?? 'aktobe',
-          input.isBuyer ?? true, input.isSupplier ?? false],
+          sides.isBuyer, sides.isSupplier],
       );
+      await client.query('SELECT public.service_connect($1, $2)', [service, { ...connection, ...sides }]);
       return this.findCompany(client, userId, id);
     });
   }
@@ -135,7 +145,7 @@ export class CompaniesService {
     if (result.rows.length === 0) {
       throw new NotFoundException('Company not found');
     }
-    return result.rows[0];
+    return shown(result.rows[0]);
   }
 
   private async inCompanyContext<T>(
@@ -153,12 +163,12 @@ export class CompaniesService {
       const constraint = typeof error === 'object' && error && 'constraint' in error ? error.constraint : undefined;
       // C1: unknown or unserved city, or a company with no role.
       if (code === 'SM130' || (code === '23503' && constraint === 'companies_city_code_fkey')) {
-        throw new BadRequestException('Offerme works only in Aktobe Region');
+        throw new BadRequestException('Proffer works only in Aktobe Region');
       }
       if (code === '23514' && constraint === 'companies_has_role') {
         throw new BadRequestException('A company is a buyer, a supplier or both');
       }
-      throw error;
+      return databaseError(error);
     }
   }
 }

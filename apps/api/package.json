@@ -34,6 +34,7 @@
     "test:auth-review": "node test/auth-review.mjs",
     "test:rfq-reviews": "node test/rfq-reviews.mjs",
     "test:modules": "node test/modules.mjs",
+    "test:services": "node test/services.mjs",
     "test:ws-catalog": "node test/ws-catalog.mjs",
     "test:ws-requests": "node test/ws-requests.mjs",
     "test:ws-notices": "node test/ws-notices.mjs",
