@@ -650,6 +650,7 @@ const routes = [
   [/^\/offers$/, () => myOffersPage()],
   [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
   [/^\/moderation\/companies$/, () => companyQueuePage(), { anyUser: true }],
+  [/^\/moderation\/matching$/, () => matchingPage(), { anyUser: true }],
   [/^\/moderation\/reports$/, () => reportQueuePage(), { anyUser: true }],
   [/^\/moderation\/metrics$/, () => metricsPage(), { anyUser: true }],
   [/^\/reports$/, () => companyReportsPage()],
@@ -1341,8 +1342,11 @@ async function requestPage(id) {
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
     } }));
   }
+  const reach = ['draft', 'pending_moderation', 'open'].includes(r.status)
+    ? await api('GET', `${base()}/requests/${id}/reach`).then((x) => x.suppliers).catch(() => null) : null;
   const root = page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
+    reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     actions,
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
@@ -2401,7 +2405,7 @@ async function companyReportsPage() {
 // Moderator pages need a session with a confirmed second factor; without it the API answers 403.
 function modTabs(current) {
   return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
-    [['requests', '#/moderation', 'modTabRequests'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
+    [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
       ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
       .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
 }
@@ -2416,6 +2420,61 @@ async function moderatorOnly(load, title) {
     throw error;
   }
 }
+// P1 (069): open requests and the suppliers that suit each, scored by rules with every part shown. The operator
+// decides and invites; nothing is sent automatically.
+const MATCH_PARTS = ['category', 'location', 'keywords', 'responses', 'speed', 'verification', 'contacts'];
+async function matchingPage() {
+  const data = await moderatorOnly(() => api('GET', '/v1/moderation/requests?status=open'), t('matchTitle'));
+  if (!data) return;
+  await loadReference();
+  const root = page(t('matchTitle'), modTabs('matching'), h('p', null, t('matchLead')));
+  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('matchEmpty')));
+  for (const r of data.items) {
+    const holder = h('div');
+    const load = button(t('matchShow'), { class: 'btn btn-secondary', 'aria-controls': `match-${r.id}` });
+    holder.id = `match-${r.id}`;
+    load.addEventListener('click', async () => {
+      load.disabled = true;
+      try {
+        const { items } = await api('GET', `/v1/moderation/requests/${r.id}/suppliers`);
+        holder.replaceChildren(items.length ? h('ol', { class: 'cards' }, items.map((s) => matchCard(r, s))) : h('p', { class: 'panel' }, t('matchNone')));
+        load.hidden = true;
+        announce(t('matchFound', { n: items.length }));
+      } catch (error) {
+        load.disabled = false;
+        holder.replaceChildren(h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error)));
+      }
+    });
+    root.append(h('article', { class: 'panel', 'aria-labelledby': `mr-${r.id}` },
+      h('h2', { id: `mr-${r.id}` }, r.title),
+      h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, r.company), h('span', null, categoryName(r.categoryCode)),
+        h('span', null, cityName(r.cityCode)), h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`),
+        h('span', null, `${t('matchInvitations')}: ${r.invitations}`)),
+      h('div', { class: 'actions' }, load), holder));
+  }
+}
+function matchCard(r, s) {
+  const invite = button(s.invited ? t('matchInvited') : t('matchInvite'), { class: 'btn', disabled: s.invited });
+  invite.addEventListener('click', async () => {
+    invite.disabled = true;
+    try {
+      await api('POST', `/v1/moderation/requests/${r.id}/invitations`, { supplierCompanyId: s.companyId });
+      invite.textContent = t('matchInvited');
+      announce(t('matchInviteDone', { name: s.legalName }));
+    } catch (error) {
+      invite.disabled = false;
+      invite.closest('li').append(h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error)));
+    }
+  });
+  return h('li', { class: 'card' },
+    h('h3', null, s.legalName),
+    h('p', { class: 'meta' }, h('strong', null, t('matchScore', { n: s.score })), h('span', null, t(`vs_${s.verification}`)),
+      h('span', null, s.serviceArea === 'region' ? t('matchRegion') : t('matchCity')), s.delivery ? h('span', null, t('matchDelivery')) : null),
+    h('details', null, h('summary', null, t('matchWhy')),
+      h('dl', { class: 'facts' }, MATCH_PARTS.map((part) => [h('dt', null, t(`matchPart_${part}`)), h('dd', null, `${Math.round(Number(s.parts[part]) * 100)}%`)]))),
+    h('div', { class: 'actions' }, invite));
+}
+
 // Company checks: a moderator approves a company (its requests then open without moderation) or returns it with a reason.
 async function companyQueuePage() {
   const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
