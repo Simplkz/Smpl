@@ -136,7 +136,15 @@ export class PurchaseRequestsService {
     });
   }
 
-  // C3: suppliers that suit an open request, and inviting one of them.
+  // P1 (069): how many suppliers suit the buyer's request. A count only, never which.
+  reach(userId: string, companyId: string, id: string) {
+    return this.buyer(userId, companyId, 'read', async (client) => {
+      const { rows: [{ suppliers }] } = await client.query<{ suppliers: number }>('SELECT public.rfq_request_reach($1) AS suppliers', [id]);
+      return { suppliers };
+    });
+  }
+
+  // C3: suppliers that suit an open request, and inviting one of them. P1 (069): with the score and its parts, best first.
   candidates(auth: AuthSession, id: string) {
     return this.moderator(auth, async (client) => {
       const { rows: [{ items }] } = await client.query('SELECT public.rfq_invitation_candidates($1) AS items', [id]);
@@ -510,6 +518,12 @@ class PurchaseRequestsController {
   @Header('Cache-Control', 'no-store')
   get(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
     return this.requests.get(request.auth.userId, companyId, id);
+  }
+
+  @Get(':id/reach')
+  @Header('Cache-Control', 'no-store')
+  reach(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.reach(request.auth.userId, companyId, id);
   }
 
   @Get(':id/offers')

@@ -216,6 +216,46 @@ try {
     assert.ok(!ids.includes(buyerCompany), 'never the buyer');
   });
 
+  await check('P1 matching (069): a score with its parts, best first, weights from the table, a count for the buyer', async () => {
+    const path = `/v1/moderation/requests/${privateRequest.id}/suppliers`;
+    const list = async () => (await call(op, 'GET', path)).body.items;
+    const pick = (items, id) => items.find((item) => item.companyId === id);
+    let items = await list();
+    for (const item of items) {
+      assert.ok(Number.isInteger(item.score) && item.score >= 0 && item.score <= 100, 'a score of 0-100');
+      assert.deepEqual(Object.keys(item.parts).sort(), ['category', 'contacts', 'keywords', 'location', 'responses', 'speed', 'verification']);
+    }
+    assert.deepEqual(items.map((item) => item.score), [...items.map((item) => item.score)].sort((a, b) => b - a), 'best first');
+    assert.equal(pick(items, companyBoth).parts.category, 1, 'the exact category');
+    assert.equal(pick(items, companyA).parts.category, 0.7, 'only the section');
+    assert.equal(pick(items, companyA).parts.responses, 0.5, 'no history: neutral');
+    assert.equal(pick(items, companyA).parts.keywords, 0, 'no description: no words found');
+    const before = pick(items, companyA).score;
+    assert.equal((await call(supplierA, 'PUT', `/v1/companies/${companyA}/supplier-profile`,
+      { categories: ['electrical'], serviceArea: 'region', description: 'Кабельная продукция ВВГнг и щиты' })).status, 200);
+    items = await list();
+    assert.ok(pick(items, companyA).parts.keywords > 0, 'words of the request found in the description');
+    assert.ok(pick(items, companyA).score > before, 'the score grows');
+    // Only verification counts: the approved company gets 100, the unapproved one 0. Then the weights come back.
+    const { rows: saved } = await owner.query('SELECT feature, weight FROM matching_weights');
+    try {
+      await owner.query("UPDATE matching_weights SET weight = CASE feature WHEN 'verification' THEN 1 ELSE 0 END");
+      items = await list();
+      assert.equal(pick(items, companyBoth).score, 100);
+      assert.equal(pick(items, companyA).score, 0);
+      assert.ok(items.findIndex((item) => item.companyId === companyBoth) < items.findIndex((item) => item.companyId === companyA), 'approved above');
+    } finally {
+      for (const row of saved) await owner.query('UPDATE matching_weights SET weight = $2 WHERE feature = $1', [row.feature, row.weight]);
+    }
+    assert.ok(!JSON.stringify(await list()).includes(buyerCompany));
+    const reach = await call(buyer, 'GET', `${requests}/${privateRequest.id}/reach`);
+    assert.equal(reach.status, 200);
+    assert.equal(reach.body.suppliers, (await list()).length, 'the same suppliers, counted');
+    assert.deepEqual(Object.keys(reach.body), ['suppliers'], 'a count, no names');
+    assert.equal((await call(supplierA, 'GET', `${requests}/${privateRequest.id}/reach`)).status, 404, 'only the buyer company');
+    assert.equal((await call(both, 'GET', `/v1/companies/${companyBoth}/requests/${privateRequest.id}/reach`)).status, 404, 'not another buyer');
+  });
+
   await check('the operator invites; the invited supplier sees the request and the view is recorded', async () => {
     const path = `/v1/moderation/requests/${privateRequest.id}/invitations`;
     assert.equal((await call(buyer, 'POST', path, { supplierCompanyId: companyB })).status, 403);
@@ -239,7 +279,8 @@ try {
     assert.ok(!JSON.stringify(history).includes(companyB), 'the buyer history does not name the supplier');
     const { rows: audit } = await owner.query(
       "SELECT action, outcome FROM moderator_audit WHERE actor_user_id = $1 AND action LIKE 'request_%' ORDER BY id", [op.id]);
-    assert.deepEqual(audit.map((row) => `${row.action}:${row.outcome}`),
+    // Each candidate list is audited; the matching check above reads it several times.
+    assert.deepEqual([...new Set(audit.map((row) => `${row.action}:${row.outcome}`))],
       ['request_open_list:succeeded', 'request_candidates:succeeded', 'request_invite:succeeded', 'request_invite:unchanged']);
   });
 
