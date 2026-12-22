@@ -1,5 +1,5 @@
 import type { Lang } from '@/lib/data.ts';
-import { href, translator } from '@/lib/i18n.ts';
+import { translator } from '@/lib/i18n.ts';
 import { SupplierFeed } from '@/components/SupplierFeed.tsx';
 
 export default async function SupplierHome({ params }: { params: Promise<{ lang: Lang }> }) {
@@ -12,7 +12,6 @@ export default async function SupplierHome({ params }: { params: Promise<{ lang:
           <h1>{t('supplierTitle')}</h1>
           <p className="muted">{t('supplierCats')}</p>
         </div>
-        <a className="btn btn-secondary" href={href(lang, 'supplier/offers')}>{t('myOffersTitle')}</a>
       </div>
       <SupplierFeed lang={lang} />
     </>

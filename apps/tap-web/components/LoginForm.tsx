@@ -47,7 +47,7 @@ export function LoginForm({ lang }: { lang: Lang }) {
     setPassword('');
     setDone(true);
     summary.current?.focus();
-    window.setTimeout(() => window.location.assign(href(lang, role === 'buyer' && toNew ? 'buyer/new' : role)), 1200);
+    window.setTimeout(() => window.location.assign(href(lang, role === 'buyer' && toNew ? 'buyer/new' : `${role}/home`)), 1200);
   }
 
   const roles: ReadonlyArray<readonly [Role, Key, Key]> = [

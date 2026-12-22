@@ -85,7 +85,7 @@ export function AccountMenu({ lang }: { lang: Lang }) {
         {role && (
           <ul className="acc-list">
             <li><a href={href(lang, 'buyer/new')}><Icon name="plus" />{t('ctaBuyer')}</a></li>
-            <li><a href={href(lang, role)}><Icon name="home" />{t('accCabinet')}</a></li>
+            <li><a href={href(lang, `${role}/home`)}><Icon name="home" />{t('accCabinet')}</a></li>
             <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
           </ul>
         )}
