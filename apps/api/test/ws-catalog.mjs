@@ -106,6 +106,65 @@ try {
     assert.equal((await ok(shop, 'GET', shop.at(`catalog/${first}`))).sameGoods.length, 0);
   });
 
+  await check('one kind of goods from several sellers, counted for the quantity needed (W11)', async () => {
+    const gtin = gtin13('460777' + String(Date.now()).slice(-6));
+    const big = await party('крупный опт', { isBuyer: false, isSupplier: true });
+    const terms = { minTotalMinor: '3000000', delivery: true, pickup: false, cityCodes: ['aktobe'], weekdays: [1, 2, 3, 4, 5, 6, 7] };
+    await ok(big, 'PUT', big.at('terms'), terms);
+    const add = async (who, extra) => (await ok(who, 'POST', who.at('listings'), goods({ gtin, minQty: '1', orderMultiple: '1', ...extra }))).id;
+    // A pack of 12 for 1 200 ₸ (100 ₸ a piece); a box of 50 for 4 500 ₸ (90 ₸), by twos; single pieces for 95 ₸.
+    const pack = await add(seller, { sku: 'C-1', basePriceMinor: '120000' });
+    const box = await add(big, { sku: 'C-2', packSize: '50', orderMultiple: '2', minQty: '2', basePriceMinor: '450000' });
+    const single = await add(rival, { sku: 'C-3', sellUnit: 'pcs', packSize: '1', basePriceMinor: '9500' });
+    const compare = (who, id, query = '') => ok(who, 'GET', who.at(`catalog/${id}/compare${query}`));
+    const view = (x) => x.offers.map((o) => [o.id, o.qty, o.baseQty, o.perBaseMinor, o.totalMinor, o.best]);
+    // Without terms a request cannot be sent: the price is shown, but below the others and never as the lowest.
+    let seen = await compare(other, pack, '?need=130');
+    assert.deepEqual(seen.offers.map((o) => [o.id, o.able, o.best]), [[box, true, true], [single, false, false], [pack, false, false]]);
+    await ok(rival, 'PUT', rival.at('terms'), { ...terms, minTotalMinor: '0' });
+    await ok(seller, 'PUT', seller.at('terms'), { ...terms, minTotalMinor: '0', delivery: false, pickup: true, cityCodes: [] });
+    seen = await compare(other, pack, '?need=130');
+    assert.deepEqual(view(seen), [[box, '4', '200', '9000', '1800000', true], [single, '130', '130', '9500', '1235000', false], [pack, '11', '132', '10000', '1320000', false]]);
+    assert.equal(seen.offers[0].missingMinor, '1200000');
+    assert.equal(seen.offers[0].cityServed, null);
+    // The same from any of the offers; without a quantity - the least that seller sells.
+    assert.deepEqual(view(await compare(other, single, '?need=130')), view(seen));
+    assert.equal((await compare(other, box)).need, '100');
+    assert.equal((await find(other)).find(({ id }) => id === pack).others, 2);
+    // The point decides whether the seller delivers there; somebody else's point is not found.
+    const { id: place } = await ok(other, 'POST', other.at('locations'), { kind: 'store', name: 'Точка', cityCode: 'aktobe', address: 'Пример, 2' });
+    assert.deepEqual((await compare(other, pack, `?place=${place}`)).offers.map((o) => o.cityServed), [true, true, false]);
+    await refuse(404, /Location not found/, shop, 'GET', shop.at(`catalog/${pack}/compare?place=${place}`));
+    // The quantity shown is accepted by the selection as it is.
+    await ok(other, 'PUT', other.at(`locations/${place}/basket/${box}`), { qty: seen.offers[0].qty });
+    // The shop's own price counts for it alone.
+    const list = (await ok(seller, 'PUT', seller.at('price-lists'), { kind: 'contract', targetId: shop.company, vat: 'included' })).id;
+    await ok(seller, 'PUT', seller.at(`price-lists/${list}/prices`), { items: [{ listingId: pack, tiers: [{ minQty: '1', priceMinor: '84000' }] }] });
+    const own = await compare(shop, pack, '?need=130');
+    assert.deepEqual([own.offers[0].id, own.offers[0].perBaseMinor, own.offers[0].own, own.offers[0].best], [pack, '7000', true, true]);
+    assert.doesNotMatch(JSON.stringify(await compare(other, pack, '?need=130')), /84000|"7000"/);
+    // Prices with and without VAT: said, and nothing is called the lowest.
+    const { id: base } = (await ok(rival, 'GET', rival.at('price-lists'))).items.find(({ kind }) => kind === 'base');
+    await ok(rival, 'PUT', rival.at('price-lists'), { kind: 'base', vat: 'excluded' });
+    seen = await compare(other, pack, '?need=130');
+    assert.deepEqual([seen.vatDiffers, seen.offers.some((o) => o.best)], [true, false]);
+    await ok(rival, 'PUT', rival.at('price-lists'), { kind: 'base', vat: 'included' });
+    // Out of stock and other units stand last and are not compared.
+    await ok(big, 'PUT', big.at(`listings/${box}`), { availability: 'unavailable' });
+    const kilos = await add(big, { sku: 'C-4', sellUnit: 'kg', baseUnit: 'kg', packSize: '1', basePriceMinor: '100' });
+    seen = await compare(other, pack, '?need=130');
+    assert.deepEqual(Object.fromEntries(seen.offers.map((o) => [o.id, o.state])), { [single]: 'ok', [pack]: 'ok', [box]: 'unavailable', [kilos]: 'other_unit' });
+    assert.deepEqual([seen.offers[0].id, seen.offers[0].best], [single, true]);
+    assert.ok(base);
+    for (const [need, reason] of [['0', /number/], ['abc', /number/], ['1.5', /whole/], ['999999999', null]]) {
+      const answer = await call(other, 'GET', other.at(`catalog/${pack}/compare?need=${need}`));
+      if (reason) { assert.equal(answer.status, 400); assert.match(JSON.stringify(answer.body), reason); } else assert.ok([200, 400].includes(answer.status), String(answer.status));
+    }
+    await refuse(409, /not a buyer/, seller, 'GET', seller.at(`catalog/${pack}/compare`));
+    await ok(big, 'PUT', big.at(`listings/${kilos}`), { status: 'archived' });
+    await refuse(404, /Listing not found/, other, 'GET', other.at(`catalog/${kilos}/compare`));
+  });
+
   const importer = await party('импортёр', { isBuyer: false, isSupplier: true });
   const header = ['Артикул', 'Наименование', 'Категория', 'Единица продажи', 'В упаковке', 'Единица внутри', 'Минимум', 'Кратность', 'Наличие', 'Цена, ₸'];
   const row = (n, change = {}) => { const cells = [`IMP-${n}`, `Мешки ${runId} ${n}`, 'cleaning', 'pack', 10, 'pcs', 1, 1, 'в наличии', `1 ${String(100 + (n % 900)).padStart(3, '0')},50`]; for (const [i, v] of Object.entries(change)) cells[i] = v; return cells; };
@@ -201,6 +260,17 @@ try {
     const page = await ok(shop, 'GET', shop.at('catalog?category=cleaning&page=2'));
     assert.equal(page.items.length, 24);
     console.log(`  import ${took} ms, catalog page ${Date.now() - from} ms`);
+    // A busy server: the database keeps the import waiting longer than the two seconds an ordinary request may take.
+    await owner.query('BEGIN');
+    await owner.query('LOCK TABLE ws_listings IN SHARE MODE');
+    const late = ok(big, 'POST', big.at('imports?vat=not_applicable'), xlsx([header, row(5001)]));
+    late.catch(() => {});
+    await new Promise((resolve) => { setTimeout(resolve, 3000); });
+    await owner.query('ROLLBACK');
+    assert.equal((await late).created, 1);
+    const undo = Date.now();
+    await ok(big, 'POST', big.at(`imports/${done.id}/undo`));
+    console.log(`  undo of a thousand rows ${Date.now() - undo} ms`);
   });
   console.log(`${count()} PASS`);
 } finally {

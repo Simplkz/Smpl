@@ -226,6 +226,8 @@ try {
     await owner.query('BEGIN');
     await owner.query("SET LOCAL smpl.company_roles = 'on'");
     await owner.query('SET LOCAL session_replication_role = replica');
+    // Triggers and cascades are off here, so the roles go by hand: a role without a member would break a whole restore (L-14b).
+    await owner.query('DELETE FROM service_roles WHERE company_id = $1', [shop.company]);
     await owner.query('DELETE FROM company_members WHERE company_id = $1', [shop.company]);
     await owner.query('SET LOCAL session_replication_role = origin');
     await owner.query('SELECT company_close($1)', [shop.company]);

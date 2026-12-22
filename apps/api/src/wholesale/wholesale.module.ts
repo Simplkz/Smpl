@@ -1,7 +1,7 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Injectable, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards,
 } from '@nestjs/common';
-import type { PoolClient } from 'pg';
+import type { PoolClient, QueryConfig } from 'pg';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
@@ -79,6 +79,20 @@ export class WholesaleService {
     });
   }
 
+  /** The same for a whole price list: up to 20 seconds, both in the database and in the driver, which would otherwise stop waiting after two. */
+  private async long<T>(client: PoolClient, call: string, values: unknown[]): Promise<T> {
+    await client.query("SET LOCAL statement_timeout = '20s'");
+    const slow: QueryConfig & { query_timeout: number } = { text: `SELECT public.${call} AS value`, values, query_timeout: 21000 };
+    return (await client.query<{ value: T }>(slow)).rows[0].value;
+  }
+
+  undoImport(auth: AuthSession, companyId: string, id: string) {
+    return this.run(auth, companyId, async (client) => {
+      await client.query('SELECT public.legal_require_publisher($1)', [auth.sessionId]);
+      await this.long(client, 'ws_import_undo($1)', [id]);
+    });
+  }
+
   /** A moderator with a confirmed second factor; the database checks it again. Every action is written to the operator's journal. */
   async moderate<T>(auth: AuthSession, operation: (client: PoolClient) => Promise<T>) {
     try {
@@ -112,9 +126,7 @@ export class WholesaleService {
     const { rows, digest, ...found } = await readPriceList(file, options, { categories: dictionary('category'), units: dictionary('unit') });
     if (found.missing.length) return { ...found, written: false, created: 0, updated: 0, errors: [] };
     return this.run(auth, companyId, async (client) => {
-      // A thousand rows take longer than one request normally may.
-      await client.query("SET LOCAL statement_timeout = '20s'");
-      const { rows: [{ value }] } = await client.query('SELECT public.ws_import($1, $2, $3, $4, $5) AS value',
+      const value = await this.long<object>(client, 'ws_import($1, $2, $3, $4, $5)',
         [JSON.stringify(rows), digest, readText(query.vat, 'vat', 20), query.skipErrors === 'yes', preview]);
       return { ...found, ...value };
     });
@@ -219,7 +231,7 @@ class WholesaleController {
   @HttpCode(204)
   async undo(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
     readForm(body, []);
-    await this.service.one(auth, company, 'ws_import_undo($1)', [id], true);
+    await this.service.undoImport(auth, company, id);
   }
 
   @Get('clients')
@@ -285,6 +297,16 @@ class WholesaleController {
   @Header('Cache-Control', 'no-store')
   item(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
     return this.service.one(auth, company, 'ws_catalog_item($1)', [id]);
+  }
+
+  @Get('catalog/:id/compare')
+  @Header('Cache-Control', 'no-store')
+  compare(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Query() query: Record<string, unknown>) {
+    const form: Form = {};
+    const need = readText(query.need, 'need', 20);
+    if (need !== null) form.need = need;
+    if (query.place) form.place = readId(query.place, 'place');
+    return this.service.one(auth, company, 'ws_compare($1, $2)', [id, form]);
   }
 
   @Post('sellers/:sellerId/introduce')
