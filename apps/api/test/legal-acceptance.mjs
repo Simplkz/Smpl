@@ -1014,7 +1014,8 @@ try {
   });
 
   await L('L-22', 'no button, status or letter speaks of an offer accepted, an order or a contract', async () => {
-    const source = (await readFile('../rfq-web/i18n.js', 'utf8')) + (await readFile('../rfq-web/index.html', 'utf8')) + (await readFile('../rfq-web/app.js', 'utf8'));
+    const source = (await readFile('../rfq-web/i18n.js', 'utf8')) + (await readFile('../rfq-web/index.html', 'utf8')) + (await readFile('../rfq-web/app.js', 'utf8'))
+    + (await readFile('../rfq-web/wholesale-i18n.js', 'utf8')) + (await readFile('../rfq-web/wholesale.js', 'utf8'));
     const bad = /оферт|акцепт|оформить заказ|заказать|заключить (сделку|договор)|купить сейчас|принять предложение|корзин|тапсырыс беру|place (the |an )?order|accept (the )?offer|buy now|purchase order/i;
     const hits = source.split('\n').filter((line) => bad.test(line) && !/^\s*\/\//.test(line)).map((line) => line.trim().slice(0, 160));
     assert.deepEqual(hits.filter((line) => !/не (заключ|означает|является)|not |емес|жасаспай/i.test(line)), []);

@@ -1,6 +1,6 @@
 # CR-001: архитектура Wholesale и Consumer
 
-Wholesale (разделы 1-6, 9) описан так, как построен: миграции 077-078, `apps/api/src/wholesale`. Экраны W и весь Consumer - проект. Общие правила (деньги в тиынах `bigint`, количества `numeric(18,3)`, RLS с FORCE, SECURITY DEFINER, время в UTC) - из [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0005](../adr/0005-wholesale-consumer-modules.md).
+Wholesale (разделы 1-6, 9) описан так, как построен: миграции 077-079, `apps/api/src/wholesale`, экраны `apps/rfq-web/wholesale.js`. Уведомления и жалобы W и весь Consumer - проект. Общие правила (деньги в тиынах `bigint`, количества `numeric(18,3)`, RLS с FORCE, SECURITY DEFINER, время в UTC) - из [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0005](../adr/0005-wholesale-consumer-modules.md).
 
 ## 1. Модули
 
@@ -142,7 +142,8 @@ stateDiagram-v2
 
 | Операция | Метод и путь |
 |---|---|
-| Товары продавца | `GET, POST listings`; `PUT listings/:id` (отсутствующее поле не меняется) |
+| Обзор | `GET home`: сколько точек и товаров, заполнены ли условия, какие запросы ждут ответа |
+| Товары продавца | `GET, POST listings`; `GET, PUT listings/:id` (отсутствующее поле не меняется) |
 | Импорт | `POST imports/preview` (та же работа с отменой); `POST imports?vat&category&columns&skipErrors`; `GET imports`; `POST imports/:id/undo`. Тело - сам файл XLSX |
 | Прайсы и цены | `GET, PUT price-lists`; `GET, PUT price-lists/:id/prices` |
 | Группы и клиенты | `GET clients` (с группами); `POST groups`; `PUT groups/:id`; `PUT clients/:buyerId`; `POST sellers/:sellerId/introduce` - шаг покупателя |
@@ -183,6 +184,8 @@ API: `POST, GET /v1/personal/requests`; `POST …/:id/{publish,cancel,close,choo
 | Входящие | Один список: RFQ, опт, частные; фильтр по каналу |
 | Частное лицо | Переключатель «Личный» → Запрос → Предложения → Сравнение → Выбор |
 
+Построено для W (TAP-059): `#/wholesale/` - `goods`, `import`, `prices`, `terms`, `incoming` у продавца; `catalog`, `selection`, `places`, `sent` у покупателя. Браузер узнаёт о модуле из поля `modules` в `GET /v1/public/legal`; без флага поля нет, а файлы экранов отвечают 404. Общий список входящих по каналам и строки Consumer - проект.
+
 На телефоне подборка и входящие - карточки в одну колонку, от 320 px. Стиль действующий.
 
 ## 9. Миграции
@@ -191,7 +194,8 @@ API: `POST, GET /v1/personal/requests`; `POST …/:id/{publish,cancel,close,choo
 |---|---|---|
 | 077 | Точки, условия, товары, импорт, группы, клиенты, прайсы, функция цены, каталог | Готов: удаление новых таблиц |
 | 078 | Подборка, запросы, ревизии, журнал, переходы, закрытие компании | Готов; только пока нет реальных запросов |
-| Позже | Уведомления W (вместе с экранами), затем Consumer | - |
+| 079 | Функции `ws_home` и `ws_my_listing` для экранов, без новых таблиц | Готов |
+| Позже | Уведомления и жалобы W, затем Consumer | - |
 
 Все - расширение, данные RFQ не переписываются. Каждая проверяется накатом, откатом и повторным накатом, затем совместимостью со старыми ветками и восстановлением из копии. Номера могут сдвинуться, если раньше понадобится миграция RFQ.
 

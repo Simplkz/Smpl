@@ -11,6 +11,7 @@ import {
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, loadReference, main, moderatorOnly, modTabs, page, radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
+  act, FIELD_LABELS, fromMinor, money, named, T, toMinor, unitName,
 };
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
@@ -100,7 +101,7 @@ async function api(method, path, body, headers = {}) {
     response = await fetch(path, {
       method, credentials: 'same-origin',
       headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, { message: 'network' });
@@ -120,6 +121,8 @@ async function api(method, path, body, headers = {}) {
 }
 function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
+  const own = state.ws?.wholesaleError(error);
+  if (own) return own;
   const { status, body } = error;
   if (status === 0) return t('errNetwork');
   const legal = legalError(error);
@@ -1482,8 +1485,10 @@ async function act(control, work) {
   if (control.disabled) return;
   control.disabled = true;
   try {
+    const at = location.hash;
     await work();
-    route();
+    // Work that went to another page has it drawn by the address change: twice would lose the message.
+    if (location.hash === at) route();
   } catch (error) {
     control.disabled = false;
     if (!(error instanceof ApiError && error.status === 401)) {
@@ -3063,6 +3068,11 @@ async function start() {
   try {
     await loadLegal();
     renderFooter();
+    // TAP-059: the Wholesale screens exist only when the server runs with the module; otherwise the file is not even served.
+    if (state.legal?.modules?.includes('wholesale')) {
+      state.ws = await import('./wholesale.js');
+      routes.push(...state.ws.wholesaleRoutes);
+    }
     await loadSession();
   } catch (error) {
     page(t('errServer'), h('p', null, errorText(error)));

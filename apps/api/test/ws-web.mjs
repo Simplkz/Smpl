@@ -1,0 +1,263 @@
+// TAP-059: the Wholesale screens of /app in a real browser, from a price list to agreed terms, all by hand on the screens:
+// the seller uploads a file with a wrong row, fills in the terms and gives one client its own price; the buyer adds a place,
+// makes a selection and sends it; the seller proposes other terms, both agree; the buyer repeats the request.
+// Then axe-core on every screen in ru, kk and en, and no sideways scroll at 320, 375 and 1280 px.
+// Synthetic data, a local database, Chrome or Edge (CHROME_PATH). WS_SHOTS=<folder> also saves pictures of the screens.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { launchChrome } from './chrome.mjs';
+import { check, client, count, gtin13, owner, startApi, xlsx } from './ws-fixture.mjs';
+
+const port = Number(process.env.SMPL_WS_WEB_TEST_PORT ?? 3034);
+const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const folder = await mkdtemp(join(tmpdir(), 'offerme-ws-web-'));
+const { child, origin } = await startApi(port, { WHOLESALE_ENABLED: 'true', RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' });
+let chrome;
+try {
+  await owner.connect();
+  const { ok, party, user } = client(origin);
+  const seller = await party('склад', { isBuyer: false, isSupplier: true });
+  const rival = await party('резерв', { isBuyer: false, isSupplier: true });
+  const buyer = await party('магазин', { isBuyer: true, isSupplier: false });
+  const viewer = await user('viewer');
+  await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [seller.company, viewer.id]);
+  const code = gtin13(String(Date.now()).padStart(12, '2').slice(-12));
+
+  chrome = await launchChrome();
+  const { send } = chrome;
+  await send('Page.enable');
+  await send('Network.enable');
+  await send('Page.setBypassCSP', { enabled: true });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  };
+  // What a person reads: without the lists inside closed selects.
+  const text = () => evaluate("(() => { const m = document.getElementById('main').cloneNode(true); m.querySelectorAll('option').forEach((x) => x.remove()); return m.textContent; })()");
+  const waitFor = async (expression, what) => {
+    const until = Date.now() + 10000;
+    while (Date.now() < until) {
+      if (await evaluate(expression).catch(() => false)) return;
+      await delay(80);
+    }
+    assert.fail(`timed out: ${what}\n${(await text().catch(() => '')).slice(0, 1500)}`);
+  };
+  const says = (words) => waitFor(`document.getElementById('main').innerText.replace(/\\s/g, ' ').includes(${JSON.stringify(words)})`, words);
+  const signIn = async (who) => {
+    await send('Network.clearBrowserCookies');
+    await send('Network.setCookie', { name: 'smpl_session', value: who.cookie.split('=')[1], url: origin, httpOnly: true, sameSite: 'Strict' });
+  };
+  const open = async (hash, { lang = 'ru', width = 1280 } = {}) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await send('Page.navigate', { url: 'about:blank' });
+    await waitFor("location.href === 'about:blank'", 'blank page');
+    await send('Page.navigate', { url: `${origin}/app/?lang=${lang}${hash}` });
+    await waitFor(`document.documentElement.lang === '${lang}' && document.querySelector('#main h1') && !document.querySelector('[aria-busy="true"]')`, hash);
+    await delay(200);
+  };
+  /** Fills the named fields of a form and presses its main button, as a person would. */
+  const fill = (selector, values, press = true) => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(selector)}); if (!f) throw new Error('no form ${selector}');
+    for (const [name, value] of Object.entries(${JSON.stringify(values)})) { const c = f.elements[name]; c.value = value; c.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (${press}) f.querySelector('button[type="submit"]').click(); return true; })()`);
+  const click = (words, inside = '#main') => evaluate(`(() => { const b = [...document.querySelectorAll('${inside} button, ${inside} a')].find((x) => x.textContent.startsWith(${JSON.stringify(words)}) && !x.disabled);
+    if (!b) throw new Error('no control: ' + ${JSON.stringify(words)}); b.click(); return true; })()`);
+  const shot = async (name) => {
+    if (!process.env.WS_SHOTS) return;
+    const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+    await writeFile(join(process.env.WS_SHOTS, `${name}.png`), Buffer.from(data, 'base64'));
+  };
+
+  await check('the menu shows the section by what the company does; a viewer gets no buttons', async () => {
+    await signIn(seller);
+    await open('#/home');
+    const links = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href')).filter((x) => x.includes('wholesale'))");
+    assert.deepEqual(links, ['#/wholesale/incoming', '#/wholesale/goods', '#/wholesale/import', '#/wholesale/prices', '#/wholesale/terms']);
+    await says('Опт: первые шаги');
+    await signIn(viewer);
+    await open('#/wholesale/goods');
+    assert.equal(await evaluate("document.querySelectorAll('#main a[href=\"#/wholesale/import\"], #main a[href=\"#/wholesale/goods/new\"]').length"), 0);
+    await open('#/wholesale/catalog');
+    await says('покупател');
+  });
+
+  await check('the seller uploads a price list: columns are matched by hand, a wrong row is explained and left out', async () => {
+    const file = join(folder, 'price.xlsx');
+    await writeFile(file, xlsx([['Артикул', 'Наименование', 'Штрихкод', 'Единица продажи', 'В упаковке', 'Единица внутри', 'Кратность', 'Минимум', 'Стоимость опт'],
+      ['CAB-1', 'Кабель ВВГнг-LS 3x2,5', code, 'м', null, null, 10, 20, '450,50'], ['BOX-1', 'Саморезы 4x40', null, 'упак.', 100, 'шт.', 1, 1, 1200], ['BAD-1', 'Без цены', null, 'шт', null, null, null, null, null]]));
+    await signIn(seller);
+    await open('#/wholesale/import');
+    const { root } = await send('DOM.getDocument');
+    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#main input[type="file"]' });
+    await send('DOM.setFileInputFiles', { nodeId, files: [file] });
+    await fill('#main form', { vat: 'included', categoryCode: 'cables' });
+    await says('Мы не узнали часть колонок');
+    await delay(1600);
+    await fill('#main form', { 'map-price': '8' });
+    await says('Новых товаров: 2. Обновится: 0. Строк с ошибками: 1.');
+    await says('Цена, ₸: Заполните это поле');
+    await shot('import');
+    await click('Записать без ошибочных строк');
+    await says('Готово. Новых товаров: 2');
+    await says('450,50 ₸');
+    await shot('goods');
+  });
+
+  await check('terms, a price for a larger quantity, and a mistake shown at the field', async () => {
+    await open('#/wholesale/terms');
+    await fill('#main form', { minTotalMinor: 'много' });
+    await waitFor("document.querySelector('[data-field=minTotalMinor] [aria-invalid]')", 'the wrong field is marked');
+    await fill('#main form', { minTotalMinor: '10000', cutoff: '23:59', note: 'Разгрузка силами покупателя' });
+    await says('Сохранено');
+    assert.equal((await ok(seller, 'GET', seller.at('terms'))).terms.minTotalMinor, '1000000');
+    await open('#/wholesale/prices');
+    await click('Цены');
+    await waitFor("location.hash.startsWith('#/wholesale/prices/')", 'the base price list');
+    await waitFor("document.querySelectorAll('#main .cards details form').length === 2", 'the goods of the list');
+    await evaluate(`(() => { const card = [...document.querySelectorAll('#main .card')].find((x) => x.textContent.includes('CAB-1')); card.querySelector('details').open = true;
+      card.querySelector('form .btn-quiet').click(); const i = card.querySelectorAll('.tier:last-child input'); i[0].value = '100'; i[1].value = '430'; card.querySelector('form button[type=submit]').click(); return true; })()`);
+    await says('от 100');
+    await shot('prices');
+  });
+
+  await check('the buyer adds a place, finds goods, asks for its own prices and gets one from the seller', async () => {
+    await signIn(buyer);
+    await open('#/wholesale/catalog');
+    await says('Сначала нужна точка');
+    await open('#/wholesale/places');
+    await fill('#main form', { name: 'Магазин на Абая', address: 'пр. Абая, 1' });
+    await says('пр. Абая, 1');
+    await open('#/wholesale/catalog?q=CAB-1');
+    await says('Кабель ВВГнг-LS 3x2,5');
+    await click('Кабель');
+    await says('Попросить цены для нас');
+    await click('Попросить цены для нас');
+    await says('Готово. Поставщик увидит');
+    await signIn(seller);
+    await open('#/wholesale/prices');
+    await says('магазин');
+    await evaluate(`(() => { const card = [...document.querySelectorAll('#main .card')].find((x) => x.textContent.includes('магазин')); card.querySelector('details').open = true; card.querySelector('details form button[type=submit]').click(); return true; })()`);
+    await waitFor("location.hash.startsWith('#/wholesale/prices/')", 'the client price list');
+    await says('Цены клиента');
+    await evaluate(`(() => { const card = [...document.querySelectorAll('#main .card')].find((x) => x.textContent.includes('CAB-1')); card.querySelector('details').open = true;
+      card.querySelectorAll('.tier input')[1].value = '420'; card.querySelector('form button[type=submit]').click(); return true; })()`);
+    await says('Сохранено');
+    await signIn(buyer);
+    await open('#/wholesale/catalog?q=CAB-1');
+    await says('Ваша цена');
+    await says('420 ₸');
+    await shot('catalog');
+  });
+
+  let request;
+  await check('the selection: rules at the quantity, the missing amount, a changed price, one request per seller', async () => {
+    await fill('#main .ws-add', { qty: '25' });
+    await says('Не делится на кратность');
+    await fill('#main .ws-add', { qty: '20' });
+    await says('Добавлено в подборку');
+    await open('#/wholesale/selection');
+    await says('До минимума поставщика не хватает 1 600 ₸');
+    assert.equal(await evaluate("[...document.querySelectorAll('#main button')].some((b) => b.textContent.startsWith('Отправить запрос'))"), false, 'nothing to send yet');
+    await evaluate("(() => { const i = document.querySelector('.ws-seller table input'); i.value = '35'; i.form.querySelector('button[type=submit]').click(); return true; })()");
+    await says('Кабель ВВГнг-LS 3x2,5: Не делится на кратность');
+    await evaluate("(() => { const i = document.querySelector('.ws-seller table input'); i.value = '100'; i.form.querySelector('button[type=submit]').click(); return true; })()");
+    await says('42 000 ₸');
+    const { items } = await ok(seller, 'GET', seller.at('price-lists'));
+    const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
+    await ok(seller, 'PUT', seller.at(`price-lists/${items.find((x) => x.kind === 'contract').id}/prices`), { items: [{ listingId: goods.id, tiers: [{ minQty: '20', priceMinor: '42500' }] }] });
+    await click('Отправить запрос');
+    await says('Цены или наличие изменились');
+    await open('#/wholesale/selection');
+    await says('Цена изменилась: было 420 ₸, стало 425 ₸');
+    await shot('selection-changed');
+    await click('Согласиться с новыми ценами');
+    await says('Количество и суммы обновлены.');
+    await says('42 500 ₸');
+    // An unsaved quantity stops the sending: what is sent is what was shown.
+    await evaluate("(() => { document.querySelector('.ws-seller table input').value = '110'; return true; })()");
+    await click('Отправить запрос');
+    await says('Сначала нажмите «Пересчитать»');
+    await evaluate("(() => { document.querySelector('.ws-seller table input').value = '100'; return true; })()");
+    await shot('selection');
+    await evaluate("(() => { const b = [...document.querySelectorAll('#main button')].find((x) => x.textContent.startsWith('Отправить запрос')); b.click(); b.click(); return true; })()");
+    await says('Запрос отправлен');
+    const sent = await ok(buyer, 'GET', buyer.at('requests?side=buyer'));
+    assert.equal(sent.total, 1, 'a double click makes one request');
+    request = sent.items[0];
+  });
+
+  await check('the seller takes the request on and proposes less at another price; the buyer sees what changed and agrees', async () => {
+    await signIn(seller);
+    await open('#/home');
+    await says('Опт: ждут вашего ответа');
+    await click('Открыть запрос');
+    await says('Новый запрос');
+    await click('Взять в работу');
+    await says('Поставщик рассматривает');
+    await evaluate("(() => { const f = document.querySelector('#main input[name=q1]').form; f.closest('details').open = true; f.elements.q1.value = '90'; f.elements.p1.value = '430'; f.elements.deliveryCostMinor.value = '1500'; f.querySelector('button[type=submit]').click(); return true; })()");
+    await says('Условия, версия 2');
+    await says('Ждём ответа покупателя');
+    await signIn(buyer);
+    await open(`#/wholesale/sent/${request.id}`);
+    for (const words of ['было 100', 'было 425 ₸', '40 200 ₸', 'Предложены изменения']) await says(words);
+    await shot('request-buyer');
+    await click('Согласиться с изменениями');
+    await says('Осталось подтверждение поставщика');
+    await signIn(seller);
+    await open(`#/wholesale/incoming/${request.id}`);
+    await shot('request-seller');
+    await click('Подтвердить условия');
+    await says('Обе стороны подтвердили условия');
+  });
+
+  await check('repeating puts the goods into the selection at today\'s prices and says what changed', async () => {
+    await signIn(buyer);
+    await open(`#/wholesale/sent/${request.id}`);
+    await click('Повторить запрос');
+    await says('В подборку добавлено товаров: 1.');
+    await says('было 430 ₸, стало 425 ₸');
+  });
+
+  await check('every screen in ru, kk and en: axe finds nothing, nothing scrolls sideways at 320, 375 and 1280 px', async () => {
+    await ok(rival, 'POST', rival.at('listings'), { sku: 'X-1', nameRu: 'Кабель ВВГнг-LS 3x2,5 ГОСТ', gtin: code, categoryCode: 'cables', sellUnit: 'm', packSize: '1', baseUnit: 'm', minQty: '1', orderMultiple: '1', basePriceMinor: '44000', vat: 'included' });
+    const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
+    const { items } = await ok(seller, 'GET', seller.at('price-lists'));
+    const screens = [
+      [seller, ['home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`]],
+      [buyer, ['home', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`]],
+    ];
+    const problems = [];
+    for (const [who, paths] of screens) {
+      await signIn(who);
+      for (const path of paths) {
+        for (const lang of ['ru', 'kk', 'en']) {
+          await open(`#/${path}`, { lang });
+          // Folded parts are part of the screen too.
+          await evaluate("document.querySelectorAll('#main details').forEach((d) => { d.open = true; }); true");
+          await evaluate(axeSource + '; true');
+          problems.push(...await evaluate(`axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }).then((r) => r.violations.flatMap((v) => v.nodes.map((n) => '${path} ${lang}: ' + v.id + ' ' + n.target.join(' '))))`));
+          if ((await text()).match(/\bws[A-Z_]\w+/)) problems.push(`${path} ${lang}: a text key is shown`);
+          for (const width of [1280, 375, 320]) {
+            await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+            await delay(60);
+            const wide = await evaluate("document.documentElement.scrollWidth > innerWidth ? [...document.querySelectorAll('#main *')].filter((x) => x.getBoundingClientRect().right > innerWidth + 1).slice(0, 2).map((x) => x.tagName + '.' + x.className).join(', ') || 'yes' : ''");
+            if (wide) problems.push(`${path} ${lang} ${width}px: scrolls sideways (${wide})`);
+            if (lang === 'ru' && width === 375) await shot(`m-${path.replaceAll('/', '-').slice(0, 30)}-${who === seller ? 's' : 'b'}`);
+          }
+        }
+      }
+    }
+    assert.deepEqual([...new Set(problems)], []);
+  });
+} finally {
+  await chrome?.close();
+  child.kill();
+  await owner.end().catch(() => {});
+  await rm(folder, { recursive: true, force: true }).catch(() => {});
+}
+console.log(`ws-web: ${count()} checks passed`);

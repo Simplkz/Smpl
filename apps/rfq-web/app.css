@@ -428,3 +428,29 @@ form.decision { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(
 /* Moderator second factor */
 .factor-key { font-size: 1.05rem; letter-spacing: .04em; word-break: break-all; }
 .factor-codes code { font-size: .95rem; }
+
+/* Wholesale (TAP-059) */
+.ws-note { margin-top: 24px; }
+.ws-after, .ws-seller { margin-top: 24px; }
+.badges + .steps { margin-top: 14px; }
+.meta + .panel, .meta + form { margin-top: 14px; }
+.ws-goods ~ p { margin-top: 18px; }
+.ws-goods > .card { display: grid; gap: 14px 24px; }
+@media (min-width: 760px) { .ws-goods > .card { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); } }
+.price-steps { list-style: none; margin: 0 0 6px; padding: 0; font-variant-numeric: tabular-nums; }
+.price-steps b { font-size: 1.1rem; }
+.badge + .price-steps { margin-top: 8px; }
+.ws-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.ws-add > .error-summary, .ws-add > .ws-added { flex: 1 1 100%; }
+.ws-add > .ws-added { margin: 0; color: var(--ok); }
+.ws-add .field { flex: 1 1 120px; margin: 0; }
+.tier { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.ws-qty { max-width: 140px; }
+.ws-warn { margin: 4px 0 0; color: var(--warn-ink); font-weight: 600; }
+.ws-was { color: var(--muted); font-size: .88rem; }
+.ws-sum { font-size: 1.1rem; }
+.ws-history { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+.ws-history p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.check-row { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.pager { align-items: center; }
+fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0; }

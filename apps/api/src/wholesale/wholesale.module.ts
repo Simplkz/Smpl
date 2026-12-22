@@ -111,6 +111,12 @@ export class WholesaleService {
 class WholesaleController {
   constructor(private readonly service: WholesaleService) {}
 
+  @Get('home')
+  @Header('Cache-Control', 'no-store')
+  home(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return this.service.one(auth, company, 'ws_home()');
+  }
+
   // ---------- locations ----------
   @Get('locations')
   @Header('Cache-Control', 'no-store')
@@ -153,6 +159,12 @@ class WholesaleController {
     const status = query.status ?? 'active';
     if (status !== 'active' && status !== 'archived') invalid('status');
     return this.service.one(auth, company, 'ws_my_listings($1, $2, $3)', [status, readText(query.q, 'q', 100), readPage(query.page as string)]);
+  }
+
+  @Get('listings/:id')
+  @Header('Cache-Control', 'no-store')
+  listing(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return this.service.one(auth, company, 'ws_my_listing($1)', [id]);
   }
 
   @Post('listings')
