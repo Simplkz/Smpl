@@ -59,7 +59,7 @@ export function AccountMenu({ lang }: { lang: Lang }) {
     <div className="acc" ref={box}
       onBlur={(event) => { if (!box.current?.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
       <button type="button" id={`${id}-button`} className={'acc-toggle' + (role ? ' is-user' : '')} aria-expanded={open}
-        aria-controls={`${id}-panel`} aria-label={t('accMenu')} onClick={() => setOpen((value) => !value)}>
+        aria-controls={`${id}-panel`} aria-label={role ? t('accMenu') : `${t('loginNav')}, ${t('accMenu')}`} onClick={() => setOpen((value) => !value)}>
         {role
           ? <span className="acc-avatar" aria-hidden="true">{initials[role][lang]}</span>
           : <><Icon name="user" /><span className="acc-label">{t('loginNav')}</span></>}

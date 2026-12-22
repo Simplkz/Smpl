@@ -20,7 +20,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     [t('valSupplierTitle'), t('valSupplierText'), 'inbox'],
     [t('valCompareTitle'), t('valCompareText'), 'scale'],
   ];
-  // The title has two parts around the dash; the second one gets the neon gradient.
+  // The title has two parts around the dash; the second one is in the action colour.
   const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
   // Home catalogue block: the sections with the most open requests first, catalogue order otherwise; counts only.
   const openIn = new Map<string, number>();
@@ -42,7 +42,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
         <div className="hero-grid">
           <section className="hero-copy" aria-labelledby="home-title">
             <p className="eyebrow">{t('eyebrow')}</p>
-            <h1 id="home-title">{titleLead}{titleRest.length > 0 && <> - <span className="grad-text">{titleRest.join(' - ')}</span></>}</h1>
+            <h1 id="home-title">{titleLead}{titleRest.length > 0 && <>{'\u00a0- '}<span className="grad-text">{titleRest.join(' - ')}</span></>}</h1>
             <p className="lead">{t('homeLead')}</p>
             <div className="actions">
               <a className="btn btn-primary btn-lg" href={createHref(lang)}>{t('ctaBuyer')} <Icon name="arrow" /></a>
