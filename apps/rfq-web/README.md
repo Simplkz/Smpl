@@ -4,7 +4,7 @@
 
 - Без сборки: `index.html`, `app.css`, `app.js`, `i18n.js` (ES-модули).
 - Раздаёт API (`apps/api/src/rfq-web.ts`) по адресу `/app`, с того же адреса, что и `/v1`: сессия в cookie, CSP `default-src 'none'`, скрипты, стили и шрифты только свои, ничего inline.
-- Шрифт IBM Plex Sans берётся из `apps/tap-web/public/fonts` (OFL 1.1).
+- Шрифт Inter берётся из `apps/tap-web/public/fonts` (OFL 1.1).
 - Реальные данные клиентов сюда не попадают через Vercel: на Vercel публикуются только макеты `apps/tap-web`.
 - DOM строится функцией `h()`, разметка из строк не собирается (`innerHTML` запрещён тестом).
 

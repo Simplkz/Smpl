@@ -91,12 +91,15 @@ try {
       assert.match(response.headers.get('content-type'), type, name);
       assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     }
-    for (const name of ['plex-cyrillic-400.woff2', 'plex-cyrillic-ext-600.woff2', 'plex-latin-400.woff2']) {
+    for (const name of ['inter-cyrillic.woff2', 'inter-cyrillic-ext.woff2', 'inter-latin.woff2']) {
       const response = await fetch(`${origin}/app/fonts/${name}`);
       assert.equal(response.status, 200, name);
       assert.match(response.headers.get('content-type'), /^font\/woff2/);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', `${name} is a font file, not text`);
+      assert.ok(bytes.equals(readFileSync(join(root, '..', 'tap-web', 'public', 'fonts', name))), `${name} is served unchanged`);
     }
-    for (const path of ['/app/index.html', '/app/README.md', '/app/..%2Fapi%2Fpackage.json', '/app/fonts/plex-OFL.txt', '/app/fonts/x.woff2']) {
+    for (const path of ['/app/index.html', '/app/README.md', '/app/..%2Fapi%2Fpackage.json', '/app/fonts/inter-OFL.txt', '/app/fonts/x.woff2']) {
       assert.equal((await fetch(origin + path)).status, 404, path);
     }
   });
