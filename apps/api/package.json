@@ -36,6 +36,7 @@
     "test:modules": "node test/modules.mjs",
     "test:ws-catalog": "node test/ws-catalog.mjs",
     "test:ws-requests": "node test/ws-requests.mjs",
+    "test:ws-notices": "node test/ws-notices.mjs",
     "test:ws-web": "node test/ws-web.mjs",
     "test:legal": "node test/legal-acceptance.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",

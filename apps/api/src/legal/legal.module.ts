@@ -467,7 +467,7 @@ class RetentionJob implements OnApplicationBootstrap, OnApplicationShutdown {
     const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000, options: '-c statement_timeout=120000' });
     try {
       await client.connect();
-      const { rows: [{ result }] } = await client.query('SELECT public.retention_run(false) AS result');
+      const { rows: [{ result }] } = await client.query("SELECT public.retention_run(false) || jsonb_build_object('wholesale', public.ws_prune(false)) AS result");
       const { attention } = result;
       if (attention.privacyOverdue || attention.incidentsOverdue || attention.holdsToCheck || attention.inactiveAccounts) {
         this.logger.warn(`Needs a person: ${JSON.stringify(attention)}`);

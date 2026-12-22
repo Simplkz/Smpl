@@ -1,9 +1,11 @@
 // TAP-059: the Wholesale screens of /app in a real browser, from a price list to agreed terms, all by hand on the screens:
 // the seller uploads a file with a wrong row, fills in the terms and gives one client its own price; the buyer adds a place,
 // makes a selection and sends it; the seller proposes other terms, both agree; the buyer repeats the request.
+// The other side is told of each step; the buyer complains about goods, a moderator hides them and gives them back.
 // Then axe-core on every screen in ru, kk and en, and no sideways scroll at 320, 375 and 1280 px.
 // Synthetic data, a local database, Chrome or Edge (CHROME_PATH). WS_SHOTS=<folder> also saves pictures of the screens.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -26,6 +28,10 @@ try {
   const buyer = await party('магазин', { isBuyer: true, isSupplier: false });
   const viewer = await user('viewer');
   await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [seller.company, viewer.id]);
+  const operator = await user('operator');
+  await owner.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [operator.id]);
+  await owner.query("INSERT INTO moderator_factors (user_id, secret, enrollment_until, last_step) VALUES ($1, '\\x01', now(), 0)", [operator.id]);
+  await owner.query('INSERT INTO moderator_sessions (token_hash, user_id) VALUES ($1, $2)', [createHash('sha256').update(operator.cookie.split('=')[1]).digest(), operator.id]);
   const code = gtin13(String(Date.now()).padStart(12, '2').slice(-12));
 
   chrome = await launchChrome();
@@ -223,13 +229,55 @@ try {
     await says('было 430 ₸, стало 425 ₸');
   });
 
+  await check('notifications lead to the request; a complaint about goods is decided, the seller sees why they are hidden, the moderator gives them back', async () => {
+    await signIn(seller);
+    await open('#/notifications');
+    for (const words of ['Новый запрос на поставку', 'Покупатель просит свои цены', 'Для опта: первая отметка']) await says(words);
+    await shot('notices');
+    await click(request.publicNo);
+    await waitFor(`location.hash === '#/wholesale/incoming/${request.id}'`, 'the request behind the notification');
+    const box = (await ok(seller, 'GET', seller.at('listings?q=BOX-1'))).items[0];
+    await signIn(buyer);
+    await open(`#/wholesale/catalog/${box.id}`);
+    await says('Пожаловаться на товар');
+    await evaluate("document.querySelector('#main details.report').open = true; true");
+    await fill('#main details.report form', { category: 'fake', details: 'мало' });
+    await waitFor("document.querySelector('#main [data-field=details] [aria-invalid]')", 'a short text is marked');
+    await fill('#main details.report form', { details: 'В описании другой размер' });
+    await says('Жалоба отправлена модератору');
+    await open('#/reports');
+    await says('товар: Саморезы 4x40');
+    const card = `[...document.querySelectorAll('#main article')].find((x) => x.textContent.includes('В описании другой размер'))`;
+    await signIn(operator);
+    await open('#/moderation/reports');
+    await waitFor(card, 'the complaint in the queue');
+    await shot('moderation');
+    await evaluate(`(() => { const f = ${card}.querySelector('form.decision'); f.elements.hideOffer.checked = true; f.elements.decisionReason.value = 'Размер в описании неверный'; f.querySelector('button[type=submit]').click(); return true; })()`);
+    await waitFor(`!(${card})`, 'the decided complaint leaves the queue');
+    await signIn(seller);
+    await open('#/notifications');
+    await says('Модератор скрыл ваш товар');
+    await click('BOX-1');
+    await says('Причина: Размер в описании неверный');
+    await shot('goods-hidden');
+    assert.equal(await evaluate("[...document.querySelectorAll('#main button')].filter((b) => b.type !== 'submit').length"), 0, 'no button to put hidden goods back');
+    await signIn(operator);
+    await open('#/moderation/reports?status=resolved');
+    await evaluate(`(() => { const f = [...${card}.querySelectorAll('form')].find((x) => x.elements.reason); f.closest('details').open = true; f.elements.reason.value = 'Описание исправлено'; f.querySelector('button').click(); return true; })()`);
+    await says('Товар возвращён');
+    // Hidden once more by hand: the page of hidden goods is a screen for the next check too.
+    await owner.query("UPDATE ws_listings SET hidden_at = now(), hidden_reason = 'Размер в описании неверный' WHERE id = $1", [box.id]);
+    request.box = box.id;
+  });
+
   await check('every screen in ru, kk and en: axe finds nothing, nothing scrolls sideways at 320, 375 and 1280 px', async () => {
     await ok(rival, 'POST', rival.at('listings'), { sku: 'X-1', nameRu: 'Кабель ВВГнг-LS 3x2,5 ГОСТ', gtin: code, categoryCode: 'cables', sellUnit: 'm', packSize: '1', baseUnit: 'm', minQty: '1', orderMultiple: '1', basePriceMinor: '44000', vat: 'included' });
     const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
     const { items } = await ok(seller, 'GET', seller.at('price-lists'));
     const screens = [
-      [seller, ['home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`]],
-      [buyer, ['home', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`]],
+      [seller, ['home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'notifications']],
+      [buyer, ['home', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'notifications', 'reports']],
+      [operator, ['moderation/reports', 'moderation/reports?status=resolved']],
     ];
     const problems = [];
     for (const [who, paths] of screens) {
@@ -247,7 +295,7 @@ try {
             await delay(60);
             const wide = await evaluate("document.documentElement.scrollWidth > innerWidth ? [...document.querySelectorAll('#main *')].filter((x) => x.getBoundingClientRect().right > innerWidth + 1).slice(0, 2).map((x) => x.tagName + '.' + x.className).join(', ') || 'yes' : ''");
             if (wide) problems.push(`${path} ${lang} ${width}px: scrolls sideways (${wide})`);
-            if (lang === 'ru' && width === 375) await shot(`m-${path.replaceAll('/', '-').slice(0, 30)}-${who === seller ? 's' : 'b'}`);
+            if (lang === 'ru' && width === 375) await shot(`m-${path.replace(/[/?=]/g, '-').slice(0, 30)}-${who === seller ? 's' : who === buyer ? 'b' : 'm'}`);
           }
         }
       }

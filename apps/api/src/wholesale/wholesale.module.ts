@@ -6,13 +6,15 @@ import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import type { AuthSession } from '../auth/auth.types';
+import { recordModeratorAudit } from '../auth/moderator-audit';
+import { setPrivilegedSession } from '../auth/moderator-mfa';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { RequestContentType } from '../request-origin.guard';
 import { importFields, importType, readPriceList, type ImportOptions } from './import-file';
 
 // CR-001 / TAP-058: Offerme Wholesale. The controller reads the shape of a request; the rules (who may do it, prices, minimums,
-// states) are in the database functions of migrations 077-078. No payment, no order, no stock reservation.
+// states) are in the database functions of migrations 077-080. No payment, no order, no stock reservation.
 type Form = Record<string, unknown>;
 const uuid = new ParseUUIDPipe({ version: '4' });
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -75,6 +77,19 @@ export class WholesaleService {
       if (publisher) await client.query('SELECT public.legal_require_publisher($1)', [auth.sessionId]);
       return (await client.query<{ value: T }>(`SELECT public.${call} AS value`, values)).rows[0].value;
     });
+  }
+
+  /** A moderator with a confirmed second factor; the database checks it again. Every action is written to the operator's journal. */
+  async moderate<T>(auth: AuthSession, operation: (client: PoolClient) => Promise<T>) {
+    try {
+      return await this.database.withCompanyContext(auth.userId, '', async (client) => {
+        await client.query("SELECT set_config('smpl.moderation', 'on', true)");
+        await setPrivilegedSession(client, auth.token);
+        return operation(client);
+      });
+    } catch (error) {
+      return databaseError(error);
+    }
   }
 
   async import(auth: AuthSession, companyId: string, file: unknown, query: Record<string, unknown>, preview: boolean) {
@@ -297,6 +312,18 @@ class WholesaleController {
     return { ids: await this.service.one(auth, company, 'ws_submit($1, $2)', [form, key ?? null], true) };
   }
 
+  // ---------- complaints ----------
+  @Get('reports')
+  @Header('Cache-Control', 'no-store')
+  async reports(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return { items: await this.service.one(auth, company, 'ws_my_reports()') };
+  }
+
+  @Post('reports')
+  report(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    return this.service.one(auth, company, 'ws_report_file($1)', [readForm(body, ['listingId', 'requestId', 'category', 'details'])]);
+  }
+
   // ---------- requests, both sides ----------
   @Get('requests')
   @Header('Cache-Control', 'no-store')
@@ -353,5 +380,53 @@ class WholesaleController {
   }
 }
 
-@Module({ imports: [DatabaseModule, AuthModule], controllers: [WholesaleController], providers: [WholesaleService] })
+// Complaints (migration 080): the same second factor, rules and journal as for the RFQ.
+@Controller('v1/moderation/wholesale/reports')
+@UseGuards(AuthGuard)
+class WholesaleModerationController {
+  constructor(private readonly service: WholesaleService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store, private')
+  queue(@Req() { auth }: AuthenticatedRequest, @Query('status') status: unknown) {
+    return this.service.moderate(auth, async (client) => {
+      const { rows: [{ items }] } = await client.query('SELECT public.ws_report_queue($1) AS items', [status === undefined ? 'open' : readText(status, 'status', 20)]);
+      await recordModeratorAudit(client, 'report_queue', 'succeeded', null);
+      return { items };
+    });
+  }
+
+  @Post(':id/decision')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  decide(@Req() { auth }: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() body: unknown) {
+    const form = readForm(body, ['decision', 'reason', 'hideOffer', 'blockCompany']);
+    for (const flag of ['hideOffer', 'blockCompany']) if (form[flag] !== undefined && typeof form[flag] !== 'boolean') invalid(flag);
+    return this.service.moderate(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query<{ result: { subjectCompanyId: string; companyBlocked: string | null } }>(
+        'SELECT public.ws_report_decide($1, $2, $3, $4, $5) AS result',
+        [id, readText(form.decision, 'decision', 20), readText(form.reason, 'reason', 500), form.blockCompany === true, form.hideOffer === true]);
+      await recordModeratorAudit(client, 'report_decision', 'succeeded', id);
+      if (result.companyBlocked) {
+        await recordModeratorAudit(client, 'company_block', result.companyBlocked === 'blocked' ? 'succeeded' : 'unchanged', result.subjectCompanyId);
+      }
+      return result;
+    });
+  }
+
+  /** Takes back the hiding of goods; the journal has it as a second decision on the same complaint. */
+  @Post(':id/restore')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  restore(@Req() { auth }: AuthenticatedRequest, @Param('id', uuid) id: string, @Body() body: unknown) {
+    const form = readForm(body, ['reason']);
+    return this.service.moderate(auth, async (client) => {
+      const { rows: [{ result }] } = await client.query('SELECT public.ws_report_restore($1, $2) AS result', [id, readText(form.reason, 'reason', 500)]);
+      await recordModeratorAudit(client, 'report_decision', 'succeeded', id);
+      return result;
+    });
+  }
+}
+
+@Module({ imports: [DatabaseModule, AuthModule], controllers: [WholesaleController, WholesaleModerationController], providers: [WholesaleService] })
 export class WholesaleModule {}

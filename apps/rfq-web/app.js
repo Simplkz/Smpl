@@ -1987,7 +1987,9 @@ const noticeKinds = {
   contact_confirm: 'nk_contact_confirm', contacts_opened: 'nk_contacts_opened', contact_revoked: 'nk_contact_revoked',
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered',
 };
+const wholesaleNotice = (n) => state.ws && n.kind.startsWith('ws_');
 function noticeTarget(n) {
+  if (wholesaleNotice(n)) return state.ws.wholesaleNoticeTarget(n);
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
   return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
@@ -1999,7 +2001,7 @@ async function notificationsPage() {
   const list = h('ul', { class: 'cards' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   function item(n) {
-    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, `${n.publicNo}. ${n.title}`);
+    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
     link.addEventListener('click', async (event) => {
       event.preventDefault();
       // The notification belongs to one of the person's companies: open the request as that company.
@@ -2013,7 +2015,7 @@ async function notificationsPage() {
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
       h('p', { class: 'meta' },
         n.readAt ? null : h('span', { class: 'badge badge-brand' }, t('unread')),
-        h('span', null, t(noticeKinds[n.kind] ?? 'nk_matched')),
+        h('span', null, t(wholesaleNotice(n) ? `nk_${n.kind}` : noticeKinds[n.kind] ?? 'nk_matched')),
         h('span', null, dateTimeText(n.createdAt))),
       h('h2', null, link));
   }
@@ -2040,7 +2042,8 @@ async function notificationsPage() {
     h('fieldset', null, h('legend', null, t('emailAbout')),
       check(t('emailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
       check(t('emailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
-      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection }))),
+      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection })),
+      state.ws ? h('p', { class: 'hint' }, state.ws.emailHint()) : null),
     field(t('emailLanguage'), select('locale', [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']], settings.locale)),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
   form.addEventListener('submit', (event) => {
@@ -2501,7 +2504,8 @@ const REPORT_CATEGORIES = ['restricted', 'fake', 'personal_data', 'spam', 'fraud
 const REPORT_TARGETS = { offerId: 'offer', requestId: 'request', supplierOfferId: 'supplier', questionId: 'question', reviewId: 'review' };
 // A company reports an offer on its own request (buyer) or a request it can see or answered (supplier). The company
 // itself cannot be named: the moderator sees who is behind the target. One open report per target.
-function reportForm(target) {
+// Wholesale (TAP-060) files its own complaints: another address and another name of the target.
+function reportForm(target, { path = 'reports', kind = REPORT_TARGETS[Object.keys(target)[0]] } = {}) {
   const form = h('form', { novalidate: true },
     h('p', { class: 'hint' }, t('reportLead')),
     field(t('reportCategory'), select('category', REPORT_CATEGORIES.map((code) => [code, t(`rc_${code}`)]), '', { required: true, placeholder: t('reportChoose') })),
@@ -2513,22 +2517,23 @@ function reportForm(target) {
     if ([...form.details.value.trim()].length < 10) errors.push({ name: 'details', message: t('reportDetailsHint') });
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
-      const result = await api('POST', `${base()}/reports`, { ...target, category: form.category.value, details: form.details.value.trim() });
+      const result = await api('POST', `${base()}/${path}`, { ...target, category: form.category.value, details: form.details.value.trim() });
       setFlash(result?.created === false ? t('reportAlready') : t('reportFiled'));
       route();
     });
   });
-  return h('details', { class: 'report' }, h('summary', null, t(`lgReport_${REPORT_TARGETS[Object.keys(target)[0]]}`)), form);
+  return h('details', { class: 'report' }, h('summary', null, t(`lgReport_${kind}`)), form);
 }
 async function companyReportsPage() {
-  const { items } = await api('GET', `${base()}/reports`);
+  const parts = await Promise.all(['reports', ...(state.ws ? ['wholesale/reports'] : [])].map((path) => api('GET', `${base()}/${path}`)));
+  const items = parts.flatMap((part) => part.items).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const root = page(t('reportsTitle'), h('p', null, t('reportsLead')));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('reportsEmpty')));
   root.append(h('table', { class: 'stack panel' },
     h('thead', null, h('tr', null, ...[t('requestNo'), t('reportTarget'), t('reportCategory'), t('reportStatus'), t('reportFiledAt')].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, items.map((r) => h('tr', null,
       h('td', { 'data-label': t('requestNo') }, r.publicNo ?? '-'),
-      h('td', { 'data-label': t('reportTarget') }, t(`lgTarget_${r.target}`)),
+      h('td', { 'data-label': t('reportTarget') }, [t(`lgTarget_${r.target}`), r.name].filter(Boolean).join(': ')),
       h('td', { 'data-label': t('reportCategory') }, t(`rc_${r.category}`)),
       h('td', { 'data-label': t('reportStatus') }, h('span', { class: `badge ${r.status === 'open' ? 'badge-warn' : ''}` }, t(`rs_${r.status}`))),
       h('td', { 'data-label': t('reportFiledAt') }, dateTimeText(r.createdAt)))))));
@@ -2739,7 +2744,13 @@ async function companyQueuePage() {
 async function reportQueuePage() {
   const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
   const state_ = ['open', 'resolved', 'dismissed'].includes(status) ? status : 'open';
-  const data = await moderatorOnly(() => api('GET', `/v1/moderation/reports?status=${state_}`), t('modReportsTitle'));
+  // One queue for the moderator: the complaints of Wholesale stand among the others, by time.
+  const data = await moderatorOnly(async () => {
+    const [rfq, wholesale] = await Promise.all([api('GET', `/v1/moderation/reports?status=${state_}`), state.ws ? api('GET', `/v1/moderation/wholesale/reports?status=${state_}`) : null]);
+    if (!wholesale?.items.length) return rfq;
+    const items = [...rfq.items, ...wholesale.items.map((r) => ({ ...r, wholesale: true }))];
+    return { items: items.sort((a, b) => (state_ === 'open' ? new Date(a.createdAt) - new Date(b.createdAt) : new Date(b.decidedAt) - new Date(a.decidedAt))) };
+  }, t('modReportsTitle'));
   if (!data) return;
   const root = page(t('modReportsTitle'), modTabs('reports'),
     h('p', { class: 'actions' }, ['open', 'resolved', 'dismissed'].map((s) =>
@@ -2750,7 +2761,7 @@ async function reportQueuePage() {
     const card = h('article', { class: 'panel', 'aria-labelledby': `rep-${r.id}` },
       h('h2', { id: `rep-${r.id}` }, `${t(`rc_${r.category}`)}: ${t(`lgTarget_${r.target}`)}`),
       h('dl', { class: 'facts' },
-        h('dt', null, t('requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
+        h('dt', null, t(r.target === 'listing' ? 'wsSku' : 'requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
         h('dt', null, t('reportFrom')), h('dd', null, r.reporter?.legalName ?? '-'),
         h('dt', null, t('reportAbout')), h('dd', null, subject.legalName ?? '-',
           subject.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
@@ -2765,6 +2776,7 @@ async function reportQueuePage() {
       if (r.target === 'offer' && r.offerId) card.append(offerAccessForm(r));
       card.append(decisionForm(r));
     }
+    if (r.canRestore || r.restoredAt) card.append(state.ws.restorePart(r));
     if (subject.companyId) card.append(blockForm(subject));
     root.append(card);
   }
@@ -2801,9 +2813,9 @@ function offerAccessForm(r) {
 function decisionForm(r) {
   const form = h('form', { novalidate: true, class: 'decision' },
     radios(t('reportDecision'), 'decision', [['resolve', t('decisionResolve')], ['dismiss', t('decisionDismiss')]], 'resolve'),
-    ['offer', 'question', 'review'].includes(r.target) ? check(t(r.target === 'offer' ? 'decisionHideOffer' : 'lgHideContent'), h('input', { name: 'hideOffer' })) : null,
+    ['offer', 'question', 'review', 'listing'].includes(r.target) ? check(t(r.target === 'offer' ? 'decisionHideOffer' : 'lgHideContent'), h('input', { name: 'hideOffer' })) : null,
     check(t('decisionBlock'), h('input', { name: 'blockCompany' })),
-    field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t('decisionReasonHint') }),
+    field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t(r.target === 'listing' ? 'wsDecisionHint' : 'decisionReasonHint') }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('decisionSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2816,7 +2828,7 @@ function decisionForm(r) {
     if (errors.length) return showErrors(form, errors);
     if (blockCompany && !confirm(t('blockConfirm'))) return;
     submitting(form, async () => {
-      await api('POST', `/v1/moderation/reports/${r.id}/decision`, { decision, reason: form.decisionReason.value.trim(), hideOffer, blockCompany });
+      await api('POST', `/v1/moderation/${r.wholesale ? 'wholesale/' : ''}reports/${r.id}/decision`, { decision, reason: form.decisionReason.value.trim(), hideOffer, blockCompany });
       setFlash(t('decisionSaved'));
       route();
     });

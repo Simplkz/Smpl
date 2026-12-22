@@ -3,7 +3,7 @@
 // app.js and this file import each other: only the texts are added at the top level.
 import {
   act, announce, api, base, button, can, categoryName, check, cityName, company, dateText, dateTimeText, field, FIELD_LABELS, fromMinor, go, h, icon, input,
-  loadReference, money, named, page, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, T, t, toMinor, unitName,
+  loadReference, money, named, page, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, T, t, toMinor, unitName,
 } from './app.js';
 import { steps } from './cabinet.js';
 import { W, W_FIELDS } from './wholesale-i18n.js';
@@ -40,6 +40,28 @@ const vatSelect = (value) => field(t('wsVat'), select('vat', vats.map((v) => [v,
 function wpage(title, ...content) {
   return page(title, ...content, h('p', { class: 'hint ws-note' }, t('wsTest')));
 }
+/** Where a notification of Wholesale leads; the person is already acting for its company. */
+export function wholesaleNoticeTarget(n) {
+  if (n.kind === 'ws_report_decided') return '#/reports';
+  if (n.kind === 'ws_prices_asked') return '#/wholesale/prices';
+  if (n.listingId) return can('sell') ? `#/wholesale/goods/${n.listingId}` : '#/wholesale/goods?status=archived';
+  return `#/wholesale/${pathOf(n.side)}/${n.requestId}`;
+}
+export const emailHint = () => t('wsEmailHint');
+/** For a moderator: hidden goods can be given back to the seller, with a reason. */
+export function restorePart(r) {
+  if (r.restoredAt) return h('p', { class: 'notice' }, `${t('wsRestoredAt', { date: dateTimeText(r.restoredAt) })}: ${r.restoreReason}`);
+  const form = h('form', { novalidate: true }, field(t('wsHiddenWhy'), input('reason', 'text', '', { maxlength: '500', autocomplete: 'off' }), { hint: t('decisionReasonHint') }),
+    h('div', { class: 'actions' }, submit(t('wsRestore'), 'btn-secondary')));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const reason = form.elements.reason.value.trim();
+    if ([...reason].length < 3) return showErrors(form, [{ name: 'reason', message: t('decisionReasonHint') }]);
+    submitting(form, async () => { await api('POST', `/v1/moderation/wholesale/reports/${r.id}/restore`, { reason }); setFlash(t('wsRestored')); route(); });
+  });
+  return h('details', null, h('summary', null, t('wsRestore')), form);
+}
+const complain = (target, kind) => (can('act') ? reportForm(target, { path: 'wholesale/reports', kind }) : null);
 /** The server's reason in the person's words; null leaves the general text of app.js. */
 export function wholesaleError(error) {
   if (!location.hash.startsWith('#/wholesale')) return null;
@@ -170,9 +192,9 @@ async function goodsForm(id) {
     });
   });
   const active = g.status !== 'archived';
-  const toggle = id ? button(t(active ? 'wsWithdraw' : 'wsReturn'), { class: active ? 'btn btn-danger' : 'btn btn-secondary' }) : null;
+  const toggle = id && !g.hiddenReason ? button(t(active ? 'wsWithdraw' : 'wsReturn'), { class: active ? 'btn btn-danger' : 'btn btn-secondary' }) : null;
   toggle?.addEventListener('click', () => act(toggle, async () => { await api('PUT', ws(`listings/${id}`), { status: active ? 'archived' : 'active' }); setFlash(t('saved')); }));
-  wpage(t(id ? 'wsEditGoods' : 'wsAddGoods'), form, toggle ? h('div', { class: 'actions' }, toggle) : null);
+  wpage(t(id ? 'wsEditGoods' : 'wsAddGoods'), g.hiddenReason ? h('div', { class: 'notice notice-warn' }, h('p', null, h('b', null, t('wsHidden'))), h('p', null, `${t('wsHiddenWhy')}: ${g.hiddenReason}`), h('p', null, t('wsHiddenHint'))) : null, form, toggle ? h('div', { class: 'actions' }, toggle) : null);
 }
 
 // ---------- Import ----------
@@ -461,7 +483,8 @@ async function itemPage(id) {
     h('section', { class: 'panel' }, h('h2', null, `${t('wsSeller')}: ${g.seller.name}`), termsFacts(g.terms),
       h('div', { class: 'actions' }, link(`#/wholesale/catalog?seller=${g.seller.id}`, t('wsAllOf')), can('buy') && !g.steps[0]?.own ? ask : null), can('buy') && !g.steps[0]?.own ? h('p', { class: 'hint' }, t('wsAskPricesHint')) : null),
     g.sameGoods.length ? h('section', null, h('h2', null, t('wsSame')), h('p', { class: 'hint' }, t('wsSameHint')),
-      h('ul', { class: 'cards' }, g.sameGoods.map((x) => h('li', { class: 'card' }, h('h3', null, h('a', { href: `#/wholesale/catalog/${x.id}` }, goodsName(x))), sellerLine(x.seller), offerPrice(x))))) : null);
+      h('ul', { class: 'cards' }, g.sameGoods.map((x) => h('li', { class: 'card' }, h('h3', null, h('a', { href: `#/wholesale/catalog/${x.id}` }, goodsName(x))), sellerLine(x.seller), offerPrice(x))))) : null,
+    complain({ listingId: id }, 'listing'));
 }
 function termsFacts(terms) {
   if (!terms) return h('p', { class: 'muted' }, t('wsNoTerms'));
@@ -692,7 +715,7 @@ async function requestPage(id) {
       h('div', { class: 'actions' }, h('a', { class: 'btn btn-quiet', href: ws(`requests/${id}/lines.csv`), download: `${r.publicNo}.csv` }, t('wsDownload')))),
     repeat,
     h('section', { class: 'panel' }, h('h2', null, t('wsHistory')), h('ol', { class: 'ws-history' }, r.events.map((e) => h('li', null, h('b', null, t(`ws_${e.to}`)), h('div', { class: 'hint' },
-      [dateTimeText(e.at), t(`wsBy_${e.side}`), t('wsVersionLine', { n: e.revision })].join(', ')), e.reason ? h('p', null, e.reason) : null)))));
+      [dateTimeText(e.at), t(`wsBy_${e.side}`), t('wsVersionLine', { n: e.revision })].join(', ')), e.reason ? h('p', null, e.reason) : null)))), complain({ requestId: id }, 'supply'));
 }
 
 // ---------- Home, menu and routes ----------
