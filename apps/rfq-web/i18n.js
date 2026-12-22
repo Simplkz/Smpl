@@ -347,6 +347,8 @@ export const T = {
   journalBy: ['кто', 'кім', 'by'],
   journalDeleted: ['удалённый аккаунт', 'жойылған аккаунт', 'a deleted account'],
   journalSystem: ['площадка', 'алаң', 'the platform'],
+  repeatRequest: ['Повторить заявку', 'Өтінімді қайталау', 'Repeat the request'],
+  repeatLead: ['Форма заполнена по заявке {no}. Проверьте позиции и укажите новые сроки: заявка сохранится только после нажатия кнопки.', 'Форма {no} өтінімі бойынша толтырылды. Позицияларды тексеріп, жаңа мерзімдерді көрсетіңіз: өтінім батырманы басқаннан кейін ғана сақталады.', 'The form is filled from request {no}. Check the items and set new dates: nothing is saved until you press a button.'],
   ownerTransferTitle: ['Передать владение', 'Иеленуді беру', 'Hand the company over'],
   ownerTransferLead: ['Новый владелец получит все права, а вы станете администратором. Это нужно, чтобы выйти из компании или удалить аккаунт.', 'Жаңа иесі барлық құқықты алады, ал сіз әкімші боласыз. Бұл компаниядан шығу немесе аккаунтты жою үшін керек.', 'The new owner gets every right and you become an admin. You need this to leave the company or delete your account.'],
   ownerTransferTo: ['Новый владелец', 'Жаңа иесі', 'New owner'],

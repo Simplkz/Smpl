@@ -337,6 +337,33 @@ try {
     assert.equal(after.filter((r) => r.title === `Двойной клик ${runId}`).length, 1);
   });
 
+  await check('repeating a request (P1) fills a new form from it, stores nothing until saved, and starts fresh dates', async () => {
+    await signIn(buyer);
+    await open(`#/requests/${request.id}`);
+    await evaluate(`[...document.querySelectorAll('#main a')].find((a) => a.textContent === 'Повторить заявку').click(), true`);
+    await waitFor(`location.hash === '#/requests/${request.id}/repeat' && document.querySelector('#main form [name="title"]')`, 'the filled form');
+    const before = (await call(buyer, 'GET', requests)).body.items.length;
+    const filled = await evaluate(`(() => {
+      const form = document.querySelector('#main form');
+      return { title: form.title.value, category: form.categoryCode.value, item: form.querySelector('[data-item] [name="name"]').value,
+        qty: form.querySelector('[data-item] [name="qty"]').value, lead: document.querySelector('#main .notice')?.textContent ?? '',
+        neededBy: form.neededBy.value, min: form.neededBy.min };
+    })()`);
+    assert.equal(filled.title, request.title);
+    assert.equal(filled.category, request.categoryCode);
+    assert.equal(filled.item, request.items[0].name);
+    assert.equal(filled.qty, request.items[0].qty);
+    assert.match(filled.lead, new RegExp(request.publicNo));
+    assert.ok(filled.neededBy >= filled.min, 'the needed-by date is not in the past');
+    assert.equal((await call(buyer, 'GET', requests)).body.items.length, before, 'opening the form stores nothing');
+    await evaluate(`(() => { const form = document.querySelector('#main form'); form.requestSubmit(form.querySelector('button[value="draft"]')); return true; })()`);
+    await waitFor("/^#\\/requests\\/[0-9a-f-]{36}$/.test(location.hash)", 'the new draft opens');
+    const copy = (await call(buyer, 'GET', requests)).body.items[0];
+    assert.notEqual(copy.id, request.id);
+    assert.equal(copy.status, 'draft');
+    assert.equal(copy.title, request.title);
+  });
+
   await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
@@ -420,6 +447,7 @@ try {
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
+    [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
     [supplier, '#/feed', {}], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { lang: 'kk' }],
