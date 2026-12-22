@@ -256,6 +256,55 @@ try {
     assert.equal((await call(both, 'GET', `/v1/companies/${companyBoth}/requests/${privateRequest.id}/reach`)).status, 404, 'not another buyer');
   });
 
+  await check('P1 matching with history: answers, speed and purchases come from 180 days of invitations, offers and selections', async () => {
+    const supplierC = await user('supplier-c');
+    const companyC = await company(supplierC, 'История поставщик', { isBuyer: false, isSupplier: true });
+    assert.equal((await call(supplierC, 'PUT', `/v1/companies/${companyC}/supplier-profile`, { categories: ['cables'] })).status, 200);
+    const { rows } = await owner.query('SELECT id, title FROM purchase_requests WHERE buyer_company_id = $1', [buyerCompany]);
+    const byTitle = (title) => rows.find((row) => row.title === title).id;
+    const answered = [open.id, byTitle('Кабель с бюджетом'), byTitle('Кабель закрыт')];
+    const unanswered = byTitle('Кабель просрочен'); // its offer period is over
+    const tooOld = byTitle('Черновик кабеля');
+    await owner.query('BEGIN');
+    try {
+      await owner.query('SET LOCAL session_replication_role = replica');
+      // Invited 5 days ago, answered 48 hours later: speed (168 - 48) / 144 = 0.83.
+      for (const request of [...answered, unanswered]) {
+        await owner.query("INSERT INTO request_invitations (request_id, supplier_company_id, invited_by, invited_at) VALUES ($1, $2, $3, now() - interval '5 days')", [request, companyC, op.id]);
+      }
+      // 200 days ago: outside the window, so it does not count as an unanswered invitation.
+      await owner.query("INSERT INTO request_invitations (request_id, supplier_company_id, invited_by, invited_at) VALUES ($1, $2, $3, now() - interval '200 days')", [tooOld, companyC, op.id]);
+      const outcomes = ['purchased', 'purchased', 'not_purchased'];
+      for (const [index, request] of answered.entries()) {
+        const { rows: [offer] } = await owner.query(
+          `INSERT INTO offers (request_id, supplier_company_id, created_by, current_version, valid_until, created_at)
+           VALUES ($1, $2, $3, 1, now() + interval '10 days', now() - interval '3 days') RETURNING id`, [request, companyC, supplierC.id]);
+        await owner.query(
+          `INSERT INTO offer_versions (offer_id, version_no, request_revision, delivery_mode, delivery_cost_minor, lead_days, vat_included,
+             valid_until, items_total_minor, total_minor, created_by) VALUES ($1, 1, 1, 'pickup', 0, 1, true, now() + interval '10 days', 100, 100, $2)`,
+          [offer.id, supplierC.id]);
+        await owner.query(
+          `INSERT INTO request_selections (request_id, offer_id, offer_version, supplier_company_id, total_minor, selected_by, buyer_consent_at,
+             purchase_outcome, outcome_at) VALUES ($1, $2, 1, $3, 100, $4, now(), $5, now())`, [request, offer.id, companyC, buyer.id, outcomes[index]]);
+      }
+      await owner.query('COMMIT');
+    } catch (error) {
+      await owner.query('ROLLBACK');
+      throw error;
+    }
+    const items = (await call(op, 'GET', `/v1/moderation/requests/${privateRequest.id}/suppliers`)).body.items;
+    const c = items.find((item) => item.companyId === companyC);
+    assert.ok(c, 'the supplier with history is a candidate');
+    assert.equal(c.parts.responses, 0.75, '3 answered of 4 invitations in the window');
+    assert.equal(c.parts.speed, 0.83, 'answered 48 hours after the invitation');
+    assert.equal(c.parts.contacts, 0.67, '2 purchases of 3 decided selections');
+    assert.equal(c.parts.category, 1);
+    // Every part times its weight, the same sum the database makes.
+    const { rows: weights } = await owner.query('SELECT feature, weight::float AS weight FROM matching_weights');
+    const sum = weights.reduce((total, w) => total + w.weight, 0);
+    assert.equal(c.score, Math.round(100 * weights.reduce((total, w) => total + w.weight * c.parts[w.feature], 0) / sum));
+  });
+
   await check('the operator invites; the invited supplier sees the request and the view is recorded', async () => {
     const path = `/v1/moderation/requests/${privateRequest.id}/invitations`;
     assert.equal((await call(buyer, 'POST', path, { supplierCompanyId: companyB })).status, 403);
