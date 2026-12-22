@@ -61,7 +61,7 @@ export class AuthController {
     const email = readEmail(input.email);
     const password = input.password === undefined ? undefined : readPassword(input.password);
     await this.limits.check('register', requestIp(request), 15, email, 3);
-    const testToken = await this.auth.register(email, verificationLocale(input.locale), password);
+    const testToken = await this.auth.register(email, verificationLocale(input.locale), password, input.consents);
     // Only without real email delivery (AUTH_MAIL_DIRECTORY, never in production).
     return testToken ? { testVerificationPath: '/#' + new URLSearchParams({ token: testToken }).toString() } : {};
   }

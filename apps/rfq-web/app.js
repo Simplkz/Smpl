@@ -100,12 +100,15 @@ async function api(method, path, body, headers = {}) {
   }
   return data;
 }
+// The text changed after the page was opened, or appeared just now: the page has to be loaded again.
+const CONSENT_FIELDS = ['consents', 'consentVersion', 'consentLang'];
 function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
   const { status, body } = error;
   if (status === 0) return t('errNetwork');
   if (status === 400 && body.field === 'contact') return t('errContact');
   if (status === 400 && body.field === 'body') return body.reason === 'contacts' ? t('reviewNoContacts') : t('reviewBodyHint');
+  if (status === 400 && CONSENT_FIELDS.includes(body.field)) return t('errConsentText');
   if (status === 400) return t('errField');
   if (status === 401) return t('errSession');
   if (status === 403 && body?.reauth) return t('errReauth');
@@ -190,7 +193,7 @@ function showErrors(form, errors) {
 }
 function apiErrors(form, error) {
   const name = error instanceof ApiError && error.status === 400 ? error.body.field : null;
-  showErrors(form, [{ name: name && name !== 'contact' ? name : null, message: errorText(error) }]);
+  showErrors(form, [{ name: name && name !== 'contact' && !CONSENT_FIELDS.includes(name) ? name : null, message: errorText(error) }]);
 }
 function required(form, names) {
   const errors = [];
@@ -220,6 +223,47 @@ async function submitting(form, work) {
     release();
     if (!(error instanceof ApiError && error.status === 401)) apiErrors(form, error);
   }
+}
+
+// ---------- Consent texts (TAP-050) ----------
+// The titles, the words next to a checkbox and the texts come from the API: only approved texts, by version. While
+// none is registered the list is empty, and the forms look and work as they did without them.
+async function loadTexts() {
+  const lang = state.lang;
+  const items = await api('GET', `/v1/public/consents?lang=${lang}`).then((x) => x.items, () => null);
+  if (items && lang === state.lang) {
+    state.texts = items;
+    renderDocs();
+  }
+}
+const textOf = (kind) => (state.texts ?? []).find((x) => x.kind === kind) ?? null;
+const docLink = (x, label) => h('a', { href: `#/docs/${x.kind}/${x.version}`, target: '_blank', rel: 'noopener' }, label, h('span', { class: 'sr-only' }, ` (${t('newTab')})`));
+function renderDocs() {
+  const nav = document.getElementById('foot-docs');
+  const docs = ['rules', 'privacy'].map(textOf).filter(Boolean);
+  nav.setAttribute('aria-label', t('docsNav'));
+  nav.hidden = !docs.length;
+  nav.replaceChildren(...docs.map((x) => h('a', { href: `#/docs/${x.kind}` }, x.title)));
+}
+/** The checkbox of a current text with a link to it; without a text, the usual words of the form or nothing. */
+function consentCheck(kind, name, usual) {
+  const text = textOf(kind);
+  if (!text) return usual ? check(t(usual), h('input', { name, required: true })) : null;
+  return [check(text.label, h('input', { name, required: true, 'data-version': text.version })),
+    h('p', { class: 'consent-text' }, docLink(text, t('readText', { title: text.title })))];
+}
+/** What goes with the action: the version the person saw, not the one that may be current by now. */
+function consentOf(control) {
+  return control?.dataset.version ? { consentVersion: control.dataset.version, consentLang: state.lang } : {};
+}
+async function docPage(kind, version) {
+  const doc = await api('GET', `/v1/public/consents/${kind}?lang=${state.lang}${version ? `&version=${encodeURIComponent(version)}` : ''}`);
+  page(doc.title,
+    h('p', { class: 'hint' }, t('docVersion', { version: doc.version, date: dateText(doc.registeredAt) })),
+    doc.current ? null : h('p', { class: 'notice' }, t('docOld')),
+    h('div', { class: 'panel doc' }, doc.body.split(/\n{2,}/).map((part) => (part.startsWith('## ')
+      ? [h('h2', null, part.split('\n')[0].slice(3)), part.includes('\n') ? h('p', null, part.slice(part.indexOf('\n') + 1)) : null]
+      : h('p', null, part)))));
 }
 
 // ---------- Formatting ----------
@@ -666,6 +710,7 @@ const routes = [
   [/^\/moderation\/risk$/, () => riskQueuePage(), { anyUser: true }],
   [/^\/moderation\/appeals$/, () => appealQueuePage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
+  [/^\/docs\/([a-z_]+)(?:\/([a-z0-9.-]{1,40}))?$/, (m) => docPage(m[1], m[2]), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
 async function route() {
@@ -774,10 +819,56 @@ const SECURITY_EVENTS = {
   login_password: 'evLoginPassword', login_passkey: 'evLoginPasskey', passkey_added: 'evPasskeyAdded', passkey_removed: 'evPasskeyRemoved',
   passkey_clone_suspected: 'evPasskeyClone', session_revoked: 'evSessionRevoked', other_sessions_revoked: 'evOthersRevoked', password_reset: 'evPasswordReset',
 };
+/** What the person agreed to, with withdrawal; texts not accepted yet come first. Nothing at all: no section. */
+function consentsPanel({ items, pending }) {
+  if (!items.length && !pending.length) return null;
+  const acceptForm = (x) => {
+    const form = h('form', { novalidate: true },
+      check(x.label, h('input', { name: 'accept', required: true })),
+      h('p', { class: 'consent-text' }, docLink(x, t('readText', { title: x.title }))),
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('consentAccept'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!form.accept.checked) return showErrors(form, [{ name: 'accept', message: t('errAccept') }]);
+      submitting(form, async () => {
+        await api('POST', '/v1/auth/consents', { kind: x.kind, version: x.version, lang: state.lang });
+        setFlash(t('consentSaved'));
+        route();
+      });
+    });
+    return h('li', { class: 'card' }, h('h3', null, x.title), form);
+  };
+  const about = (x) => [x.company, x.requestNo ? `${x.requestNo}, ${x.requestTitle}` : null].filter(Boolean).join(' - ');
+  const ask = { signup: 'consentAskSignup', buyer_contact: 'consentAskBuyer', supplier_contact: 'consentAskSupplier' };
+  const given = (x) => h('li', { class: 'card' },
+    h('h3', null, x.title, x.withdrawnAt ? h('span', { class: 'badge' }, t('consentWithdrawnBadge')) : null),
+    about(x) ? h('p', null, about(x)) : null,
+    h('p', { class: 'meta' },
+      h('span', null, `${t('consentGiven')}: ${dateTimeText(x.givenAt)}`),
+      x.withdrawnAt ? h('span', null, `${t('consentWithdrawnAt')}: ${dateTimeText(x.withdrawnAt)}`) : null,
+      x.own ? null : h('span', null, t('consentByColleague'))),
+    h('div', { class: 'actions' },
+      docLink(x, t('readText', { title: `${x.title}, ${x.version}` })),
+      x.canWithdraw ? button(t('consentWithdraw'), { class: 'btn btn-secondary', 'aria-label': [t('consentWithdraw'), x.title, about(x)].filter(Boolean).join(': '), onclick: async () => {
+        if (!confirm(t(ask[x.kind]))) return;
+        try {
+          const done = await api('POST', `/v1/auth/consents/${x.id}/withdraw`);
+          setFlash(t(done.offerWithdrawn ? 'consentWithdrawnOffer' : 'consentWithdrawnOk'));
+        } catch (error) {
+          setFlash(errorText(error), 'warn');
+        }
+        route();
+      } }) : null));
+  return h('section', { class: 'panel', 'aria-labelledby': 'sec-consents-h' },
+    h('h2', { id: 'sec-consents-h' }, t('consentsTitle')),
+    h('p', null, t('consentsLead')),
+    pending.length ? [h('p', { class: 'notice' }, t('consentsPending')), h('ul', { class: 'cards' }, pending.map(acceptForm))] : null,
+    items.length ? h('ul', { class: 'cards' }, items.map(given)) : null);
+}
 async function securityPage() {
-  const [{ passkeys }, { sessions }, { events }, blockers] = await Promise.all([
+  const [{ passkeys }, { sessions }, { events }, blockers, consents] = await Promise.all([
     api('GET', '/v1/auth/passkeys'), api('GET', '/v1/auth/sessions'), api('GET', '/v1/auth/security-events'),
-    api('GET', '/v1/auth/account/deletion')]);
+    api('GET', '/v1/auth/account/deletion'), api('GET', `/v1/auth/consents?lang=${state.lang}`)]);
 
   // Passkeys
   const keyList = passkeys.length
@@ -916,6 +1007,7 @@ async function securityPage() {
       h('h2', { id: 'sec-events-h' }, t('eventsTitle')),
       h('p', null, t('eventsLead')),
       eventList),
+    consentsPanel(consents),
     h('section', { class: 'panel', 'aria-labelledby': 'sec-delete-h' },
       h('h2', { id: 'sec-delete-h' }, t('deleteTitle')),
       h('p', null, t('deleteLead')),
@@ -927,18 +1019,28 @@ function testLinkNode(path) {
   const hash = path.slice(path.indexOf('#'));
   return h('p', null, h('a', { href: hash }, t('testLink')));
 }
-function signupPage() {
+const SIGNUP_TEXTS = [['rules', 'acceptRules'], ['privacy', 'acceptPrivacy'], ['signup', 'acceptSignup']];
+async function signupPage() {
+  await loadTexts();
   const form = h('form', { novalidate: true },
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
     field(t('password'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') }),
+    SIGNUP_TEXTS.map(([kind, name]) => consentCheck(kind, name)),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('signupSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const errors = required(form, ['email', 'password']);
     if (!errors.length && [...form.password.value].length < 12) errors.push({ name: 'password', message: t('passwordHint') });
+    const consents = {};
+    for (const [kind, name] of SIGNUP_TEXTS) {
+      const box = form.elements.namedItem(name);
+      if (box && !box.checked) errors.push({ name, message: t('errAccept') });
+      if (box) consents[kind] = box.dataset.version;
+    }
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
-      const result = await api('POST', '/v1/auth/register', { email: form.email.value.trim(), password: form.password.value, locale: state.lang });
+      const result = await api('POST', '/v1/auth/register', { email: form.email.value.trim(), password: form.password.value, locale: state.lang,
+        ...(Object.keys(consents).length ? { consents } : {}) });
       page(t('signupTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), testLinkNode(result?.testVerificationPath));
     });
   });
@@ -1324,7 +1426,7 @@ function showItemErrors(form, errors) {
     const errorId = `${control.id}-err`;
     control.setAttribute('aria-invalid', 'true');
     control.setAttribute('aria-describedby', `${control.getAttribute('aria-describedby') ?? ''} ${errorId}`.trim());
-    control.closest('.field').querySelector('label').after(h('span', { class: 'error-text', id: errorId }, message));
+    control.closest('.field, .check').querySelector('label').after(h('span', { class: 'error-text', id: errorId }, message));
     summary.querySelector('ul').append(h('li', null, h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, `${label}: ${message}`)));
   }
   summary.focus();
@@ -1340,6 +1442,7 @@ async function requestPage(id) {
     deciding ? api('GET', `${base()}/requests/${id}/offers`).catch(() => null) : null,
     decided || deciding ? api('GET', `${base()}/requests/${id}/selection`).then((x) => x.selection ?? x).catch(() => null) : null,
     decided || deciding ? api('GET', `${base()}/requests/${id}/allocations`).catch(() => null) : null,
+    deciding ? loadTexts() : null,
   ]);
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
@@ -1511,14 +1614,14 @@ function selectForm(id, o) {
   const form = h('form', { novalidate: true, class: 'select-form' },
     h('details', null, h('summary', { class: 'btn btn-secondary' }, t('selectOffer')),
       h('p', null, t('selectLead')),
-      check(t('consent'), h('input', { name: 'consent', required: true })),
+      consentCheck('buyer_contact', 'consent', 'consent'),
       h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('confirmSelect')))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!form.consent.checked) return showErrors(form, [{ name: 'consent', message: t('errConsent') }]);
     submitting(form, async () => {
       try {
-        await api('POST', `${base()}/requests/${id}/selection`, { offerId: o.id, consent: true });
+        await api('POST', `${base()}/requests/${id}/selection`, { offerId: o.id, consent: true, ...consentOf(form.consent) });
       } catch (error) {
         if (error instanceof ApiError && error.body.field === 'contact') {
           showErrors(form, [{ message: t('errContact') }]);
@@ -1532,9 +1635,13 @@ function selectForm(id, o) {
   });
   return form;
 }
+// The other side may have withdrawn its consent: then the card comes without the contact.
+function contactText({ contact, contactWithdrawn }) {
+  if (contactWithdrawn) return t('contactWithdrawn');
+  return [contact?.personName, contact?.phone, contact?.email].filter(Boolean).join(', ') || '-';
+}
 function selectionPanel(id, s) {
   const supplier = s.supplier ?? {};
-  const contact = supplier.contact ?? {};
   const outcome = h('div', { class: 'actions' });
   if (!s.purchaseOutcome) {
     for (const [value, key] of [['purchased', 'outcomePurchased'], ['not_purchased', 'outcomeNotPurchased']]) {
@@ -1549,7 +1656,7 @@ function selectionPanel(id, s) {
     h('dl', { class: 'facts' },
       h('dt', null, t('company')), h('dd', null, [supplier.businessType === 'IP' ? t('btIP') : t('btTOO'), supplier.legalName].filter(Boolean).join(' '),
         supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null),
-      h('dt', null, t('contactOf')), h('dd', null, [contact.personName, contact.phone, contact.email].filter(Boolean).join(', ') || '-'),
+      h('dt', null, t('contactOf')), h('dd', null, contactText(supplier)),
       h('dt', null, t('total')), h('dd', null, money(s.totalMinor)),
       h('dt', null, t('selectedAt')), h('dd', null, dateTimeText(s.selectedAt)),
       s.purchaseOutcome ? [h('dt', null, t('outcomeTitle')), h('dd', null, t(s.purchaseOutcome === 'purchased' ? 'outcomePurchased' : 'outcomeNotPurchased'))] : null),
@@ -1596,11 +1703,10 @@ function allocationPanel(id, comparison, data, open) {
   const suppliers = data?.suppliers ?? [];
   if (suppliers.length) {
     section.append(h('h3', null, t('allocSuppliers')), h('dl', { class: 'facts' }, suppliers.map(({ supplierNo, supplier = {} }) => {
-      const contact = supplier.contact ?? {};
       return [h('dt', null, t('supplierN', { n: supplierNo })),
         h('dd', null, [supplier.businessType === 'IP' ? t('btIP') : t('btTOO'), supplier.legalName].filter(Boolean).join(' '),
           supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
-          h('div', null, [contact.personName, contact.phone, contact.email].filter(Boolean).join(', ') || '-'))];
+          h('div', null, contactText(supplier)))];
     })));
   }
   return section;
@@ -1645,7 +1751,7 @@ function allocForm(id, comparison, data) {
     h('div', { class: 'grid2' }, field(t('allocLineLabel'), lineSelect), field(t('allocSupplier'), offerSelect)),
     note,
     field(t('qty'), qty),
-    check(t('allocConsent'), h('input', { name: 'allocConsent' })),
+    consentCheck('buyer_contact', 'allocConsent', 'allocConsent'),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocSubmit'))));
   lineSelect.addEventListener('change', fill);
   offerSelect.addEventListener('change', setQty);
@@ -1663,7 +1769,7 @@ function allocForm(id, comparison, data) {
     key ??= (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
     submitting(form, async () => {
       await api('POST', `${base()}/requests/${id}/allocations`,
-        { offerId: offerSelect.value, lineNo: Number(lineSelect.value), qty: qty.value.trim().replace(',', '.'), consent: true },
+        { offerId: offerSelect.value, lineNo: Number(lineSelect.value), qty: qty.value.trim().replace(',', '.'), consent: true, ...consentOf(form.allocConsent) },
         { 'Idempotency-Key': key });
       setFlash(t('allocDone'));
       route();
@@ -1738,6 +1844,7 @@ async function feedItemPage(id) {
   const [requestResult, offerResult] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
     api('GET', `${base()}/feed/${id}/offer`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
+    loadTexts(),
   ]);
   const r = requestResult?.item ?? requestResult;
   const offer = offerResult?.offer ?? offerResult;
@@ -1753,7 +1860,7 @@ async function feedItemPage(id) {
       root.append(h('section', { class: 'panel', 'aria-labelledby': 'buyer-h' }, h('h2', { id: 'buyer-h' }, t('buyerContact')),
         h('dl', { class: 'facts' },
           h('dt', null, t('company')), h('dd', null, `${buyer.businessType === 'IP' ? t('btIP') : t('btTOO')} ${buyer.legalName}`),
-          h('dt', null, t('contactOf')), h('dd', null, [buyer.contact?.personName, buyer.contact?.phone, buyer.contact?.email].filter(Boolean).join(', ') || '-'))));
+          h('dt', null, t('contactOf')), h('dd', null, contactText(buyer)))));
     }
     // C9: the buyer gave this supplier some lines only; it sees just its own lines.
     if (contacts?.partial) {
@@ -1836,6 +1943,7 @@ function offerForm(id, r, offer) {
       field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: aktobeToday(0), max: aktobeToday(90) })),
       check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: offer?.vatIncluded ?? true })),
       field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, offer?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
+    consentCheck('supplier_contact', 'offerConsent'),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, offer && offer.status === 'active' ? t('updateOffer') : t('sendOffer'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1857,8 +1965,9 @@ function offerForm(id, r, offer) {
     const deliveryCost = form.deliveryMode.value === 'pickup' ? '0' : toMinor(form.deliveryCost.value || '0');
     if (deliveryCost === null) errors.push({ control: form.deliveryCost, message: t('errField'), label: t('deliveryCostTenge') });
     if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
+    if (form.offerConsent && !form.offerConsent.checked) errors.push({ control: form.offerConsent, message: t('errAccept'), label: t('offerConsentName') });
     if (errors.length) return showItemErrors(form, errors);
-    const body = { deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
+    const body = { ...consentOf(form.offerConsent), deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
       vatIncluded: form.vatIncluded.checked, validUntil: `${form.validUntil.value}T23:59:00+05:00`, items };
     if (form.comment.value.trim()) body.comment = form.comment.value.trim();
     submitting(form, async () => { await api('PUT', `${base()}/feed/${id}/offer`, body); setFlash(t('offerSent')); route(); });
@@ -2934,6 +3043,7 @@ function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
   document.getElementById('top-find-q').placeholder = t('catalogSearchHint');
+  loadTexts();
 }
 async function start() {
   state.lang = pickLang();
