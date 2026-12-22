@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { noteFailure } from './ci-note.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -41,6 +42,7 @@ async function L(id, name, body) {
   } catch (error) {
     await owner.query('ROLLBACK');
     results.set(id, 'FAIL');
+    noteFailure(`${id} ${name}`, error);
     console.log(`FAIL ${id} ${name}\n${error?.stack ?? error}`);
   }
 }
@@ -1077,7 +1079,8 @@ try {
   results.delete('L-14b');
 
   await L('L-25', 'the technical log holds no password, code, token, phone, name or email', async () => {
-    const text = logs.join('');
+    // The logger's own time and process number are left out: a six-digit code may be a part of them by chance.
+    const text = logs.join('').replace(/"(timestamp|pid)":\d+/g, '');
     assert.ok(text.length > 100, 'there is a log to read');
     for (const secret of secrets) assert.equal(text.includes(secret), false, 'a secret is in the log');
     assert.equal(/@example\.test|Тестович|\+77\d{9}|850101300123/.test(text), false, 'personal data is in the log');

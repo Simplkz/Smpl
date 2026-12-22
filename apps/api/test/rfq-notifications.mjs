@@ -354,7 +354,7 @@ try {
     assert.ok(staleMatched.length >= 3, 'A, its colleague and the dual company heard of the first request by now closed');
     assert.ok(staleMatched.every((n) => n.email_note === 'closed'));
     const folder = join(mailDirectory, 'notifications');
-    const mails = await Promise.all((await readdir(folder)).map(async (name) => JSON.parse(await readFile(join(folder, name), 'utf8'))));
+    const mails = await Promise.all((await readdir(folder)).filter((name) => name.endsWith('.json')).map(async (name) => JSON.parse(await readFile(join(folder, name), 'utf8'))));
     const ours = mails.filter((m) => m.to.includes(runId));
     // One email per notification of this run sent by the worker (the one finished by hand above wrote no file).
     const people = [buyer, buyerColleague, supplierA, colleagueA, supplierB, supplierFar, dual, newBuyer].map((who) => who.id);
