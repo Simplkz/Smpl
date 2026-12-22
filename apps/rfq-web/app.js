@@ -105,6 +105,7 @@ function errorText(error) {
   const { status, body } = error;
   if (status === 0) return t('errNetwork');
   if (status === 400 && body.field === 'contact') return t('errContact');
+  if (status === 400 && body.field === 'body') return body.reason === 'contacts' ? t('reviewNoContacts') : t('reviewBodyHint');
   if (status === 400) return t('errField');
   if (status === 401) return t('errSession');
   if (status === 403 && body?.reauth) return t('errReauth');
@@ -654,6 +655,8 @@ const routes = [
   [/^\/moderation\/reports$/, () => reportQueuePage(), { anyUser: true }],
   [/^\/moderation\/metrics$/, () => metricsPage(), { anyUser: true }],
   [/^\/reports$/, () => companyReportsPage()],
+  [/^\/reviews$/, () => companyReviewsPage()],
+  [/^\/moderation\/reviews$/, () => reviewQueuePage(), { anyUser: true }],
   [/^\/transfer$/, () => transferPage()],
   [/^\/moderator-factor$/, () => factorPage(), { anyUser: true }],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
@@ -1109,6 +1112,7 @@ async function companyPage() {
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
     h('p', null, h('a', { href: '#/team' }, t('teamTitle'))),
     h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
+    h('p', null, h('a', { href: '#/reviews' }, t('reviewsAboutTitle'))),
     h('p', null, h('a', { href: '#/transfer' }, t('transferTitle'))));
 }
 
@@ -1375,8 +1379,8 @@ async function requestPage(id) {
   if (selection?.offerId) root.append(selectionPanel(id, selection));
   else if (comparison) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
-    const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o.id]));
-    const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo) })) };
+    const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
+    const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
     root.append(comparisonPanel(id, r, withIds, allocated));
     if (split && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding));
   }
@@ -1384,6 +1388,7 @@ async function requestPage(id) {
     if (allocated) root.append(finishPanel(id));
     else if (!selection?.offerId) root.append(closePanel(id));
   }
+  if (selection?.offerId || allocated || (split?.allocations ?? []).length) await reviewsPanel(root, id);
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
 }
@@ -1421,6 +1426,7 @@ function comparisonPanel(id, r, comparison, allocated) {
   for (const o of offers) {
     const badges = [];
     if (o.supplierVerified) badges.push(h('span', { class: 'badge badge-ok' }, t('verified')));
+    if (o.rating?.count) badges.push(h('span', { class: 'badge' }, ratingText(o.rating)));
     if (o.lowestTotal) badges.push(h('span', { class: 'badge badge-brand' }, t('lowestTotal')));
     if (o.fastest) badges.push(h('span', { class: 'badge badge-brand' }, t('fastest')));
     if (o.complete === false) badges.push(h('span', { class: 'badge badge-warn' }, t('incomplete')));
@@ -1760,6 +1766,7 @@ async function feedItemPage(id) {
         h('p', null, h('strong', null, `${t('total')}: ${money(contacts.totalMinor)}`))));
     }
   }
+  if (offer) await reviewsPanel(root, id);
   if (!r) {
     root.append(h('p', { class: 'notice' }, t('requestUnavailable')));
     return;
@@ -2417,7 +2424,7 @@ async function companyReportsPage() {
 // Moderator pages need a session with a confirmed second factor; without it the API answers 403.
 function modTabs(current) {
   return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
-    [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
+    [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['reviews', '#/moderation/reviews', 'modTabReviews'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
       ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
       .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
 }
@@ -2481,10 +2488,98 @@ function matchCard(r, s) {
   return h('li', { class: 'card' },
     h('h3', null, s.legalName),
     h('p', { class: 'meta' }, h('strong', null, t('matchScore', { n: s.score })), h('span', null, t(`vs_${s.verification}`)),
-      h('span', null, s.serviceArea === 'region' ? t('matchRegion') : t('matchCity')), s.delivery ? h('span', null, t('matchDelivery')) : null),
+      h('span', null, s.serviceArea === 'region' ? t('matchRegion') : t('matchCity')), s.delivery ? h('span', null, t('matchDelivery')) : null,
+      s.rating?.count ? h('span', null, ratingText(s.rating)) : null),
     h('details', null, h('summary', null, t('matchWhy')),
       h('dl', { class: 'facts' }, MATCH_PARTS.map((part) => [h('dt', null, t(`matchPart_${part}`)), h('dd', null, `${Math.round(Number(s.parts[part]) * 100)}%`)]))),
     h('div', { class: 'actions' }, invite));
+}
+
+// ---------- Reviews of confirmed participants (P1, migration 070) ----------
+// Only the sides of a selection or a line allocation write: the buyer about the supplier, the supplier about the
+// buyer. One review per request and side, not edited; the average shows from three published reviews.
+function ratingText(rating) {
+  return rating.average === null || rating.average === undefined
+    ? t('ratingCount', { n: rating.count })
+    : t('ratingAverage', { avg: Number(rating.average).toFixed(1).replace('.', state.lang === 'en' ? '.' : ','), n: rating.count });
+}
+async function reviewsPanel(root, id) {
+  const data = await api('GET', `${base()}/reviews/requests/${id}`).catch(() => null);
+  if (!data?.items?.length) return;
+  const section = h('section', { class: 'panel', 'aria-labelledby': 'rev-h' }, h('h2', { id: 'rev-h' }, t('reviewTitle')), h('p', { class: 'hint' }, t('reviewLead')));
+  for (const item of data.items) {
+    const name = item.subjectName;
+    const block = h('div', { class: 'review' }, h('h3', null, name));
+    if (item.review) {
+      block.append(h('p', null, h('strong', null, t('reviewYours', { n: item.review.rating }))),
+        item.review.body ? h('p', null, item.review.body) : null,
+        item.review.hidden ? h('p', { class: 'notice notice-warn' }, t('reviewHidden')) : null);
+    } else if (can(item.side === 'buyer' ? 'buy' : 'sell')) {
+      block.append(reviewForm(id, item));
+    }
+    section.append(block);
+  }
+  root.append(section);
+}
+function reviewForm(id, item) {
+  const form = h('form', { novalidate: true },
+    field(t('reviewRating'), select('rating', [5, 4, 3, 2, 1].map((n) => [String(n), t(`rate_${n}`)]), '', { required: true, placeholder: t('reviewChoose') })),
+    field(t('reviewBody'), h('textarea', { name: 'body', maxlength: 1000, rows: 3 }), { hint: t('reviewBodyHint'), optional: true }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('reviewSubmit'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['rating']);
+    const body = form.body.value.trim();
+    if (body && [...body].length < 3) errors.push({ name: 'body', message: t('reviewBodyHint') });
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      await api('POST', `${base()}/reviews/requests/${id}`, { subjectCompanyId: item.subjectCompanyId, rating: Number(form.rating.value), body: body || null });
+      setFlash(t('reviewSaved'));
+      route();
+    });
+  });
+  return form;
+}
+async function companyReviewsPage() {
+  const data = await api('GET', `${base()}/reviews`);
+  const root = page(t('reviewsAboutTitle'), h('p', null, t('reviewsAboutLead')),
+    h('p', { class: 'panel' }, h('strong', null, data.count ? ratingText(data) : t('ratingNone')),
+      data.count && data.average === null ? [' ', t('ratingFromThree')] : null));
+  if (!data.items.length) return;
+  root.append(h('ol', { class: 'cards' }, data.items.map((v) => h('li', { class: 'card' },
+    h('p', { class: 'meta' }, h('strong', null, t('reviewStars', { n: v.rating })), h('span', null, v.requestNo),
+      h('span', null, t(v.side === 'buyer' ? 'reviewFromBuyer' : 'reviewFromSupplier')), h('span', null, dateText(v.createdAt))),
+    v.body ? h('p', null, v.body) : null))));
+}
+async function reviewQueuePage() {
+  const data = await moderatorOnly(() => api('GET', '/v1/moderation/reviews'), t('modReviewsTitle'));
+  if (!data) return;
+  const root = page(t('modReviewsTitle'), modTabs('reviews'), h('p', null, t('modReviewsLead')));
+  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modReviewsEmpty')));
+  for (const v of data.items) {
+    const card = h('article', { class: 'panel', 'aria-labelledby': `rv-${v.id}` },
+      h('h2', { id: `rv-${v.id}` }, `${v.author} - ${v.subject}`),
+      h('p', { class: 'meta' }, h('strong', null, t('reviewStars', { n: v.rating })), h('span', null, v.requestNo),
+        h('span', null, t(v.side === 'buyer' ? 'reviewFromBuyer' : 'reviewFromSupplier')), h('span', null, dateTimeText(v.createdAt))),
+      v.body ? h('p', null, v.body) : null);
+    if (v.hiddenAt) card.append(h('p', { class: 'notice notice-warn' }, `${t('reviewHiddenAt', { date: dateTimeText(v.hiddenAt) })}: ${v.hiddenReason}`));
+    else {
+      const form = h('form', { novalidate: true },
+        field(t('reviewHideReason'), h('textarea', { name: 'reason', maxlength: 500, rows: 2, required: true }), { hint: t('reviewHideHint') }),
+        h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-danger' }, t('reviewHide'))));
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if ([...form.reason.value.trim()].length < 3) return showErrors(form, [{ name: 'reason', message: t('reviewHideHint') }]);
+        submitting(form, async () => {
+          await api('POST', `/v1/moderation/reviews/${v.id}/hide`, { reason: form.reason.value.trim() });
+          setFlash(t('reviewHiddenDone'));
+          route();
+        });
+      });
+      card.append(h('details', null, h('summary', null, t('reviewHide')), form));
+    }
+    root.append(card);
+  }
 }
 
 // Company checks: a moderator approves a company (its requests then open without moderation) or returns it with a reason.
