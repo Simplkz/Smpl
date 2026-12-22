@@ -7,29 +7,33 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; connect-src 'none'; base-uri 'none'">
   <title data-i18n="meta.title">Offerme - найдите поставщика для вашей компании</title>
   <meta name="description" data-i18n-attr="content:meta.description" content="">
-  <meta name="theme-color" content="#f4f7fb">
-  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#1b2338">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
-  <script src="theme.js"></script>
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="nav.skip">Перейти к содержимому</a>
 
   <div class="demo-banner" role="note" data-demo>
     <strong data-i18n="demo.title">Демонстрационная версия.</strong>
-    <span data-i18n="demo.text">Формы не отправляют и не сохраняют данные. Не вводите настоящие контакты — используйте кнопку «Заполнить примером».</span>
+    <span data-i18n="demo.text">Формы не отправляют и не сохраняют данные. Не вводите настоящие контакты - используйте кнопку «Заполнить примером».</span>
   </div>
 
   <header class="site-header">
     <div class="wrap header-row">
-      <a class="logo" href="#top"><span class="logo-mark"><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M26.93 18.75A9.5 9.5 0 1 1 21.25 13.07" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round"/><circle cx="28.6" cy="11.4" r="3.6" fill="currentColor"/></svg></span><span class="logo-word">Offer<span class="logo-me">me</span></span></a>
-      <div class="header-tools">
-      <button type="button" class="theme-toggle" aria-pressed="false" data-i18n-attr="aria-label:nav.theme;title:nav.theme" aria-label="Тёмная тема" title="Тёмная тема">
-        <svg class="icon i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
-        <svg class="icon i-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-14v2m0 16v2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4M2 12h2m16 0h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg>
-      </button>
+      <a class="logo" href="#top" aria-label="Offerme">
+        <svg class="logo-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+          <rect width="40" height="40" rx="13" fill="#c9f55b"/>
+          <g transform="translate(4 4) scale(.8)" fill="#1b2338" stroke="#1b2338">
+            <path d="M26.93 18.75A9.5 9.5 0 1 1 21.25 13.07" fill="none" stroke-width="4.8" stroke-linecap="round"/>
+            <circle cx="28.6" cy="11.4" r="3.6" stroke="none"/>
+          </g>
+        </svg>
+        <span>Offerme</span>
+      </a>
       <div class="lang-picker">
-        <button type="button" class="lang-toggle" aria-expanded="false" aria-controls="lang-list" aria-label="Язык: Русский">
+        <button type="button" class="lang-toggle" aria-expanded="false" aria-controls="lang-list" aria-label="РУС, Язык: Русский">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg>
           <span class="lang-current">РУС</span>
           <svg class="icon lang-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -39,7 +43,6 @@
           <li><button type="button" class="lang-btn" data-lang="kk" lang="kk"><span class="lang-name">Қазақша</span><span class="lang-code">ҚАЗ</span></button></li>
           <li><button type="button" class="lang-btn" data-lang="en" lang="en"><span class="lang-name">English</span><span class="lang-code">ENG</span></button></li>
         </ul>
-      </div>
       </div>
     </div>
   </header>
@@ -58,96 +61,37 @@
           </div>
         </div>
         <!-- Illustration only: three abstract quotes, no amounts or company names. -->
-        <div class="hero-visual" aria-hidden="true">
-          <span class="orbit orbit-1"></span>
-          <span class="orbit orbit-2"></span>
-          <div class="compare-card">
-            <div class="cc-head"><i></i><i></i><i></i><b data-i18n="hero.card">Сравнение предложений</b></div>
-            <div class="cc-row is-best"><span class="cc-avatar">A</span><span class="cc-bar"><i class="w1"></i></span><span class="cc-tag" data-i18n="hero.best">Минимальная цена</span></div>
-            <div class="cc-row"><span class="cc-avatar">B</span><span class="cc-bar"><i class="w2"></i></span><span class="cc-tag" data-i18n="hero.fast">Быстрее всего</span></div>
-            <div class="cc-row"><span class="cc-avatar">C</span><span class="cc-bar"><i class="w3"></i></span><span class="cc-tag" data-i18n="hero.stock">В наличии</span></div>
-            <div class="cc-foot"><span></span><span></span></div>
+        <div class="compare-card" aria-hidden="true">
+          <div class="cc-head" data-i18n="hero.card">Сравнение предложений</div>
+          <div class="cc-row is-best"><span class="cc-avatar">A</span><span class="cc-bar"><i class="w1"></i></span><span class="cc-tag" data-i18n="hero.best">Минимальная цена</span></div>
+          <div class="cc-row"><span class="cc-avatar">B</span><span class="cc-bar"><i class="w2"></i></span><span class="cc-tag" data-i18n="hero.fast">Быстрее всего</span></div>
+          <div class="cc-row"><span class="cc-avatar">C</span><span class="cc-bar"><i class="w3"></i></span><span class="cc-tag" data-i18n="hero.stock">В наличии</span></div>
+          <div class="cc-notes">
+            <span><svg class="icon" viewBox="0 0 24 24"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="hero.chipFree">Бета: 0 % комиссии</span></span>
+            <span><svg class="icon" viewBox="0 0 24 24"><path d="M6 11h12v10H6V11Zm2 0V8a4 4 0 0 1 8 0v3m-4 4v2"/></svg><span data-i18n="hero.chipConsent">Контакты - по согласию</span></span>
           </div>
-          <span class="float-chip chip-1"><svg class="icon" viewBox="0 0 24 24"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="hero.chipFree">Бета: 0 % комиссии</span></span>
-          <span class="float-chip chip-2"><svg class="icon" viewBox="0 0 24 24"><path d="M6 11h12v10H6V11Zm2 0V8a4 4 0 0 1 8 0v3m-4 4v2"/></svg><span data-i18n="hero.chipConsent">Контакты — по согласию</span></span>
         </div>
       </div>
     </section>
 
-    <section class="promo-section" aria-labelledby="promo-title">
-      <div class="wrap">
-        <div class="promo reveal">
-          <div class="promo-inner">
-            <div class="promo-copy">
-              <p class="eyebrow eyebrow-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2"/></svg><span data-i18n="promo.kicker">Мобильное приложение · бета</span></p>
-              <h2 id="promo-title" data-i18n="promo.title">Offerme всегда под рукой — на iPhone и Android</h2>
-              <p data-i18n="promo.text">Заявки, ответы поставщиков и сравнение предложений — в телефоне.</p>
-              <ul class="promo-points">
-                <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2"/></svg><span data-i18n="promo.p1">iOS и Android</span></li>
-                <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg><span data-i18n="promo.p2">Установка с сайта за минуту</span></li>
-                <li class="is-beta"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="promo.p3">Бета: без комиссий и платных подписок</span></li>
-              </ul>
-              <div class="store-row" id="app-steps">
-                <div class="store" data-os="ios"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M6 11H5v10h14V11h-1"/></svg><span><b data-i18n="promo.iosTitle">iPhone и iPad</b><small data-i18n="promo.iosStep">Safari → «Поделиться» → «На экран „Домой“».</small></span></div>
-                <div class="store" data-os="android"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg><span><b data-i18n="promo.androidTitle">Android</b><small data-i18n="promo.androidStep">Chrome → меню ⋮ → «Установить приложение».</small></span></div>
-              </div>
-              <p class="promo-note" data-i18n="promo.note">Установка откроется вместе с бета-версией приложения. Пока можно оставить заявку или подключиться как поставщик на этой странице.</p>
-              <div class="cta-row">
-                <a class="btn btn-primary" href="#buyer"><span data-i18n="promo.cta">Оставить заявку</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-                <a class="btn btn-secondary" href="#supplier" data-i18n="promo.ctaSupplier">Стать поставщиком</a>
-              </div>
-            </div>
-            <!-- Illustration only: two phones with an abstract app screen, no real data. -->
-            <div class="promo-art" aria-hidden="true">
-              <div class="phone phone-back">
-                <div class="phone-screen">
-                  <span class="punch"></span>
-                  <div class="ps-head"><i><svg viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M26.93 18.75A9.5 9.5 0 1 1 21.25 13.07" fill="none" stroke="currentColor" stroke-width="4.8" stroke-linecap="round"/><circle cx="28.6" cy="11.4" r="3.6" fill="currentColor"/></svg></i>Offerme</div>
-                  <div class="ps-card"><b data-i18n="promo.screenNew">Новое предложение по заявке</b><span class="ps-line"></span><span class="ps-line short"></span></div>
-                  <div class="ps-card"><span class="ps-line"></span><span class="ps-line short"></span></div>
-                  <div class="ps-btn"></div>
-                </div>
-              </div>
-              <div class="phone phone-front">
-                <div class="phone-screen">
-                  <span class="island"></span>
-                  <div class="ps-head"><i>T</i><span data-i18n="promo.screenTitle">Мои заявки</span></div>
-                  <div class="ps-card">
-                    <b data-i18n="hero.card">Сравнение предложений</b>
-                    <div class="ps-offer"><span class="ps-av"></span><span class="ps-bar"></span><span class="ps-tag" data-i18n="hero.best">Минимальная цена</span></div>
-                    <div class="ps-offer"><span class="ps-av"></span><span class="ps-bar b2"></span></div>
-                    <div class="ps-offer"><span class="ps-av"></span><span class="ps-bar b3"></span></div>
-                  </div>
-                  <div class="ps-card"><span class="ps-line"></span><span class="ps-line short"></span></div>
-                  <div class="ps-btn"></div>
-                </div>
-              </div>
-              <span class="app-toast"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 4a2 2 0 0 0 4 0"/></svg><span data-i18n="promo.screenNew">Новое предложение по заявке</span></span>
-              <span class="os-chips"><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2"/></svg>iOS</span><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm3 17h2"/></svg>Android</span></span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
     <section class="how" aria-labelledby="how-title">
       <div class="wrap">
-        <p class="kicker">01 · RFQ</p>
         <h2 id="how-title" data-i18n="how.title">Как это работает</h2>
-        <ol class="steps reveal">
+        <ol class="steps">
           <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4"/></svg></span><h3 data-i18n="how.s1t">Опишите потребность компании</h3><p data-i18n="how.s1">Что нужно, сколько и к какому сроку. Список можно прислать как есть.</p></li>
-          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg></span><h3 data-i18n="how.s2t">Получите предложения от поставщиков</h3><p data-i18n="how.s2">Запрос уходит 3–5 подходящим поставщикам Актобе без названия вашей компании и контактов.</p></li>
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg></span><h3 data-i18n="how.s2t">Получите предложения от поставщиков</h3><p data-i18n="how.s2">Запрос уходит 3-5 подходящим поставщикам Актобе без названия вашей компании и контактов.</p></li>
           <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 20h14M6 8h12M6 8l-3 7a3 3 0 0 0 6 0L6 8Zm12 0-3 7a3 3 0 0 0 6 0l-3-7Z"/></svg></span><h3 data-i18n="how.s3t">Сравните условия и откройте контакты</h3><p data-i18n="how.s3">Цена, наличие, сроки и доставка рядом. Контакты открываются только с согласия обеих сторон. О покупке договариваетесь напрямую.</p></li>
         </ol>
       </div>
     </section>
 
     <section class="paths" aria-label="Сценарии" data-i18n-attr="aria-label:paths.label">
-      <div class="wrap two-col reveal">
+      <div class="wrap two-col">
         <article class="card">
           <span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6L5.5 5Z"/></svg></span>
           <h2 data-i18n="paths.buyerTitle">Мне нужно купить</h2>
           <ul class="ticks">
-            <li data-i18n="paths.b1">На время бета-теста — без комиссий и платных подписок</li>
+            <li data-i18n="paths.b1">На время бета-теста - без комиссий и платных подписок</li>
             <li data-i18n="paths.b2">Электрика, крепёж, расходники, инструмент</li>
             <li data-i18n="paths.b3">О покупке и оплате договариваетесь напрямую с поставщиком</li>
           </ul>
@@ -169,7 +113,7 @@
     <section class="form-section" id="buyer" aria-labelledby="buyer-title">
       <div class="wrap narrow">
         <h2 id="buyer-title" data-i18n="buyer.title">Заявка на закупку</h2>
-        <p class="muted" data-i18n="buyer.hint">Быстрый режим: текст, категория, количество, срок. Занимает 1–2 минуты.</p>
+        <p class="muted" data-i18n="buyer.hint">Быстрый режим: текст, категория, количество, срок. Занимает 1-2 минуты.</p>
         <form id="buyer-form" class="form" novalidate autocomplete="off">
           <div class="field">
             <label for="b-company" data-i18n="f.company">Название компании</label>
@@ -303,7 +247,7 @@
     <section class="help-section" id="help" aria-labelledby="help-title">
       <div class="wrap narrow">
         <h2 id="help-title" data-i18n="help.title">Получить помощь</h2>
-        <p data-live hidden><span data-i18n="help.live">Вопросы по пилоту, исправление или удаление ваших данных и отзыв согласия — у оператора:</span> <strong data-operator-contact></strong></p>
+        <p data-live hidden><span data-i18n="help.live">Вопросы по пилоту, исправление или удаление ваших данных и отзыв согласия - у оператора:</span> <strong data-operator-contact></strong></p>
         <p data-demo data-i18n="help.text">Канал связи с оператором откроется после запуска пилота. Сейчас страница работает в демонстрационном режиме.</p>
       </div>
     </section>

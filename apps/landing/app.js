@@ -54,7 +54,7 @@
     });
     if (langToggle && current) {
       langToggle.querySelector('.lang-current').textContent = current.querySelector('.lang-code').textContent;
-      langToggle.setAttribute('aria-label', t('nav.lang') + ': ' + current.querySelector('.lang-name').textContent);
+      langToggle.setAttribute('aria-label', langToggle.querySelector('.lang-current').textContent + ', ' + t('nav.lang') + ': ' + current.querySelector('.lang-name').textContent);
     }
     var url = new URL(window.location.href);
     if (lang === 'ru') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
