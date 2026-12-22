@@ -333,6 +333,50 @@ try {
       ['request_open_list:succeeded', 'request_candidates:succeeded', 'request_invite:succeeded', 'request_invite:unchanged']);
   });
 
+  await check('TAP-055: saved requests belong to the supplier company; the home page lists what needs a decision', async () => {
+    const fresh = await call(buyer, 'POST', requests, form({ title: 'Кабель для обзора' }));
+    const open = (await call(buyer, 'POST', `${requests}/${fresh.body.id}/publish`)).body;
+    const saved = (id, companyId = companyA) => `/v1/companies/${companyId}/feed/${id}/saved`;
+    assert.deepEqual((await call(supplierA, 'PUT', saved(open.id))).body, { saved: true });
+    assert.equal((await call(supplierA, 'PUT', saved(open.id))).status, 200, 'saving twice is the same');
+    assert.equal((await call(supplierA, 'PUT', saved(privateRequest.id))).status, 404, 'a request it cannot see is not saved');
+    assert.equal((await call(supplierA, 'PUT', saved(open.id, companyB))).status, 404, 'only for the own company');
+    assert.equal((await call(plain, 'PUT', saved(open.id, plainCompany))).status, 409, 'a buyer saves nothing');
+    assert.equal((await feed(supplierA, companyA)).body.items.find((x) => x.id === open.id).saved, true);
+    assert.equal((await feed(both, companyBoth)).body.items.find((x) => x.id === open.id).saved, false, 'another company does not see the mark');
+    const list = (await feed(supplierA, companyA, 'saved')).body.items;
+    assert.deepEqual(list.map((x) => [x.id, x.status, x.answered]), [[open.id, 'open', false]]);
+    const viewer = await user('home-viewer');
+    await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [companyA, viewer.id]);
+    assert.equal((await call(viewer, 'PUT', saved(open.id))).status, 403, 'a viewer changes nothing');
+
+    const home = async (who, id) => (await call(who, 'GET', `/v1/companies/${id}/home`));
+    const b = (await home(supplierB, companyB)).body;
+    assert.deepEqual(b.todo.map((x) => [x.kind, x.requestId]), [['invited', privateRequest.id]]);
+    assert.equal(b.buyer, null);
+    assert.equal(b.setup.profile, true);
+    const a = (await home(supplierA, companyA)).body;
+    assert.equal(a.supplier.saved, 1);
+    assert.ok(!a.todo.some((x) => x.requestId === open.id), 'three days are left: not urgent yet');
+    await owner.query("UPDATE purchase_requests SET offers_due_at = now() + interval '20 hours' WHERE id = $1", [open.id]);
+    assert.deepEqual((await home(supplierA, companyA)).body.todo.map((x) => [x.kind, x.requestId]), [['saved_due', open.id]]);
+    assert.deepEqual((await home(viewer, companyA)).body.todo, [], 'nothing to do for a viewer');
+    const mine = (await home(buyer, buyerCompany)).body;
+    assert.ok(mine.todo.some((x) => x.kind === 'no_offers' && x.requestId === open.id), 'the buyer is told while there is time');
+    assert.equal(mine.supplier, null);
+    for (const view of [a, b, list]) assert.ok(!JSON.stringify(view).includes(buyerCompany) && !JSON.stringify(view).includes('Завод покупатель'), 'the buyer stays unnamed');
+    assert.equal((await home(supplierB, companyA)).status, 404);
+    assert.equal((await home(null, companyA)).status, 401);
+
+    const { rows: [due] } = await owner.query("UPDATE purchase_requests SET offers_due_at = now() - interval '1 minute' WHERE id = $1 RETURNING id", [open.id]);
+    const over = (await feed(supplierA, companyA, 'saved')).body.items;
+    assert.deepEqual(over.map((x) => [x.id, x.status, 'itemCount' in x]), [[due.id, 'expired', false]], 'a finished one stays in the list, without details');
+    assert.ok((await home(buyer, buyerCompany)).body.todo.some((x) => x.kind === 'decide' && x.requestId === open.id));
+    assert.equal((await call(buyer, 'GET', requests)).body.items.find((x) => x.id === open.id).offerCount, 0);
+    assert.equal((await call(supplierA, 'DELETE', saved(open.id))).status, 200);
+    assert.deepEqual((await feed(supplierA, companyA, 'saved')).body.items, []);
+  });
+
   await check('invitations go only to suppliers of open requests, never to the buyer', async () => {
     const path = `/v1/moderation/requests/${privateRequest.id}/invitations`;
     assert.equal((await call(op, 'POST', path, { supplierCompanyId: buyerCompany })).status, 409);

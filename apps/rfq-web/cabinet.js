@@ -1,0 +1,221 @@
+// TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
+// a request. app.js and this file import each other: nothing at the top level may call app.js.
+import {
+  announce, api, base, can, categoryName, cityName, company, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, state, t,
+} from './app.js';
+
+// ---------- Side menu ----------
+/** The sections of the member's company, by what the company does and what the role allows. */
+function groups(c) {
+  return [
+    [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
+    c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
+    c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
+      ['#/offers', 'navOffers', 'send']]],
+    ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star']]],
+    ['groupMarket', [['#/public', 'navPublic', 'globe']]],
+  ].filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
+}
+/** Draws the menu; on a narrow screen it opens under a button that names the current section. */
+export function renderSide(route) {
+  const side = document.getElementById('side');
+  const nav = document.getElementById('nav');
+  const toggle = document.getElementById('nav-toggle');
+  const c = state.me ? company() : null;
+  document.body.classList.toggle('with-side', Boolean(c));
+  side.hidden = !c;
+  nav.replaceChildren();
+  setSideOpen(false);
+  if (!c) return;
+  nav.setAttribute('aria-label', t('mainNav'));
+  const all = groups(c);
+  // The longest address that fits is the current one: "Invitations" lies inside "Requests for me".
+  const current = all.flatMap(([, links]) => links.map(([href]) => href.slice(1)))
+    .filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
+  let name = t('navMenu');
+  nav.append(h('div', { class: 'side-company' }, h('b', null, c.commercialName || c.legalName), h('span', null, t(`role_${c.role}`)), companySwitch()));
+  for (const [title, links] of all) {
+    const id = title ? `side-${title}` : null;
+    nav.append(...[title ? h('p', { class: 'side-title', id }, t(title)) : null, h('ul', { 'aria-labelledby': id }, links.map(([href, key, picture]) => {
+      const here = href.slice(1) === current;
+      if (here) name = t(key);
+      return h('li', null, h('a', { href, id: key === 'navNotices' ? 'nav-notices' : null, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
+    }))].filter(Boolean));
+  }
+  toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), h('span', { id: 'nav-toggle-count' }), icon('chevron', 'acc-chevron'));
+}
+export function setSideOpen(open, focusToggle) {
+  const toggle = document.getElementById('nav-toggle');
+  document.getElementById('nav').classList.toggle('is-open', open);
+  toggle.setAttribute('aria-expanded', String(open));
+  if (!open && focusToggle) toggle.focus();
+}
+export function setupSide() {
+  const toggle = document.getElementById('nav-toggle');
+  const nav = document.getElementById('nav');
+  const isOpen = () => toggle.getAttribute('aria-expanded') === 'true';
+  toggle.addEventListener('click', () => setSideOpen(!isOpen()));
+  nav.addEventListener('click', (event) => { if (event.target.closest('a')) setSideOpen(false); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && isOpen()) setSideOpen(false, true); });
+}
+/** The unread number beside "Notifications" and, on a phone, on the closed menu. */
+export function showUnread(unread) {
+  const mark = () => (unread > 0 ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(unread)), h('span', { class: 'sr-only' }, t('unreadCount', { n: unread }))] : []);
+  const link = document.getElementById('nav-notices');
+  if (!link) return;
+  link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
+  link.append(...mark());
+  document.getElementById('nav-toggle-count')?.replaceChildren(...mark());
+}
+
+// ---------- Small parts ----------
+/** Steps with the current one marked: for sign-up and for the way of a request. */
+export function steps(label, names, current) {
+  return h('ol', { class: 'steps', 'aria-label': label }, names.map((name, i) => h('li', { class: i < current ? 'is-done' : null, 'aria-current': i === current ? 'step' : null },
+    h('span', { class: 'step-dot', 'aria-hidden': 'true' }, i < current ? icon('check') : String(i + 1)),
+    h('span', null, name, i < current ? h('span', { class: 'sr-only' }, ` (${t('stepDone')})`) : null))));
+}
+/** Where the request is now and what happens next. A cancelled one has no way to show. */
+export function requestTrack(r, offers, toOffers) {
+  const at = { draft: 0, pending_moderation: 1, open: 2, expired: 3, closed: 5 }[r.status];
+  if (at === undefined) return null;
+  const now = r.status === 'open' ? (offers ? 'now_open_offers' : 'now_open') : `now_${r.status}`;
+  return h('section', { class: 'panel track', 'aria-labelledby': 'track-h' }, h('h2', { id: 'track-h', class: 'sr-only' }, t('trackTitle')),
+    steps(t('trackTitle'), ['trackDraft', 'trackCheck', 'trackOffers', 'trackChoice', 'trackDone'].map((key) => t(key)), at),
+    h('p', null, t(now, { n: offers })),
+    offers && toOffers && r.status !== 'closed' ? h('div', { class: 'actions' }, toOffers) : null);
+}
+/** Days left until the deadline in words that need no plural forms; the last two days stand out. */
+export function dueBadge(value) {
+  if (!value) return null;
+  const left = new Date(value) - Date.now();
+  if (left <= 0) return h('span', { class: 'badge' }, t('dueOver'));
+  const days = Math.floor(left / 86400_000);
+  return h('span', { class: `badge ${days < 2 ? 'badge-warn' : ''}`.trim() }, days ? t('dueDays', { n: days }) : t('dueToday'));
+}
+/** A password field with a button that shows what was typed. */
+export function withReveal(holder) {
+  const input = holder.querySelector('input');
+  const button = h('button', { type: 'button', class: 'reveal', 'aria-pressed': 'false', 'aria-label': t('showPassword') }, icon('eye'));
+  button.addEventListener('click', () => {
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(show));
+  });
+  const box = h('div', { class: 'reveal-box' });
+  input.replaceWith(box);
+  box.append(input, button);
+  return holder;
+}
+/** Saves a request for the whole company, or takes it off the list. */
+export function saveButton(r, onChange) {
+  if (!can('sell')) return null;
+  let saved = Boolean(r.saved);
+  const text = h('span', null, t('saveRequest'));
+  const button = h('button', { type: 'button', class: 'btn btn-quiet save-btn', 'aria-pressed': String(saved) }, icon('bookmark'), text,
+    h('span', { class: 'sr-only' }, `: ${r.publicNo}`));
+  const draw = () => { text.textContent = t(saved ? 'savedRequest' : 'saveRequest'); button.setAttribute('aria-pressed', String(saved)); };
+  draw();
+  button.addEventListener('click', async () => {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await api(saved ? 'DELETE' : 'PUT', `${base()}/feed/${r.id}/saved`);
+      saved = !saved;
+      draw();
+      announce(t(saved ? 'savedNow' : 'savedOff'));
+      onChange?.(saved);
+    } catch (error) {
+      announce(errorText(error));
+    } finally {
+      button.removeAttribute('aria-busy');
+    }
+  });
+  return button;
+}
+/** One request in a supplier's list. */
+export function feedCard(r, onSave) {
+  const open = !r.status || r.status === 'open';
+  return h('li', { class: 'card' },
+    h('h2', null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
+    h('p', { class: 'badges' },
+      open ? dueBadge(r.offersDueAt) : h('span', { class: 'badge' }, t(`st_${r.status}`)),
+      r.invited ? h('span', { class: 'badge badge-brand' }, t('invited')) : null,
+      r.answered ? h('span', { class: 'badge badge-ok' }, t('answered')) : null),
+    h('p', { class: 'meta' },
+      h('span', null, `${t('requestNo')} ${r.publicNo}`),
+      h('span', null, categoryName(r.categoryCode)),
+      h('span', null, cityName(r.cityCode)),
+      r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
+      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`)),
+    can('sell') ? h('div', { class: 'actions card-actions' }, saveButton(r, onSave)) : null);
+}
+
+// ---------- Saved requests ----------
+export async function savedPage() {
+  if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
+  await loadReference();
+  const { items } = await api('GET', `${base()}/feed?scope=saved`);
+  page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
+    items.length ? h('ul', { class: 'cards' }, items.map((r) => feedCard(r)))
+      : h('div', { class: 'panel' }, h('p', null, t('savedEmpty')), h('p', null, h('a', { href: '#/feed' }, t('homeFeed')))));
+}
+
+// ---------- Home ----------
+const TODO = {
+  returned: ['requests', 'td_returned', 'td_returnedGo'], question: ['requests', 'td_question', 'td_questionGo'], decide: ['requests', 'td_decide', 'td_decideGo'],
+  compare: ['requests', 'td_compare', 'td_compareGo'], no_offers: ['requests', 'td_no_offers', 'td_no_offersGo'],
+  invited: ['feed', 'td_invited', 'td_invitedGo'], saved_due: ['feed', 'td_saved_due', 'td_invitedGo'], offer_ends: ['feed', 'td_offer_ends', 'td_offer_endsGo'],
+};
+const URGENT = ['returned', 'decide', 'offer_ends', 'no_offers'];
+
+export async function homePage() {
+  const c = company();
+  const data = await api('GET', `${base()}/home`);
+  const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
+  const { buyer, supplier, setup } = data;
+
+  // First steps: only what is really needed to work. The list goes away when they are done.
+  const manages = ['owner', 'admin'].includes(c.role);
+  const first = [
+    [setup.contact, 'fs_contact', '#/company', manages],
+    supplier && [setup.profile, 'fs_profile', '#/company', can('sell')],
+    buyer && [setup.request, 'fs_request', '#/requests/new', can('buy')],
+    supplier && !buyer && [setup.offer, 'fs_offer', '#/feed', can('sell')],
+  ].filter(Boolean);
+  const done = first.filter(([ok]) => ok).length;
+  const start = done < first.length ? h('section', { class: 'panel', 'aria-labelledby': 'start-h' },
+    h('h2', { id: 'start-h' }, t('startTitle')), h('p', { class: 'muted' }, t('startCount', { n: done, all: first.length })),
+    h('ul', { class: 'first-steps' }, first.map(([ok, key, href, allowed]) => h('li', { class: ok ? 'is-done' : null },
+      h('span', { class: 'step-dot', 'aria-hidden': 'true' }, ok ? icon('check') : null),
+      h('span', null, !ok && allowed ? h('a', { href }, t(key)) : t(key), h('span', { class: 'sr-only' }, ` (${t(ok ? 'stepDone' : 'stepTodo')})`),
+        h('span', { class: 'hint' }, t(`${key}_why`)))))),
+    setup.verification === 'draft' && c.role === 'owner' ? h('p', { class: 'hint' }, t('startVerify'), ' ', h('a', { href: '#/company' }, t('verifyTitle'))) : null) : null;
+
+  const jobs = [...data.todo].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
+  const row = (n) => {
+    const [where, text, verb] = TODO[n.kind];
+    const href = n.kind === 'returned' ? `#/requests/${n.requestId}/edit` : `#/${where}/${n.requestId}`;
+    return h('li', { class: 'card todo' },
+      h('div', null, URGENT.includes(n.kind) ? h('span', { class: 'badge badge-warn' }, t('urgent')) : null, h('h3', null, t(text, { n: n.n ?? 0 })), h('p', null, n.title),
+        h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${n.publicNo}`), n.at ? h('span', null, `${t(n.kind === 'offer_ends' ? 'validUntil' : 'offersDueAt')}: ${dateTimeText(n.at)}`) : null)),
+      h('a', { class: 'btn btn-secondary', href }, t(verb), h('span', { class: 'sr-only' }, `: ${n.publicNo}`)));
+  };
+  const list = [
+    inbox ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
+    ...jobs.map(row)].filter(Boolean);
+  const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
+    list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')));
+
+  const tile = (n, key, href) => h('li', null, h('a', { class: 'tile', href }, h('b', null, String(n)), h('span', null, t(key))));
+  const tiles = (id, title, items) => h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'tiles' }, items));
+  page(t('navHome'),
+    h('div', { class: 'actions' },
+      buyer && can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null,
+      supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
+    start, todo,
+    buyer ? tiles('buy-h', 'groupBuy', [tile(buyer.open, 'tl_open', '#/requests?status=open'), tile(buyer.offers, 'tl_offers', '#/requests?sort=due'),
+      buyer.moderation ? tile(buyer.moderation, 'tl_moderation', '#/requests?status=pending_moderation') : null,
+      tile(buyer.draft, 'tl_draft', '#/requests?status=draft')].filter(Boolean)) : null,
+    supplier ? tiles('sell-h', 'groupSell', [tile(supplier.matching, 'tl_matching', '#/feed'), tile(supplier.offers, 'tl_sent', '#/offers'), tile(supplier.saved, 'tl_saved', '#/saved')]) : null);
+}
