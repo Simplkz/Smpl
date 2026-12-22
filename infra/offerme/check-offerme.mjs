@@ -43,9 +43,16 @@ async function check(name, body) {
 }
 const expect = (condition, message) => { if (!condition) throw new Error(message); };
 
-await check('the root leads to the interface /app/', async () => {
+await check('the front page: the landing without forms, strict CSP, links to /app/', async () => {
   const response = await get(origin + '/');
-  expect(response.status === 302 && response.headers.location === '/app/', `got ${response.status} ${response.headers.location ?? ''}`);
+  expect(response.status === 200, `status ${response.status}`);
+  expect(response.body.includes('href="/app/#/signup"') && !/<form/i.test(response.body), 'links to sign-up, no forms');
+  const csp = response.headers['content-security-policy'] ?? '';
+  expect(/default-src 'none'/.test(csp) && /frame-ancestors 'none'/.test(csp) && !/unsafe/.test(csp), 'content-security-policy');
+  for (const path of ['/styles.css', '/app.js', '/i18n.js', '/logo.svg', '/fonts/inter-cyrillic.woff2']) {
+    expect((await get(origin + path)).status === 200, path);
+  }
+  for (const path of ['/README.md', '/test/check.mjs']) expect((await get(origin + path)).status === 404, `${path} must stay closed`);
 });
 
 await check('the interface: strict CSP, no framing, security headers, no server banner', async () => {

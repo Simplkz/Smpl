@@ -327,6 +327,21 @@ try {
     assert.deepEqual(row, { oneRow: true, fits: true });
   });
 
+  await check('TAP-053: a link of the landing opens sign-up in the language chosen there; the address stays clean, a later choice wins', async () => {
+    await signIn(null);
+    await open('#/public', 'ru');
+    await send('Page.navigate', { url: 'about:blank' });
+    await waitFor("location.href === 'about:blank'", 'blank page');
+    await send('Page.navigate', { url: `${origin}/app/?lang=kk#/signup` });
+    await waitFor("document.documentElement.lang === 'kk' && document.querySelector('#main form [name=email]')", 'sign-up in Kazakh');
+    assert.deepEqual(await evaluate("[location.pathname + location.search + location.hash, localStorage.getItem('offerme-lang')]"), ['/app/#/signup', 'kk']);
+    await send('Page.navigate', { url: 'about:blank' });
+    await waitFor("location.href === 'about:blank'", 'blank page');
+    await send('Page.navigate', { url: `${origin}/app/?lang=xx#/public` });
+    await waitFor("document.querySelector('#main h1') && location.search === ''", 'an unknown language');
+    assert.equal(await evaluate('document.documentElement.lang'), 'kk', 'an unknown language changes nothing');
+  });
+
   await check('a form is sent once: a double click on "save draft" makes one request', async () => {
     await signIn(buyer);
     await open('#/requests/new');

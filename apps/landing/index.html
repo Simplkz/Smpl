@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; connect-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title data-i18n="meta.title">Offerme - найдите поставщика для вашей компании</title>
   <meta name="description" data-i18n-attr="content:meta.description" content="">
   <meta name="theme-color" content="#1b2338">
@@ -14,11 +14,6 @@
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="nav.skip">Перейти к содержимому</a>
-
-  <div class="demo-banner" role="note" data-demo>
-    <strong data-i18n="demo.title">Демонстрационная версия.</strong>
-    <span data-i18n="demo.text">Формы не отправляют и не сохраняют данные. Не вводите настоящие контакты - используйте кнопку «Заполнить примером».</span>
-  </div>
 
   <header class="site-header">
     <div class="wrap header-row">
@@ -32,6 +27,8 @@
         </svg>
         <span>Offerme</span>
       </a>
+      <div class="header-tools">
+      <a class="header-link" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
       <div class="lang-picker">
         <button type="button" class="lang-toggle" aria-expanded="false" aria-controls="lang-list" aria-label="РУС, Язык: Русский">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg>
@@ -44,6 +41,7 @@
           <li><button type="button" class="lang-btn" data-lang="en" lang="en"><span class="lang-name">English</span><span class="lang-code">ENG</span></button></li>
         </ul>
       </div>
+      </div>
     </div>
   </header>
 
@@ -51,13 +49,14 @@
     <section class="hero" id="top">
       <div class="wrap hero-grid">
         <div class="hero-copy">
+          <p class="hold" role="status" data-hold hidden data-i18n="hold.text">Площадка ещё не открыта для регистрации и заявок: владелец не завершил подготовку к запуску.</p>
           <p class="eyebrow" data-i18n="hero.eyebrow">Пилот в Актобе · бета-тест</p>
           <h1 data-i18n="hero.title">Найдите поставщика для вашей компании</h1>
           <p class="lead" data-i18n="hero.lead">Разместите запрос цен, получите предварительные предложения и сравните условия. Выберите, с кем связаться для дальнейших переговоров.</p>
           <div class="cta-row">
-            <a class="btn btn-primary" href="#buyer"><span data-i18n="hero.ctaBuyer">Разместить запрос цен</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-            <a class="btn btn-secondary" href="#supplier"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span data-i18n="hero.ctaSupplier">Предложить условия</span></a>
-            <a class="btn btn-ghost" href="#help" data-i18n="hero.ctaHelp">Получить помощь</a>
+            <a class="btn btn-primary" href="/app/#/signup" data-app="signup"><span data-i18n="hero.ctaBuyer">Разместить запрос цен</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a class="btn btn-secondary" href="/app/#/signup" data-app="signup"><span data-i18n="hero.ctaSupplier">Предложить условия</span></a>
+            <a class="btn btn-ghost" href="/app/#/public" data-app="public" data-i18n="hero.ctaFeed">Посмотреть открытые заявки</a>
           </div>
         </div>
         <!-- Illustration only: three abstract quotes, no amounts or company names. -->
@@ -95,7 +94,7 @@
             <li data-i18n="paths.b2">Электрика, крепёж, расходники, инструмент</li>
             <li data-i18n="paths.b3">О покупке и оплате договариваетесь напрямую с поставщиком</li>
           </ul>
-          <a class="btn btn-primary" href="#buyer" data-i18n="hero.ctaBuyer">Разместить запрос цен</a>
+          <a class="btn btn-primary" href="/app/#/signup" data-app="signup" data-i18n="hero.ctaBuyer">Разместить запрос цен</a>
         </article>
         <article class="card">
           <span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12Zm5-4.5h.01"/></svg></span>
@@ -105,150 +104,35 @@
             <li data-i18n="paths.s2">Ваши цены не видят другие поставщики</li>
             <li data-i18n="paths.s3">Отвечаете только на то, что подходит</li>
           </ul>
-          <a class="btn btn-secondary" href="#supplier" data-i18n="hero.ctaSupplier">Предложить условия</a>
+          <a class="btn btn-secondary" href="/app/#/signup" data-app="signup" data-i18n="hero.ctaSupplier">Предложить условия</a>
         </article>
       </div>
     </section>
 
-    <section class="form-section" id="buyer" aria-labelledby="buyer-title">
-      <div class="wrap narrow">
-        <h2 id="buyer-title" data-i18n="buyer.title">Заявка на закупку</h2>
-        <p class="muted" data-i18n="buyer.hint">Быстрый режим: текст, категория, количество, срок. Занимает 1-2 минуты.</p>
-        <form id="buyer-form" class="form" novalidate autocomplete="off">
-          <div class="field">
-            <label for="b-company" data-i18n="f.company">Название компании</label>
-            <input id="b-company" name="company" type="text" required minlength="2" maxlength="250">
-          </div>
-          <div class="field">
-            <label for="b-category" data-i18n="f.category">Категория</label>
-            <select id="b-category" name="category" required>
-              <option value="" data-i18n="f.choose">Выберите…</option>
-              <option value="electrical" data-i18n="cat.electrical">Электротехника</option>
-              <option value="fasteners" data-i18n="cat.fasteners">Крепёж и расходные материалы</option>
-              <option value="tools" data-i18n="cat.tools">Электро- и ручной инструмент</option>
-              <option value="other" data-i18n="cat.other">Другое</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="b-need" data-i18n="f.need">Что нужно купить</label>
-            <textarea id="b-need" name="need" rows="4" required maxlength="2000" aria-describedby="b-need-help"></textarea>
-            <p class="help" id="b-need-help" data-i18n="f.needHelp">Наименования, бренд или аналог, характеристики. Без телефонов и реквизитов в тексте.</p>
-          </div>
-          <div class="row">
-            <div class="field">
-              <label for="b-qty" data-i18n="f.qty">Количество</label>
-              <input id="b-qty" name="qty" type="number" inputmode="decimal" min="0.001" step="any" required>
-            </div>
-            <div class="field">
-              <label for="b-unit" data-i18n="f.unit">Единица</label>
-              <select id="b-unit" name="unit" required>
-                <option value="pcs" data-i18n="unit.pcs">шт.</option>
-                <option value="m" data-i18n="unit.m">м</option>
-                <option value="kg" data-i18n="unit.kg">кг</option>
-                <option value="pack" data-i18n="unit.pack">упак.</option>
-                <option value="set" data-i18n="unit.set">компл.</option>
-              </select>
+    <section class="start" id="start" aria-labelledby="start-title">
+      <div class="wrap">
+        <div class="start-panel">
+          <div class="start-copy">
+            <h2 id="start-title" data-i18n="start.title">Начните с регистрации</h2>
+            <p data-i18n="start.lead">Одна компания может и покупать, и продавать.</p>
+            <div class="cta-row">
+              <a class="btn btn-signal" href="/app/#/signup" data-app="signup" data-i18n="start.signup">Зарегистрироваться</a>
+              <a class="btn btn-dark" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
             </div>
           </div>
-          <div class="row">
-            <div class="field">
-              <label for="b-date" data-i18n="f.needBy">Нужно к дате</label>
-              <input id="b-date" name="needBy" type="date" required>
-            </div>
-            <div class="field">
-              <label for="b-city" data-i18n="f.city">Город</label>
-              <input id="b-city" name="city" type="text" value="Актобе" data-i18n-attr="value:f.cityValue" readonly>
-            </div>
-          </div>
-          <div class="field">
-            <label for="b-contact" data-i18n="f.contact">Контактное лицо</label>
-            <input id="b-contact" name="contact" type="text" required minlength="2" maxlength="120">
-          </div>
-          <div class="field">
-            <label for="b-phone" data-i18n="f.phone">Телефон или email</label>
-            <input id="b-phone" name="phone" type="text" required minlength="5" maxlength="120">
-          </div>
-          <div class="field check">
-            <input id="b-consent" name="consent" type="checkbox" required>
-            <label for="b-consent" data-i18n="f.consentBuyer">Согласен(на) с правилами пилота и на передачу заявки поставщикам без названия компании и контактов</label>
-          </div>
-          <details class="consent-text" data-live data-consent="buyer" hidden>
-            <summary data-i18n="f.consentRead">Текст согласия</summary>
-            <div class="consent-body" data-consent-body></div>
-          </details>
-          <div class="hp" aria-hidden="true">
-            <label for="b-website" data-i18n="f.honeypot">Не заполняйте это поле</label>
-            <input id="b-website" name="website" type="text" tabindex="-1" autocomplete="off">
-          </div>
-          <div class="actions">
-            <button type="submit" class="btn btn-primary" data-i18n="f.submitBuyer">Отправить заявку</button>
-            <button type="button" class="btn btn-ghost" data-fill="buyer" data-demo data-i18n="f.fill">Заполнить примером</button>
-          </div>
-          <p class="note" data-no-consent hidden data-i18n="msg.noConsent">Форма на этом языке пока недоступна. Переключите язык или напишите оператору.</p>
-          <div class="result" role="status" aria-live="polite" hidden></div>
-        </form>
-      </div>
-    </section>
-
-    <section class="form-section alt" id="supplier" aria-labelledby="supplier-title">
-      <div class="wrap narrow">
-        <h2 id="supplier-title" data-i18n="supplier.title">Получать запросы как поставщик</h2>
-        <p class="muted" data-i18n="supplier.hint">Каталог не нужен. Оператор присылает только запросы по вашим категориям.</p>
-        <form id="supplier-form" class="form" novalidate autocomplete="off">
-          <div class="field">
-            <label for="s-company" data-i18n="f.company">Название компании</label>
-            <input id="s-company" name="company" type="text" required minlength="2" maxlength="250">
-          </div>
-          <fieldset class="field">
-            <legend data-i18n="f.categories">Категории</legend>
-            <label class="inline"><input type="checkbox" name="categories" value="electrical"> <span data-i18n="cat.electrical">Электротехника</span></label>
-            <label class="inline"><input type="checkbox" name="categories" value="fasteners"> <span data-i18n="cat.fasteners">Крепёж и расходные материалы</span></label>
-            <label class="inline"><input type="checkbox" name="categories" value="tools"> <span data-i18n="cat.tools">Электро- и ручной инструмент</span></label>
-          </fieldset>
-          <div class="field">
-            <label for="s-stock" data-i18n="f.stock">Склад или срок поставки в Актобе</label>
-            <select id="s-stock" name="stock" required>
-              <option value="" data-i18n="f.choose">Выберите…</option>
-              <option value="local" data-i18n="stock.local">Склад в Актобе</option>
-              <option value="order" data-i18n="stock.order">Под заказ, до 7 дней</option>
-              <option value="long" data-i18n="stock.long">Под заказ, дольше 7 дней</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="s-contact" data-i18n="f.contactSupplier">Кто отвечает на запросы</label>
-            <input id="s-contact" name="contact" type="text" required minlength="2" maxlength="120">
-          </div>
-          <div class="field">
-            <label for="s-phone" data-i18n="f.phone">Телефон или email</label>
-            <input id="s-phone" name="phone" type="text" required minlength="5" maxlength="120">
-          </div>
-          <div class="field check">
-            <input id="s-consent" name="consent" type="checkbox" required>
-            <label for="s-consent" data-i18n="f.consentSupplier">Согласен(на) с правилами пилота и на получение запросов по выбранным категориям</label>
-          </div>
-          <details class="consent-text" data-live data-consent="supplier" hidden>
-            <summary data-i18n="f.consentRead">Текст согласия</summary>
-            <div class="consent-body" data-consent-body></div>
-          </details>
-          <div class="hp" aria-hidden="true">
-            <label for="s-website" data-i18n="f.honeypot">Не заполняйте это поле</label>
-            <input id="s-website" name="website" type="text" tabindex="-1" autocomplete="off">
-          </div>
-          <div class="actions">
-            <button type="submit" class="btn btn-primary" data-i18n="f.submitSupplier">Подключиться</button>
-            <button type="button" class="btn btn-ghost" data-fill="supplier" data-demo data-i18n="f.fill">Заполнить примером</button>
-          </div>
-          <p class="note" data-no-consent hidden data-i18n="msg.noConsent">Форма на этом языке пока недоступна. Переключите язык или напишите оператору.</p>
-          <div class="result" role="status" aria-live="polite" hidden></div>
-        </form>
+          <ol class="start-steps">
+            <li><h3 data-i18n="start.s1t">Создайте аккаунт</h3><p data-i18n="start.s1">Нужны ФИО, email и пароль. Правила и согласие показаны целиком до регистрации.</p></li>
+            <li><h3 data-i18n="start.s2t">Добавьте компанию</h3><p data-i18n="start.s2">ИП или юридическое лицо. Регистрирует представитель с полномочиями.</p></li>
+            <li><h3 data-i18n="start.s3t">Подтвердите номер</h3><p data-i18n="start.s3">Казахстанский номер и второй фактор входа нужны, чтобы опубликовать заявку или отправить предложение.</p></li>
+          </ol>
+        </div>
       </div>
     </section>
 
     <section class="help-section" id="help" aria-labelledby="help-title">
-      <div class="wrap narrow">
-        <h2 id="help-title" data-i18n="help.title">Получить помощь</h2>
-        <p data-live hidden><span data-i18n="help.live">Вопросы по пилоту, исправление или удаление ваших данных и отзыв согласия - у оператора:</span> <strong data-operator-contact></strong></p>
-        <p data-demo data-i18n="help.text">Канал связи с оператором откроется после запуска пилота. Сейчас страница работает в демонстрационном режиме.</p>
+      <div class="wrap">
+        <h2 id="help-title" data-i18n="help.title">Вопросы и жалобы</h2>
+        <p><span data-i18n="help.text">Обращение о ваших персональных данных можно отправить и без аккаунта.</span> <a href="/app/#/privacy-request" data-app="privacy-request" data-i18n="help.link">Отправить обращение</a></p>
       </div>
     </section>
   </main>
@@ -256,8 +140,12 @@
   <footer class="site-footer">
     <div class="wrap">
       <p data-i18n="footer.free">Offerme - бесплатный сервис для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи и не оформляет договоры между участниками. На время бета-тестирования нет комиссий и платных подписок. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию. Выбор предложения открывает возможность переговоров и не обязывает заключать сделку.</p>
-      <p class="muted" data-live hidden><span data-i18n="footer.live">Пилот проводится по правилам:</span> <a data-rules-link href="#" data-i18n="f.rules">Правила пилота</a></p>
-      <p class="muted" data-demo data-i18n="footer.draft">Рабочее название. Правовые документы пилота готовятся.</p>
+      <p data-operator hidden></p>
+      <nav class="footer-docs" data-docs hidden aria-label="Документы" data-i18n-attr="aria-label:docs.label">
+        <a href="/app/#/docs/rules" data-app="docs/rules" data-i18n="docs.rules">Правила площадки</a>
+        <a href="/app/#/docs/privacy" data-app="docs/privacy" data-i18n="docs.privacy">Политика обработки и защиты персональных данных</a>
+        <a href="/app/#/docs/restricted" data-app="docs/restricted" data-i18n="docs.restricted">Запрещённые категории</a>
+      </nav>
     </div>
   </footer>
 
