@@ -15,7 +15,7 @@ const read = (name) => readFileSync(join(root, name), 'utf8');
 const html = read('index.html');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
-const themeJs = read('theme.js');
+const css = read('styles.css');
 
 const failures = [];
 const check = (ok, message) => { if (!ok) failures.push(message); };
@@ -51,15 +51,15 @@ check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn
 check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
-// The app banner: install steps for iOS and Android, the beta terms, and buttons to the two forms; the page policy allows no inline styles.
-check(/class="promo-section" aria-labelledby="promo-title"/.test(html) && /class="btn btn-primary" href="#buyer"><span data-i18n="promo\.cta"/.test(html) && /href="#supplier" data-i18n="promo\.ctaSupplier"/.test(html),
-  'the app banner is missing or its buttons do not lead to the forms');
-check(/data-os="ios"[\s\S]*data-os="android"/.test(html) && /data-i18n="promo\.p3"/.test(html) && /data-i18n="promo\.note"/.test(html),
-  'the app banner must show install steps for iOS and Android, the beta terms and the note that installation opens with the beta');
+// The start is the web site (TAP-026): no promise of a mobile app. Beta terms stay in all languages.
+check(!/promo|App Store|Google Play|iPhone/.test(html + i18nJs), 'the landing must not promise a mobile app');
 for (const lang of ['ru', 'kk', 'en']) {
   const words = { ru: /бета/i, kk: /бета/i, en: /beta/i }[lang];
-  for (const key of ['promo.p3', 'paths.b1', 'footer.free', 'hero.eyebrow']) check(words.test(sandbox.window.TAP_I18N[lang][key]), ` : must say the terms hold during the beta`);
+  for (const key of ['paths.b1', 'footer.free', 'hero.eyebrow']) {
+    check(words.test(sandbox.window.TAP_I18N[lang][key]), `${lang} ${key}: must say the terms hold during the beta`);
+  }
 }
+check(!/[–—]/.test(html + i18nJs), 'texts use a plain hyphen, not a dash (TAP-026)');
 check(!/\sstyle="/.test(html), 'inline style attributes are blocked by the page CSP (style-src \'self\')');
 for (const lang of ['ru', 'kk', 'en']) {
   for (const kind of ['buyer', 'supplier']) {
@@ -75,11 +75,8 @@ for (const lang of ['ru', 'kk', 'en']) {
 // 2. No way to send or store data
 const forbidden = [/\bfetch\s*\(/, /XMLHttpRequest/, /sendBeacon/, /localStorage/, /sessionStorage/,
   /document\.cookie/, /WebSocket/, /EventSource/, /indexedDB/, /\.submit\s*\(/];
-// The one exception: theme.js keeps the theme choice, only under the key 'tap-theme'.
-const themeOnly = themeJs.replace(/localStorage\.(getItem\('tap-theme'\)|setItem\('tap-theme', next\))/g, 'THEME_CHOICE');
-check(/<script src="theme\.js"><\/script>\s*<\/head>/.test(html), 'index.html: theme.js must load in <head>, before the page paints');
-check(/class="theme-toggle" aria-pressed="false"/.test(html), 'index.html: theme button missing');
-for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs], ['theme.js', themeOnly]]) {
+check(!/theme\.js|data-theme|tap-theme/.test(html + css + appJs), 'one light theme, nothing is kept in the browser (TAP-040)');
+for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
   for (const pattern of forbidden) check(!pattern.test(source), `${name}: forbidden ${pattern}`);
 }
 check(!/<form[^>]*\baction=/i.test(html), 'index.html: forms must not have action');
@@ -93,6 +90,18 @@ check(/demo-banner/.test(html), 'index.html: demo banner is required');
 // 3. Excluded scope must not appear (section 26)
 const excluded = /(оплат(ить|а онлайн)|подписк[аи] на тариф|корзин|тариф[ыа]?\b|subscription|checkout|cart\b)/i;
 check(!excluded.test(html.replace(/без подписки и комиссии/g, '')), 'index.html: excluded scope wording found');
+
+// 3a. Design v7 "Soft" (TAP-052): the palette of /app, flat colour, no motion, fonts from this folder with their licence.
+const tokens = (source) => Object.fromEntries([...source.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
+const own = tokens(css);
+const app = tokens(readFileSync(join(root, '..', 'rfq-web', 'app.css'), 'utf8'));
+check(Object.keys(own).length > 25, 'styles.css: palette not found');
+for (const [name, value] of Object.entries(own)) check(app[name] === value, `styles.css: ${name} is ${value}, /app has ${app[name]}`);
+const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
+const fontFiles = [...rules.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
+check(fontFiles.length === 3 && fontFiles.every((f) => /^fonts\/inter-[a-z-]+\.woff2$/.test(f) && existsSync(join(root, f))), 'styles.css: Inter must come from fonts/');
+check(existsSync(join(root, 'fonts', 'inter-OFL.txt')), 'fonts: the Inter licence is missing');
 
 // 4. Live intake (B1): only intake.js may send, and only to the same-origin pilot API.
 const intakeJs = read('live/intake.js');
@@ -122,6 +131,7 @@ try {
     check(/src="i18n\.js"><\/script>\s*<script src="intake\.js"><\/script>\s*<script src="app\.js">/.test(liveHtml),
       'live index.html: intake.js must load between i18n.js and app.js');
     check(existsSync(join(out, 'pilot-rules-ru.txt')), 'live build: pilot rules not copied');
+    for (const f of [...fontFiles, 'fonts/inter-OFL.txt', 'logo.svg', 'styles.css']) check(existsSync(join(out, f)), `live build: ${f} not copied`);
     const consentText = readFileSync(join(fixtures, 'consent-buyer-ru.txt'), 'utf8').replace(/\r\n/g, '\n').trim();
     const digest = createHash('sha256').update(consentText).digest('hex');
     check(build.stdout.includes(`buyer ru test-buyer-ru-1 sha256 ${digest}`),

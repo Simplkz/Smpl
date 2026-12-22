@@ -3,7 +3,7 @@
 // lets the page call its own origin (connect-src 'self') and nothing else. The config and its files are kept
 // by the operator outside Git; see infra/launch/README.md and infra/launch/landing.example.json.
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -99,7 +99,8 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'index.html'), html);
 writeFileSync(join(out, 'intake.js'), template.replace(marker, payload));
-for (const name of ['app.js', 'i18n.js', 'styles.css', 'theme.js']) copyFileSync(join(here, name), join(out, name));
+for (const name of ['app.js', 'i18n.js', 'styles.css', 'logo.svg']) copyFileSync(join(here, name), join(out, name));
+cpSync(join(here, 'fonts'), join(out, 'fonts'), { recursive: true });
 for (const [source, name] of copies) copyFileSync(source, join(out, name));
 
 console.log(`Live landing built in ${out}`);
