@@ -16,6 +16,6 @@ import { AccountController, AccountService } from './account';
   imports: [DatabaseModule],
   controllers: [AuthController, PasskeyController, AccountController],
   providers: [AuthGuard, AuthRateLimit, AuthService, PasswordHasher, VerificationMail, ModeratorMfa, ModeratorAudit, PasskeyService, AccountService],
-  exports: [AuthGuard, AuthRateLimit, AuthService, ModeratorMfa, ModeratorAudit],
+  exports: [AuthGuard, AuthRateLimit, AuthService, ModeratorMfa, ModeratorAudit, VerificationMail],
 })
 export class AuthModule {}

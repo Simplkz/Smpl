@@ -249,6 +249,15 @@ try {
     assert.equal((await call(op, 'POST', path, { supplierCompanyId: plainCompany })).status, 409);
     assert.equal((await call(op, 'POST', path, { supplierCompanyId: 'not-a-uuid' })).status, 400);
     assert.equal((await call(op, 'POST', path, { supplierCompanyId: randomUUID() })).status, 409);
+    // A supplier company with no people left (068): nobody would read the invitation.
+    const leaver = await user('leaver');
+    const empty = await company(leaver, 'Пустой поставщик', { isBuyer: false, isSupplier: true });
+    assert.equal((await call(leaver, 'PUT', `/v1/companies/${empty}/supplier-profile`, { categories: ['cables'] })).status, 200);
+    const suggested = async () => (await call(op, 'GET', `/v1/moderation/requests/${privateRequest.id}/suppliers`)).body.items.map((item) => item.companyId);
+    assert.ok((await suggested()).includes(empty), 'suggested while it has people');
+    await owner.query('DELETE FROM company_members WHERE company_id = $1', [empty]);
+    assert.ok(!(await suggested()).includes(empty), 'not suggested once empty');
+    assert.equal((await call(op, 'POST', path, { supplierCompanyId: empty })).status, 409);
     await call(buyer, 'POST', `${requests}/${privateRequest.id}/cancel`);
     assert.equal((await call(op, 'POST', path, { supplierCompanyId: companyA })).status, 409);
     assert.equal((await call(op, 'GET', `/v1/moderation/requests/${privateRequest.id}/suppliers`)).status, 409);
