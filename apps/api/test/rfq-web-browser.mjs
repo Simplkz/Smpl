@@ -528,6 +528,7 @@ try {
     [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}], [moderator, '#/moderation/matching', { lang: 'kk' }],
     [buyer, '#/team', {}], [buyer, '#/team', { lang: 'kk' }], [supplier, '#/team', { lang: 'en' }],
     [null, `#/invite/${'A'.repeat(43)}`, {}], [moderator, '#/moderation/risk', {}], [moderator, '#/moderation/appeals', {}],
+    [buyer, '#/reviews', {}], [supplier, '#/reviews', { lang: 'en' }], [moderator, '#/moderation/reviews', { lang: 'kk' }],
   ];
   const runAxe = async (where) => {
     const result = await evaluate(`(async () => {
@@ -537,6 +538,40 @@ try {
     })()`);
     return result.map((v) => `${where}: ${v.id} (${v.impact}) ${v.nodes.join(' | ')}`);
   };
+
+  await check('reviews (P1): after the selection both sides leave one, contacts are refused, the operator hides one', async () => {
+    const offerId = offer.body.id ?? offer.body.offer?.id;
+    assert.equal((await call(buyer, 'POST', `${requests}/${request.id}/selection`, { offerId, consent: true })).status, 200);
+    await signIn(buyer);
+    await open(`#/requests/${request.id}`);
+    await waitFor(`document.getElementById('rev-h') && document.querySelector('#main .review select[name="rating"]')`, 'the review form');
+    const axeForm = await runAxe('the review form');
+    assert.deepEqual(axeForm, [], axeForm.join('\n'));
+    assert.equal(await evaluate(`document.querySelector('#main .review h3').textContent`), `Кабель поставщик ${runId}`, 'the selected side is named');
+    await evaluate(`(() => { const f = document.querySelector('#main .review form'); f.rating.value = '5'; f.body.value = 'Пишите на sales@example.test'; f.requestSubmit(); return true; })()`);
+    await waitFor(`(document.querySelector('#main .review .error-summary')?.textContent ?? '').includes('Уберите из текста телефон, почту или ссылку.')`, 'contacts refused');
+    await evaluate(`(() => { const f = document.querySelector('#main .review form'); f.body.value = 'Привезли кабель вовремя'; f.requestSubmit(); return true; })()`);
+    await waitFor(`[...document.querySelectorAll('#main .notice')].some((n) => n.textContent === 'Отзыв сохранён.')`, 'saved');
+    await waitFor(`(document.querySelector('#main .review')?.textContent ?? '').includes('Ваша оценка: 5 из 5')`, 'the review is shown');
+    assert.equal(await evaluate(`document.querySelector('#main .review form')`), null, 'no second review');
+    await signIn(supplier);
+    await open(`#/feed/${request.id}`);
+    await waitFor(`document.querySelector('#main .review select[name="rating"]')`, 'the supplier form');
+    await evaluate(`(() => { const f = document.querySelector('#main .review form'); f.rating.value = '4'; f.requestSubmit(); return true; })()`);
+    await waitFor(`(document.querySelector('#main .review')?.textContent ?? '').includes('Ваша оценка: 4 из 5')`, 'the supplier review');
+    await open('#/reviews');
+    await waitFor(`(document.querySelector('#main .panel')?.textContent ?? '').startsWith('Отзывов: 1')`, 'the count without an average');
+    assert.ok((await evaluate(`document.querySelector('#main').textContent`)).includes('Привезли кабель вовремя'));
+    await signIn(moderator);
+    await open('#/moderation/reviews');
+    const id = (await owner.query('SELECT id FROM company_reviews WHERE request_id = $1 AND subject_company_id = $2', [request.id, supplierCompany])).rows[0].id;
+    await waitFor(`document.getElementById('rv-${id}')`, 'the review card');
+    await evaluate(`(() => { const card = document.getElementById('rv-${id}').closest('article'); card.querySelector('details').open = true;
+      const f = card.querySelector('form'); f.reason.value = 'Проверка скрытия'; f.requestSubmit(); return true; })()`);
+    await waitFor(`[...document.querySelectorAll('#main .notice')].some((n) => n.textContent === 'Отзыв скрыт.')`, 'hidden');
+    const { rows } = await owner.query('SELECT hidden_reason FROM company_reviews WHERE id = $1', [id]);
+    assert.equal(rows[0].hidden_reason, 'Проверка скрытия');
+  });
 
   await check(`accessibility: axe finds no WCAG 2.1 A/AA violation on ${pages.length} page views and the open menus`, async () => {
     const problems = [];

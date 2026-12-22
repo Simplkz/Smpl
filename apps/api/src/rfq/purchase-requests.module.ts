@@ -11,6 +11,7 @@ import { recordModeratorAudit } from '../auth/moderator-audit';
 import { setPrivilegedSession } from '../auth/moderator-mfa';
 import type { AuthSession } from '../auth/auth.types';
 import { Database, DatabaseModule } from '../database';
+import { CompanyReviewsController, ReviewModerationController, ReviewsService } from './reviews';
 
 // C2 / TAP-027: purchase requests of a buyer company and their moderation. The database functions
 // (migration 049) check the company, the status transition, the fields and the contact filter; this layer maps
@@ -40,7 +41,7 @@ export function databaseError(error: unknown): never {
   if (code === 'SM141') throw new ConflictException(message);
   if (code === 'SM142') {
     throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found',
-      'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found'].includes(message) ? message : 'Request not found');
+      'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found', 'Review not found'].includes(message) ? message : 'Request not found');
   }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
@@ -923,7 +924,8 @@ class SupplierOffersController {
 @Module({
   imports: [AuthModule, DatabaseModule],
   controllers: [PurchaseRequestsController, PilotTransfersController, RequestModerationController, SupplierFeedController, SupplierOffersController,
-    CompanyContactController, CompanyReportsController, TrustModerationController, CompanyBlockController, RiskModerationController],
-  providers: [PurchaseRequestsService],
+    CompanyContactController, CompanyReportsController, TrustModerationController, CompanyBlockController, RiskModerationController,
+    CompanyReviewsController, ReviewModerationController],
+  providers: [PurchaseRequestsService, ReviewsService],
 })
 export class PurchaseRequestsModule {}

@@ -154,6 +154,10 @@ jobs:
         env:
           SMPL_AUTH_REVIEW_TEST_PORT: '3028'
         run: npm run test:auth-review
+      - name: P1 reviews of confirmed participants, who may write, no contacts in the text, the average from three, hiding by a moderator (synthetic data; the test starts its own API)
+        env:
+          SMPL_RFQ_REVIEWS_TEST_PORT: '3029'
+        run: npm run test:rfq-reviews
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
           SMPL_RFQ_LOAD_TEST_PORT: '3022'
