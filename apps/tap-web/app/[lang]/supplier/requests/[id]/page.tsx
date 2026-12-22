@@ -2,6 +2,8 @@ import type { Lang } from '@/lib/data.ts';
 import { findRequest, langs, requests } from '@/lib/data.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { RequestFacts } from '@/components/RequestFacts.tsx';
+import { DueBadge } from '@/components/DueBadge.tsx';
+import { SaveButton } from '@/components/SaveButton.tsx';
 import { OfferForm } from '@/components/OfferForm.tsx';
 
 export const dynamicParams = false;
@@ -21,7 +23,9 @@ export default async function SupplierRequest({ params }: { params: Promise<{ la
         <div>
           <p className="kicker">{request.publicNo}</p>
           <h1>{request.title[lang]}</h1>
+          <DueBadge lang={lang} due={request.offersDueAt} />
         </div>
+        <SaveButton lang={lang} id={request.id} publicNo={request.publicNo} />
       </div>
       <div className="grid-2">
         <div><RequestFacts lang={lang} request={request} forSupplier /></div>

@@ -39,7 +39,7 @@ export function Nav({ lang, labels }: {
       </button>
       <nav id={`${id}-nav`} className={'nav' + (open ? ' is-open' : '')} aria-label="Offerme">
         {items.map(([key, label]) => (
-          <a key={key} href={href(lang, key)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
+          <a key={key} href={href(lang, key === 'guides' ? key : `${key}/home`)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
         ))}
       </nav>
     </>

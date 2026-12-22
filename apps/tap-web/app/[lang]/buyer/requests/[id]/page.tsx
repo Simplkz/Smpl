@@ -1,7 +1,8 @@
 import type { Lang } from '@/lib/data.ts';
-import { findRequest, langs, requests } from '@/lib/data.ts';
+import { findRequest, langs, offersFor, requests } from '@/lib/data.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { StatusBadge } from '@/components/Badges.tsx';
+import { RequestTrack } from '@/components/RequestTrack.tsx';
 import { RequestFacts } from '@/components/RequestFacts.tsx';
 import { OffersPanel } from '@/components/OffersPanel.tsx';
 
@@ -25,9 +26,10 @@ export default async function BuyerRequest({ params }: { params: Promise<{ lang:
         </div>
         <StatusBadge lang={lang} status={request.status} />
       </div>
+      <RequestTrack lang={lang} status={request.status} offers={offersFor(request.id).length} />
       <div className="grid-2">
         <div><RequestFacts lang={lang} request={request} forSupplier={false} /></div>
-        <div><OffersPanel lang={lang} requestId={request.id} /></div>
+        <div id="offers"><OffersPanel lang={lang} requestId={request.id} /></div>
       </div>
     </>
   );

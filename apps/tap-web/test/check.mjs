@@ -226,7 +226,7 @@ if (existsSync(out)) {
     }
   };
   collect(out);
-  assert.ok(pages.length >= 63, 'Expected every mock-up page in ru, kk and en, got ' + pages.length);
+  assert.ok(pages.length >= 114, 'Expected every mock-up page in ru, kk and en, got ' + pages.length);
   for (const lang of LANGS) {
     // Sign-in mock-up: password managers can fill it, and it posts nowhere (checked for every page below).
     const login = readFileSync(join(out, lang, 'login', 'index.html'), 'utf8');
@@ -241,9 +241,16 @@ if (existsSync(out)) {
       assert.ok(start > cabinetHtml.indexOf('</header>'), `${lang}/${cabinet}: the cabinet bar is under the header`);
       const bar = cabinetHtml.slice(start, cabinetHtml.indexOf('<h1', start));
       assert.ok(bar.includes(dictionaries[lang][cabinet === 'buyer' ? 'cabBuyer' : 'cabSupplier']), `${lang}/${cabinet}: the open cabinet in the bar`);
-      for (const to of [`${cabinet}/notifications/`, `${cabinet}/settings/`, `${other}/`, `login/?role=${cabinet}`]) {
+      for (const to of [`${cabinet}/notifications/`, `${cabinet}/settings/`, `${other}/home/`, `login/?role=${cabinet}`]) {
         assert.ok(bar.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the cabinet bar`);
       }
+      // The cabinet of /app (TAP-056): sections with the current one marked, the home page with things to do.
+      const menuOf = (html) => html.slice(html.indexOf('class="cabinet-menu"'), html.indexOf('</nav>', html.indexOf('class="cabinet-menu"')));
+      const first = readFileSync(join(out, lang, cabinet, 'home', 'index.html'), 'utf8');
+      for (const to of cabinet === 'buyer' ? ['home/', '', 'new/'] : ['home/', '', 'saved/', 'offers/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
+      assert.match(menuOf(first), new RegExp(`href="/${lang}/${cabinet}/home/" aria-current="page"`), `${lang}/${cabinet}: home is current`);
+      assert.equal(menuOf(first).split('aria-current').length, 2, `${lang}/${cabinet}: one current section`);
+      assert.match(first, /<li class="todo">/, `${lang}/${cabinet}: something to do`);
       const ntf = readFileSync(join(out, lang, cabinet, 'notifications', 'index.html'), 'utf8');
       assert.match(ntf, /role="switch"/, `${lang}/${cabinet}/notifications: channel switches`);
       assert.ok(ntf.includes(dictionaries[lang].ch_whatsappHint), `${lang}/${cabinet}/notifications: WhatsApp marked for later`);
@@ -258,6 +265,7 @@ if (existsSync(out)) {
     assert.ok(!/class="install|install-hint|beforeinstallprompt/.test(home), `${lang}/: no install button`);
     assert.ok(!/<nav[^>]*class="nav[\s\S]*?href="\/${lang}\/"[^>]*>[^<]/.test(home.split('</nav>')[0]), `${lang}/: no Home link in the menu`);
     assert.ok(home.includes(dictionaries[lang].regionOnly), `${lang}/: the footer says where the service works`);
+    assert.match(readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8'), /aria-current="step"[\s\S]*href="#offers"[\s\S]*id="offers"/, `${lang}: the way of a request leads to the offers`);
     // Photos and analogs on the built pages.
     const buyerR101 = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
     assert.ok(buyerR101.includes('/demo/breaker-request.svg') && buyerR101.includes('/demo/breaker-analog.svg'), `${lang}/buyer/r101: buyer photo and analog photo`);
