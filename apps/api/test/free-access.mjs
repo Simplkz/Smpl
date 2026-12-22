@@ -122,6 +122,17 @@ PUT /v1/companies/:companyId/members/:userId|DELETE /v1/companies/:companyId/mem
 GET /v1/companies/:companyId/identity|PUT /v1/companies/:companyId/identity|POST /v1/invitations/preview|POST /v1/invitations/accept
 POST /v1/companies/:companyId/owner|GET /v1/companies/:companyId/team-events|GET /v1/companies/:companyId/requests/:id/reach|GET /v1/companies/:companyId/reviews|GET /v1/companies/:companyId/reviews/requests/:requestId|POST /v1/companies/:companyId/reviews/requests/:requestId|GET /v1/moderation/reviews|POST /v1/moderation/reviews/:id/hide|GET /v1/auth/account/deletion|POST /v1/auth/account/delete
 GET /v1/public/consents|GET /v1/public/consents/:kind|GET /v1/auth/consents|POST /v1/auth/consents|POST /v1/auth/consents/:id/withdraw
+GET /v1/public/legal|POST /v1/public/privacy-requests|GET /v1/auth/consents/:id|GET /v1/auth/person|PUT /v1/auth/person/name
+POST /v1/auth/codes|POST /v1/auth/codes/confirm|POST /v1/auth/forms|GET /v1/auth/disclosures|POST /v1/auth/disclosures/:id
+GET /v1/privacy|POST /v1/privacy/requests|GET /v1/moderation/privacy|POST /v1/moderation/privacy/:id
+GET /v1/companies/:companyId/contact-person|POST /v1/companies/:companyId/contact-person
+POST /v1/companies/:companyId/contact-person/offers|POST /v1/companies/:companyId/contact-person/:id/end
+GET /v1/companies/:companyId/requests/:requestId/disclosures|POST /v1/companies/:companyId/requests/:requestId/disclosures
+POST /v1/companies/:companyId/disclosures/:id/view|POST /v1/companies/:companyId/disclosures/:id/finish
+GET /v1/companies/:companyId/requests/:requestId/questions|POST /v1/companies/:companyId/requests/:requestId/questions
+POST /v1/companies/:companyId/questions/:id/answer|GET /v1/companies/:companyId/risk
+PUT /v1/companies/:companyId/reviews/:id|POST /v1/companies/:companyId/reviews/:id/reply|POST /v1/companies/:companyId/reviews/:id/appeal
+GET /v1/moderation/review-appeals|POST /v1/moderation/review-appeals/:id
 GET /v1/companies/:companyId/block|POST /v1/companies/:companyId/block/appeal
 GET /v1/moderation/risk|POST /v1/moderation/risk/:id/decision|GET /v1/moderation/appeals|POST /v1/moderation/appeals/:id/decision
 `.trim().split(/[|\n]/);

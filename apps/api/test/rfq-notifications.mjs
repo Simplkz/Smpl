@@ -360,17 +360,16 @@ try {
     const people = [buyer, buyerColleague, supplierA, colleagueA, supplierB, supplierFar, dual, newBuyer].map((who) => who.id);
     assert.equal(ours.length, byState('sent').filter((n) => people.includes(n.recipient_id)).length - 1, 'one email per sent notification');
     assert.equal(new Set(ours.map((m) => m.messageId)).size, ours.length);
-    const selectedMail = ours.find((m) => m.to === supplierA.email && m.subject.startsWith('Ұсынысыңыз таңдалды'));
-    assert.ok(selectedMail, 'Kazakh, as chosen in the settings');
-    assert.match(selectedMail.subject, new RegExp(draft.publicNo));
-    assert.match(selectedMail.text, new RegExp(`${origin}/app/#/feed/${draft.id}`));
-    assert.match(selectedMail.text, /#\/notifications/);
-    const rejectedMail = ours.find((m) => m.to === newBuyer.email && m.subject === `Заявку вернули на доработку: ${returned.publicNo}`);
-    assert.match(rejectedMail.text, new RegExp(`/app/#/requests/${returned.id}`));
-    assert.ok(ours.some((m) => m.to === supplierA.email && m.subject.startsWith('Сатып алушы өтінімді өзгертті')), 'revision, in Kazakh');
-    assert.ok(ours.some((m) => m.to === supplierA.email && m.subject.startsWith('Шағымыңыз бойынша шешім') && m.text.includes('/app/#/reports')));
-    const offerMail = ours.find((m) => m.to === buyer.email && m.subject === `Новое предложение по вашей заявке: ${draft.publicNo}`);
-    assert.match(offerMail.text, new RegExp(`/app/#/requests/${draft.id}`));
+    // TAP-051: every letter is the same neutral line in the person's language, with a link to the account only.
+    const said = { ru: 'Обновление в Offerme', kk: 'Offerme жүйесіндегі жаңарту' };
+    assert.ok(ours.some((m) => m.to === supplierA.email) && ours.filter((m) => m.to === supplierA.email).every((m) => m.subject === said.kk), 'Kazakh, as chosen in the settings');
+    assert.ok(ours.some((m) => m.to === buyer.email) && ours.filter((m) => m.to === buyer.email).every((m) => m.subject === said.ru));
+    for (const mail of ours) {
+      assert.ok(mail.text.includes(`${origin}/app/#/notifications`));
+      for (const request of [draft, split, returned, revisedRequest]) {
+        for (const word of [request.id, request.publicNo, request.title].filter(Boolean)) assert.ok(!(mail.subject + mail.text).includes(word), 'nothing about the request');
+      }
+    }
     for (const mail of ours) {
       for (const hidden of [`Завод покупатель ${runId}`, `Электро поставщик ${runId}`, 'Контакт Завод', 'Контакт Электро', '+77010000000', `contact-${runId}`, '90000000']) {
         assert.ok(!(mail.subject + mail.text).includes(hidden), `an email contains ${hidden}`);

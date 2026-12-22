@@ -158,10 +158,10 @@ jobs:
         env:
           SMPL_RFQ_REVIEWS_TEST_PORT: '3029'
         run: npm run test:rfq-reviews
-      - name: Consents TAP-050, text versions, sign-up, contacts, withdrawal, off without texts (synthetic texts; the test starts its own API)
+      - name: Legal acceptance TAP-051, L-01 to L-30 of the compliance specification (synthetic operator and people; the test starts its own API twice)
         env:
-          SMPL_CONSENTS_TEST_PORT: '3030'
-        run: npm run test:consents
+          SMPL_LEGAL_TEST_PORT: '3030'
+        run: npm run test:legal
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
           SMPL_RFQ_LOAD_TEST_PORT: '3022'

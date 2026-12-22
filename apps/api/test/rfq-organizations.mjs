@@ -91,8 +91,11 @@ try {
     assert.match(cities.headers.get('cache-control'), /public/);
     const categories = await call(null, 'GET', '/v1/rfq/categories');
     assert.equal(categories.status, 200);
-    assert.equal(categories.body.items.length, reference.categories.length);
-    assert.ok(categories.body.items.some((c) => c.code === 'svc_freight' && c.kind === 'services'));
+    // TAP-051: only the allowed ones are offered.
+    const { rows: [{ open }] } = await owner.query('SELECT count(*)::int AS open FROM rfq_categories WHERE active');
+    assert.equal(categories.body.items.length, open);
+    assert.ok(open < reference.categories.length && !categories.body.items.some((c) => ['diesel', 'svc_guarding', 'svc_freight'].includes(c.code)));
+    assert.ok(categories.body.items.some((c) => c.code === 'svc_office_cleaning' && c.kind === 'services'));
     assert.deepEqual((await call(null, 'GET', '/v1/units')).body.items.map((u) => u.code), reference.units.map((u) => u.code));
   });
 
@@ -137,9 +140,9 @@ try {
     assert.equal(empty.status, 200);
     assert.deepEqual(empty.body, { description: '', serviceArea: 'city', delivery: false, categories: [], updatedAt: null });
     const saved = await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`,
-      { description: 'Кабель, автоматы, щиты в наличии на складе', serviceArea: 'region', delivery: true, categories: ['breakers', 'cables', 'svc_freight'] });
+      { description: 'Кабель, автоматы, щиты в наличии на складе', serviceArea: 'region', delivery: true, categories: ['breakers', 'cables', 'svc_office_cleaning'] });
     assert.equal(saved.status, 200);
-    assert.deepEqual(saved.body.categories, ['cables', 'breakers', 'svc_freight'], 'categories come back in catalogue order');
+    assert.deepEqual(saved.body.categories, ['cables', 'breakers', 'svc_office_cleaning'], 'categories come back in catalogue order');
     assert.equal(saved.body.serviceArea, 'region');
     const changed = await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`,
       { description: '', categories: ['electrical'] });

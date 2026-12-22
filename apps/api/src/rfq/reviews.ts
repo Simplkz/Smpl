@@ -6,7 +6,7 @@ import type { AuthSession } from '../auth/auth.types';
 import { recordModeratorAudit } from '../auth/moderator-audit';
 import { setPrivilegedSession } from '../auth/moderator-mfa';
 import { Database } from '../database';
-import { databaseError } from './purchase-requests.module';
+import { databaseError } from '../database-error';
 
 // P1 (TAP-042, migration 070): reviews of confirmed participants. The database decides who may write (the sides of
 // a selection or an active line allocation), checks the rating and the text, and hides nothing but what a moderator

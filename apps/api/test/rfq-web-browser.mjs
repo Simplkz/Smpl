@@ -8,10 +8,10 @@
 // Synthetic data only; local database only. Starts the built API itself. Needs MIGRATION_DATABASE_URL (owner role),
 // DATABASE_URL (smpl_app) and Chrome or Edge (CHROME_PATH, or a usual install path).
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,9 +132,10 @@ const aktobeDate = (days) => new Date(Date.now() + 5 * 3600_000 + days * day).to
 // ---------- The run ----------
 const output = [];
 const mailFolder = await mkdtemp(join(tmpdir(), 'offerme-web-mail-'));
+const smsFolder = await mkdtemp(join(tmpdir(), 'offerme-web-sms-'));
 const consentVersion = `web-${runId}`;
 const api = spawn(process.execPath, ['dist/main.js'], {
-  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off', AUTH_SMTP_URL: '', AUTH_MAIL_DIRECTORY: mailFolder },
+  env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off', AUTH_SMTP_URL: '', AUTH_MAIL_DIRECTORY: mailFolder, SMS_DIRECTORY: smsFolder },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 api.stdout.on('data', (chunk) => output.push(chunk));
@@ -573,6 +574,7 @@ try {
     [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}], [moderator, '#/moderation/matching', { lang: 'kk' }],
     [buyer, '#/team', {}], [buyer, '#/team', { lang: 'kk' }], [supplier, '#/team', { lang: 'en' }],
     [null, `#/invite/${'A'.repeat(43)}`, {}], [moderator, '#/moderation/risk', {}], [moderator, '#/moderation/appeals', {}],
+    [buyer, '#/privacy', {}], [null, '#/privacy-request', { lang: 'kk' }], [moderator, '#/moderation/privacy', {}], [moderator, '#/moderation/review-appeals', { lang: 'en' }],
     [buyer, '#/reviews', {}], [supplier, '#/reviews', { lang: 'en' }], [moderator, '#/moderation/reviews', { lang: 'kk' }],
   ];
   const runAxe = async (where) => {
@@ -598,14 +600,15 @@ try {
     await evaluate(`(() => { const f = document.querySelector('#main .review form'); f.body.value = 'Привезли кабель вовремя'; f.requestSubmit(); return true; })()`);
     await waitFor(`[...document.querySelectorAll('#main .notice')].some((n) => n.textContent === 'Отзыв сохранён.')`, 'saved');
     await waitFor(`(document.querySelector('#main .review')?.textContent ?? '').includes('Ваша оценка: 5 из 5')`, 'the review is shown');
-    assert.equal(await evaluate(`document.querySelector('#main .review form')`), null, 'no second review');
+    assert.equal(await evaluate(`[...document.querySelectorAll('#main .review button')].some((b) => b.textContent === 'Оставить отзыв')`), false, 'no second review');
+    assert.equal(await evaluate(`document.querySelector('#main .review details summary').textContent`), 'Исправить отзыв');
     await signIn(supplier);
     await open(`#/feed/${request.id}`);
     await waitFor(`document.querySelector('#main .review select[name="rating"]')`, 'the supplier form');
     await evaluate(`(() => { const f = document.querySelector('#main .review form'); f.rating.value = '4'; f.requestSubmit(); return true; })()`);
     await waitFor(`(document.querySelector('#main .review')?.textContent ?? '').includes('Ваша оценка: 4 из 5')`, 'the supplier review');
     await open('#/reviews');
-    await waitFor(`(document.querySelector('#main .panel')?.textContent ?? '').startsWith('Отзывов: 1')`, 'the count without an average');
+    await waitFor(`(document.querySelector('#main .panel')?.textContent ?? '').startsWith('Недостаточно данных')`, 'no figure under three reviews');
     assert.ok((await evaluate(`document.querySelector('#main').textContent`)).includes('Привезли кабель вовремя'));
     await signIn(moderator);
     await open('#/moderation/reviews');
@@ -641,88 +644,225 @@ try {
     assert.deepEqual(problems, [], problems.join('\n'));
   });
 
-  // Last: the texts are global. They are synthetic placeholders, and the test retires them at the end.
-  await check('consents (TAP-050): sign-up, the texts, an offer, a selection and withdrawal, only while texts are current', async () => {
+  // Last: a legal release is global. It is a sample one (synthetic operator), and the test retires it at the end.
+  const problems = [];
+  const click = (scope, text) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)})].find((x) => x.textContent.trim() === ${JSON.stringify(text)});
+    if (!b) throw new Error(${JSON.stringify(`no button "${text}"`)}); b.click(); return true; })()`);
+  const says = (text, ms) => waitFor(`document.getElementById('main').textContent.includes(${JSON.stringify(text)})`, text, ms);
+  const form = (selector, script) => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(selector)}); if (!f) throw new Error(${JSON.stringify(selector)}); ${script}; f.requestSubmit(); return true; })()`);
+  const narrow = async (hash, name) => {
+    await open(hash, { width: 375, lang: 'kk' });
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `no sideways scroll on a phone: ${name}`);
+  };
+  const smsCode = async () => {
+    for (let i = 0; i < 50; i += 1) {
+      const [file] = (await readdir(smsFolder)).filter((x) => x.endsWith('.json'));
+      if (file) {
+        const { text } = JSON.parse(await readFile(join(smsFolder, file), 'utf8'));
+        await rm(join(smsFolder, file));
+        return /\d{6}/.exec(text)[0];
+      }
+      await delay(100);
+    }
+    return assert.fail('no SMS');
+  };
+  let phone = 77050000000 + (parseInt(randomBytes(4).toString('hex'), 16) % 9000000) * 10;
+  const confirmPhone = async () => {
+    await form('#lg-mine ~ .code-form, #main form:has([name="phone"])', `f.phone.value = '8${String(phone += 1).slice(1)}'`);
+    await waitFor("document.querySelector('#main input[name=\"code\"]')", 'the code field');
+    await form('#main form:has(input[name="code"])', `f.code.value = '${await smsCode()}'`);
+    await says('Номер подтверждён');
+    await says('Этот вход подтверждён вторым фактором.');
+  };
+
+  const shown = (await call(buyer, 'POST', requests, { title: `Кабель для списка ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
+    offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '10', unit: 'm' }] })).body;
+  assert.equal((await call(buyer, 'POST', `${requests}/${shown.id}/publish`)).body.status, 'open');
+  await check('TAP-051: the texts in the browser - the first page, the cookie note, the footer, sign-up with two separate consents', async () => {
     await signIn(null);
     await open('#/signup');
-    assert.deepEqual(await evaluate("[document.querySelectorAll('#main .check').length, document.getElementById('foot-docs').hidden]"), [0, true], 'off without texts');
-    for (const kind of ['rules', 'privacy', 'signup', 'buyer_contact', 'supplier_contact']) {
-      await owner.query('INSERT INTO consent_editions (kind, version) VALUES ($1, $2)', [kind, consentVersion]);
-      for (const lang of ['ru', 'kk', 'en']) {
-        await owner.query("INSERT INTO consent_texts (kind, version, lang, title, label, body, body_sha256) VALUES ($1, $2, $3, $4, $5, $6, sha256('x'))",
-          [kind, consentVersion, lang, `Тест ${kind} ${lang}`, `Отметка ${kind} ${lang}`, '## Раздел\nПервый абзац теста.\n\nВторой абзац теста.']);
-      }
-    }
-    const problems = [];
-    const confirmYes = () => evaluate('window.confirm = () => true; true');
-    const flashed = (text) => waitFor(`[...document.querySelectorAll('#main .notice')].some((n) => n.textContent === ${JSON.stringify(text)})`, text);
-    // Sign-up: three checkboxes, none ticked; the form is not sent without them.
+    assert.deepEqual(await evaluate("[document.querySelectorAll('#main .check').length, document.getElementById('foot-docs').hidden]"), [0, true], 'nothing without a release');
+    execFileSync(process.execPath, ['dist/legal/legal-cli.js', 'publish', consentVersion, '--sample'], { env: process.env, stdio: 'pipe' });
+    // The public list may be cached for a minute: this one was fetched before the release.
+    await send('Network.clearBrowserCache');
+    await open('#/public');
+    await says('Найдите поставщика для вашей компании');
+    await says('Это приглашение представить предварительные условия, а не обязательство купить.');
+    assert.equal(await evaluate("document.querySelectorAll('#foot-docs a').length"), 5, 'rules, privacy, prohibited, reviews, requests');
+    assert.match(await evaluate("document.getElementById('foot-operator').textContent"), /^Offerme · Оператор: /);
+    await waitFor("document.querySelectorAll('#main .cards h2').length > 0", 'the public list');
+    const cards = await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)");
+    assert.ok(cards.length && !cards.some((x) => x.includes(runId)), 'a guest sees the category, not the title');
+    assert.equal(await evaluate("document.getElementById('cookie-note').hidden"), false);
+    problems.push(...await runAxe('the first page with a release'));
+    await click('#cookie-note button', 'Понятно');
+    await open('#/public');
+    assert.equal(await evaluate("document.getElementById('cookie-note').hidden"), true, 'the note is read once');
+    await narrow('#/public', 'the first page');
+
     await open('#/signup');
-    await waitFor("document.querySelectorAll('#main .check input').length === 3", 'three checkboxes');
-    assert.equal(await evaluate("[...document.querySelectorAll('#main .check input')].some((x) => x.checked)"), false, 'nothing is ticked in advance');
-    problems.push(...await runAxe('sign-up with texts'));
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .check input')].map((x) => [x.name, x.checked])"), [['acceptRules', false], ['acceptSignup', false]], 'two boxes, none ticked');
+    assert.ok(await evaluate("[...document.querySelectorAll('#main .consent-doc')].every((x) => x.textContent.length > 500 && x.tabIndex === 0)"), 'the whole texts are on the page');
+    problems.push(...await runAxe('sign-up'));
     const email = `web-signup-${runId}@example.test`;
-    await evaluate(`(() => { const f = document.querySelector('#main form'); f.email.value = '${email}'; f.password.value = '${randomBytes(12).toString('hex')}'; f.requestSubmit(); return true; })()`);
-    await waitFor("document.querySelectorAll('#main .check .error-text').length === 3", 'every missing tick is named');
+    await form('#main form', `f.email.value = '${email}'; f.password.value = '${randomBytes(12).toString('hex')}'`);
+    await waitFor("document.querySelectorAll('#main .error-summary li').length === 3", 'the name and both ticks are asked for');
     problems.push(...await runAxe('sign-up errors'));
-    await evaluate("(() => { const f = document.querySelector('#main form'); for (const x of f.querySelectorAll('.check input')) x.checked = true; f.requestSubmit(); return true; })()");
+    await form('#main form', "f.fullName.value = 'Браузерова Тест Тестовна'; f.fullName.dispatchEvent(new Event('change')); for (const x of f.querySelectorAll('.check input')) x.checked = true");
     await waitFor("document.querySelector('#main a[href*=\"token=\"]')", 'the test link');
     await evaluate("document.querySelector('#main a[href*=\"token=\"]').click(); true");
     await waitFor("location.hash === '#/company/new'", 'signed in');
-    const { rows } = await owner.query('SELECT c.kind, c.version, c.lang FROM user_consents c JOIN users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY 1', [email]);
-    assert.deepEqual(rows, ['privacy', 'rules', 'signup'].map((kind) => ({ kind, version: consentVersion, lang: 'ru' })));
-    // The footer leads to the documents, in the language of the page.
-    await open('#/public', { lang: 'kk' });
-    await waitFor("document.querySelectorAll('#foot-docs a').length === 2", 'the footer links');
-    await evaluate("document.querySelector('#foot-docs a').click(); true");
-    await waitFor("document.querySelector('#main h1')?.textContent === 'Тест rules kk' && document.querySelector('#main .doc h2')?.textContent === 'Раздел'", 'the text page');
-    assert.equal(await evaluate("document.querySelectorAll('#main .doc p').length"), 2);
-    problems.push(...await runAxe('the text page'));
-    await open('#/docs/rules', { lang: 'en', width: 375 });
-    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll on a phone');
-    // The person's own consents: withdrawing the sign-up one.
-    await open('#/security');
-    await waitFor("document.querySelectorAll('#sec-consents-h ~ .cards > li').length === 3", 'three own consents');
-    problems.push(...await runAxe('own consents'));
-    await confirmYes();
-    await evaluate("document.querySelector('#sec-consents-h ~ .cards button').click(); true");
-    await flashed('Согласие отозвано.');
-    await waitFor("document.querySelector('#sec-consents-h ~ .cards form')", 'it may be given again');
-    problems.push(...await runAxe('a pending text'));
-    // An offer and a selection.
-    const next = (await call(buyer, 'POST', requests, { title: `Кабель с согласием ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
-      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '10', unit: 'm' }] })).body;
+    const { rows } = await owner.query('SELECT c.kind, c.version, c.lang, c.snapshot FROM user_consents c JOIN users u ON u.id = c.user_id WHERE u.email = $1 ORDER BY 1', [email]);
+    assert.deepEqual(rows.map((x) => [x.kind, x.version, x.lang]), [['rules', consentVersion, 'ru'], ['signup', consentVersion, 'ru']]);
+    assert.match(rows[1].snapshot, /Браузерова Тест Тестовна/);
+    // In English the approved Russian text is shown, and that is said.
+    await signIn(null);
+    await open('#/signup', { lang: 'en' });
+    await says('The document is available in Russian and Kazakh.');
+    await open('#/docs/rules', { lang: 'kk' });
+    assert.ok(await evaluate("document.querySelectorAll('#main .doc h2').length > 5 && document.querySelector('#main .doc').lang === 'kk'"));
+    problems.push(...await runAxe('the Rules'));
+    await narrow('#/docs/privacy', 'the Policy');
+    await narrow('#/signup', 'sign-up');
+    // A request about personal data without an account.
+    await open('#/privacy-request');
+    await form('#main form', "f.message.value = 'Мой ИИН 850101300123, проверьте'; f.replyTo.value = 'guest@example.test'");
+    await says('Не указывайте ИИН и номера документов.');
+    await form('#main form', "f.message.value = 'Проверьте, есть ли у вас мои данные'");
+    await says('Сохраните номер.');
+  });
+
+  // The people from the checks above signed up before the release: each accepts the texts, confirms a phone and becomes the contact.
+  const ready = async (who, name) => {
+    await signIn(who);
+    await open('#/');
+    await waitFor("location.hash === '#/privacy'", 'the texts come before the work');
+    await waitFor("document.querySelector('#main input[name=\"fullName\"]')", 'the page');
+    await form('#main form:has([name="fullName"])', `f.fullName.value = '${name}'`);
+    for (const left of [2, 1]) {
+      await waitFor(`document.querySelectorAll('#main form:has([name="accept"])').length === ${left} && [...document.querySelectorAll('#main input[name="accept"]')].every((x) => !x.checked)`, `${left} texts to accept`);
+      if (left === 2) problems.push(...await runAxe('texts to accept'));
+      await form('#main form:has([name="accept"])', 'f.accept.checked = true');
+    }
+    await waitFor("!document.getElementById('lg-accept') && document.getElementById('lg-factor')", 'nothing to accept');
+    await confirmPhone();
+    await open('#/company');
+    await click('#contact-person summary', 'Назначить себя контактом');
+    await waitFor("document.querySelector('#contact-person input[name=\"contactConsent\"]')", 'the consent of the contact person');
+    problems.push(...await runAxe('becoming the contact person'));
+    await form('#contact-person form', 'f.contactConsent.checked = true');
+    await says('Вы назначены контактным лицом.');
+  };
+
+  await check('TAP-051: people who signed up before accept the texts, confirm a phone by SMS and become contact persons themselves', async () => {
+    await ready(supplier, 'Поставщиков Браузер');
+    await ready(buyer, 'Покупателев Браузер');
+    await narrow('#/privacy', 'personal data');
+    await narrow('#/company', 'the company');
+    await open('#/team');
+    await says('Создайте одноразовую ссылку');
+    assert.equal(await evaluate("Boolean(document.querySelector('[name=\"inviteEmail\"]'))"), false, 'a colleague is never typed in');
+    await form('#main form:has([name="asContact"])', 'f.asContact.checked = true');
+    await waitFor("document.getElementById('invite-link')?.value.includes('#/invite/')", 'the one-time link');
+    problems.push(...await runAxe('the team with an invitation link'));
+  });
+
+  await check('TAP-051: a preliminary offer, a question, contacts opened by consent, a view, a withdrawal', async () => {
+    await evaluate('window.confirm = () => true; true');
+    const next = (await call(buyer, 'POST', requests, { title: `Кабель для переговоров ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
+      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '10', unit: 'm' }, { name: 'Кабель ВВГнг-LS 3x4', qty: '20', unit: 'm' }] })).body;
     assert.equal((await call(buyer, 'POST', `${requests}/${next.id}/publish`)).body.status, 'open');
     await signIn(supplier);
     await open(`#/feed/${next.id}`);
-    await evaluate("(() => { const f = document.querySelector('#offer-form-h ~ .panel form'); f.querySelector('[name=price]').value = '500'; f.requestSubmit(); return true; })()");
-    await waitFor("document.querySelector('[data-field=offerConsent] .error-text')", 'the offer needs the tick');
-    problems.push(...await runAxe('the offer form with a consent'));
-    await evaluate("(() => { const f = document.querySelector('#offer-form-h ~ .panel form'); f.offerConsent.checked = true; f.requestSubmit(); return true; })()");
+    await form('#main form:has([name="question"])', "f.question.value = 'Нужна ли резка кабеля на отрезки?'");
+    await says('Вопрос отправлен покупателю.');
+    const offerSelector = '#offer-form-h ~ .panel form';
+    await waitFor(`document.querySelector('${offerSelector} [name="offerConsent"]')`, 'the text for this offer');
+    await form(offerSelector, "for (const x of f.querySelectorAll('[name=price]')) x.value = '500'");
+    await waitFor(`document.querySelectorAll('${offerSelector} .error-summary li').length === 2`, 'both ticks are asked for');
+    problems.push(...await runAxe('the offer form'));
+    assert.equal(await evaluate(`document.querySelector('${offerSelector} button[type="submit"]').textContent`), 'Отправить предварительные условия');
+    await form(offerSelector, 'f.offerConsent.checked = true; f.preliminary.checked = true');
     await waitFor("document.getElementById('my-offer-h')", 'the offer is sent');
+
     await signIn(buyer);
     await open(`#/requests/${next.id}`);
-    await waitFor("document.querySelector('#main .select-form .consent-text a')", 'the approved words in the selection');
-    await evaluate("document.querySelector('#main .select-form details').open = true; true");
-    problems.push(...await runAxe('the selection with a consent'));
-    await evaluate("(() => { const f = document.querySelector('#main .select-form'); f.consent.checked = true; f.requestSubmit(); return true; })()");
-    await waitFor("(document.getElementById('sel-h')?.parentElement.textContent ?? '').includes('Контакт Кабель поставщик')", 'the contact after the selection');
-    // The supplier withdraws: the buyer no longer sees the contact.
+    await form('#main form:has([name="answer"])', "f.answer.value = 'Нет, целыми бухтами.'");
+    await says('Ответ отправлен.');
+    assert.equal(await evaluate("Boolean(document.querySelector('.select-form, .alloc-form'))"), false, 'no final selection any more');
+    await click('#main button[data-talks]', 'Открыть контакты для переговоров');
+    await waitFor("document.querySelector('dialog[open] input[name=\"talksConsent\"]')", 'the consent for this supplier');
+    const words = await evaluate("document.querySelector('dialog[open]').textContent");
+    assert.match(words, /Это не принятие оферты, не оформление заказа и не заключение договора/);
+    assert.ok(words.includes(next.publicNo), 'the request is named in the text');
+    problems.push(...await runAxe('the dialog before contacts open'));
+    // One line only: the text is made anew for it, with an empty checkbox.
+    await evaluate("(() => { const f = document.querySelector('dialog[open] form'); f.talksConsent.checked = true; f.querySelectorAll('[name=\"talksLine\"]')[1].click(); return true; })()");
+    await waitFor("document.querySelector('dialog[open] input[name=\"talksConsent\"]')?.checked === false", 'another choice, another text');
+    await form('dialog[open] form', 'f.talksConsent.checked = true');
+    await says('Контакты открыты. Согласуйте условия напрямую.');
+    await click('#talks-h ~ .cards button', 'Показать контакты');
+    await says('Поставщиков Браузер');
+    problems.push(...await runAxe('open contacts'));
     await signIn(supplier);
-    await open('#/security');
-    await confirmYes();
-    await evaluate("[...document.querySelectorAll('#sec-consents-h ~ .cards button')].find((x) => x.textContent === 'Отозвать согласие').click(); true");
-    await flashed('Согласие отозвано.');
+    await open(`#/feed/${next.id}`);
+    await says('Нет, целыми бухтами.');
+    await click('#talks-h ~ .cards button', 'Показать контакты');
+    await says('Покупателев Браузер');
+    await narrow(`#/feed/${next.id}`, 'the supplier\'s request');
+    // The supplier sees the views and withdraws; the buyer is told and sees no contact.
+    await open('#/privacy');
+    await says('получатель посмотрел контакт');
+    problems.push(...await runAxe('personal data with a history'));
+    await evaluate('window.confirm = () => true; true');
+    await evaluate(`(() => { const card = [...document.querySelectorAll('#lg-consents ~ .cards > li')].find((x) => x.textContent.includes('${next.publicNo}'));
+      [...card.querySelectorAll('button')].find((x) => x.textContent === 'Отозвать согласие').click(); return true; })()`);
+    await says('Согласие отозвано.');
     await signIn(buyer);
+    await open('#/notifications');
+    await says('Согласие на контакты отозвано, прекратите их использовать');
     await open(`#/requests/${next.id}`);
-    await waitFor("(document.getElementById('sel-h')?.parentElement.textContent ?? '').includes('Компания отозвала согласие на показ контактов.')", 'no contact');
+    await says('Раскрытие отозвано');
+    assert.equal(await evaluate("[...document.querySelectorAll('#talks-h ~ .cards button')].some((x) => x.textContent === 'Показать контакты')"), false);
+    assert.ok(!(await evaluate("document.getElementById('main').textContent")).includes('Поставщиков Браузер'), 'the contact is gone');
+    problems.push(...await runAxe('withdrawn contacts'));
+    await narrow(`#/requests/${next.id}`, 'the buyer\'s request');
+  });
+
+  await check('TAP-051: the person responsible for personal data answers a request; the author sees the answer', async () => {
+    await signIn(buyer);
+    await open('#/privacy');
+    await form('#main form:has([name="kind"])', "f.kind.value = 'access'; f.message.value = 'Пришлите сведения о моих данных'");
+    await says('О статусе сообщим в кабинете.');
+    await signIn(moderator);
+    await open('#/moderation/privacy');
+    await says('только ответственному за персональные данные');
+    const { rows: [{ email }] } = await owner.query('SELECT email FROM users WHERE id = $1', [moderator.id]);
+    execFileSync(process.execPath, ['dist/legal/privacy-cli.js', 'officer', 'grant', email], { env: process.env, stdio: 'pipe' });
+    await open('#/moderation/privacy');
+    await says('Пришлите сведения о моих данных');
+    problems.push(...await runAxe('the privacy queue'));
+    await narrow('#/moderation/privacy', 'the privacy queue');
+    await open('#/moderation/privacy');
+    await evaluate(`(() => { const s = [...document.querySelectorAll('#main section')].find((x) => x.textContent.includes('Пришлите сведения о моих данных'));
+      const f = s.querySelector('form'); f.answer.value = 'Сведения показаны в разделе «Персональные данные».'; f.requestSubmit(); return true; })()`);
+    await says('Решение сохранено');
+    await signIn(buyer);
+    await open('#/privacy');
+    await says('Сведения показаны в разделе «Персональные данные».');
+    for (const [who, hash, options] of [[buyer, '#/privacy', { lang: 'kk' }], [buyer, '#/company', { lang: 'en' }], [supplier, '#/reviews', {}], [moderator, '#/moderation/reports', {}]]) {
+      await signIn(who);
+      await open(hash, options);
+      problems.push(...await runAxe(`${hash} ${JSON.stringify(options)} with a release`));
+    }
     assert.deepEqual(problems, [], problems.join('\n'));
   });
 } finally {
   await chrome?.close();
   api.kill();
   await owner.query('UPDATE consent_editions SET retired_at = now() WHERE version = $1 AND retired_at IS NULL', [consentVersion]).catch(() => {});
+  await owner.query('UPDATE legal_releases SET retired_at = now() WHERE version = $1 AND retired_at IS NULL', [consentVersion]).catch(() => {});
   await owner.end().catch(() => {});
-  await rm(mailFolder, { recursive: true, force: true }).catch(() => {});
+  for (const folder of [mailFolder, smsFolder]) await rm(folder, { recursive: true, force: true }).catch(() => {});
 }
 console.log(`rfq-web in a browser: ${passed} checks passed`);

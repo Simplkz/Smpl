@@ -6,6 +6,7 @@ COPY apps/api/tsconfig.json ./
 COPY apps/api/src ./src
 RUN npm run build && npm prune --omit=dev
 COPY apps/api/migrations ./migrations
+COPY apps/api/legal ./legal
 COPY apps/api/test ./test
 COPY apps/web ../web
 COPY apps/rfq-web ../rfq-web

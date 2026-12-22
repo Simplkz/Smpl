@@ -191,11 +191,23 @@ code, .factor-key { font-family: var(--mono); }
 .foot-docs[hidden] { display: none; }
 .foot-docs a { display: inline-block; padding: 8px 0; }
 
-/* Consents (TAP-050): the link to the text under its checkbox, and the text page. */
-.check:has(+ .consent-text) { min-height: 0; margin-bottom: 4px; }
-.consent-text { margin: 0 0 14px 32px; }
+/* Legal texts and consents (TAP-051): the whole text stands above its checkbox and scrolls in its own box. */
+.consent-box { margin: 0 0 16px; }
+.consent-doc { max-height: 260px; overflow-y: auto; padding: 14px 16px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); }
+.consent-doc h4 { margin: 0 0 8px; }
+.consent-doc h5 { margin: 14px 0 6px; font-size: 1rem; }
+.consent-save { margin: 6px 0 4px; }
 .cards + .cards { margin-top: 10px; }
 .card .actions > a:not(.btn) { align-self: center; }
+.plain { list-style: none; margin: 0; padding: 0; }
+.dialog { width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 22px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.dialog::backdrop { background: rgb(27 35 56 / .55); }
+.dialog h2 { margin-top: 0; }
+.cookie-note { padding: 14px 0; background: var(--surface); border-top: 1px solid var(--line); }
+.cookie-note .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.cookie-note p { flex: 1 1 320px; margin: 0; font-size: .92rem; }
+#foot-operator { overflow-wrap: anywhere; }
 .doc p { white-space: pre-line; max-width: 72ch; }
 
 /* Panels and cards: white sheets with large round corners and a light shadow. */

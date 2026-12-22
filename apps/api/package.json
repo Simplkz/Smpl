@@ -33,12 +33,13 @@
     "test:account": "node test/account.mjs",
     "test:auth-review": "node test/auth-review.mjs",
     "test:rfq-reviews": "node test/rfq-reviews.mjs",
-    "test:consents": "node test/consents.mjs",
+    "test:legal": "node test/legal-acceptance.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",
     "test:free-access": "node test/free-access.mjs",
     "moderator": "node dist/moderator.js",
     "pilot": "node dist/pilot.js",
-    "consents": "node dist/consents.js"
+    "legal": "node dist/legal/legal-cli.js",
+    "privacy": "node dist/legal/privacy-cli.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",

@@ -11,6 +11,7 @@ const fontRoot = join(__dirname, '../../tap-web/public/fonts');
 const types: Record<string, string> = {
   'app.js': 'text/javascript; charset=utf-8',
   'i18n.js': 'text/javascript; charset=utf-8',
+  'legal.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
