@@ -10,7 +10,7 @@ import { AuthRateLimit } from '../auth/auth-rate-limit';
 import { requireRecentSignIn } from '../auth/recent-sign-in';
 import { type InviteRole, VerificationMail, verificationLocale } from '../auth/verification-mail';
 import { Database } from '../database';
-import { databaseError } from '../rfq/purchase-requests.module';
+import { databaseError } from '../database-error';
 
 // M4 (ADR-0003): members of a company and their roles, invitations, the BIN and the authority basis (migration 064).
 // The database decides who may do what; this layer checks the shape of the input and maps errors to HTTP.
@@ -52,6 +52,15 @@ export class TeamService {
     return this.inCompany(userId, companyId, async (client) => {
       const { rows: [{ team }] } = await client.query('SELECT public.rfq_company_members() AS team');
       return team;
+    });
+  }
+
+  // TAP-051: the strict way. A link without an address: nothing about the invited person is kept before they join.
+  inviteLink(userId: string, companyId: string, role: string, asContact: boolean) {
+    const token = randomBytes(32).toString('base64url');
+    return this.inCompany(userId, companyId, async (client) => {
+      const { rows: [{ invitation }] } = await client.query('SELECT public.rfq_invite_link($1, $2, $3) AS invitation', [role, asContact, tokenHash(token)]);
+      return { ...invitation, token, emailed: false };
     });
   }
 
@@ -164,8 +173,11 @@ export class TeamController {
   @Post('companies/:companyId/invitations')
   @Header('Cache-Control', 'no-store, private')
   async invite(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
-    const body = readObject(input, ['email', 'role', 'locale']);
+    const body = readObject(input, ['email', 'role', 'locale', 'asContact']);
     await this.limits.check('security', ip(request), 60, request.auth.email, 30);
+    if (body.email === undefined || body.email === null) {
+      return this.team.inviteLink(request.auth.userId, companyId, readRole(body.role), body.asContact === true);
+    }
     return this.team.invite(request.auth.userId, companyId, body.email, readRole(body.role), body.locale);
   }
 

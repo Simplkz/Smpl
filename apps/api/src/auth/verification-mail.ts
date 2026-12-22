@@ -6,11 +6,11 @@ import nodemailer from 'nodemailer';
 
 const messages = {
   ru: { subject: 'Подтвердите email для Offerme', instructions: 'Откройте ссылку и задайте пароль для Offerme.',
-    confirm: 'Откройте ссылку, чтобы подтвердить почту и войти в Offerme. Ссылка действует 30 минут.' },
+    confirm: 'Подтвердите адрес для Offerme. Если вы не регистрировались, не открывайте ссылку. Ссылка действительна ограниченное время.' },
   kk: { subject: 'Offerme үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Offerme үшін құпия сөз орнатыңыз.',
-    confirm: 'Поштаны растап, Offerme-ге кіру үшін сілтемені ашыңыз. Сілтеме 30 минут жарамды.' },
+    confirm: 'Offerme үшін мекенжайыңызды растаңыз. Егер сіз тіркелмеген болсаңыз, сілтемені ашпаңыз. Сілтеме шектеулі уақыт жарамды.' },
   en: { subject: 'Verify your email for Offerme', instructions: 'Open the link and set your Offerme password.',
-    confirm: 'Open the link to confirm your email and sign in to Offerme. The link is valid for 30 minutes.' },
+    confirm: 'Confirm your address for Offerme. If you did not sign up, do not open the link. The link is valid for a limited time.' },
 };
 
 export function verificationLocale(value: unknown): keyof typeof messages {
@@ -38,7 +38,12 @@ const inviteMessages = {
     text: (company: string, role: string) => `${company} invites you to its team on Offerme. Role: ${role}.\n\nOpen the link and sign in with this email (or sign up with it). The link is valid for 7 days. If you did not expect this, ignore this email.` },
 };
 export type InviteRole = keyof typeof inviteRoles.ru;
-type MailPurpose = boolean | 'reset' | { company: string; role: InviteRole };
+const codeMessages = {
+  ru: { subject: 'Код подтверждения Offerme', text: (code: string) => `Код: ${code}. Никому не сообщайте код, он действует 5 минут. Если вы не запрашивали его, проигнорируйте письмо.` },
+  kk: { subject: 'Offerme растау коды', text: (code: string) => `Код: ${code}. Кодты ешкімге айтпаңыз, ол 5 минут жарамды. Егер оны сұратпаған болсаңыз, хатты елемеңіз.` },
+  en: { subject: 'Offerme confirmation code', text: (code: string) => `Code: ${code}. Do not share it; it is valid for 5 minutes. If you did not request it, ignore this email.` },
+};
+type MailPurpose = boolean | 'reset' | 'code' | { company: string; role: InviteRole };
 
 @Injectable()
 export class VerificationMail {
@@ -61,7 +66,7 @@ export class VerificationMail {
         const destination = join(directory, `${randomUUID()}.json`);
         const temporary = `${destination}.tmp`;
         try {
-          const purpose = typeof confirm === 'object' ? { purpose: 'invite' } : {};
+          const purpose = typeof confirm === 'object' ? { purpose: 'invite' } : confirm === 'code' ? { purpose: 'code' } : {};
           await writeFile(temporary, JSON.stringify({ email, token, ...purpose }), {
             encoding: 'utf8', flag: 'wx', mode: 0o600,
           });
@@ -111,6 +116,10 @@ export class VerificationMail {
             text: `${text(confirm.company, inviteRoles[locale][confirm.role])}\n\n${url.href}` });
           return;
         }
+        if (confirm === 'code') {
+          await transport.sendMail({ from, to: [{ address: email, name: '' }], subject: codeMessages[locale].subject, text: codeMessages[locale].text(token) });
+          return;
+        }
         if (confirm === 'reset') {
           url.hash = new URLSearchParams({ reset: token }).toString();
           const { subject, text } = resetMessages[locale];
@@ -129,6 +138,12 @@ export class VerificationMail {
     if (!this.send) {
       throw new ServiceUnavailableException('Email delivery is not configured');
     }
+  }
+
+  /** A one-time code for a work email; the caller handles a failure. */
+  async deliverCode(email: string, code: string, locale: keyof typeof messages): Promise<void> {
+    this.requireTransport();
+    await this.send!(email, code, locale, 'code');
   }
 
   async deliverReset(email: string, token: string, locale: keyof typeof messages): Promise<boolean> {

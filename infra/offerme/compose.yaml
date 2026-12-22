@@ -77,6 +77,8 @@ services:
       HOST: 0.0.0.0
       APP_ORIGIN: ${OFFERME_ORIGIN:?Set the public origin, for example https://offerme.kz}
       DATABASE_URL: postgresql://smpl_app:${OFFERME_APP_PASSWORD}@db:5432/smpl
+      # PROD-HOLD: the version of the legal release the founder has approved. Empty = the site takes in no data.
+      PRODUCTION_LEGAL_APPROVAL: ${OFFERME_LEGAL_APPROVAL:-}
       # One proxy in front (the gateway): the visitor address comes from its X-Forwarded-For.
       TRUST_PROXY: '1'
       MODERATOR_MFA_KEY: ${OFFERME_MODERATOR_MFA_KEY:?Set 64 hex characters, openssl rand -hex 32}

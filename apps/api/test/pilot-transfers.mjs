@@ -195,12 +195,12 @@ try {
     assert.equal((await call(supplier, 'POST', '/v1/pilot-transfers/preview', { token })).body.stock, 'local');
     const noProfile = await claim();
     assert.deepEqual([noProfile.status, noProfile.body.field, noProfile.body.reason], [400, 'supplierProfile', 'profile_missing']);
-    assert.equal((await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`, { categories: ['paint'] })).status, 200);
+    assert.equal((await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`, { categories: ['metal'] })).status, 200);
     assert.equal((await call(supplier, 'POST', `/v1/companies/${supplierCompany}/pilot-transfers/claim`,
       { token, consent: true, categoryCode: 'cables' })).body.field, 'categoryCode', 'a supplier confirms only');
     const claimed = await claim();
     assert.equal(claimed.status, 200, JSON.stringify(claimed.body));
-    assert.deepEqual([claimed.body.categoriesAdded, claimed.body.categories], [2, ['electrical', 'paint', 'tools']]);
+    assert.deepEqual([claimed.body.categoriesAdded, claimed.body.categories], [2, ['electrical', 'metal', 'tools']]);
     const published = await call(buyer, 'POST', `/v1/companies/${buyerCompany}/requests/${draftId}/publish`);
     assert.equal(published.status, 200, JSON.stringify(published.body));
     assert.ok((await call(supplier, 'GET', `/v1/companies/${supplierCompany}/feed`)).body.items.some((r) => r.id === draftId),

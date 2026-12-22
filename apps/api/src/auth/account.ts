@@ -22,7 +22,8 @@ export class AccountService {
 
   blockers(userId: string) {
     return this.database.withCompanyContext(userId, '', async (client) => {
-      const { rows: [{ blockers }] } = await client.query('SELECT public.account_deletion_blockers() AS blockers');
+      const { rows: [{ blockers }] } = await client.query(`SELECT public.account_deletion_blockers()
+        || CASE WHEN public.legal_strict() THEN '{"liveWork": []}'::jsonb ELSE '{}'::jsonb END AS blockers`);
       return blockers;
     });
   }

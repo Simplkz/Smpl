@@ -15,106 +15,21 @@ import { Database, DatabaseModule } from '../database';
 // D3 / TAP-033: RFQ notifications (migrations/058_rfq_notifications.sql). The database writes a notification in the
 // same transaction as its event; this module lists them, keeps each person's settings and sends the emails from the
 // outbox. Email uses the same transport as the sign-in letters (AUTH_SMTP_URL or, locally, AUTH_MAIL_DIRECTORY).
-// No buyer name, contact, price or supplier name is ever put into an email: only the request number, its title and a link.
+// An email is always neutral: no request number, title, name, contact or price, only a link to the account.
 
 type Locale = 'ru' | 'kk' | 'en';
-type Kind = 'request_matched' | 'request_invited' | 'offer_received' | 'supplier_selected' | 'lines_allocated'
-  | 'request_rejected' | 'report_resolved' | 'request_revised';
-interface Claimed {
-  id: string; kind: Kind; email: string; locale: Locale; requestId: string; publicNo: string; title: string; offersDueAt: string;
-}
+interface Claimed { id: string; email: string; locale: Locale }
 
-const subjects: Record<Kind, Record<Locale, string>> = {
-  request_matched: { ru: 'Новая заявка по вашим категориям', kk: 'Санаттарыңыз бойынша жаңа өтінім', en: 'A new request in your categories' },
-  request_invited: { ru: 'Вас пригласили ответить на заявку', kk: 'Сізді өтінімге жауап беруге шақырды', en: 'You are invited to answer a request' },
-  offer_received: { ru: 'Новое предложение по вашей заявке', kk: 'Өтініміңізге жаңа ұсыныс', en: 'A new offer on your request' },
-  supplier_selected: { ru: 'Ваше предложение выбрали', kk: 'Ұсынысыңыз таңдалды', en: 'Your offer was selected' },
-  lines_allocated: { ru: 'Вам передали позиции заявки', kk: 'Сізге өтінім позициялары берілді', en: 'Request lines were allocated to you' },
-  request_rejected: { ru: 'Заявку вернули на доработку', kk: 'Өтінім пысықтауға қайтарылды', en: 'Your request was returned for changes' },
-  report_resolved: { ru: 'По вашей жалобе принято решение', kk: 'Шағымыңыз бойынша шешім қабылданды', en: 'A decision was made on your report' },
-  request_revised: { ru: 'Покупатель изменил заявку', kk: 'Сатып алушы өтінімді өзгертті', en: 'The buyer changed a request' },
-};
-const bodies: Record<Kind, Record<Locale, string>> = {
-  request_matched: {
-    ru: 'Покупатель из Актюбинской области ищет поставщика. Предложения принимаются до {due}.',
-    kk: 'Ақтөбе облысындағы сатып алушы жеткізуші іздеуде. Ұсыныстар {due} дейін қабылданады.',
-    en: 'A buyer in Aktobe Region is looking for a supplier. Offers are accepted until {due}.',
-  },
-  request_invited: {
-    ru: 'Покупатель приглашает вашу компанию прислать предложение. Предложения принимаются до {due}.',
-    kk: 'Сатып алушы компанияңызды ұсыныс жіберуге шақырады. Ұсыныстар {due} дейін қабылданады.',
-    en: 'A buyer invites your company to send an offer. Offers are accepted until {due}.',
-  },
-  offer_received: {
-    ru: 'Поставщик прислал предложение. Сравните предложения в кабинете.',
-    kk: 'Жеткізуші ұсыныс жіберді. Ұсыныстарды кабинетте салыстырыңыз.',
-    en: 'A supplier sent an offer. Compare the offers in your account.',
-  },
-  supplier_selected: {
-    ru: 'Покупатель выбрал ваше предложение. Контакты покупателя - в кабинете.',
-    kk: 'Сатып алушы ұсынысыңызды таңдады. Сатып алушының байланысы - кабинетте.',
-    en: 'The buyer selected your offer. The buyer contacts are in your account.',
-  },
-  lines_allocated: {
-    ru: 'Покупатель передал вам часть позиций заявки. Подробности и контакты покупателя - в кабинете.',
-    kk: 'Сатып алушы сізге өтінім позицияларының бір бөлігін берді. Толығы және байланыс - кабинетте.',
-    en: 'The buyer allocated some request lines to you. Details and the buyer contacts are in your account.',
-  },
-  request_rejected: {
-    ru: 'Модератор вернул заявку в черновик. Причина и кнопка для исправления - в кабинете.',
-    kk: 'Модератор өтінімді жобаға қайтарды. Себебі мен түзету батырмасы - кабинетте.',
-    en: 'A moderator returned the request to the draft. The reason and the way to fix it are in your account.',
-  },
-  report_resolved: {
-    ru: 'Модератор рассмотрел вашу жалобу по этой заявке. Решение - в списке жалоб компании.',
-    kk: 'Модератор осы өтінім бойынша шағымыңызды қарады. Шешім - компанияның шағымдар тізімінде.',
-    en: 'A moderator reviewed your report on this request. The decision is in your company report list.',
-  },
-  request_revised: {
-    ru: 'Покупатель изменил заявку, на которую вы ответили. Проверьте, подходит ли ваше предложение. Предложения принимаются до {due}.',
-    kk: 'Сатып алушы сіз жауап берген өтінімді өзгертті. Ұсынысыңыз сәйкес келетінін тексеріңіз. Ұсыныстар {due} дейін қабылданады.',
-    en: 'The buyer changed a request you answered. Check that your offer still fits. Offers are accepted until {due}.',
-  },
-};
-const footer: Record<Locale, string> = {
-  ru: 'Это письмо от Offerme. Настроить уведомления: {settings}',
-  kk: 'Бұл хат Offerme жүйесінен. Хабарландыруларды баптау: {settings}',
-  en: 'This email is from Offerme. Notification settings: {settings}',
-};
-const months: Record<Locale, string[]> = {
-  ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
-  kk: ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'],
-  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+// TAP-051: every letter says the same. A title may hold a name or a secret, so nothing about the request is in it.
+const letters: Record<Locale, { subject: string; text: string; settings: string }> = {
+  ru: { subject: 'Обновление в Offerme', text: 'В Offerme есть обновление по вашей заявке. Войдите в личный кабинет: {link}', settings: 'Необязательные уведомления можно отключить в кабинете.' },
+  kk: { subject: 'Offerme жүйесіндегі жаңарту', text: 'Offerme жүйесінде өтініміңіз бойынша жаңарту бар. Жеке кабинетке кіріңіз: {link}', settings: 'Міндетті емес хабарландыруларды кабинетте өшіруге болады.' },
+  en: { subject: 'An update in Offerme', text: 'There is an update on your request in Offerme. Sign in to your account: {link}', settings: 'Optional notifications can be switched off in your account.' },
 };
 
-/** Aktobe time (UTC+5, no daylight saving), written out so that every mail client shows the same. */
-export function dueText(iso: string, locale: Locale): string {
-  const d = new Date(new Date(iso).getTime() + 5 * 3600_000);
-  const time = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-  const month = months[locale][d.getUTCMonth()];
-  if (locale === 'kk') return `${d.getUTCFullYear()} жылғы ${d.getUTCDate()} ${month}, ${time}`;
-  if (locale === 'en') return `${month} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${time}`;
-  return `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}, ${time}`;
-}
-
-/** The link in an email: the request page for the side that receives it. */
-export function noticeLink(appUrl: string, kind: Kind, requestId: string): string {
-  const path = kind === 'offer_received' || kind === 'request_rejected' ? `/requests/${requestId}`
-    : kind === 'report_resolved' ? '/reports' : `/feed/${requestId}`;
-  return `${appUrl}#${path}`;
-}
-
-export function composeEmail(notice: Claimed, appUrl: string) {
-  const locale: Locale = ['ru', 'kk', 'en'].includes(notice.locale) ? notice.locale : 'ru';
-  const subject = `${subjects[notice.kind][locale]}: ${notice.publicNo}`;
-  const text = [
-    `${notice.publicNo}. ${notice.title}`,
-    bodies[notice.kind][locale].replace('{due}', dueText(notice.offersDueAt, locale)),
-    noticeLink(appUrl, notice.kind, notice.requestId),
-    '',
-    footer[locale].replace('{settings}', `${appUrl}#/notifications`),
-  ].join('\n\n');
-  return { subject, text };
+export function composeEmail(notice: { locale: string }, appUrl: string) {
+  const { subject, text, settings } = letters[notice.locale as Locale] ?? letters.ru;
+  return { subject, text: `${text.replace('{link}', `${appUrl}#/notifications`)}\n\n${settings}` };
 }
 
 type Send = (to: string, subject: string, text: string, messageId: string) => Promise<void>;

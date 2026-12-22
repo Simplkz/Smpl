@@ -73,12 +73,14 @@ monitor  - каждые 15 с: API, HTTPS-сертификат, свежесть
    ```
    Вторая команда выводит одноразовый код подключения (30 минут). Его передают модератору лично; модератор вводит его в «Вход модератора» в меню аккаунта и подключает приложение-аутентификатор.
 6. **Проверка руками.** На телефоне: регистрация (письмо пришло), компания, заявка, вход модератора и одобрение заявки, письмо-уведомление поставщику. Только синтетические данные, затем удалить их.
-   Тексты согласий (TAP-050) вносятся до первых реальных людей, только утверждённые юристом. Для каждого вида (`rules`, `privacy`, `signup`, `buyer_contact`, `supplier_contact`) нужны три файла UTF-8 - ru, kk, en: первая строка - название, вторая - фраза у отметки, затем пустая строка и текст (абзацы через пустую строку, заголовок - строка с `## `). Файлы держать вне Git: в согласии есть ИИН оператора, команда откажется читать их из репозитория.
+   До юридического допуска сервер в production не принимает данные: любая запись, кроме входа, отзыва согласия, удаления аккаунта и обращений о персональных данных, отвечает 503 `PROD_HOLD`. Поэтому эта проверка возможна только после шага 6а.
+6а. **Юридический выпуск** (только после подписи всех условий в [PROD_HOLD.md](../../docs/legal/PROD_HOLD.md)). Реквизиты оператора заполнить в файле по образцу [config.example.json](../../apps/api/legal/config.example.json) и держать только на сервере, вне Git: в нём ИИН.
    ```
-   docker compose run --rm --entrypoint node -v /root/consents:/texts:ro migrate dist/consents.js register signup 1.0 /texts/signup-ru.txt /texts/signup-kk.txt /texts/signup-en.txt
-   docker compose run --rm --entrypoint node migrate dist/consents.js list
+   docker compose run --rm --entrypoint node -v /root/legal:/config:ro migrate dist/legal/legal-cli.js check /config/operator.json
+   docker compose run --rm --entrypoint node -v /root/legal:/config:ro migrate dist/legal/legal-cli.js publish <версия> /config/operator.json
+   docker compose run --rm --entrypoint node migrate dist/legal/legal-cli.js status
    ```
-   С этого момента площадка требует отметку. `retire <вид>` выключает её, `withdrawn` показывает людей, отозвавших согласие при регистрации (персональные данные, только для оператора; по закону на ответ 15 рабочих дней).
+   Затем указать ту же версию в `OFFERME_LEGAL_APPROVAL` и выполнить `docker compose up -d api`. Ответственного за персональные данные (он уже модератор) назначает `node dist/legal/privacy-cli.js officer grant <почта>`.
 7. **Оповещения.** Заполнить `OFFERME_ALERT_*` в `.env`, выполнить `docker compose up -d monitor`, на минуту остановить `api` (`docker compose stop api`, затем `start`) - должно прийти оповещение о сбое и о восстановлении.
 8. **Копия вне сервера.** Заполнить `secrets/offsite.env` по образцу [`infra/pilot`](../pilot), `OFFERME_OFFSITE_CHECK=true`, затем `docker compose --profile offsite up -d`.
 
@@ -106,6 +108,7 @@ monitor  - каждые 15 с: API, HTTPS-сертификат, свежесть
    docker compose start api backup
    ```
    `restore.sh` заменяет содержимое базы одной транзакцией: при любой ошибке не меняется ничего. Он откажется без `RESTORE_CONFIRM=smpl`, при испорченной копии и пока к базе подключён API. В конце выводит число миграций и `restore_ok`.
+   До запуска API удалить заново тех, кого удалили после этой копии. Список удалений (только номера записей) выгружать каждый день и хранить вне сервера: `node dist/legal/privacy-cli.js tombstones export <файл>`; после восстановления - `tombstones replay <файл>`. Без этого шага API не запускать.
 4. **Проверка.** `docker compose run --rm migrate` (должно завершиться без новых миграций, если копия с той же версии кода; если копия старше - применит недостающие), `docker compose ps` (`api` healthy), `node infra/offerme/check-offerme.mjs https://<домен>`, вход под своей учётной записью.
 5. **Уборка.** Удалить `/srv/offerme-restore/<файл>.dump`: это полная копия базы с персональными данными.
 

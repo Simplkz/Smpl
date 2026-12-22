@@ -2,6 +2,15 @@
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
+import {
+  contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
+  privacyQueuePage, privacyRequestPage, questionsPanel, receivedReview, renderFooter, reviewAppealsPage, riskPanel, signupConsents, strict, talksControl, talksPanel,
+} from './legal.js';
+
+export {
+  announce, api, ApiError, base, button, can, check, company, dateText, dateTimeText, errorText, field, go, h, input, main, moderatorOnly, modTabs, page,
+  radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
+};
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
 
@@ -100,15 +109,14 @@ async function api(method, path, body, headers = {}) {
   }
   return data;
 }
-// The text changed after the page was opened, or appeared just now: the page has to be loaded again.
-const CONSENT_FIELDS = ['consents', 'consentVersion', 'consentLang'];
 function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
   const { status, body } = error;
   if (status === 0) return t('errNetwork');
+  const legal = legalError(error);
+  if (legal) return t(legal);
   if (status === 400 && body.field === 'contact') return t('errContact');
   if (status === 400 && body.field === 'body') return body.reason === 'contacts' ? t('reviewNoContacts') : t('reviewBodyHint');
-  if (status === 400 && CONSENT_FIELDS.includes(body.field)) return t('errConsentText');
   if (status === 400) return t('errField');
   if (status === 401) return t('errSession');
   if (status === 403 && body?.reauth) return t('errReauth');
@@ -193,7 +201,9 @@ function showErrors(form, errors) {
 }
 function apiErrors(form, error) {
   const name = error instanceof ApiError && error.status === 400 ? error.body.field : null;
-  showErrors(form, [{ name: name && name !== 'contact' && !CONSENT_FIELDS.includes(name) ? name : null, message: errorText(error) }]);
+  showErrors(form, [{ name: name !== 'contact' && FIELD_LABELS[name] ? name : null, message: errorText(error) }]);
+  const help = legalHelp(error);
+  if (help) form.querySelector('.error-summary ul').append(h('li', null, help));
 }
 function required(form, names) {
   const errors = [];
@@ -225,45 +235,23 @@ async function submitting(form, work) {
   }
 }
 
-// ---------- Consent texts (TAP-050) ----------
-// The titles, the words next to a checkbox and the texts come from the API: only approved texts, by version. While
-// none is registered the list is empty, and the forms look and work as they did without them.
+// ---------- Legal texts ----------
+// They come from the API: only approved texts, by version. While no release is published the list is empty.
 async function loadTexts() {
   const lang = state.lang;
   const items = await api('GET', `/v1/public/consents?lang=${lang}`).then((x) => x.items, () => null);
   if (items && lang === state.lang) {
     state.texts = items;
-    renderDocs();
+    renderFooter();
   }
-}
-const textOf = (kind) => (state.texts ?? []).find((x) => x.kind === kind) ?? null;
-const docLink = (x, label) => h('a', { href: `#/docs/${x.kind}/${x.version}`, target: '_blank', rel: 'noopener' }, label, h('span', { class: 'sr-only' }, ` (${t('newTab')})`));
-function renderDocs() {
-  const nav = document.getElementById('foot-docs');
-  const docs = ['rules', 'privacy'].map(textOf).filter(Boolean);
-  nav.setAttribute('aria-label', t('docsNav'));
-  nav.hidden = !docs.length;
-  nav.replaceChildren(...docs.map((x) => h('a', { href: `#/docs/${x.kind}` }, x.title)));
-}
-/** The checkbox of a current text with a link to it; without a text, the usual words of the form or nothing. */
-function consentCheck(kind, name, usual) {
-  const text = textOf(kind);
-  if (!text) return usual ? check(t(usual), h('input', { name, required: true })) : null;
-  return [check(text.label, h('input', { name, required: true, 'data-version': text.version })),
-    h('p', { class: 'consent-text' }, docLink(text, t('readText', { title: text.title })))];
-}
-/** What goes with the action: the version the person saw, not the one that may be current by now. */
-function consentOf(control) {
-  return control?.dataset.version ? { consentVersion: control.dataset.version, consentLang: state.lang } : {};
 }
 async function docPage(kind, version) {
   const doc = await api('GET', `/v1/public/consents/${kind}?lang=${state.lang}${version ? `&version=${encodeURIComponent(version)}` : ''}`);
   page(doc.title,
     h('p', { class: 'hint' }, t('docVersion', { version: doc.version, date: dateText(doc.registeredAt) })),
     doc.current ? null : h('p', { class: 'notice' }, t('docOld')),
-    h('div', { class: 'panel doc' }, doc.body.split(/\n{2,}/).map((part) => (part.startsWith('## ')
-      ? [h('h2', null, part.split('\n')[0].slice(3)), part.includes('\n') ? h('p', null, part.slice(part.indexOf('\n') + 1)) : null]
-      : h('p', null, part)))));
+    state.lang === 'en' && doc.lang !== 'en' ? h('p', { class: 'hint' }, t('lgOnlyRu')) : null,
+    h('div', { class: 'panel doc', lang: doc.lang }, legalText(doc.body)));
 }
 
 // ---------- Formatting ----------
@@ -319,7 +307,7 @@ async function loadSession() {
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) state.me = null; else throw error;
   }
-  if (state.me) await Promise.all([loadCompanies(), loadAccess()]);
+  if (state.me) await Promise.all([loadCompanies(), loadAccess(), loadPerson()]);
 }
 async function loadCompanies() {
   state.companies = (await api('GET', '/v1/companies')).items ?? [];
@@ -583,7 +571,7 @@ function renderAccount() {
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
-  const out = state.me ? h('ul', { class: 'acc-list' }, item('#/security', 'lock', t('navSecurity')), h('li', null,
+  const out = state.me ? h('ul', { class: 'acc-list' }, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), h('li', null,
     h('button', { type: 'button', onclick: () => signOut() }, icon('back'), t('logout')))) : null;
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
     top, links, out);
@@ -620,6 +608,12 @@ function setupFind() {
     event.preventDefault();
     const words = input.value.trim();
     closeCatalog();
+    // Guests do not see titles (TAP-051), so words cannot search them: a number opens its request, a word its category.
+    if (strict() && words) {
+      const number = /^om-\d{4}-\d{6}$/i.exec(words);
+      const found = (state.ref?.categories ?? []).find((c) => named(c.name).toLocaleLowerCase().includes(words.toLocaleLowerCase()));
+      return go(number ? `#/public/${words.toUpperCase()}` : found ? `#/public?category=${found.code}` : '#/public');
+    }
     go(words ? `#/public?q=${encodeURIComponent(words)}` : '#/public');
   });
 }
@@ -674,6 +668,8 @@ function home() {
     pendingInvite = null;
     return hash;
   }
+  // New Rules or a consent not given yet come before the work.
+  if (strict() && state.person && !state.person.agreed) return '#/privacy';
   const c = company();
   if (!c) return '#/company/new';
   return c.isBuyer ? '#/requests' : '#/feed';
@@ -705,6 +701,10 @@ const routes = [
   [/^\/moderator-factor$/, () => factorPage(), { anyUser: true }],
   [/^\/notifications$/, () => notificationsPage(), { anyUser: true }],
   [/^\/security$/, () => securityPage(), { anyUser: true }],
+  [/^\/privacy$/, () => privacyPage(), { anyUser: true }],
+  [/^\/privacy-request$/, () => privacyRequestPage(), { open: true }],
+  [/^\/moderation\/privacy$/, () => privacyQueuePage(), { anyUser: true }],
+  [/^\/moderation\/review-appeals$/, () => reviewAppealsPage(), { anyUser: true }],
   [/^\/team$/, () => teamPage()],
   [/^\/invite\/([A-Za-z0-9_-]{43})$/, (m) => invitePage(m[1]), { open: true }],
   [/^\/moderation\/risk$/, () => riskQueuePage(), { anyUser: true }],
@@ -819,56 +819,10 @@ const SECURITY_EVENTS = {
   login_password: 'evLoginPassword', login_passkey: 'evLoginPasskey', passkey_added: 'evPasskeyAdded', passkey_removed: 'evPasskeyRemoved',
   passkey_clone_suspected: 'evPasskeyClone', session_revoked: 'evSessionRevoked', other_sessions_revoked: 'evOthersRevoked', password_reset: 'evPasswordReset',
 };
-/** What the person agreed to, with withdrawal; texts not accepted yet come first. Nothing at all: no section. */
-function consentsPanel({ items, pending }) {
-  if (!items.length && !pending.length) return null;
-  const acceptForm = (x) => {
-    const form = h('form', { novalidate: true },
-      check(x.label, h('input', { name: 'accept', required: true })),
-      h('p', { class: 'consent-text' }, docLink(x, t('readText', { title: x.title }))),
-      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('consentAccept'))));
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      if (!form.accept.checked) return showErrors(form, [{ name: 'accept', message: t('errAccept') }]);
-      submitting(form, async () => {
-        await api('POST', '/v1/auth/consents', { kind: x.kind, version: x.version, lang: state.lang });
-        setFlash(t('consentSaved'));
-        route();
-      });
-    });
-    return h('li', { class: 'card' }, h('h3', null, x.title), form);
-  };
-  const about = (x) => [x.company, x.requestNo ? `${x.requestNo}, ${x.requestTitle}` : null].filter(Boolean).join(' - ');
-  const ask = { signup: 'consentAskSignup', buyer_contact: 'consentAskBuyer', supplier_contact: 'consentAskSupplier' };
-  const given = (x) => h('li', { class: 'card' },
-    h('h3', null, x.title, x.withdrawnAt ? h('span', { class: 'badge' }, t('consentWithdrawnBadge')) : null),
-    about(x) ? h('p', null, about(x)) : null,
-    h('p', { class: 'meta' },
-      h('span', null, `${t('consentGiven')}: ${dateTimeText(x.givenAt)}`),
-      x.withdrawnAt ? h('span', null, `${t('consentWithdrawnAt')}: ${dateTimeText(x.withdrawnAt)}`) : null,
-      x.own ? null : h('span', null, t('consentByColleague'))),
-    h('div', { class: 'actions' },
-      docLink(x, t('readText', { title: `${x.title}, ${x.version}` })),
-      x.canWithdraw ? button(t('consentWithdraw'), { class: 'btn btn-secondary', 'aria-label': [t('consentWithdraw'), x.title, about(x)].filter(Boolean).join(': '), onclick: async () => {
-        if (!confirm(t(ask[x.kind]))) return;
-        try {
-          const done = await api('POST', `/v1/auth/consents/${x.id}/withdraw`);
-          setFlash(t(done.offerWithdrawn ? 'consentWithdrawnOffer' : 'consentWithdrawnOk'));
-        } catch (error) {
-          setFlash(errorText(error), 'warn');
-        }
-        route();
-      } }) : null));
-  return h('section', { class: 'panel', 'aria-labelledby': 'sec-consents-h' },
-    h('h2', { id: 'sec-consents-h' }, t('consentsTitle')),
-    h('p', null, t('consentsLead')),
-    pending.length ? [h('p', { class: 'notice' }, t('consentsPending')), h('ul', { class: 'cards' }, pending.map(acceptForm))] : null,
-    items.length ? h('ul', { class: 'cards' }, items.map(given)) : null);
-}
 async function securityPage() {
-  const [{ passkeys }, { sessions }, { events }, blockers, consents] = await Promise.all([
+  const [{ passkeys }, { sessions }, { events }, blockers] = await Promise.all([
     api('GET', '/v1/auth/passkeys'), api('GET', '/v1/auth/sessions'), api('GET', '/v1/auth/security-events'),
-    api('GET', '/v1/auth/account/deletion'), api('GET', `/v1/auth/consents?lang=${state.lang}`)]);
+    api('GET', '/v1/auth/account/deletion')]);
 
   // Passkeys
   const keyList = passkeys.length
@@ -957,7 +911,7 @@ async function securityPage() {
   const toCompany = (c, label) => h('li', null, c.name, ' - ', h('a', { href: '#/team', onclick: () => {
     state.companyId = c.companyId; safeSet('offerme-company', c.companyId);
   } }, label));
-  const blocked = blockers.staff || blockers.ownerWithMembers.length > 0 || blockers.liveWork.length > 0;
+  const blocked = blockers.staff || blockers.ownerWithMembers.length > 0 || (!strict() && blockers.liveWork.length > 0);
   let deleteBox;
   if (blocked) {
     deleteBox = h('div', { class: 'notice notice-warn' },
@@ -974,7 +928,7 @@ async function securityPage() {
       event.preventDefault();
       const typed = deleteBox.confirmEmail.value.trim().toLowerCase();
       if (typed !== String(state.me.email).toLowerCase()) return showErrors(deleteBox, [{ name: 'confirmEmail', message: t('deleteEmailMismatch') }]);
-      if (!confirm(t('deleteFinalConfirm'))) return;
+      if (!confirm(t(strict() ? 'lgDeleteAsk' : 'deleteFinalConfirm'))) return;
       submitting(deleteBox, async () => {
         try {
           await api('POST', '/v1/auth/account/delete', { confirmEmail: typed });
@@ -1007,7 +961,7 @@ async function securityPage() {
       h('h2', { id: 'sec-events-h' }, t('eventsTitle')),
       h('p', null, t('eventsLead')),
       eventList),
-    consentsPanel(consents),
+    h('p', null, h('a', { href: '#/privacy' }, t('lgFix'))),
     h('section', { class: 'panel', 'aria-labelledby': 'sec-delete-h' },
       h('h2', { id: 'sec-delete-h' }, t('deleteTitle')),
       h('p', null, t('deleteLead')),
@@ -1019,28 +973,36 @@ function testLinkNode(path) {
   const hash = path.slice(path.indexOf('#'));
   return h('p', null, h('a', { href: hash }, t('testLink')));
 }
-const SIGNUP_TEXTS = [['rules', 'acceptRules'], ['privacy', 'acceptPrivacy'], ['signup', 'acceptSignup']];
 async function signupPage() {
-  await loadTexts();
+  await loadLegal();
+  const fullName = strict() ? input('fullName', 'text', '', { autocomplete: 'name', required: true, maxlength: 200 }) : null;
+  let agreements = fullName ? await signupConsents(fullName) : null;
   const form = h('form', { novalidate: true },
+    fullName ? field(t('lgFullName'), fullName, { hint: t('lgFullNameHint') }) : null,
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
     field(t('password'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') }),
-    SIGNUP_TEXTS.map(([kind, name]) => consentCheck(kind, name)),
+    agreements?.holder,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('signupSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const errors = required(form, ['email', 'password']);
-    if (!errors.length && [...form.password.value].length < 12) errors.push({ name: 'password', message: t('passwordHint') });
-    const consents = {};
-    for (const [kind, name] of SIGNUP_TEXTS) {
-      const box = form.elements.namedItem(name);
-      if (box && !box.checked) errors.push({ name, message: t('errAccept') });
-      if (box) consents[kind] = box.dataset.version;
-    }
+    const errors = required(form, [...(fullName ? ['fullName'] : []), 'email', 'password']);
+    if (form.password.value && [...form.password.value].length < 12) errors.push({ name: 'password', message: t('passwordHint') });
+    if (agreements) for (const name of ['acceptRules', 'acceptSignup']) if (!form.elements[name].checked) errors.push({ name, message: t('errAccept') });
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
-      const result = await api('POST', '/v1/auth/register', { email: form.email.value.trim(), password: form.password.value, locale: state.lang,
-        ...(Object.keys(consents).length ? { consents } : {}) });
+      let result;
+      try {
+        result = await api('POST', '/v1/auth/register', { email: form.email.value.trim(), password: form.password.value, locale: state.lang,
+          ...(agreements ? { fullName: fullName.value.trim(), consents: agreements.given } : {}) });
+      } catch (error) {
+        // The texts changed meanwhile: they are shown again, with empty checkboxes.
+        if (error instanceof ApiError && error.body.message === 'LEGAL_VERSION_CHANGED' && agreements) {
+          const shown = agreements.holder;
+          agreements = await signupConsents(fullName);
+          shown.replaceWith(agreements.holder);
+        }
+        throw error;
+      }
       page(t('signupTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), testLinkNode(result?.testVerificationPath));
     });
   });
@@ -1132,10 +1094,12 @@ async function companyPage() {
   const c = company();
   const owner = c.role === 'owner';
   const seller = can('sell', c);
-  const [contactResult, profileResult, verification] = await Promise.all([
-    api('GET', `${base()}/contact`),
+  const [contactResult, profileResult, verification, personal, risk] = await Promise.all([
+    strict() ? null : api('GET', `${base()}/contact`),
     c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
     api('GET', `${base()}/verification`).catch(() => null),
+    strict() ? contactPanel() : null,
+    riskPanel(),
   ]);
   const contact = contactResult?.contact ?? null;
   const profile = profileResult?.profile ?? profileResult ?? null;
@@ -1212,8 +1176,9 @@ async function companyPage() {
         h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
     ),
     verification ? verificationPanel(verification, owner) : null,
-    h('h2', null, t('contactTitle')), h('div', { class: 'panel' }, contactForm),
+    h('h2', null, t('contactTitle')), personal ?? h('div', { class: 'panel' }, contactForm),
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
+    risk,
     h('p', null, h('a', { href: '#/team' }, t('teamTitle'))),
     h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
     h('p', null, h('a', { href: '#/reviews' }, t('reviewsAboutTitle'))),
@@ -1233,6 +1198,7 @@ function verificationPanel(v, owner) {
       v.decidedAt ? ` ${dateTimeText(v.decidedAt)}` : v.submittedAt ? ` ${dateTimeText(v.submittedAt)}` : null),
     v.status === 'rejected' && v.reason ? h('p', null, `${t('verifyReason')}: ${v.reason}`) : null,
     h('p', { class: 'hint' }, t(v.status === 'approved' ? 'verifyApprovedLead' : 'verifyLead')),
+    h('p', { class: 'hint' }, t('lgVerifiedNote')),
     submit ? h('div', { class: 'actions' }, submit) : !owner && ['draft', 'rejected'].includes(v.status) ? h('p', { class: 'hint' }, t('ownerOnly')) : null);
 }
 
@@ -1442,8 +1408,8 @@ async function requestPage(id) {
     deciding ? api('GET', `${base()}/requests/${id}/offers`).catch(() => null) : null,
     decided || deciding ? api('GET', `${base()}/requests/${id}/selection`).then((x) => x.selection ?? x).catch(() => null) : null,
     decided || deciding ? api('GET', `${base()}/requests/${id}/allocations`).catch(() => null) : null,
-    deciding ? loadTexts() : null,
   ]);
+  const contact = strict() && deciding && can('buy') ? await loadContact() : null;
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1487,14 +1453,18 @@ async function requestPage(id) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
     const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
-    root.append(comparisonPanel(id, r, withIds, allocated));
-    if (split && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding && buys));
+    root.append(comparisonPanel(id, r, withIds, allocated, contact));
+    if (split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding && buys));
   }
   if (buys && (r.status === 'open' || r.status === 'expired')) {
     if (allocated) root.append(finishPanel(id));
     else if (!selection?.offerId) root.append(closePanel(id));
   }
-  if (selection?.offerId || allocated || (split?.allocations ?? []).length) await reviewsPanel(root, id);
+  if (r.status !== 'draft') {
+    if (strict()) append(root, [await talksPanel(id, buys)]);
+    append(root, [await questionsPanel(id, 'buyer', false)]);
+  }
+  if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id);
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
 }
@@ -1514,6 +1484,11 @@ async function act(control, work) {
   }
 }
 function itemsTable(items) {
+  if (items.length && items.every((x) => x.name === undefined)) {
+    return h('table', { class: 'stack panel' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '№'), h('th', { scope: 'col', class: 'num' }, t('qty')))),
+      h('tbody', null, items.map((x) => h('tr', null, h('th', { scope: 'row', 'data-label': '№' }, x.lineNo), h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`)))));
+  }
   return h('table', { class: 'stack panel' },
     h('thead', null, h('tr', null, h('th', { scope: 'col' }, '№'), h('th', { scope: 'col' }, t('itemName')), h('th', { scope: 'col', class: 'num' }, t('qty')), h('th', { scope: 'col' }, t('analogsAllowed')))),
     h('tbody', null, items.map((x) => h('tr', null,
@@ -1523,7 +1498,7 @@ function itemsTable(items) {
       h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`),
       h('td', { 'data-label': t('analogsAllowed') }, x.analogsAllowed ? t('yes') : t('no'))))));
 }
-function comparisonPanel(id, r, comparison, allocated) {
+function comparisonPanel(id, r, comparison, allocated, contact) {
   const offers = comparison.offers ?? [];
   const section = h('section', { 'aria-labelledby': 'offers-h' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
@@ -1563,9 +1538,12 @@ function comparisonPanel(id, r, comparison, allocated) {
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
         h('tbody', null, rows)) : null);
     if (r.status === 'open' || r.status === 'expired') {
-      if (o.status !== 'expired' && !o.outdated && o.id && !allocated && can('buy')) card.append(selectForm(id, o));
+      if (o.status !== 'expired' && !o.outdated && o.id && !allocated && can('buy')) {
+        card.append(strict() ? talksControl(r, o, [...lines.values()].filter((line) =>
+          (line.offers ?? []).some((x) => x.supplierNo === o.supplierNo && x.availability !== 'unavailable')), contact) : selectForm(id, o));
+      }
     }
-    if (o.id && can('act')) card.append(reportForm({ offerId: o.id }));
+    if (o.id && can('act')) card.append(reportForm({ offerId: o.id }), reportForm({ supplierOfferId: o.id }));
     section.append(card);
   }
   return section;
@@ -1614,14 +1592,14 @@ function selectForm(id, o) {
   const form = h('form', { novalidate: true, class: 'select-form' },
     h('details', null, h('summary', { class: 'btn btn-secondary' }, t('selectOffer')),
       h('p', null, t('selectLead')),
-      consentCheck('buyer_contact', 'consent', 'consent'),
+      check(t('consent'), h('input', { name: 'consent', required: true })),
       h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('confirmSelect')))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!form.consent.checked) return showErrors(form, [{ name: 'consent', message: t('errConsent') }]);
     submitting(form, async () => {
       try {
-        await api('POST', `${base()}/requests/${id}/selection`, { offerId: o.id, consent: true, ...consentOf(form.consent) });
+        await api('POST', `${base()}/requests/${id}/selection`, { offerId: o.id, consent: true });
       } catch (error) {
         if (error instanceof ApiError && error.body.field === 'contact') {
           showErrors(form, [{ message: t('errContact') }]);
@@ -1751,7 +1729,7 @@ function allocForm(id, comparison, data) {
     h('div', { class: 'grid2' }, field(t('allocLineLabel'), lineSelect), field(t('allocSupplier'), offerSelect)),
     note,
     field(t('qty'), qty),
-    consentCheck('buyer_contact', 'allocConsent', 'allocConsent'),
+    check(t('allocConsent'), h('input', { name: 'allocConsent', required: true })),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocSubmit'))));
   lineSelect.addEventListener('change', fill);
   offerSelect.addEventListener('change', setQty);
@@ -1769,7 +1747,7 @@ function allocForm(id, comparison, data) {
     key ??= (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
     submitting(form, async () => {
       await api('POST', `${base()}/requests/${id}/allocations`,
-        { offerId: offerSelect.value, lineNo: Number(lineSelect.value), qty: qty.value.trim().replace(',', '.'), consent: true, ...consentOf(form.allocConsent) },
+        { offerId: offerSelect.value, lineNo: Number(lineSelect.value), qty: qty.value.trim().replace(',', '.'), consent: true },
         { 'Idempotency-Key': key });
       setFlash(t('allocDone'));
       route();
@@ -1841,10 +1819,10 @@ async function feedPage(scope) {
 
 async function feedItemPage(id) {
   await loadReference();
-  const [requestResult, offerResult] = await Promise.all([
+  const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
     api('GET', `${base()}/feed/${id}/offer`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
-    loadTexts(),
+    strict() && can('sell') ? loadContact() : null,
   ]);
   const r = requestResult?.item ?? requestResult;
   const offer = offerResult?.offer ?? offerResult;
@@ -1876,6 +1854,7 @@ async function feedItemPage(id) {
         h('p', null, h('strong', null, `${t('total')}: ${money(contacts.totalMinor)}`))));
     }
   }
+  if (offer && strict()) append(root, [await talksPanel(id, can('sell'))]);
   if (offer) await reviewsPanel(root, id);
   if (!r) {
     root.append(h('p', { class: 'notice' }, t('requestUnavailable')));
@@ -1895,7 +1874,8 @@ async function feedItemPage(id) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
-  root.append(can('sell') ? offerForm(id, r, offer) : h('p', { class: 'hint' }, t('roleCannot')));
+  append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
+  root.append(can('sell') ? offerForm(id, r, offer, contact) : h('p', { class: 'hint' }, t('roleCannot')));
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
@@ -1917,7 +1897,8 @@ function myOfferPanel(id, offer) {
       offer.outdated ? [h('dt', null, t('revision')), h('dd', null, t('outdated'))] : null),
     actions);
 }
-function offerForm(id, r, offer) {
+function offerForm(id, r, offer, contact) {
+  const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
   const lines = (r.items ?? []).map((item) => {
     const p = prior.get(item.lineNo);
@@ -1943,7 +1924,7 @@ function offerForm(id, r, offer) {
       field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: aktobeToday(0), max: aktobeToday(90) })),
       check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: offer?.vatIncluded ?? true })),
       field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, offer?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
-    consentCheck('supplier_contact', 'offerConsent'),
+    legal?.node,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, offer && offer.status === 'active' ? t('updateOffer') : t('sendOffer'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1965,12 +1946,13 @@ function offerForm(id, r, offer) {
     const deliveryCost = form.deliveryMode.value === 'pickup' ? '0' : toMinor(form.deliveryCost.value || '0');
     if (deliveryCost === null) errors.push({ control: form.deliveryCost, message: t('errField'), label: t('deliveryCostTenge') });
     if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
-    if (form.offerConsent && !form.offerConsent.checked) errors.push({ control: form.offerConsent, message: t('errAccept'), label: t('offerConsentName') });
+    if (legal) errors.push(...legal.errors(form));
     if (errors.length) return showItemErrors(form, errors);
-    const body = { ...consentOf(form.offerConsent), deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
+    const body = { ...legal?.body(), deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
       vatIncluded: form.vatIncluded.checked, validUntil: `${form.validUntil.value}T23:59:00+05:00`, items };
     if (form.comment.value.trim()) body.comment = form.comment.value.trim();
-    submitting(form, async () => { await api('PUT', `${base()}/feed/${id}/offer`, body); setFlash(t('offerSent')); route(); });
+    const send = () => api('PUT', `${base()}/feed/${id}/offer`, body);
+    submitting(form, async () => { await (legal ? legal.send(send) : send()); setFlash(t('offerSent')); route(); });
   });
   return h('section', { 'aria-labelledby': 'offer-form-h' }, h('h2', { id: 'offer-form-h' }, offer ? t('updateOffer') : t('sendOffer')), h('div', { class: 'panel' }, form));
 }
@@ -1994,10 +1976,13 @@ const noticeKinds = {
   request_matched: 'nk_matched', request_invited: 'nk_invited', offer_received: 'nk_offer',
   supplier_selected: 'nk_selected', lines_allocated: 'nk_allocated',
   request_rejected: 'nk_rejected', report_resolved: 'nk_report', request_revised: 'nk_revised',
+  contact_confirm: 'nk_contact_confirm', contacts_opened: 'nk_contacts_opened', contact_revoked: 'nk_contact_revoked',
+  question_asked: 'nk_question_asked', question_answered: 'nk_question_answered',
 };
 function noticeTarget(n) {
   if (n.kind === 'report_resolved') return '#/reports';
-  return ['offer_received', 'request_rejected'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
+  if (n.kind === 'contact_confirm') return '#/privacy';
+  return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
   const data = await api('GET', '/v1/rfq/notifications');
@@ -2012,7 +1997,10 @@ async function notificationsPage() {
       // The notification belongs to one of the person's companies: open the request as that company.
       if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('offerme-company', n.companyId); }
       if (!n.readAt) await api('POST', `/v1/rfq/notifications/${n.id}/read`).catch(() => null);
-      go(noticeTarget(n));
+      // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
+      const own = ['contacts_opened', 'contact_revoked'].includes(n.kind)
+        && await api('GET', `${base()}/requests/${n.requestId}`).then(() => true, () => false);
+      go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
     });
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
       h('p', { class: 'meta' },
@@ -2068,7 +2056,7 @@ async function notificationsPage() {
 // Open to visitors without an account. The API returns a minimal projection: no buyer, contact or budget.
 function publicCard(r) {
   return h('li', { class: 'card' },
-    h('h2', null, h('a', { class: 'stretch', href: `#/public/${r.publicNo}` }, r.title)),
+    h('h2', null, h('a', { class: 'stretch', href: `#/public/${r.publicNo}` }, r.title ?? categoryName(r.categoryCode))),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${r.publicNo}`),
       h('span', null, categoryName(r.categoryCode)),
@@ -2081,7 +2069,7 @@ async function publicFeedPage() {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const groups = ref.categories.filter((x) => !x.parentCode);
   const filter = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
-    field(t('publicSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('catalogSearchHint') }),
+    strict() ? null : field(t('publicSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('catalogSearchHint') }),
       { hint: t('publicSearchHint') }),
     h('div', { class: 'grid2' },
       field(t('category'), h('select', { name: 'category' },
@@ -2095,7 +2083,7 @@ async function publicFeedPage() {
   filter.addEventListener('submit', (event) => {
     event.preventDefault();
     const query = new URLSearchParams();
-    if (filter.q.value.trim()) query.set('q', filter.q.value.trim());
+    if (filter.q?.value.trim()) query.set('q', filter.q.value.trim());
     if (filter.category.value) query.set('category', filter.category.value);
     if (filter.city.value) query.set('city', filter.city.value);
     go(`#/public${query.size ? `?${query}` : ''}`);
@@ -2123,7 +2111,7 @@ async function publicFeedPage() {
     try { await load(more.dataset.before); } finally { more.disabled = false; }
     list.children[first]?.querySelector('a')?.focus();
   });
-  page(t('publicTitle'), h('p', null, t('publicLead')), filter, count, list, h('div', { class: 'actions' }, more));
+  page(t('publicTitle'), heroPanel(), h('p', null, t('publicLead')), strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null, filter, count, list, h('div', { class: 'actions' }, more));
   await load(null);
 }
 async function publicRequestPage(publicNo) {
@@ -2145,16 +2133,17 @@ async function publicRequestPage(publicNo) {
   } else {
     answer.append(h('p', null, t('answerNotSupplier')), h('p', null, h('a', { href: '#/company' }, t('navCompany'))));
   }
-  page(r.title,
+  page(r.title ?? categoryName(r.categoryCode),
     h('p', null, h('a', { href: '#/public' }, t('toPublic'))),
+    h('p', { class: 'notice' }, t('lgFeedNote')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
       h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
       h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
       h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),
-      h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny')),
-      h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
+      r.deliveryMode ? [h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny'))] : null,
+      r.vatRequired === undefined ? null : [h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no'))],
       h('dt', null, t('publishedAt')), h('dd', null, dateTimeText(r.publishedAt)))),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []),
@@ -2261,6 +2250,17 @@ async function teamPage() {
       field(t('email'), input('inviteEmail', 'email', '', { autocomplete: 'off', required: true })),
       field(t('teamRole'), select('inviteRole', choices(''), 'procurement')),
       h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('inviteSubmit'))));
+    const showLink = (made) => {
+      const link = `${location.origin}${location.pathname}#/invite/${made.token}`;
+      const field_ = input('inviteLink', 'text', link, { readonly: true, id: 'invite-link' });
+      out.replaceChildren(h('div', { class: 'notice notice-ok', role: 'status' },
+        h('p', null, made.email ? t(made.emailed ? 'inviteMailed' : 'inviteMade', { email: made.email }) : t('lgInviteMade')),
+        field(t('inviteLink'), field_, { hint: made.email ? t('inviteLinkHint') : undefined }),
+        h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
+          field_.select();
+          try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
+        } }))));
+    };
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const errors = required(form, ['inviteEmail']);
@@ -2268,27 +2268,19 @@ async function teamPage() {
       submitting(form, async () => {
         const made = await api('POST', `${base()}/invitations`, { email: form.inviteEmail.value.trim(), role: form.inviteRole.value, locale: state.lang });
         clearErrors(form);
-        const link = `${location.origin}${location.pathname}#/invite/${made.token}`;
-        const field_ = input('inviteLink', 'text', link, { readonly: true, id: 'invite-link' });
-        out.replaceChildren(h('div', { class: 'notice notice-ok', role: 'status' },
-          h('p', null, t(made.emailed ? 'inviteMailed' : 'inviteMade', { email: made.email })),
-          field(t('inviteLink'), field_, { hint: t('inviteLinkHint') }),
-          h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
-            field_.select();
-            try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
-          } }))));
+        showLink(made);
         form.reset();
       });
     });
     const open = team.invitations.length ? h('ul', { class: 'cards' }, team.invitations.map((i) => h('li', { class: 'card' },
-      h('h3', null, i.email),
+      h('h3', null, i.email ?? t('lgInviteOne')),
       h('p', { class: 'meta' }, h('span', null, roleName(i.role)), h('span', null, `${t('inviteUntil')}: ${dateTimeText(i.expiresAt)}`)),
-      h('div', { class: 'actions' }, button(t('inviteRevoke'), { class: 'btn btn-secondary', 'aria-label': `${t('inviteRevoke')}: ${i.email}`,
+      h('div', { class: 'actions' }, button(t('inviteRevoke'), { class: 'btn btn-secondary', 'aria-label': `${t('inviteRevoke')}: ${i.email ?? t('lgInviteOne')}`,
         onclick: (event) => act(event.target, async () => {
           await api('POST', `${base()}/invitations/${i.id}/revoke`);
           setFlash(t('inviteRevoked'));
         }) }))))) : h('p', { class: 'hint' }, t('inviteNone'));
-    inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, form, out), h('h3', null, t('inviteOpen')), open];
+    inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, strict() ? inviteForm(choices(''), showLink) : form, out), h('h3', null, t('inviteOpen')), open];
   }
 
   // M8: who changed the team and when (owner and admins).
@@ -2497,7 +2489,8 @@ async function appealQueuePage() {
 }
 
 // ---------- Reports and trust (C7) ----------
-const REPORT_CATEGORIES = ['spam', 'fraud', 'contacts', 'inappropriate', 'fake', 'other'];
+const REPORT_CATEGORIES = ['restricted', 'fake', 'personal_data', 'spam', 'fraud', 'contacts', 'rules', 'other'];
+const REPORT_TARGETS = { offerId: 'offer', requestId: 'request', supplierOfferId: 'supplier', questionId: 'question', reviewId: 'review' };
 // A company reports an offer on its own request (buyer) or a request it can see or answered (supplier). The company
 // itself cannot be named: the moderator sees who is behind the target. One open report per target.
 function reportForm(target) {
@@ -2517,7 +2510,7 @@ function reportForm(target) {
       route();
     });
   });
-  return h('details', { class: 'report' }, h('summary', null, t('reportOpen')), form);
+  return h('details', { class: 'report' }, h('summary', null, t(`lgReport_${REPORT_TARGETS[Object.keys(target)[0]]}`)), form);
 }
 async function companyReportsPage() {
   const { items } = await api('GET', `${base()}/reports`);
@@ -2527,7 +2520,7 @@ async function companyReportsPage() {
     h('thead', null, h('tr', null, ...[t('requestNo'), t('reportTarget'), t('reportCategory'), t('reportStatus'), t('reportFiledAt')].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, items.map((r) => h('tr', null,
       h('td', { 'data-label': t('requestNo') }, r.publicNo ?? '-'),
-      h('td', { 'data-label': t('reportTarget') }, t(r.offerId ? 'reportOnOffer' : 'reportOnRequest')),
+      h('td', { 'data-label': t('reportTarget') }, t(`lgTarget_${r.target}`)),
       h('td', { 'data-label': t('reportCategory') }, t(`rc_${r.category}`)),
       h('td', { 'data-label': t('reportStatus') }, h('span', { class: `badge ${r.status === 'open' ? 'badge-warn' : ''}` }, t(`rs_${r.status}`))),
       h('td', { 'data-label': t('reportFiledAt') }, dateTimeText(r.createdAt)))))));
@@ -2537,7 +2530,7 @@ async function companyReportsPage() {
 function modTabs(current) {
   return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
     [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['reviews', '#/moderation/reviews', 'modTabReviews'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
-      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
+      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['review-appeals', '#/moderation/review-appeals', 'lgModReviewAppeals'], ['privacy', '#/moderation/privacy', 'lgModPrivacy'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
       .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
 }
 async function moderatorOnly(load, title) {
@@ -2609,10 +2602,10 @@ function matchCard(r, s) {
 
 // ---------- Reviews of confirmed participants (P1, migration 070) ----------
 // Only the sides of a selection or a line allocation write: the buyer about the supplier, the supplier about the
-// buyer. One review per request and side, not edited; the average shows from three published reviews.
+// buyer. One review per request and side; a correction keeps the earlier version. Under three reviews there is no figure.
 function ratingText(rating) {
   return rating.average === null || rating.average === undefined
-    ? t('ratingCount', { n: rating.count })
+    ? t('lgRatingFew')
     : t('ratingAverage', { avg: Number(rating.average).toFixed(1).replace('.', state.lang === 'en' ? '.' : ','), n: rating.count });
 }
 async function reviewsPanel(root, id) {
@@ -2623,9 +2616,10 @@ async function reviewsPanel(root, id) {
     const name = item.subjectName;
     const block = h('div', { class: 'review' }, h('h3', null, name));
     if (item.review) {
-      block.append(h('p', null, h('strong', null, t('reviewYours', { n: item.review.rating }))),
+      append(block, [h('p', null, h('strong', null, t('reviewYours', { n: item.review.rating }))),
         item.review.body ? h('p', null, item.review.body) : null,
-        item.review.hidden ? h('p', { class: 'notice notice-warn' }, t('reviewHidden')) : null);
+        item.review.hidden ? h('p', { class: 'notice notice-warn' }, t('reviewHidden')) : null,
+        ownReview(item, can(item.side === 'buyer' ? 'buy' : 'sell'), reviewFields)]);
     } else if (can(item.side === 'buyer' ? 'buy' : 'sell')) {
       block.append(reviewForm(id, item));
     }
@@ -2633,10 +2627,12 @@ async function reviewsPanel(root, id) {
   }
   root.append(section);
 }
+const reviewFields = (v) => [
+  field(t('reviewRating'), select('rating', [5, 4, 3, 2, 1].map((n) => [String(n), t(`rate_${n}`)]), v ? String(v.rating) : '', { required: true, placeholder: t('reviewChoose') })),
+  field(t('reviewBody'), h('textarea', { name: 'body', maxlength: 1000, rows: 3 }, v?.body ?? ''), { hint: t('reviewBodyHint'), optional: true })];
 function reviewForm(id, item) {
   const form = h('form', { novalidate: true },
-    field(t('reviewRating'), select('rating', [5, 4, 3, 2, 1].map((n) => [String(n), t(`rate_${n}`)]), '', { required: true, placeholder: t('reviewChoose') })),
-    field(t('reviewBody'), h('textarea', { name: 'body', maxlength: 1000, rows: 3 }), { hint: t('reviewBodyHint'), optional: true }),
+    reviewFields(null),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('reviewSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2656,12 +2652,12 @@ async function companyReviewsPage() {
   const data = await api('GET', `${base()}/reviews`);
   const root = page(t('reviewsAboutTitle'), h('p', null, t('reviewsAboutLead')),
     h('p', { class: 'panel' }, h('strong', null, data.count ? ratingText(data) : t('ratingNone')),
-      data.count && data.average === null ? [' ', t('ratingFromThree')] : null));
+      data.count && data.average === null ? ['. ', t('ratingFromThree')] : null), h('p', { class: 'hint' }, t('lgRatingHow')));
   if (!data.items.length) return;
   root.append(h('ol', { class: 'cards' }, data.items.map((v) => h('li', { class: 'card' },
     h('p', { class: 'meta' }, h('strong', null, t('reviewStars', { n: v.rating })), h('span', null, v.requestNo),
       h('span', null, t(v.side === 'buyer' ? 'reviewFromBuyer' : 'reviewFromSupplier')), h('span', null, dateText(v.createdAt))),
-    v.body ? h('p', null, v.body) : null))));
+    v.body ? h('p', null, v.body) : null, receivedReview(v)))));
 }
 async function reviewQueuePage() {
   const data = await moderatorOnly(() => api('GET', '/v1/moderation/reviews'), t('modReviewsTitle'));
@@ -2731,7 +2727,8 @@ async function companyQueuePage() {
     }
     root.append(card);
   }
-}async function reportQueuePage() {
+}
+async function reportQueuePage() {
   const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
   const state_ = ['open', 'resolved', 'dismissed'].includes(status) ? status : 'open';
   const data = await moderatorOnly(() => api('GET', `/v1/moderation/reports?status=${state_}`), t('modReportsTitle'));
@@ -2743,7 +2740,7 @@ async function companyQueuePage() {
   for (const r of data.items) {
     const subject = r.subject ?? {};
     const card = h('article', { class: 'panel', 'aria-labelledby': `rep-${r.id}` },
-      h('h2', { id: `rep-${r.id}` }, `${t(`rc_${r.category}`)}: ${t(r.target === 'offer' ? 'reportOnOffer' : 'reportOnRequest')}`),
+      h('h2', { id: `rep-${r.id}` }, `${t(`rc_${r.category}`)}: ${t(`lgTarget_${r.target}`)}`),
       h('dl', { class: 'facts' },
         h('dt', null, t('requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
         h('dt', null, t('reportFrom')), h('dd', null, r.reporter?.legalName ?? '-'),
@@ -2751,8 +2748,10 @@ async function companyQueuePage() {
           subject.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
           subject.blocked ? [' ', h('span', { class: 'badge badge-warn' }, t('companyBlocked'))] : null,
           h('div', { class: 'hint' }, t('openReportsN', { n: subject.openReports ?? 0 }))),
+        r.content ? [h('dt', null, t('lgReported')), h('dd', null, r.content)] : null,
         h('dt', null, t('reportDetails')), h('dd', null, r.details),
         h('dt', null, t('reportFiledAt')), h('dd', null, dateTimeText(r.createdAt)),
+        r.dueAt ? [h('dt', null, t('lgDue')), h('dd', null, dateTimeText(r.dueAt), r.overdue ? [' ', h('span', { class: 'badge badge-warn' }, t('lgOverdue'))] : null)] : null,
         r.decidedAt ? [h('dt', null, t('reportDecision')), h('dd', null, `${t(`rs_${r.status}`)}, ${dateTimeText(r.decidedAt)}: ${r.decisionReason ?? ''}`)] : null));
     if (r.status === 'open') {
       if (r.target === 'offer' && r.offerId) card.append(offerAccessForm(r));
@@ -2794,7 +2793,7 @@ function offerAccessForm(r) {
 function decisionForm(r) {
   const form = h('form', { novalidate: true, class: 'decision' },
     radios(t('reportDecision'), 'decision', [['resolve', t('decisionResolve')], ['dismiss', t('decisionDismiss')]], 'resolve'),
-    r.target === 'offer' ? check(t('decisionHideOffer'), h('input', { name: 'hideOffer' })) : null,
+    ['offer', 'question', 'review'].includes(r.target) ? check(t(r.target === 'offer' ? 'decisionHideOffer' : 'lgHideContent'), h('input', { name: 'hideOffer' })) : null,
     check(t('decisionBlock'), h('input', { name: 'blockCompany' })),
     field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t('decisionReasonHint') }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('decisionSubmit'))));
@@ -3058,6 +3057,8 @@ async function start() {
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
   try {
+    await loadLegal();
+    renderFooter();
     await loadSession();
   } catch (error) {
     page(t('errServer'), h('p', null, errorText(error)));

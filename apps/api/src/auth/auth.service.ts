@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
+import { databaseError } from '../database-error';
 import { createToken, sessionLifetimeSeconds, tokenHash } from './auth-tokens';
 import type { AuthSession, AuthUser, SessionMethod } from './auth.types';
 import { PasswordHasher } from './password-hasher';
@@ -39,16 +40,16 @@ export class AuthService {
    * Returns the verification token only in the local test mail mode, where no email leaves the
    * server, so the interface can show the link instead of an inbox.
    */
-  async register(email: string, locale: ReturnType<typeof verificationLocale>, password?: string, consents?: unknown): Promise<string | null> {
+  async register(email: string, locale: ReturnType<typeof verificationLocale>, password?: string, consents?: unknown, fullName?: unknown): Promise<string | null> {
     this.mail.requireTransport();
-    const agreed = await this.signupConsents(consents, locale);
+    const agreed = await this.signupConsents(consents, locale, fullName);
     const token = createToken();
     const passwordHash = password === undefined ? null : await this.passwords.hash(password);
     const result = await this.database.pool.query(
-      `INSERT INTO email_verifications (token_hash, email, expires_at, password_hash, consents)
-       SELECT $1, $2, now() + interval '30 minutes', $3, $4::jsonb
+      `INSERT INTO email_verifications (token_hash, email, expires_at, password_hash, consents, full_name)
+       SELECT $1, $2, now() + interval '30 minutes', $3, $4::jsonb, $5
        WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = $2)`,
-      [tokenHash(token), email, passwordHash, agreed],
+      [tokenHash(token), email, passwordHash, agreed.consents === null ? null : JSON.stringify(agreed.consents), agreed.fullName],
     );
     if (result.rowCount !== 1) {
       return null;
@@ -58,19 +59,17 @@ export class AuthService {
   }
 
   /**
-   * TAP-050: while approved texts are current, a sign-up needs their exact versions; checked before anything else, so
-   * the answer does not depend on whether the email is known. Migration 072 records them when the account is created.
+   * TAP-051: while a legal release is current, a sign-up needs the person's full name and the exact versions of the
+   * rules and the consent. Checked before anything else, so the answer does not depend on whether the email is known.
+   * The database records the proofs when the account is created (migration 073).
    */
-  private async signupConsents(given: unknown, locale: string): Promise<string | null> {
+  private async signupConsents(given: unknown, locale: string, fullName: unknown): Promise<{ fullName: string | null; consents: unknown }> {
     try {
-      const { rows: [{ agreed }] } = await this.database.pool.query<{ agreed: unknown }>(
-        'SELECT public.consent_signup_check($1::jsonb, $2) AS agreed', [JSON.stringify(given ?? null), locale]);
-      return agreed === null ? null : JSON.stringify(agreed);
+      const { rows: [{ agreed }] } = await this.database.pool.query(
+        'SELECT public.legal_signup($1::jsonb, $2, $3) AS agreed', [JSON.stringify(given ?? null), locale, typeof fullName === 'string' ? fullName : null]);
+      return agreed;
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'SM140') {
-        throw new BadRequestException({ message: 'Invalid field', field: 'consents', reason: 'detail' in error ? error.detail : undefined, statusCode: 400 });
-      }
-      throw error;
+      return databaseError(error);
     }
   }
 

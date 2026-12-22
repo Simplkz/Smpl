@@ -247,7 +247,7 @@ try {
 
   await check('a verified company opens at once; closing needs a reason and is final', async () => {
     const own = `/v1/companies/${verified}/requests`;
-    const made = await call(verifiedBuyer, 'POST', own, form({ categoryCode: 'svc_freight', title: 'Перевозка оборудования',
+    const made = await call(verifiedBuyer, 'POST', own, form({ categoryCode: 'svc_loading', title: 'Перевозка оборудования',
       items: [{ name: 'Перевозка станка 3 т по городу', qty: 1, unit: 'job' }] }));
     assert.equal(made.status, 201);
     const opened = await call(verifiedBuyer, 'POST', `${own}/${made.body.id}/publish`);

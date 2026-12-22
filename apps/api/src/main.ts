@@ -2,7 +2,9 @@ import 'reflect-metadata';
 import { createHash } from 'node:crypto';
 import { RfqWebController } from './rfq-web';
 import { RfqPublicModule } from './rfq/rfq-public.module';
-import { ConsentsModule } from './rfq/consents.module';
+import { switchedOnFeatures } from './legal/flags';
+import { LegalGate } from './legal/legal-gate';
+import { LegalModule } from './legal/legal.module';
 import { RfqNotificationsModule } from './notifications/rfq-notifications.module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -60,6 +62,8 @@ const requiredMigrations = [
   '043_password_resets.sql',
   '045_audit_action_check.sql',
   '046_pilot_intake.sql',
+  '073_legal_contacts.sql',
+  '074_legal_privacy.sql',
 ];
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
@@ -128,7 +132,7 @@ class HealthController {
 
 @Module({
   imports: [
-    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, RfqPublicModule, RfqNotificationsModule, ConsentsModule,
+    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, RfqPublicModule, RfqNotificationsModule, LegalModule,
     // C8: the old marketplace (catalog, storefronts, cart, orders, invoices, waybills, favorites, order
     // notifications) is frozen. Its routes exist only for the legacy regression tests (smoke, load).
     ...(legacyPaidRoutesEnabled() ? [ProductsModule, StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule,
@@ -137,7 +141,7 @@ class HealthController {
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
   ],
   controllers: [HealthController, CabinetController, RfqWebController],
-  providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }],
+  providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }, { provide: APP_GUARD, useExisting: LegalGate }],
 })
 class AppModule {}
 
@@ -163,6 +167,12 @@ async function bootstrap() {
   if (legacyPaidRoutes && process.env.NODE_ENV === 'production') {
     // Checked before anything else, so no other setting can mask this refusal.
     new ConsoleLogger({ json: true }).error(LEGACY_PAID_ROUTES_ENV + ' must not be enabled in production', 'Bootstrap');
+    process.exitCode = 1;
+    return;
+  }
+  const switchedOn = switchedOnFeatures();
+  if (switchedOn.length) {
+    new ConsoleLogger({ json: true }).error(`These features are not built or approved and must stay off: ${switchedOn.join(', ')}`, 'Bootstrap');
     process.exitCode = 1;
     return;
   }

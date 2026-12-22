@@ -90,6 +90,8 @@ await check('consent versions are published and the forms are open', async () =>
 await check('cross-site posts are refused and bots learn nothing', async () => {
   assert.equal((await post(bot, { Origin: 'https://evil.invalid' })).status, 403);
   const accepted = await post(bot);
+  // TAP-051: without an approved legal release the API takes in no data at all, and the check says so.
+  if (accepted.status === 503) return 'PROD-HOLD: the forms are closed until the legal release is approved (docs/legal/PROD_HOLD.md)';
   assert.equal(accepted.status, 202);
   assert.deepEqual(await accepted.json(), { status: 'received' });
 });
