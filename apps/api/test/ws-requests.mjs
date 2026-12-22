@@ -221,6 +221,88 @@ try {
     assert.match(file.body, /"'=HYPERLINK\(""x"";""y""\)";pcs;1;7000,50;included;7000,50/);
   });
 
+  await check('a seller finds its requests, gets them as one file and sees the numbers (W12)', async () => {
+    const list = (who, query, side = 'seller') => ok(who, 'GET', who.at(`requests?side=${side}&${new URLSearchParams(query)}`));
+    const numbers = (x) => x.items.map(({ publicNo }) => publicNo);
+    const all = await list(north, {});
+    assert.ok(all.total >= 2);
+    const [one] = all.items;
+    // By number (a part is enough), by the client, by the goods; signs of a pattern are plain text.
+    assert.deepEqual(numbers(await list(north, { q: one.publicNo.slice(-6) })), [one.publicNo]);
+    assert.equal((await list(north, { q: 'ПРИМЕР МАГАЗИН' })).total, all.total);
+    assert.equal((await list(north, { q: 'HYPERLINK' })).total, 1);
+    for (const q of ['%', '_', '\\', 'нет такого']) assert.equal((await list(north, { q })).total, 0, q);
+    // A name the page does not show is not found either.
+    await owner.query("UPDATE companies SET commercial_name = 'Витрина' WHERE id = $1", [shop.company]);
+    assert.deepEqual([(await list(north, { q: 'витрина' })).total, (await list(north, { q: 'Пример магазин' })).total], [all.total, 0]);
+    await owner.query('UPDATE companies SET commercial_name = NULL WHERE id = $1', [shop.company]);
+    const byState = await Promise.all(['SUBMITTED', 'UNDER_REVIEW', 'PROPOSED_CHANGE', 'BUYER_CONFIRMED', 'SUPPLIER_CONFIRMED', 'CLOSED_EXTERNALLY', 'REJECTED', 'CANCELLED', 'EXPIRED']
+      .map(async (state) => [state, (await list(north, { state })).total]));
+    assert.equal(byState.reduce((sum, [, n]) => sum + n, 0), all.total);
+    // A day is a day in Aktobe: 23:30 there belongs to it, half an hour later is the next one.
+    const move = (publicNo, at) => owner.query('UPDATE ws_requests SET created_at = $2 WHERE public_no = $1', [publicNo, at]);
+    await move(one.publicNo, '2026-03-10T23:30:00+05:00');
+    assert.deepEqual(numbers(await list(north, { from: '2026-03-10', to: '2026-03-10' })), [one.publicNo]);
+    await move(one.publicNo, '2026-03-11T00:00:00+05:00');
+    assert.equal((await list(north, { from: '2026-03-10', to: '2026-03-10' })).total, 0);
+    assert.deepEqual(numbers(await list(north, { from: '2026-03-11', to: '2026-03-11' })), [one.publicNo]);
+    for (const [query, field] of [[{ from: '2026-02-30' }, /from/], [{ to: 'завтра' }, /to/], [{ from: '2026-03-12', to: '2026-03-11' }, /range/], [{ state: 'PAID' }, /state/], [{ q: 'x'.repeat(101) }, /"q"/]]) {
+      await refuse(400, field, north, 'GET', north.at(`requests?side=seller&${new URLSearchParams(query)}`));
+      if (!query.q && !query.state) await refuse(400, field, north, 'GET', north.at(`summary?${new URLSearchParams(query)}`));
+    }
+    // The buyer searches its own the same way.
+    assert.ok((await list(shop, { q: 'юг' }, 'buyer')).items.every(({ party }) => party.id === south.company));
+
+    // The file: what the list found, line by line, nothing of the other seller, no live formulas.
+    const file = async (who, query = {}) => ok(who, 'GET', who.at(`requests.csv?${new URLSearchParams(query)}`));
+    const rows = (await file(north)).replace('\ufeff', '').trim().split('\r\n').slice(1);
+    assert.deepEqual([...new Set(rows.map((x) => x.split(';')[0]))].sort(), numbers(all).sort());
+    assert.doesNotMatch(rows.join('\n'), /юг|улица|@/);
+    assert.match(await file(north, { q: 'HYPERLINK' }), /;"'=HYPERLINK\(""x"";""y""\)";/);
+    assert.equal((await file(north, { q: 'нет такого' })).trim().split('\r\n').length, 1);
+    await refuse(409, /not a supplier/, shop, 'GET', shop.at('requests.csv'));
+    await refuse(409, /not a supplier/, shop, 'GET', shop.at('summary'));
+    assert.equal((await list(stranger, {})).total, 0);
+
+    // The summary equals what the requests themselves say.
+    const sum = await ok(north, 'GET', north.at('summary?from=2026-01-01&to=2027-12-31'));
+    const each = await Promise.all((await list(north, {})).items.map(({ id }) => request(north, id)));
+    const agreed = each.filter(({ state }) => ['SUPPLIER_CONFIRMED', 'CLOSED_EXTERNALLY'].includes(state));
+    const lines = agreed.flatMap((x) => x.revisions.find(({ revision }) => revision === x.revision).lines);
+    const money = lines.reduce((total, x) => total + BigInt(x.totalMinor), 0n).toString();
+    assert.ok(agreed.length > 0, 'something was agreed in this suite');
+    assert.deepEqual([sum.total, sum.agreed, sum.agreedMinor, sum.open + sum.agreed + sum.lost], [each.length, agreed.length, money, each.length]);
+    assert.equal(sum.goods.reduce((total, x) => total + BigInt(x.agreedMinor), 0n).toString(), money);
+    assert.deepEqual(sum.clients.map(({ requests, agreedMinor }) => [requests, agreedMinor]), [[each.length, money]]);
+    for (const x of sum.goods) assert.equal(lines.filter((l) => l.listingId === x.listingId).reduce((total, l) => total + Number(l.qty), 0), Number(x.agreedQty));
+    assert.doesNotMatch(JSON.stringify(sum), /юг|email|phone|"bin"/);
+    const recent = await ok(north, 'GET', north.at('summary'));
+    assert.equal(recent.total, all.total - 1, 'thirty days by default, without the one moved to March');
+    const nothing = await ok(stranger, 'GET', stranger.at('summary'));
+    assert.deepEqual([nothing.total, nothing.agreedMinor, nothing.goods, nothing.clients], [0, '0', [], []]);
+  });
+
+  await check('too many lines are refused as a whole, not cut', async () => {
+    await owner.query('BEGIN');
+    await owner.query("SELECT set_config('smpl.company_id', $1, true), set_config('smpl.user_id', $2, true), set_config('smpl.wholesale', 'on', true)", [north.company, north.id]);
+    try {
+      const { rows: [{ id, current_revision: revision }] } = await owner.query('SELECT id, current_revision FROM ws_requests WHERE seller_company_id = $1 LIMIT 1', [north.company]);
+      // One request holds up to 200 lines; for the test a single one gets thousands, and everything is rolled back.
+      await owner.query('ALTER TABLE ws_revision_lines DROP CONSTRAINT ws_revision_lines_line_no_check');
+      const more = (from, to) => owner.query(`INSERT INTO ws_revision_lines SELECT request_id, revision_no, i, listing_id, sku, name_ru, name_kk, sell_unit, pack_size, base_unit, qty, price_minor, price_kind, vat, line_total_minor
+        FROM (SELECT * FROM ws_revision_lines WHERE request_id = $1 AND revision_no = $2 LIMIT 1) x, generate_series($3::int, $4::int) i`, [id, revision, from, to]);
+      await more(1001, 5000);
+      const at = Date.now();
+      const { rows: [{ n }] } = await owner.query("SELECT jsonb_array_length(ws_seller_lines('{}')) AS n");
+      const took = Date.now() - at;
+      assert.ok(n >= 4000);
+      assert.ok(took < 2000, `${took} ms`);
+      console.log(`  ${n} lines for a file in ${took} ms`);
+      await more(5001, 6000);
+      await assert.rejects(owner.query("SELECT ws_seller_lines('{}')"), /too_many_rows/);
+    } finally { await owner.query('ROLLBACK'); }
+  });
+
   await check('a company that closes leaves no goods on sale, no open requests and no address', async () => {
     const id = await sendOne('closing-0001').catch(async () => { await line(south.goods[1], '4'); return (await send([part(south, '840000')], 'closing-0002')).body.ids[0]; });
     await owner.query('BEGIN');
