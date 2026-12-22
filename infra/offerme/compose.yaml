@@ -141,6 +141,27 @@ services:
         condition: service_completed_successfully
     networks: [data]
 
+  # What was deleted or withdrawn (record numbers only), every 5 minutes: replayed after a restore (deletions.sh).
+  deletions:
+    image: postgres:17
+    restart: unless-stopped
+    <<: *logging
+    entrypoint: [sh, /offerme/deletions.sh]
+    environment:
+      PGHOST: db
+      PGUSER: smpl_owner
+      PGDATABASE: smpl
+      PGPASSWORD: ${OFFERME_DB_PASSWORD}
+      PGCONNECT_TIMEOUT: '5'
+      DELETIONS_INTERVAL_SECONDS: ${OFFERME_DELETIONS_INTERVAL_SECONDS:-300}
+    volumes:
+      - ./deletions.sh:/offerme/deletions.sh:ro
+      - backups:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [data]
+
   # Optional: an encrypted copy outside the server (infra/pilot/offsite.sh). Without it copies die with the server.
   offsite:
     profiles: [offsite]
@@ -176,6 +197,7 @@ services:
       PILOT_ALERT_TELEGRAM_TOKEN: ${OFFERME_ALERT_TELEGRAM_TOKEN:-}
       PILOT_ALERT_TELEGRAM_CHAT_ID: ${OFFERME_ALERT_TELEGRAM_CHAT_ID:-}
       PILOT_OFFSITE_CHECK: ${OFFERME_OFFSITE_CHECK:-false}
+      PILOT_DELETIONS_CHECK: 'true'
     volumes:
       - ../pilot/monitor.mjs:/pilot/monitor.mjs:ro
       - backups:/backups:ro

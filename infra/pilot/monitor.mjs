@@ -30,9 +30,9 @@ if (process.argv[2] === 'health') {
     return response.ok && (await response.json()).status === 'ready';
   }
 
-  async function fresh(file) {
+  async function fresh(file, maxAgeMs = maxBackupAgeMs) {
     const stamp = Number(await readFile(file, 'utf8')) * 1000;
-    return stamp > 0 && Date.now() >= stamp && Date.now() - stamp <= maxBackupAgeMs;
+    return stamp > 0 && Date.now() >= stamp && Date.now() - stamp <= maxAgeMs;
   }
 
   function gatewayListening() {
@@ -55,8 +55,10 @@ if (process.argv[2] === 'health') {
     backup: () => fresh('/backups/last-success'),
     gateway: gatewayListening,
     ...(process.env.PILOT_OFFSITE_CHECK === 'true' ? { offsite: () => fresh('/backups/offsite-last-success') } : {}),
+    // The list of deletions is written every 5 minutes (infra/offerme/deletions.sh).
+    ...(process.env.PILOT_DELETIONS_CHECK === 'true' ? { deletions: () => fresh('/backups/deletions-last-success', 2 * 60 * 60 * 1000) } : {}),
   };
-  const checkNames = { api: 'API', backup: 'резервная копия', gateway: 'HTTPS-шлюз', offsite: 'копия вне хоста' };
+  const checkNames = { api: 'API', backup: 'резервная копия', gateway: 'HTTPS-шлюз', offsite: 'копия вне хоста', deletions: 'список удалений' };
   const failing = (state) => Object.keys(probes).filter((name) => !state[name]);
   function alertText(state, reminder) {
     if (state.ok) return 'Smpl pilot ' + host + ': работа восстановлена.';
