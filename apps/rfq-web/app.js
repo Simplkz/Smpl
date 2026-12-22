@@ -1116,6 +1116,41 @@ function verificationPanel(v, owner) {
 }
 
 // ---------- Buyer: requests ----------
+// P1 (TAP-042): filters for the buyer's requests and the supplier's feed. At most 200 rows come at once, so the
+// page filters them itself; the choice lives in the address, so Back and a reload keep it.
+function listFilters(path, items, { statuses } = {}) {
+  const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
+  const category = params.get('category') ?? '';
+  const status = statuses?.includes(params.get('status')) ? params.get('status') : '';
+  const sort = params.get('sort') === 'due' ? 'due' : 'new';
+  const present = [...new Set(items.map((r) => r.categoryCode))]
+    .map((code) => [code, categoryName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
+  const form = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
+    field(t('listSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '' }),
+      { hint: t('listSearchHint') }),
+    h('div', { class: 'grid2' },
+      field(t('category'), select('category', [['', t('allCategories')], ...present], category)),
+      statuses ? field(t('statusLabel'), select('status', [['', t('allStatuses')], ...statuses.map((s) => [s, t(`st_${s}`)])], status)) : null,
+      field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort))),
+    h('div', { class: 'actions' },
+      h('button', { type: 'submit', class: 'btn' }, t('applyFilter')),
+      params.size ? h('a', { class: 'btn btn-quiet', href: `#${path}` }, t('resetFilter')) : null));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const query = new URLSearchParams();
+    if (form.q.value.trim()) query.set('q', form.q.value.trim());
+    for (const name of ['category', 'status']) if (form.elements[name]?.value) query.set(name, form.elements[name].value);
+    if (form.elements.sort.value === 'due') query.set('sort', 'due');
+    go(`#${path}${query.size ? `?${query}` : ''}`);
+  });
+  const shown = items.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
+    && (!category || r.categoryCode === category) && (!status || r.status === status));
+  if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
+  const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t('publicFound', { n: shown.length }) : t('filterNothing'));
+  return { form, count, items: shown };
+}
+
 async function requestsPage() {
   if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
   const { items } = await api('GET', `${base()}/requests`);
@@ -1126,7 +1161,9 @@ async function requestsPage() {
   node.querySelector('h1').focus();
   root.append(companySwitch() ?? '');
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')));
-  root.append(h('ul', { class: 'cards' }, items.map((r) => h('li', { class: 'card' },
+  const filtered = listFilters('/requests', items, { statuses: ['draft', 'pending_moderation', 'open', 'expired', 'closed', 'cancelled'] });
+  root.append(filtered.form, filtered.count);
+  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
     h('p', { class: 'meta' },
@@ -1658,7 +1695,9 @@ async function feedPage(scope) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
     return;
   }
-  root.append(h('ul', { class: 'cards' }, items.map((r) => h('li', { class: 'card' },
+  const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items);
+  root.append(filtered.form, filtered.count);
+  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title)),
     r.invited ? h('p', { class: 'badges' }, h('span', { class: 'badge badge-brand' }, t('invited'))) : null,
     h('p', { class: 'meta' },
