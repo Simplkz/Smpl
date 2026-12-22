@@ -9,8 +9,8 @@ const usage = `Usage: npm run privacy -- <command>
   hold set <user|company|request> <id> <YYYY-MM-DD> <responsible> <fields> <basis>
   hold checked <LH-0001>                                             looked at again; the next check is in 30 days
   hold release <LH-0001>
-  tombstones export <file>                                           before a restore: what has been deleted lately
-  tombstones replay <file>                                           after a restore, before opening: delete it again
+  tombstones export <file>                                           what has been deleted or withdrawn lately
+  tombstones replay <file>                                           after a restore: do it again, then let the site in
   incident open <detected ISO time> <low|medium|high|critical> <responsible> <summary>
   incident notified <IN-0001> <reference>                            the authorised body was told
   incident subjects <IN-0001>                                        the people concerned were told
@@ -85,12 +85,14 @@ async function main() {
         const rows = JSON.parse(readFileSync(args[0], 'utf8')) as { kind: string; id: string }[];
         let deleted = 0;
         for (const { kind, id } of rows) {
-          if (!['user', 'company', 'request'].includes(kind) || !uuid.test(id)) throw new Error('The file is damaged');
+          if (!['user', 'company', 'request', 'contact_role', 'consent', 'disclosure'].includes(kind) || !uuid.test(id)) throw new Error('The file is damaged');
           const { rows: [{ again }] } = await client.query('SELECT public.tombstone_replay($1, $2) AS again', [kind, id]);
           if (again) deleted += 1;
         }
         await audit('tombstones_replay');
-        console.log(`${rows.length} checked, ${deleted} deleted again`);
+        // restore.sh has shut the application out of the restored database until this moment.
+        await client.query(`DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO smpl_app', current_database()); END $$`);
+        console.log(`${rows.length} checked, ${deleted} repeated`);
         break;
       }
       case 'incident open': {

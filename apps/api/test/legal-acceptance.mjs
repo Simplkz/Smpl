@@ -591,7 +591,120 @@ try {
       assert.equal((await owner.query(`SELECT 1 FROM ${table} t WHERE t::text ILIKE '%Восстановлен%' OR t::text LIKE $1`, [`%${back.who.phone}%`])).rowCount, 0, table);
     }
     assert.equal((await owner.query('SELECT 1 FROM sessions WHERE user_id = $1', [back.who.id])).rowCount, 0);
-    assert.match((await cli('privacy-cli', 'tombstones', 'replay', file)).stdout, / 0 deleted again/);
+    assert.match((await cli('privacy-cli', 'tombstones', 'replay', file)).stdout, / 0 repeated/);
+  });
+
+  // The same on a whole database: pg_dump, life goes on, pg_restore elsewhere, replay. Needs the PostgreSQL container.
+  await L('L-14b', 'a whole copy restored: withdrawn permissions, closed contacts, deleted people, companies and requests do not come back', async () => {
+    const container = process.env.SMPL_POSTGRES_CONTAINER;
+    assert.ok(container, 'SMPL_POSTGRES_CONTAINER is required: the container of the test database');
+    const docker = (command) => new Promise((resolve, reject) => {
+      execFile('docker', ['exec', '-e', `PGPASSWORD=${decodeURIComponent(new URL(ownerUrl).password)}`, container, 'sh', '-c', command], { maxBuffer: 1 << 26 }, (error, stdout, stderr) => (error ? reject(new Error(stderr || error.message)) : resolve(stdout)));
+    });
+    const source = new URL(ownerUrl).pathname.slice(1);
+    const copyDb = `${source}_restored`;
+    const dump = `/tmp/${copyDb}.dump`;
+    const at = (url) => Object.assign(new URL(url), { pathname: `/${copyDb}` }).href;
+    const user = decodeURIComponent(new URL(ownerUrl).username);
+    const side = async (label, name) => {
+      const who = await person(label, `${name} Тест Тестович`);
+      const made = { who, id: await company(who, `ТОО ${name} ${runId}`, { isBuyer: true, isSupplier: true }) };
+      await approve(made.id);
+      await beContact(who, made.id);
+      await ok(call(who, 'PUT', `/v1/companies/${made.id}/supplier-profile`, { categories: ['cables'] }));
+      return made;
+    };
+    const companies = [];
+    for (const [label, name] of [['r-buyer', 'Копиев'], ['r-sup', 'Дубликатов'], ['r-gone', 'Удаляев'], ['r-stop', 'Отзывов'], ['r-card', 'Карточкин']]) {
+      companies.push(await side(label, name));
+    }
+    const [asks, sells, leaves, stops, quits] = companies;
+    // A second member, who leaves the company by hand before its owner deletes the account.
+    const colleague = await person('r-mate', 'Коллегов Тест Тестович');
+    await ok(call(colleague, 'POST', '/v1/invitations/accept', { token: (await invite(leaves, 'viewer')).token }));
+    const shared = await openRequest(asks.who, asks.id, 'Кабель до копии', 2);
+    const made = await offer(sells, shared, 2);
+    const kept = (await ask(asks, shared, made.id, [1])).id;
+    const closed = (await ask(asks, shared, made.id, [2])).id;
+    const fromQuits = (await ask(asks, shared, (await offer(quits, shared, 2)).id, [1])).id;
+    const old = await openRequest(asks.who, asks.id, 'Кабель со сроком');
+    await ok(call(asks.who, 'POST', `/v1/companies/${asks.id}/requests/${old}/close`, { reason: 'other' }));
+    for (const id of [kept, closed, fromQuits]) await ok(view(asks, id));
+
+    // Everything a restore may bring back, without the times of the changes.
+    const state = async (client) => (await client.query(`
+      SELECT 'user' AS kind, id::text, jsonb_build_array(email, full_name, deleted_at IS NOT NULL, restricted_at IS NOT NULL AND deleted_at IS NULL) AS value FROM users
+      UNION ALL SELECT 'company', id::text, jsonb_build_array(legal_name, commercial_name, bin) FROM companies
+      UNION ALL SELECT 'member', company_id::text || user_id, to_jsonb(role) FROM company_members
+      UNION ALL SELECT 'channel', md5(t::text), NULL FROM user_channels t
+      UNION ALL SELECT 'card', id::text, jsonb_build_array(ended_at IS NULL, person_name, phone, email) FROM contact_roles
+      UNION ALL SELECT 'consent', id::text, to_jsonb(withdrawn_at IS NULL) FROM user_consents
+      UNION ALL SELECT 'disclosure', id::text, to_jsonb(ended_at IS NULL) FROM disclosures
+      UNION ALL SELECT 'request', id::text, to_jsonb(status) FROM purchase_requests
+      UNION ALL SELECT 'offer', id::text, to_jsonb(status) FROM offers
+      UNION ALL SELECT 'question', id::text, to_jsonb(question) FROM request_questions
+      ORDER BY 1, 2`)).rows.map((x) => JSON.stringify(x));
+    const differs = (a, b) => a.filter((x) => !b.includes(x)).map((x) => JSON.parse(x).kind);
+
+    const restored = new pg.Client({ connectionString: at(ownerUrl) });
+    let site;
+    try {
+      await docker(`dropdb -U ${user} --if-exists --force ${copyDb}; pg_dump -U ${user} --format=custom --file=${dump} ${source}`);
+      const before = await state(owner);
+
+      // After the copy.
+      const buyerConsent = (await owner.query("SELECT id FROM user_consents WHERE disclosure_id = $1 AND kind = 'buyer_contact'", [closed])).rows[0].id;
+      await ok(withdraw(asks.who, buyerConsent));
+      const signup = (await consentsOf(stops.who)).items.find((x) => x.kind === 'signup' && !x.withdrawnAt);
+      await ok(withdraw(stops.who, signup.id));
+      const card = (await consentsOf(quits.who)).items.find((x) => x.kind === 'contact_role' && !x.withdrawnAt);
+      await ok(withdraw(quits.who, card.id));
+      await ok(call(leaves.who, 'DELETE', `/v1/companies/${leaves.id}/members/${colleague.id}`), 204);
+      await ok(call(leaves.who, 'POST', '/v1/auth/account/delete', { confirmEmail: leaves.who.email }), 204);
+      await owner.query("UPDATE purchase_requests SET closed_at = now() - interval '25 months' WHERE id = $1", [old]);
+      assert.equal((await cli('privacy-cli', 'retention', '--apply')).code, 0);
+      const list = join(folder, 'whole.json');
+      assert.equal((await cli('privacy-cli', 'tombstones', 'export', list)).code, 0);
+      const rows = JSON.parse(await readFile(list, 'utf8'));
+      assert.ok(rows.every((x) => Object.keys(x).join() === 'kind,id'), 'kinds and numbers only');
+      const after = await state(owner);
+
+      await docker(`createdb -U ${user} --template=template0 ${copyDb} && pg_restore -U ${user} --exit-on-error --single-transaction --dbname=${copyDb} ${dump}`);
+      await restored.connect();
+      const back = await state(restored);
+      assert.deepEqual(back, before, 'the copy is whole');
+      const revived = new Set(differs(back, after));
+      for (const kind of ['user', 'company', 'member', 'card', 'consent', 'disclosure', 'request']) assert.ok(revived.has(kind), `without the replay the copy brings back: ${kind}`);
+
+      const replay = () => new Promise((resolve) => {
+        execFile(process.execPath, ['dist/legal/privacy-cli.js', 'tombstones', 'replay', list], { env: { ...process.env, MIGRATION_DATABASE_URL: at(ownerUrl) } },
+          (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+      });
+      const done = await replay();
+      assert.equal(done.code, 0, done.stderr);
+      console.log(`     L-14: ${before.length} records in the copy, ${done.stdout.trim()}`);
+      const now = await state(restored);
+      const left = [...differs(now, after), ...differs(after, now)];
+      // The colleague had only left the company, and that company is closed again: nothing else may differ.
+      assert.deepEqual(left, [], 'the restored database says the same as the lost one');
+      assert.match((await replay()).stdout, / 0 repeated/, 'safe to repeat');
+
+      const sitePort = port + 1500;
+      const base = `http://127.0.0.1:${sitePort}`;
+      site = await startApi({ ...devEnv, DATABASE_URL: at(appUrl), MIGRATION_DATABASE_URL: '' }, sitePort);
+      const there = (who, method, path) => call(who, method, path, undefined, {}, base);
+      const look = (s, id) => there(s.who, 'POST', `/v1/companies/${s.id}/disclosures/${id}/view`);
+      assert.equal((await there(leaves.who, 'GET', '/v1/auth/me')).status, 401, 'the deleted person');
+      assert.equal((await look(sells, closed)).status, 409, 'the withdrawn contact');
+      assert.equal((await look(asks, fromQuits)).status, 409, 'the contact of the ended card');
+      assert.equal((await ok(look(asks, kept))).contact.phone, sells.who.phone, 'what nobody withdrew still works');
+      assert.equal((await ok(there(stops.who, 'GET', '/v1/auth/person'))).restricted, true, 'the restricted account');
+      assert.equal((await there(asks.who, 'GET', `/v1/companies/${asks.id}/requests/${old}`)).status, 404, 'the expired request');
+    } finally {
+      site?.kill();
+      await restored.end().catch(() => {});
+      await docker(`dropdb -U ${user} --if-exists --force ${copyDb}; rm -f ${dump}`);
+    }
   });
 
   await L('L-15', 'terms of 1, 3 and 15 working days, escalation of overdue requests, a refusal only with a legal basis', async () => {
@@ -959,6 +1072,8 @@ try {
   });
   if (results.get('L-03b') === 'FAIL') results.set('L-03', 'FAIL');
   results.delete('L-03b');
+  if (results.get('L-14b') !== 'PASS') results.set('L-14', 'FAIL');
+  results.delete('L-14b');
 
   await L('L-25', 'the technical log holds no password, code, token, phone, name or email', async () => {
     const text = logs.join('');

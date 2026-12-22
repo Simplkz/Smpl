@@ -161,6 +161,7 @@ jobs:
       - name: Legal acceptance TAP-051, L-01 to L-30 of the compliance specification (synthetic operator and people; the test starts its own API twice)
         env:
           SMPL_LEGAL_TEST_PORT: '3030'
+          SMPL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: npm run test:legal
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
