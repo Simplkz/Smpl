@@ -20,15 +20,29 @@
 
 	# Health probes are for the monitor inside the server only.
 	@internal path /health /health/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	# Forms are small: a request with all its lines is far below this.
 	request_body {
 		max_size 1MB
 	}
 
-	# Everything else goes to the API: it serves /app (with its own strict CSP), /v1 and /audit, redirects / to /app/
+	# The front page: static files of apps/landing, no forms and no data. Only these names are given out.
+	@landing path / /styles.css /app.js /i18n.js /logo.svg /fonts/*
+	handle @landing {
+		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header X-Frame-Options "DENY"
+		header Cache-Control "no-cache"
+		root * /srv/landing
+		file_server
+	}
+
+	# Everything else goes to the API: it serves /app (with its own strict CSP), /v1 and /audit
 	# and answers 404 for the closed marketplace. Caddy replaces any X-Forwarded-For sent by the visitor with the real
 	# address, and the API trusts exactly this one hop (TRUST_PROXY=1).
-	reverse_proxy api:3001
+	handle {
+		reverse_proxy api:3001
+	}
 }

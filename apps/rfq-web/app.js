@@ -16,6 +16,14 @@ const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null 
 
 // ---------- Language ----------
 function pickLang() {
+  // The landing opens /app/?lang=kk: the choice is kept as if made here, and leaves the address.
+  const url = new URL(location.href);
+  const asked = url.searchParams.get('lang');
+  if (asked !== null) {
+    url.searchParams.delete('lang');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    if (LANGS.includes(asked)) { safeSet('offerme-lang', asked); return asked; }
+  }
   const saved = safeGet('offerme-lang');
   if (LANGS.includes(saved)) return saved;
   const nav = (navigator.language || '').slice(0, 2);

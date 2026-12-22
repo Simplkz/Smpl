@@ -1,6 +1,6 @@
 # D4: Offerme in production on one server in Kazakhstan. Prepared by development, started only by the founder
 # (a server, a domain and email are costs; the release is the founder's decision). How to run it: README.md here.
-# Outside world sees the gateway only (ports 80 and 443): the Offerme interface /app, the API /v1 and the audit page.
+# Outside world sees the gateway only (ports 80 and 443): the landing /, the Offerme interface /app, the API /v1 and the audit page.
 # The database is on an internal network with no published port. Secrets live in infra/offerme/.env, never in Git.
 name: offerme
 
@@ -111,6 +111,7 @@ services:
       - "${OFFERME_HTTPS_BIND:-127.0.0.1:8443}:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../apps/landing:/srv/landing:ro
       - certificates:/data
     depends_on:
       api:

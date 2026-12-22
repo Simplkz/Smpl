@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - 'apps/landing/**'
+      - 'apps/rfq-web/app.*'
+      - 'infra/offerme/**'
       - '.github/workflows/landing.yml'
   push:
     branches: [main]
     paths:
       - 'apps/landing/**'
+      - 'apps/rfq-web/app.*'
+      - 'infra/offerme/**'
 
 permissions:
   contents: read
@@ -21,5 +25,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Static checks (texts ru/kk, no data sending or storage)
+      - name: Static checks (texts, no forms or storage, links to /app, design, gateway)
         run: node apps/landing/test/check.mjs
