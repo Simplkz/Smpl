@@ -1,0 +1,345 @@
+import {
+  BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Injectable, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards,
+} from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { AuthGuard } from '../auth/auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.guard';
+import { AuthModule } from '../auth/auth.module';
+import type { AuthSession } from '../auth/auth.types';
+import { Database, DatabaseModule } from '../database';
+import { databaseError } from '../database-error';
+import { RequestContentType } from '../request-origin.guard';
+import { importFields, importType, readPriceList, type ImportOptions } from './import-file';
+
+// CR-001 / TAP-058: Offerme Wholesale. The controller reads the shape of a request; the rules (who may do it, prices, minimums,
+// states) are in the database functions of migrations 077-078. No payment, no order, no stock reservation.
+type Form = Record<string, unknown>;
+const uuid = new ParseUUIDPipe({ version: '4' });
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const states = ['SUBMITTED', 'UNDER_REVIEW', 'PROPOSED_CHANGE', 'BUYER_CONFIRMED', 'SUPPLIER_CONFIRMED', 'CLOSED_EXTERNALLY', 'REJECTED', 'CANCELLED', 'EXPIRED'];
+
+const invalid = (field: string): never => { throw new BadRequestException({ message: 'Invalid field', field, statusCode: 400 }); };
+
+function readForm(input: unknown, allowed: string[]): Form {
+  if (input === null || typeof input !== 'object' || Array.isArray(input) || Buffer.isBuffer(input)) throw new BadRequestException('Expected an object');
+  const unknown = Object.keys(input).find((key) => !allowed.includes(key));
+  if (unknown) throw new BadRequestException({ message: 'Unknown field', field: unknown, statusCode: 400 });
+  return input as Form;
+}
+
+function readPage(value: string | undefined) {
+  if (value !== undefined && !/^\d{1,4}$/.test(value)) invalid('page');
+  return Number(value ?? 0);
+}
+
+function readText(value: unknown, field: string, limit: number) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || value.length > limit || value.includes('\0')) return invalid(field);
+  return value;
+}
+
+function readId(value: unknown, field: string): string {
+  return typeof value === 'string' && uuidPattern.test(value) ? value : invalid(field);
+}
+
+function readRevision(form: Form): number {
+  return Number.isInteger(form.revision) && (form.revision as number) > 0 && (form.revision as number) <= 50 ? form.revision as number : invalid('revision');
+}
+
+const listingFields = ['sku', 'gtin', 'brand', 'nameRu', 'nameKk', 'categoryCode', 'sellUnit', 'packSize', 'baseUnit', 'minQty', 'orderMultiple',
+  'availability', 'status', 'basePriceMinor', 'vat'];
+
+/** A cell of a CSV file; one that a spreadsheet would run as a formula is made plain text. */
+function csvCell(value: unknown) {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[";\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+const tenge = (minor: string) => `${minor.padStart(3, '0').slice(0, -2)},${minor.padStart(3, '0').slice(-2)}`;
+
+@Injectable()
+export class WholesaleService {
+  constructor(private readonly database: Database) {}
+
+  async run<T>(auth: AuthSession, companyId: string, operation: (client: PoolClient) => Promise<T>) {
+    try {
+      return await this.database.withCompanyContext(auth.userId, companyId, operation);
+    } catch (error) {
+      return databaseError(error);
+    }
+  }
+
+  /** One database function and its single answer. The name comes from this file only, never from a request. */
+  one<T = unknown>(auth: AuthSession, companyId: string, call: string, values: unknown[] = [], publisher = false): Promise<T> {
+    return this.run(auth, companyId, async (client) => {
+      if (publisher) await client.query('SELECT public.legal_require_publisher($1)', [auth.sessionId]);
+      return (await client.query<{ value: T }>(`SELECT public.${call} AS value`, values)).rows[0].value;
+    });
+  }
+
+  async import(auth: AuthSession, companyId: string, file: unknown, query: Record<string, unknown>, preview: boolean) {
+    const options: ImportOptions = { category: readText(query.category, 'category', 60) ?? undefined };
+    if (query.columns !== undefined) {
+      options.columns = {};
+      for (const part of String(query.columns).split(',')) {
+        const match = /^([A-Za-z]+):(\d{1,2})$/.exec(part);
+        if (!match || !(importFields as readonly string[]).includes(match[1]) || Number(match[2]) > 31) return invalid('columns');
+        options.columns[match[1]] = Number(match[2]);
+      }
+    }
+    // Who may import is checked before the file is opened.
+    await this.one(auth, companyId, 'ws_may_sell()');
+    const { rows: names } = await this.database.pool.query<{ kind: string; code: string; names: string[] }>(
+      `SELECT 'category' AS kind, code, ARRAY[code, name_ru, name_kk, name_en] AS names FROM rfq_categories
+       UNION ALL SELECT 'unit', code, ARRAY[code, name_ru, name_kk, name_en] FROM rfq_units`);
+    const dictionary = (kind: string) => new Map(names.filter((entry) => entry.kind === kind)
+      .flatMap((entry) => entry.names.map((name) => [name.toLowerCase(), entry.code] as [string, string])));
+    const { rows, digest, ...found } = await readPriceList(file, options, { categories: dictionary('category'), units: dictionary('unit') });
+    if (found.missing.length) return { ...found, written: false, created: 0, updated: 0, errors: [] };
+    return this.run(auth, companyId, async (client) => {
+      // A thousand rows take longer than one request normally may.
+      await client.query("SET LOCAL statement_timeout = '20s'");
+      const { rows: [{ value }] } = await client.query('SELECT public.ws_import($1, $2, $3, $4, $5) AS value',
+        [JSON.stringify(rows), digest, readText(query.vat, 'vat', 20), query.skipErrors === 'yes', preview]);
+      return { ...found, ...value };
+    });
+  }
+}
+
+@Controller('v1/companies/:companyId/wholesale')
+@UseGuards(AuthGuard)
+class WholesaleController {
+  constructor(private readonly service: WholesaleService) {}
+
+  // ---------- locations ----------
+  @Get('locations')
+  @Header('Cache-Control', 'no-store')
+  async locations(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return { items: await this.service.one(auth, company, 'ws_locations_list()') };
+  }
+
+  @Post('locations')
+  async addLocation(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_location_save(NULL, $1)', [readForm(body, ['kind', 'name', 'cityCode', 'address'])]) };
+  }
+
+  @Put('locations/:id')
+  async changeLocation(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_location_save($1, $2)', [id, readForm(body, ['kind', 'name', 'cityCode', 'address'])]) };
+  }
+
+  @Delete('locations/:id')
+  @HttpCode(204)
+  async removeLocation(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    await this.service.one(auth, company, 'ws_location_archive($1)', [id]);
+  }
+
+  // ---------- the seller ----------
+  @Get('terms')
+  @Header('Cache-Control', 'no-store')
+  async terms(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return { terms: await this.service.one(auth, company, 'ws_my_terms()') };
+  }
+
+  @Put('terms')
+  async saveTerms(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    const form = readForm(body, ['minTotalMinor', 'delivery', 'pickup', 'cityCodes', 'weekdays', 'cutoff', 'note']);
+    return { terms: await this.service.one(auth, company, 'ws_terms_save($1)', [form]) };
+  }
+
+  @Get('listings')
+  @Header('Cache-Control', 'no-store')
+  listings(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query() query: Record<string, unknown>) {
+    const status = query.status ?? 'active';
+    if (status !== 'active' && status !== 'archived') invalid('status');
+    return this.service.one(auth, company, 'ws_my_listings($1, $2, $3)', [status, readText(query.q, 'q', 100), readPage(query.page as string)]);
+  }
+
+  @Post('listings')
+  async addListing(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_listing_save(NULL, $1)', [readForm(body, listingFields)], true) };
+  }
+
+  @Put('listings/:id')
+  async changeListing(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_listing_save($1, $2)', [id, readForm(body, listingFields)], true) };
+  }
+
+  @Post('imports/preview')
+  @HttpCode(200)
+  @RequestContentType(importType)
+  preview(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() file: unknown, @Query() query: Record<string, unknown>) {
+    return this.service.import(auth, company, file, query, true);
+  }
+
+  @Post('imports')
+  @HttpCode(200)
+  @RequestContentType(importType)
+  import(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() file: unknown, @Query() query: Record<string, unknown>) {
+    return this.service.import(auth, company, file, query, false);
+  }
+
+  @Get('imports')
+  @Header('Cache-Control', 'no-store')
+  async imports(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return { items: await this.service.one(auth, company, 'ws_my_imports()') };
+  }
+
+  @Post('imports/:id/undo')
+  @HttpCode(204)
+  async undo(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    readForm(body, []);
+    await this.service.one(auth, company, 'ws_import_undo($1)', [id]);
+  }
+
+  @Get('clients')
+  @Header('Cache-Control', 'no-store')
+  clients(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return this.service.one(auth, company, 'ws_my_clients()');
+  }
+
+  @Put('clients/:buyerId')
+  @HttpCode(204)
+  async clientGroup(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('buyerId', uuid) buyer: string, @Body() body: unknown) {
+    const form = readForm(body, ['groupId']);
+    await this.service.one(auth, company, 'ws_client_group($1, $2)', [buyer, form.groupId === null ? null : readId(form.groupId, 'groupId')]);
+  }
+
+  @Post('groups')
+  async addGroup(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_group_save(NULL, $1)', [readForm(body, ['name'])]) };
+  }
+
+  @Put('groups/:id')
+  async renameGroup(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_group_save($1, $2)', [id, readForm(body, ['name'])]) };
+  }
+
+  @Get('price-lists')
+  @Header('Cache-Control', 'no-store')
+  async priceLists(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return { items: await this.service.one(auth, company, 'ws_my_price_lists()') };
+  }
+
+  @Put('price-lists')
+  async savePriceList(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    return { id: await this.service.one(auth, company, 'ws_price_list_save($1)', [readForm(body, ['kind', 'targetId', 'vat', 'validUntil'])]) };
+  }
+
+  @Get('price-lists/:id/prices')
+  @Header('Cache-Control', 'no-store')
+  async prices(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return { items: await this.service.one(auth, company, 'ws_list_prices($1)', [id]) };
+  }
+
+  @Put('price-lists/:id/prices')
+  setPrices(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    const form = readForm(body, ['items']);
+    return this.service.one(auth, company, 'ws_set_prices($1, $2)', [id, JSON.stringify(form.items ?? null)]);
+  }
+
+  // ---------- the buyer ----------
+  @Get('catalog')
+  @Header('Cache-Control', 'no-store')
+  catalog(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query() query: Record<string, unknown>) {
+    const form: Form = {};
+    for (const [field, limit] of [['q', 100], ['category', 60], ['availability', 20], ['gtin', 14]] as const) {
+      const value = readText(query[field], field, limit);
+      if (value !== null) form[field] = value;
+    }
+    if (query.seller) form.seller = readId(query.seller, 'seller');
+    return this.service.one(auth, company, 'ws_catalog($1, $2)', [form, readPage(query.page as string)]);
+  }
+
+  @Get('catalog/:id')
+  @Header('Cache-Control', 'no-store')
+  item(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return this.service.one(auth, company, 'ws_catalog_item($1)', [id]);
+  }
+
+  @Post('sellers/:sellerId/introduce')
+  @HttpCode(204)
+  async introduce(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('sellerId', uuid) seller: string, @Body() body: unknown) {
+    readForm(body, []);
+    await this.service.one(auth, company, 'ws_introduce($1)', [seller], true);
+  }
+
+  @Get('locations/:id/basket')
+  @Header('Cache-Control', 'no-store')
+  async basket(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) location: string) {
+    return { sellers: await this.service.one(auth, company, 'ws_basket($1)', [location]) };
+  }
+
+  @Put('locations/:id/basket/:listingId')
+  @HttpCode(204)
+  async setLine(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) location: string,
+    @Param('listingId', uuid) listing: string, @Body() body: unknown) {
+    await this.service.one(auth, company, 'ws_basket_set($1, $2, $3)', [location, listing, readForm(body, ['qty'])]);
+  }
+
+  @Post('requests')
+  async submit(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined) {
+    const form = readForm(body, ['locationId', 'sellers']);
+    if (Array.isArray(form.sellers)) for (const part of form.sellers) readForm(part, ['sellerId', 'totalMinor', 'desiredDate', 'deliveryMode', 'comment']);
+    return { ids: await this.service.one(auth, company, 'ws_submit($1, $2)', [form, key ?? null], true) };
+  }
+
+  // ---------- requests, both sides ----------
+  @Get('requests')
+  @Header('Cache-Control', 'no-store')
+  requests(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query() query: Record<string, unknown>) {
+    if (query.side !== 'buyer' && query.side !== 'seller') invalid('side');
+    if (query.state !== undefined && !states.includes(query.state as string)) invalid('state');
+    return this.service.one(auth, company, 'ws_my_requests($1, $2, $3)', [query.side, query.state ?? null, readPage(query.page as string)]);
+  }
+
+  @Get('requests/:id')
+  @Header('Cache-Control', 'no-store')
+  request(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return this.service.one(auth, company, 'ws_request($1)', [id]);
+  }
+
+  /** The current terms for an accounting program or a spreadsheet: semicolons and a BOM, as Excel here expects. */
+  @Get('requests/:id/lines.csv')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Disposition', 'attachment; filename="supply-request.csv"')
+  async csv(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    const request = await this.service.one<{ publicNo: string; revision: number; revisions: Array<{ revision: number; lines: Array<Record<string, string>> }> }>(
+      auth, company, 'ws_request($1)', [id]);
+    const lines = request.revisions.find(({ revision }) => revision === request.revision)?.lines ?? [];
+    const table = [['Запрос', 'Версия', 'Артикул', 'Название', 'Единица', 'Количество', 'Цена, тенге', 'НДС', 'Сумма, тенге'],
+      ...lines.map((line) => [request.publicNo, request.revision, line.sku, line.nameRu, line.sellUnit, line.qty.replace('.', ','), tenge(line.priceMinor), line.vat, tenge(line.totalMinor)])];
+    return '\ufeff' + table.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+  }
+
+  @Post('requests/:id/propose')
+  @HttpCode(204)
+  async propose(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    const form = readForm(body, ['revision', 'lines', 'desiredDate', 'deliveryMode', 'deliveryCostMinor', 'comment']);
+    const seen = readRevision(form);
+    if (Array.isArray(form.lines)) for (const line of form.lines) readForm(line, ['lineNo', 'qty', 'priceMinor']);
+    await this.service.one(auth, company, 'ws_propose($1, $2, $3)', [id, seen, form], true);
+  }
+
+  @Post('requests/:id/repeat')
+  @HttpCode(200)
+  repeat(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.service.one(auth, company, 'ws_repeat($1, $2)', [id, readId(readForm(body, ['locationId']).locationId, 'locationId')]);
+  }
+
+  @Post('requests/:id/:action')
+  @HttpCode(204)
+  async act(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string,
+    @Param('action') action: string, @Body() body: unknown) {
+    if (!['review', 'confirm', 'reject', 'cancel', 'close'].includes(action)) invalid('action');
+    const form = readForm(body, ['revision', 'reason']);
+    // Giving up a request must always be possible; agreeing to terms needs what publishing needs.
+    await this.service.one(auth, company, 'ws_act($1, $2, $3, $4)', [id, action, readRevision(form), readText(form.reason, 'reason', 500)], action === 'confirm');
+  }
+}
+
+@Module({ imports: [DatabaseModule, AuthModule], controllers: [WholesaleController], providers: [WholesaleService] })
+export class WholesaleModule {}

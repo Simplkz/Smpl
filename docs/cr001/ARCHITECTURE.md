@@ -1,6 +1,6 @@
 # CR-001: архитектура Wholesale и Consumer
 
-Проект, код не написан. Общие правила (деньги в тиынах `bigint`, количества `numeric(18,3)`, RLS с FORCE, SECURITY DEFINER, время в UTC) - из [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0005](../adr/0005-wholesale-consumer-modules.md).
+Wholesale (разделы 1-6, 9) описан так, как построен: миграции 077-078, `apps/api/src/wholesale`. Экраны W и весь Consumer - проект. Общие правила (деньги в тиынах `bigint`, количества `numeric(18,3)`, RLS с FORCE, SECURITY DEFINER, время в UTC) - из [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0005](../adr/0005-wholesale-consumer-modules.md).
 
 ## 1. Модули
 
@@ -58,15 +58,15 @@ erDiagram
 
 | Таблица | Главное | Ограничения |
 |---|---|---|
-| `ws_locations` | Компания, вид (`store`, `warehouse`), название, город, адрес | Адрес видит продавец только после отправки ему запроса |
+| `ws_locations` | Компания, вид (`store`, `warehouse`), название, город, адрес | Адрес видит продавец только в запросе, отправленном ему; в запросе хранится копия на момент отправки |
 | `ws_listings` | Продавец, артикул, GTIN, бренд, название ru/kk, категория, единица продажи, штук в упаковке, минимум, кратность, доступность и время её обновления, статус | `UNIQUE (seller, sku)`; контрольная цифра GTIN; кратность > 0; только категории `ALLOWED` |
-| `ws_groups`, `ws_clients` | Группы продавца (TT, MT, HoReCa) и его клиенты | `UNIQUE (seller, buyer)`; продавец ≠ покупатель |
+| `ws_groups`, `ws_clients` | Группы продавца (TT, MT, HoReCa) и его клиенты | `UNIQUE (seller, buyer)`; продавец ≠ покупатель. Клиент появляется только по шагу покупателя: просьба о своих ценах или отправленный запрос |
 | `ws_price_lists` | Вид `base`, `group` или `contract`, период, признак НДС | Не больше одного действующего на продавца, группу или клиента |
 | `ws_prices` | Прайс, товар, от какого количества, цена за единицу продажи | `UNIQUE (list, listing, min_qty)`; цена > 0 |
 | `ws_terms` | Минимальная сумма, регион, дни, время отсечения, доставка или самовывоз | Одна строка на продавца |
 | `ws_imports` | Файл по хешу, сопоставление колонок, итог, строки до изменений | Запись только целиком; откат, пока товары не менялись |
 | `ws_basket_lines` | Компания, точка, товар, количество, показанная цена | `UNIQUE (company, location, listing)` |
-| `ws_submissions` | Компания, ключ идемпотентности, хеш состава | `UNIQUE (company, key)` |
+| `ws_submissions` | Компания, ключ идемпотентности, состав | `UNIQUE (company, key)` |
 | `ws_requests` | Номер, стороны, точка, желаемая дата, состояние, текущая ревизия, срок ответа | Переходы только функцией |
 | `ws_revisions`, `ws_revision_lines` | Кто предложил; артикул, название, единица, упаковка, количество, цена, прайс, НДС, итог | UPDATE и DELETE запрещены триггером |
 | `ws_events` | Откуда и куда перешло состояние, кто, когда, причина | Только вставка |
@@ -103,10 +103,15 @@ stateDiagram-v2
   SUBMITTED --> CANCELLED: покупатель
   UNDER_REVIEW --> CANCELLED: покупатель
   PROPOSED_CHANGE --> CANCELLED: покупатель
-  UNDER_REVIEW --> REJECTED: продавец, с причиной
+  BUYER_CONFIRMED --> CANCELLED: покупатель
+  SUBMITTED --> REJECTED: продавец, с причиной
+  UNDER_REVIEW --> REJECTED
+  PROPOSED_CHANGE --> REJECTED
+  BUYER_CONFIRMED --> REJECTED
   SUBMITTED --> EXPIRED: срок ответа
   UNDER_REVIEW --> EXPIRED
   PROPOSED_CHANGE --> EXPIRED
+  BUYER_CONFIRMED --> EXPIRED
 ```
 
 - `DRAFT` - это подборка до отправки. Отдельной строки запроса для неё нет.
@@ -128,8 +133,8 @@ stateDiagram-v2
 | Точки и условия доставки | `members` (владелец, администратор) |
 
 - Компания берётся из адреса и проверяется `rfq_require(company, permission)`. Чужой идентификатор даёт 404.
-- Модератор видит запрос или прайс только по жалобе, с причиной и записью в журнал.
-- Выгрузка CSV: ячейки с `=`, `+`, `-`, `@` экранируются. Импорт: формулы не вычисляются, до 2 000 строк и 1 МБ, не больше двух разборов сразу.
+- Модератор: жалоб на W и просмотра по жалобе ещё нет. До пилота нужно: только по жалобе, с причиной и записью в журнал.
+- Выгрузка CSV: ячейки с `=`, `+`, `-`, `@` экранируются. Импорт: формулы не вычисляются, до 1 000 строк и 512 КБ, не больше двух разборов сразу. Принимается только XLSX, без CSV.
 
 ## 6. API
 
@@ -137,16 +142,16 @@ stateDiagram-v2
 
 | Операция | Метод и путь |
 |---|---|
-| Товары продавца | `GET, POST listings`; `PATCH listings/:id` |
-| Импорт | `POST imports/preview` (колонки, строки, ошибки); `POST imports`; `POST imports/:id/undo` |
-| Прайсы и цены | `GET, POST price-lists`; `PUT price-lists/:id/prices` |
-| Группы и клиенты | `GET, POST groups`; `GET, PUT clients/:buyerId` |
-| Условия и точки | `GET, PUT terms`; `GET, POST, PATCH locations` |
+| Товары продавца | `GET, POST listings`; `PUT listings/:id` (отсутствующее поле не меняется) |
+| Импорт | `POST imports/preview` (та же работа с отменой); `POST imports?vat&category&columns&skipErrors`; `GET imports`; `POST imports/:id/undo`. Тело - сам файл XLSX |
+| Прайсы и цены | `GET, PUT price-lists`; `GET, PUT price-lists/:id/prices` |
+| Группы и клиенты | `GET clients` (с группами); `POST groups`; `PUT groups/:id`; `PUT clients/:buyerId`; `POST sellers/:sellerId/introduce` - шаг покупателя |
+| Условия и точки | `GET, PUT terms`; `GET, POST locations`; `PUT, DELETE locations/:id` |
 | Каталог покупателя | `GET catalog?q&category&seller&availability`; `GET catalog/:listingId` |
-| Подборка | `GET basket`; `PUT basket/lines`; `POST basket/submit` с `Idempotency-Key` |
+| Подборка | `GET locations/:id/basket`; `PUT locations/:id/basket/:listingId` (qty null убирает); `POST requests` с `Idempotency-Key` |
 | Запросы | `GET requests?side&state`; `GET requests/:id` |
 | Действия | `POST requests/:id/{review,propose,confirm,reject,cancel,close}` с номером ревизии |
-| Повтор и выгрузка | `POST requests/:id/repeat` (новая подборка по текущим ценам); `GET requests.csv` |
+| Повтор и выгрузка | `POST requests/:id/repeat` (новая подборка по текущим ценам); `GET requests/:id/lines.csv` |
 
 ## 7. Consumer
 
@@ -184,12 +189,9 @@ API: `POST, GET /v1/personal/requests`; `POST …/:id/{publish,cancel,close,choo
 
 | № | Состав | Откат |
 |---|---|---|
-| 077 | Точки, товары, импорт | Удаление новых таблиц |
-| 078 | Группы, клиенты, прайсы, функция цены | То же |
-| 079 | Условия, подборка | То же |
-| 080 | Запросы, ревизии, журнал, переходы | То же; только пока нет реальных запросов |
-| 081 | Виды уведомлений и поля канала | Возврат прежнего ограничения |
-| 082-083 | Consumer | Удаление новых таблиц |
+| 077 | Точки, условия, товары, импорт, группы, клиенты, прайсы, функция цены, каталог | Готов: удаление новых таблиц |
+| 078 | Подборка, запросы, ревизии, журнал, переходы, закрытие компании | Готов; только пока нет реальных запросов |
+| Позже | Уведомления W (вместе с экранами), затем Consumer | - |
 
 Все - расширение, данные RFQ не переписываются. Каждая проверяется накатом, откатом и повторным накатом, затем совместимостью со старыми ветками и восстановлением из копии. Номера могут сдвинуться, если раньше понадобится миграция RFQ.
 
