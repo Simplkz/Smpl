@@ -1,4 +1,4 @@
-import { Controller, Get, Header, NotFoundException, Param, Res } from '@nestjs/common';
+import { Controller, Get, Header, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -19,7 +19,7 @@ const page = readFileSync(join(root, 'index.html'), 'utf8');
 const devReload = process.env.RFQ_WEB_DEV === 'on' && process.env.NODE_ENV !== 'production';
 const read = (name: string) => (devReload ? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));
 const fonts = new Map(existsSync(fontRoot)
-  ? readdirSync(fontRoot).filter((name) => /^plex-[a-z-]+-\d00\.woff2$/.test(name)).map((name) => [name, readFileSync(join(fontRoot, name))])
+  ? readdirSync(fontRoot).filter((name) => /^inter-[a-z-]+\.woff2$/.test(name)).map((name) => [name, readFileSync(join(fontRoot, name))])
   : []);
 
 export const rfqWebPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
@@ -50,7 +50,8 @@ export class RfqWebController {
   font(@Param('name') name: string) {
     const font = fonts.get(name);
     if (!font) throw new NotFoundException();
-    return font;
+    // A plain Buffer would leave as JSON text, which no browser can use as a font.
+    return new StreamableFile(font, { type: 'font/woff2', length: font.length });
   }
 
   @Get(':name')

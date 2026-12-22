@@ -287,6 +287,14 @@ try {
     assert.deepEqual(phone, { catalogText: false, goText: false, catalogName: 'Каталог', goName: 'Найти', fits: true });
   });
 
+  await check('the typeface of the interface loads in the browser: Latin, Cyrillic and Kazakh letters', async () => {
+    await signIn(null);
+    await open('#/public');
+    await evaluate("document.fonts.load('16px \"Offerme Inter\"', 'Aа\u04d9'); true");
+    await waitFor("[...document.fonts].filter((f) => f.status === 'loaded').length >= 3", 'fonts load');
+    assert.equal(await evaluate("[...document.fonts].filter((f) => f.status === 'error').length"), 0, 'no broken font file');
+  });
+
   await check('the language in the header: one theme, a list of three, the choice redraws the page and stays', async () => {
     await signIn(null);
     await open('#/public');
