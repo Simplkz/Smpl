@@ -35,6 +35,12 @@ const availability = new Map(Object.entries({
   unavailable: 'unavailable', 'нет': 'unavailable', 'нет в наличии': 'unavailable', 'жоқ': 'unavailable',
 }));
 
+// How units are written in real price lists; the names from the database come first. A dot at the end is ignored.
+const unitWords = new Map(Object.entries({
+  'штука': 'pcs', 'штук': 'pcs', 'штуки': 'pcs', 'упак': 'pack', 'упаковка': 'pack', 'пачка': 'pack', 'пач': 'pack', 'қап': 'pack',
+  'метр': 'm', 'пог. м': 'm', 'п.м': 'm', 'кв.м': 'm2', 'кв. м': 'm2', 'м2': 'm2', 'килограмм': 'kg',
+}));
+
 export interface ImportOptions {
   /** Which column holds which field, when the headers are not recognised: {price: 3}. */
   columns?: Record<string, number>;
@@ -92,7 +98,8 @@ export async function readPriceList(file: unknown, options: ImportOptions, dicti
     item.categoryCode = category;
     for (const field of ['sellUnit', 'baseUnit'] as const) {
       if (!cell(field)) continue;
-      const unit = dictionaries.units.get(key(cell(field)));
+      const word = key(cell(field)).replace(/\.$/, '');
+      const unit = dictionaries.units.get(word) ?? unitWords.get(word);
       if (!unit) return wrong(field, 'unknown');
       item[field] = unit;
     }

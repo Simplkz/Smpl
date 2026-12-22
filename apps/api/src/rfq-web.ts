@@ -1,6 +1,7 @@
 import { Controller, Get, Header, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { wholesaleEnabled } from './modules';
 
 // D1 / TAP-031: the request interface (apps/rfq-web) is served by the API itself, so it shares the origin and the
 // session cookie and runs in Kazakhstan with the API: no client data reaches the mock-up hosting (Vercel).
@@ -14,6 +15,8 @@ const types: Record<string, string> = {
   'legal.js': 'text/javascript; charset=utf-8',
   'cabinet.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
+  // TAP-059: without the module its screens are not served either.
+  ...(wholesaleEnabled() ? { 'wholesale.js': 'text/javascript; charset=utf-8', 'wholesale-i18n.js': 'text/javascript; charset=utf-8' } : {}),
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
 const page = readFileSync(join(root, 'index.html'), 'utf8');

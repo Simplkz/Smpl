@@ -1,0 +1,62 @@
+// Headless Chrome or Edge over the DevTools protocol for the browser suites, without an extra driver.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+function chromePath() {
+  const candidates = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
+    '/usr/bin/chromium-browser', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].filter(Boolean);
+  const found = candidates.find((path) => existsSync(path));
+  assert.ok(found, 'Chrome or Edge is required (set CHROME_PATH)');
+  return found;
+}
+export async function launchChrome() {
+  const profile = await mkdtemp(join(tmpdir(), 'offerme-chrome-'));
+  const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--host-resolver-rules=MAP localhost 127.0.0.1',
+    // The same browser language on every machine, so the chosen language of the page always comes from the test.
+    '--lang=en-US', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--window-size=1280,900',
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: 'ignore' });
+  const portFile = join(profile, 'DevToolsActivePort');
+  const deadline = Date.now() + 20000;
+  while (!existsSync(portFile) || !(await readFile(portFile, 'utf8')).includes('\n')) {
+    if (child.exitCode !== null || Date.now() > deadline) assert.fail('Chrome did not start');
+    await delay(100);
+  }
+  const debugPort = (await readFile(portFile, 'utf8')).split('\n')[0].trim();
+  let target;
+  while (!target) {
+    target = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find((x) => x.type === 'page');
+    if (!target) await delay(100);
+  }
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  let next = 0;
+  const waiting = new Map();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && waiting.has(message.id)) {
+      const { resolve, reject } = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
+    }
+  };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    next += 1;
+    waiting.set(next, { resolve, reject });
+    socket.send(JSON.stringify({ id: next, method, params }));
+  });
+  const close = async () => {
+    socket.close();
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill();
+    await Promise.race([exited, delay(5000)]);
+    await rm(profile, { recursive: true, force: true }).catch(() => {});
+  };
+  return { send, close };
+}

@@ -9,6 +9,7 @@ import { AuthModule } from '../auth/auth.module';
 import { AuthRateLimit } from '../auth/auth-rate-limit';
 import { recordModeratorAudit } from '../auth/moderator-audit';
 import { setPrivilegedSession } from '../auth/moderator-mfa';
+import { wholesaleEnabled } from '../modules';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { CodeSender } from './codes';
@@ -96,7 +97,9 @@ class PublicLegalController {
   async legal() {
     const { strict, version, sample, effectiveAt, config } = await this.gate.status();
     return { strict, version: version ?? null, sample: sample ?? null, effectiveAt: effectiveAt ?? null, operator: config ?? null,
-      hold: (await this.gate.holdReasons()).length > 0 };
+      hold: (await this.gate.holdReasons()).length > 0,
+      // TAP-059: tells the interface which extra modules this server runs; absent when there are none.
+      ...(wholesaleEnabled() ? { modules: ['wholesale'] } : {}) };
   }
 
   @Get('consents')

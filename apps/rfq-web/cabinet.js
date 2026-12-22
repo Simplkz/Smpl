@@ -12,6 +12,7 @@ function groups(c) {
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
+    ...(state.ws?.wholesaleSections(c) ?? []),
     ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star']]],
     ['groupMarket', [['#/public', 'navPublic', 'globe']]],
   ].filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
@@ -172,6 +173,7 @@ const URGENT = ['returned', 'decide', 'offer_ends', 'no_offers'];
 export async function homePage() {
   const c = company();
   const data = await api('GET', `${base()}/home`);
+  const wholesale = await state.ws?.wholesaleHome();
   const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
   const { buyer, supplier, setup } = data;
 
@@ -213,7 +215,7 @@ export async function homePage() {
     h('div', { class: 'actions' },
       buyer && can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null,
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
-    start, todo,
+    start, todo, wholesale,
     buyer ? tiles('buy-h', 'groupBuy', [tile(buyer.open, 'tl_open', '#/requests?status=open'), tile(buyer.offers, 'tl_offers', '#/requests?sort=due'),
       buyer.moderation ? tile(buyer.moderation, 'tl_moderation', '#/requests?status=pending_moderation') : null,
       tile(buyer.draft, 'tl_draft', '#/requests?status=draft')].filter(Boolean)) : null,
