@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Offerme">
   <!-- Offerme mark: an "O" open at the top right with a new offer (dot) flying out. Same drawing as components/Logo.tsx.
-       One solid brand colour (TAP-030) and a white glyph. -->
-  <rect width="40" height="40" rx="8" fill="#1f4fa3"/>
-  <g transform="translate(4 4) scale(.8)" fill="#ffffff" stroke="#ffffff">
+       The signal colour and a graphite glyph (TAP-045), as in apps/rfq-web/index.html. -->
+  <rect width="40" height="40" fill="#c5f82a"/>
+  <g transform="translate(4 4) scale(.8)" fill="#0b0e13" stroke="#0b0e13">
     <path d="M26.93 18.75A9.5 9.5 0 1 1 21.25 13.07" fill="none" stroke-width="4.8" stroke-linecap="round"/>
     <circle cx="28.6" cy="11.4" r="3.6" stroke="none"/>
   </g>

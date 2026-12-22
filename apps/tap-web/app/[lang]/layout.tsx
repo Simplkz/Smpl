@@ -29,7 +29,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   // One light theme (TAP-040).
-  themeColor: '#f5f6f8',
+  themeColor: '#0b0e13',
   colorScheme: 'light',
 };
 

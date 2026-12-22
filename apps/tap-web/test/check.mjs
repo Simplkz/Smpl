@@ -346,7 +346,7 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
   const notFound = readFileSync(join(out, '404.html'), 'utf8');
   for (const text of ['Страница не найдена', 'Бет табылмады', 'Page not found']) assert.ok(notFound.includes(text), `404: ${text}`);
   assert.ok(!notFound.includes('This page could not be found'), '404: not the default Next.js page');
-  // Design v5 (TAP-030): IBM Plex Sans from this site with its licence; one flat brand colour; nothing moves or glows.
+  // Design v6 (TAP-045): IBM Plex Sans from this site with its licence; flat colour only, the palette of apps/rfq-web; nothing moves or glows.
   assert.ok(existsSync(join(root, 'public', 'fonts', 'plex-OFL.txt')), 'IBM Plex Sans licence');
   for (const subset of ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext']) {
     for (const weight of [400, 500, 600, 700]) assert.ok(existsSync(join(root, 'public', 'fonts', `plex-${subset}-${weight}.woff2`)), `plex-${subset}-${weight}`);
@@ -354,9 +354,16 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
   const css = readFileSync(join(root, 'app', 'globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   for (const [pattern, what] of [[/gradient\(/, 'gradients'], [/@keyframes|animation\s*:|animation-/, 'animations'], [/transition\s*:/, 'transitions'],
     [/backdrop-filter/, 'glass blur'], [/background-clip:\s*text/, 'gradient text'], [/scroll-behavior:\s*smooth/, 'smooth scrolling']]) {
-    assert.doesNotMatch(css, pattern, `design v5: no ${what}`);
+    assert.doesNotMatch(css, pattern, `design v6: no ${what}`);
   }
-  assert.match(css, /--brand: #1f4fa3;/, 'design v5: one brand colour');
+  // The mock-ups and the working interface keep one palette. Vercel may build this folder alone, so there it is skipped; CI has both.
+  const appFile = join(root, '..', 'rfq-web', 'app.css');
+  const appCss = existsSync(appFile) ? readFileSync(appFile, 'utf8') : null;
+  if (!appCss) console.log('Palette of /app: NOT CHECKED (apps/rfq-web is not here)');
+  for (const name of !appCss ? [] : ['ink', 'muted', 'bg', 'brand', 'signal', 'dark', 'ok', 'err', 'warn-ink', 'radius']) {
+    const value = new RegExp('--' + name + ': ([^;]+);');
+    assert.equal(css.match(value)?.[1], appCss.match(value)?.[1], `design v6: --${name} is the same as in /app`);
+  }
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
   // One light theme (TAP-040): no dark styles, no theme script or choice. The language sits in the header beside

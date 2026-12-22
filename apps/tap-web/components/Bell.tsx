@@ -12,8 +12,8 @@ export function Bell({ lang, role }: { lang: Lang; role: Role }) {
   const read = useReadIds(role);
   const unread = noticesFor(role).filter((n) => !read.includes(n.id)).length;
   return (
-    <a className="btn btn-ghost btn-sm bell" href={href(lang, role + '/notifications')} aria-label={t('ntfBell', { n: unread })}>
-      <Icon name="bell" />{t('ntfTitle')}{unread > 0 && <span className="bell-count" aria-hidden="true">{unread}</span>}
+    <a className="btn btn-ghost btn-sm bell" href={href(lang, role + '/notifications')}>
+      <Icon name="bell" /><span aria-hidden="true">{t('ntfTitle')}</span><span className="sr-only">{t('ntfBell', { n: unread })}</span>{unread > 0 && <span className="bell-count" aria-hidden="true">{unread}</span>}
     </a>
   );
 }
