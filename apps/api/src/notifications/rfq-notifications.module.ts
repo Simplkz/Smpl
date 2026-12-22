@@ -11,10 +11,12 @@ import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
+import { wholesaleEnabled } from '../modules';
 
 // D3 / TAP-033: RFQ notifications (migrations/058_rfq_notifications.sql). The database writes a notification in the
 // same transaction as its event; this module lists them, keeps each person's settings and sends the emails from the
 // outbox. Email uses the same transport as the sign-in letters (AUTH_SMTP_URL or, locally, AUTH_MAIL_DIRECTORY).
+// With Wholesale on (migration 080) its notifications join the same list and the same letters; off, they are not touched.
 // An email is always neutral: no request number, title, name, contact or price, only a link to the account.
 
 type Locale = 'ru' | 'kk' | 'en';
@@ -31,6 +33,12 @@ export function composeEmail(notice: { locale: string }, appUrl: string) {
   const { subject, text, settings } = letters[notice.locale as Locale] ?? letters.ru;
   return { subject, text: `${text.replace('{link}', `${appUrl}#/notifications`)}\n\n${settings}` };
 }
+
+/** Where letters wait: a function that claims a batch and one that saves the result. */
+const outboxes = () => [
+  { claim: 'rfq_claim_notification_emails', finish: 'rfq_finish_notification_email' },
+  ...(wholesaleEnabled() ? [{ claim: 'ws_claim_emails', finish: 'ws_finish_email' }] : []),
+];
 
 type Send = (to: string, subject: string, text: string, messageId: string) => Promise<void>;
 
@@ -110,10 +118,14 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 
   /** Sends what is due, in batches of 20, until nothing is due. Errors are counted, never logged with addresses. */
   async drain() {
+    for (const box of outboxes()) await this.empty(box);
+  }
+
+  private async empty({ claim, finish }: { claim: string; finish: string }) {
     for (let round = 0; round < 10; round += 1) {
       let batch: Claimed[];
       try {
-        batch = (await this.database.pool.query('SELECT public.rfq_claim_notification_emails(20) AS batch')).rows[0].batch;
+        batch = (await this.database.pool.query(`SELECT public.${claim}(20) AS batch`)).rows[0].batch;
       } catch {
         this.logger.warn('Notification outbox is unavailable');
         return;
@@ -131,7 +143,7 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
           failed += 1;
           note = (error as { code?: string }).code?.slice(0, 40) ?? 'send';
         }
-        await this.database.pool.query('SELECT public.rfq_finish_notification_email($1, $2, $3)', [notice.id, sent, note])
+        await this.database.pool.query(`SELECT public.${finish}($1, $2, $3)`, [notice.id, sent, note])
           .catch(() => this.logger.warn('A notification result was not saved; its lease will run out and it will be retried'));
       }
       if (failed) this.logger.warn(`Notification emails failed: ${failed} of ${batch.length}, will retry`);
@@ -157,7 +169,7 @@ class NotificationsController {
       throw new BadRequestException({ message: 'Invalid field', field: 'before', statusCode: 400 });
     }
     return this.as(request, async (client) =>
-      (await client.query('SELECT public.rfq_my_notifications($1::timestamptz) AS result', [before ?? null])).rows[0].result);
+      (await client.query(`SELECT public.${wholesaleEnabled() ? 'ws_all_notices' : 'rfq_my_notifications'}($1::timestamptz) AS result`, [before ?? null])).rows[0].result);
   }
 
   @Post('read')
@@ -167,7 +179,8 @@ class NotificationsController {
       const { rowCount } = await client.query(
         `UPDATE rfq_notifications SET read_at = now()
          WHERE recipient_id = nullif(current_setting('smpl.user_id', true), '')::uuid AND read_at IS NULL`);
-      return { marked: rowCount };
+      const more = wholesaleEnabled() ? (await client.query<{ n: number }>('SELECT public.ws_notices_read(NULL) AS n')).rows[0].n : 0;
+      return { marked: (rowCount ?? 0) + more };
     });
   }
 
@@ -178,7 +191,8 @@ class NotificationsController {
       const { rowCount } = await client.query(
         `UPDATE rfq_notifications SET read_at = coalesce(read_at, now())
          WHERE id = $1 AND recipient_id = nullif(current_setting('smpl.user_id', true), '')::uuid`, [id]);
-      if (!rowCount) throw new NotFoundException('Notification not found');
+      const found = rowCount || wholesaleEnabled() && (await client.query<{ n: number }>('SELECT public.ws_notices_read($1) AS n', [id])).rows[0].n;
+      if (!found) throw new NotFoundException('Notification not found');
       return { id, read: true };
     });
   }

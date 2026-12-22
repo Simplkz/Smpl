@@ -170,6 +170,10 @@ jobs:
         env:
           SMPL_WS_REQUESTS_TEST_PORT: '3033'
         run: npm run test:ws-requests
+      - name: Wholesale notifications, letters, complaints and their decisions (synthetic data; the test starts its own API)
+        env:
+          SMPL_WS_NOTICES_TEST_PORT: '3035'
+        run: npm run test:ws-notices
       - name: Wholesale screens in a real browser, from a price list to agreed terms, axe in three languages (synthetic data; the test starts its own API)
         env:
           SMPL_WS_WEB_TEST_PORT: '3034'

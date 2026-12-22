@@ -24,11 +24,12 @@ try {
   api = await startApi(port, { WHOLESALE_ENABLED: '' });
   let { party, call, refuse } = client(api.origin);
   const both = await party('switch', { isBuyer: true, isSupplier: true });
-  const paths = [['GET', 'catalog'], ['GET', 'listings'], ['POST', 'listings'], ['POST', 'requests'], ['GET', 'locations'], ['PUT', 'terms'], ['GET', 'price-lists']];
+  const paths = [['GET', 'catalog'], ['GET', 'listings'], ['POST', 'listings'], ['POST', 'requests'], ['GET', 'locations'], ['PUT', 'terms'], ['GET', 'price-lists'], ['POST', 'reports']];
   await check('without the switch every Wholesale address answers like an address that does not exist', async () => {
     for (const [method, path] of paths) await refuse(404, /Cannot/, both, method, both.at(path));
     // The same for a visitor who is not signed in: no 401 gives the module away.
     await refuse(404, /Cannot/, null, 'GET', both.at('catalog'));
+    await refuse(404, /Cannot/, both, 'GET', '/v1/moderation/wholesale/reports');
     assert.equal((await call(both, 'GET', `/v1/companies/${both.company}/requests`)).status, 200);
   });
   api.child.kill();
@@ -45,7 +46,7 @@ try {
   });
   await check('the application role cannot touch the Wholesale tables or inner functions', async () => {
     const { rows } = await owner.query("SELECT relname, relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname LIKE 'ws\\_%' AND relkind = 'r'");
-    assert.equal(rows.length, 14);
+    assert.equal(rows.length, 16);
     for (const { relname, closed } of rows) {
       assert.ok(closed, relname);
       await assert.rejects(app.query(`SELECT 1 FROM ${relname}`), /permission denied/);
