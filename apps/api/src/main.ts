@@ -32,6 +32,9 @@ import { PurchaseRequestsModule } from './rfq/purchase-requests.module';
 import { StorefrontsModule } from './storefronts/storefronts.module';
 import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
+import { moduleRefusal, wholesaleEnabled } from './modules';
+import { WholesaleModule } from './wholesale/wholesale.module';
+import { importType, maxImportSize } from './wholesale/import-file';
 
 const requiredMigrations = [
   '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
@@ -139,6 +142,8 @@ class HealthController {
       BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule, OrderNotificationsModule] : []),
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
+    // TAP-058: Wholesale is built on synthetic data only. Without WHOLESALE_ENABLED=on its routes do not exist.
+    ...(wholesaleEnabled() ? [WholesaleModule] : []),
   ],
   controllers: [HealthController, CabinetController, RfqWebController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }, { provide: APP_GUARD, useExisting: LegalGate }],
@@ -176,6 +181,12 @@ async function bootstrap() {
     process.exitCode = 1;
     return;
   }
+  const refusal = moduleRefusal();
+  if (refusal) {
+    new ConsoleLogger({ json: true }).error(refusal, 'Bootstrap');
+    process.exitCode = 1;
+    return;
+  }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: new ConsoleLogger({ json: true }),
   });
@@ -187,6 +198,11 @@ async function bootstrap() {
       Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
     } else {
       app.use(frozenPaidRoutes);
+    }
+    if (wholesaleEnabled()) {
+      // A price list is sent as the file itself; every other body keeps the usual limit.
+      app.useBodyParser('raw', { type: importType, limit: maxImportSize });
+      Logger.warn('Wholesale is enabled for synthetic data only', 'Bootstrap');
     }
     await app.get(Database).assertRuntimeRole();
     app.enableShutdownHooks();
