@@ -450,14 +450,14 @@ export async function contactPanel() {
   return root;
 }
 /** Invitations under the strict rules: a link without an address; the colleague enters their own data. */
-export function inviteForm(choices, showLink) {
+export function inviteForm(access, showLink) {
   const form = h('form', { novalidate: true }, h('p', { class: 'hint' }, t('lgInviteLead')),
-    field(t('teamRole'), select('inviteRole', choices, 'procurement')),
+    access.nodes,
     check(t('lgInviteContact'), h('input', { name: 'asContact' })), submit(t('inviteSubmit')));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     submitting(form, async () => {
-      showLink(await api('POST', `${base()}/invitations`, { role: form.inviteRole.value, asContact: form.asContact.checked }));
+      showLink(await api('POST', `${base()}/invitations`, { ...access.value(), asContact: form.asContact.checked }));
       form.reset();
     });
   });

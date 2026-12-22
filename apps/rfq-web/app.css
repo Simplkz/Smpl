@@ -169,6 +169,11 @@ code, .factor-key { font-family: var(--mono); }
 .side-company .company-switch { margin: 8px 0 0; }
 .side-company .company-switch label { font-size: .85rem; }
 .side-company .company-switch select { width: 100%; }
+.side-company .side-service { color: var(--ink-2); font-weight: 600; }
+.services { margin-bottom: 20px; }
+.service-switch { display: flex; gap: 4px; margin-top: 8px; padding: 4px; border: 1px solid var(--control); border-radius: 999px; }
+.service-switch a { flex: 1; display: grid; place-items: center; min-height: 36px; padding: 4px 8px; border-radius: 999px; color: var(--ink-2); font-size: .9rem; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; }
+.service-switch a[aria-current] { background: var(--brand); color: #fff; }
 @media (max-width: 999px) { .with-side main { padding-top: 20px; } }
 @media (min-width: 1000px) {
   .with-side .wrap { max-width: 1240px; }

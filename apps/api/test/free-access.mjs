@@ -118,6 +118,7 @@ GET /v1/companies/:companyId/reports|POST /v1/companies/:companyId/reports
 POST /v1/pilot-transfers/preview|POST /v1/companies/:companyId/pilot-transfers/claim
 GET /v1/moderation/reports|POST /v1/moderation/reports/:id/decision|POST /v1/moderation/companies/:id/block
 POST /v1/moderation/companies/:id/unblock|POST /v1/moderation/offers/:id/access|GET /v1/moderation/metrics
+GET /v1/companies/:companyId/services|PUT /v1/companies/:companyId/services/:service|PATCH /v1/companies/:companyId/services/wholesale|DELETE /v1/companies/:companyId/services/:service
 GET /v1/companies/:companyId/members|POST /v1/companies/:companyId/invitations|POST /v1/companies/:companyId/invitations/:id/revoke
 PUT /v1/companies/:companyId/members/:userId|DELETE /v1/companies/:companyId/members/:userId
 GET /v1/companies/:companyId/identity|PUT /v1/companies/:companyId/identity|POST /v1/invitations/preview|POST /v1/invitations/accept

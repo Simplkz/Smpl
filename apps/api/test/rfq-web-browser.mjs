@@ -530,6 +530,7 @@ try {
   for (const [label, id] of [['watcher-buyer', buyerCompany], ['watcher-supplier', supplierCompany]]) {
     const watcher = await user(label);
     await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [id, watcher.id]);
+    await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'viewer')", [id, watcher.id]);
     watchers.push(watcher);
   }
   const [buyerWatcher, supplierWatcher] = watchers;

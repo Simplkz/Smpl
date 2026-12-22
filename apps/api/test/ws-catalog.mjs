@@ -1,6 +1,6 @@
 // W2-W5 (TAP-058): goods, import of a price list, prices for clients, the buyer's catalog. Synthetic data only.
 import assert from 'node:assert/strict';
-import { app, check, client, count, gtin13, owner, runId, startApi, xlsx } from './ws-fixture.mjs';
+import { addMember, app, check, client, count, gtin13, owner, runId, startApi, xlsx } from './ws-fixture.mjs';
 
 const api = await startApi(Number(process.env.SMPL_WS_CATALOG_TEST_PORT ?? 3032), { WHOLESALE_ENABLED: 'on' });
 const { call, ok, refuse, party, user } = client(api.origin);
@@ -39,7 +39,7 @@ try {
     }
     await refuse(409, /not a supplier/, shop, 'POST', shop.at('listings'), goods());
     const clerk = await user('viewer');
-    await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'procurement')", [seller.company, clerk.id]);
+    await addMember(seller.company, clerk.id, 'procurement');
     const denied = await call(clerk, 'POST', seller.at('listings'), goods({ sku: 'B-2' }));
     assert.ok([403, 404].includes(denied.status), String(denied.status));
   });

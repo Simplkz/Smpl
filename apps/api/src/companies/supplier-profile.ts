@@ -6,6 +6,7 @@ import type { PoolClient } from 'pg';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { Database } from '../database';
+import { databaseError } from '../database-error';
 
 // C1 / TAP-027: what a supplier company offers and where, and the categories it answers requests in.
 // Read by the company's members, written by the roles that sell (071: owner, admin, sales, member). Other companies do not see it here.
@@ -114,6 +115,8 @@ export class SupplierProfileController {
       [companyId],
     );
     if (!company) throw new NotFoundException('Company not found');
+    // The profile belongs to RFQ: categories by which buyers' requests find the supplier.
+    await client.query("SELECT public.rfq_require($1::uuid, 'read')", [companyId]).catch(databaseError);
     if (!company.isSupplier) throw new ConflictException('The company is not a supplier');
   }
 

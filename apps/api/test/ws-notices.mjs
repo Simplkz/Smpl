@@ -6,7 +6,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { app, check, client, count, dayAhead, owner, runId, startApi, xlsx } from './ws-fixture.mjs';
+import { addMember, app, check, client, count, dayAhead, owner, runId, startApi, xlsx } from './ws-fixture.mjs';
 
 const port = Number(process.env.SMPL_WS_NOTICES_TEST_PORT ?? 3035);
 const folder = await mkdtemp(join(tmpdir(), 'proffer-ws-mail-'));
@@ -18,7 +18,7 @@ await app.connect();
 try {
   const member = async (who, role) => {
     const person = await user(role);
-    await owner.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)', [who.company, person.id, role]);
+    await addMember(who.company, person.id, role);
     return { ...person, company: who.company, at: who.at };
   };
   const moderator = async (label) => {
@@ -35,7 +35,7 @@ try {
   const stranger = await party('посторонний', { isBuyer: true, isSupplier: true });
   const sales = await member(store, 'sales'), purchasing = await member(store, 'procurement'), viewer = await member(store, 'viewer');
   const op = await moderator('operator'), own = await moderator('insider');
-  await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [store.company, own.id]);
+  await addMember(store.company, own.id, 'viewer');
   const price = '777700';
   const goods = [];
   for (const n of [1, 2]) {
@@ -55,7 +55,7 @@ try {
     return id;
   };
   const act = (who, id, action, revision = 1, reason) => ok(who, 'POST', who.at(`requests/${id}/${action}`), { revision, ...(reason ? { reason } : {}) });
-  const notices = (who) => ok(who, 'GET', '/v1/rfq/notifications');
+  const notices = (who) => ok(who, 'GET', '/v1/wholesale/notifications');
   const kinds = async (who, id) => (await notices(who)).items.filter((n) => !id || n.requestId === id).map((n) => n.kind);
 
   let first;
@@ -97,15 +97,15 @@ try {
 
   await check('reading: one, all, only the person\'s own', async () => {
     const { unread, items: [n] } = await notices(sales);
-    await refuse(404, null, stranger, 'POST', `/v1/rfq/notifications/${n.id}/read`);
-    await refuse(404, null, store, 'POST', `/v1/rfq/notifications/${n.id}/read`);
-    await ok(sales, 'POST', `/v1/rfq/notifications/${n.id}/read`);
+    await refuse(404, null, stranger, 'POST', `/v1/wholesale/notifications/${n.id}/read`);
+    await refuse(404, null, store, 'POST', `/v1/wholesale/notifications/${n.id}/read`);
+    await ok(sales, 'POST', `/v1/wholesale/notifications/${n.id}/read`);
     assert.equal((await notices(sales)).unread, unread - 1);
-    assert.equal((await ok(sales, 'POST', '/v1/rfq/notifications/read')).marked, unread - 1);
+    assert.equal((await ok(sales, 'POST', '/v1/wholesale/notifications/read')).marked, unread - 1);
     assert.equal((await notices(sales)).unread, 0);
     assert.ok((await notices(store)).unread > 0, 'a colleague keeps its own');
     const { items } = await notices(store);
-    const page = await ok(store, 'GET', `/v1/rfq/notifications?before=${encodeURIComponent(items[1].createdAt)}`);
+    const page = await ok(store, 'GET', `/v1/wholesale/notifications?before=${encodeURIComponent(items[1].createdAt)}`);
     assert.deepEqual(page.items.map((x) => x.id), items.slice(2).map((x) => x.id));
   });
 
@@ -188,8 +188,8 @@ try {
   await stop();
   await check('letters are neutral and follow the settings of each person', async () => {
     api = await startApi(port, { WHOLESALE_ENABLED: 'on', AUTH_MAIL_DIRECTORY: folder, NOTIFY_INTERVAL_MS: '500' });
-    await ok(shop, 'PUT', '/v1/rfq/notifications/settings', { locale: 'kk', emailNewRequests: true, emailOffers: true, emailSelection: true });
-    await ok(sales, 'PUT', '/v1/rfq/notifications/settings', { locale: 'ru', emailNewRequests: false, emailOffers: true, emailSelection: true });
+    await ok(shop, 'PUT', '/v1/wholesale/notifications/settings', { locale: 'kk', emailNewRequests: true, emailOffers: true, emailSelection: true });
+    await ok(sales, 'PUT', '/v1/wholesale/notifications/settings', { locale: 'ru', emailNewRequests: false, emailOffers: true, emailSelection: true });
     const id = await order();
     await ok(store, 'POST', store.at(`requests/${id}/reject`), { revision: 1, reason: 'Нет на складе' });
     const states = async (who) => (await owner.query('SELECT kind, email_state, email_note FROM ws_notices WHERE recipient_id = $1 AND request_id = $2', [who.id, id])).rows;
@@ -229,7 +229,7 @@ try {
   await stop();
   await check('with the module off the list has no Wholesale at all', async () => {
     api = await startApi(port, { WHOLESALE_ENABLED: 'off', NOTIFY_WORKER: 'off' });
-    assert.deepEqual(await notices(store), { unread: 0, items: [] });
+    await refuse(404, null, store, 'GET', '/v1/wholesale/notifications');
     await refuse(404, null, op, 'GET', '/v1/moderation/wholesale/reports');
   });
 } finally {

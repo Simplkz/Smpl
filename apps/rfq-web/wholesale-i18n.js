@@ -32,9 +32,10 @@ export const W = {
   lgReport_supply: ['Пожаловаться на запрос', 'Сұрауға шағым беру', 'Report the supply request'],
   lgTarget_listing: ['товар', 'тауар', 'goods'],
   lgTarget_supply: ['запрос на поставку', 'жеткізу сұрауы', 'a supply request'],
-  wsEmailHint: ['Для опта: первая отметка - новые запросы и просьбы о ценах, вторая - ответы поставщика, третья - согласие покупателя или отзыв запроса.',
-    'Көтерме үшін: бірінші белгі - жаңа сұраулар мен баға сұраулары, екінші - жеткізушінің жауаптары, үшінші - сатып алушының келісімі немесе сұрауды қайтарып алуы.',
-    'For wholesale: the first covers new requests and requests for prices, the second the supplier\'s answers, the third the buyer\'s agreement or withdrawal.'],
+  wsNoticeSettingsLead: ['Уведомления оптового кабинета приходят всегда. Письма можно отключить; письмо о решении по жалобе приходит всегда.', 'Көтерме кабинеттің хабарландырулары әрдайым келеді. Хаттарды өшіруге болады; шағым бойынша шешім туралы хат әрдайым келеді.', 'Notifications of the wholesale cabinet always arrive. Emails can be turned off; the email about a report decision always arrives.'],
+  wsEmailNewRequests: ['пришёл новый запрос на поставку или просьба о ценах', 'жаңа жеткізу сұрауы немесе баға туралы өтініш келсе', 'there is a new supply request or a request for prices'],
+  wsEmailOffers: ['поставщик ответил на мой запрос', 'жеткізуші сұрауыма жауап берсе', 'a supplier answers my request'],
+  wsEmailSelection: ['покупатель согласился с условиями или отозвал запрос', 'сатып алушы шарттарға келіссе немесе сұрауды қайтарып алса', 'a buyer agrees to the terms or withdraws the request'],
   wsHidden: ['Модератор скрыл этот товар: покупатели его не видят.', 'Модератор бұл тауарды жасырды: сатып алушылар оны көрмейді.', 'A moderator hid these goods: buyers do not see them.'],
   wsHiddenWhy: ['Причина', 'Себебі', 'Reason'],
   wsHiddenHint: ['Данные можно исправить, но вернуть товар в каталог может только модератор.', 'Деректерді түзетуге болады, бірақ тауарды каталогқа тек модератор қайтара алады.', 'You can correct the data, but only a moderator can lift this.'],
@@ -288,8 +289,8 @@ export const W = {
   wsState: ['Состояние', 'Күйі', 'State'],
 
   // Home
-  wsHomeTitle: ['Опт: ждут вашего ответа', 'Көтерме: жауабыңызды күтуде', 'Wholesale: waiting for you'],
-  wsHomeStart: ['Опт: первые шаги', 'Көтерме: алғашқы қадамдар', 'Wholesale: first steps'],
+  wsHomeTitle: ['Ждут вашего ответа', 'Жауабыңызды күтуде', 'Waiting for you'],
+  wsHomeStart: ['Первые шаги', 'Алғашқы қадамдар', 'First steps'],
   wsHomeOpen: ['Открыть запрос', 'Сұрауды ашу', 'Open the request'],
 
   // Errors

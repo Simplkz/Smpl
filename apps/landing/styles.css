@@ -183,3 +183,9 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .compare-card { padding: 16px 12px; }
   .cc-row { gap: 9px; padding: 10px; }
 }
+
+/* The front page with two paths and the pages of services (CR-003) */
+[hidden] { display: none !important; }
+.services .card { display: flex; flex-direction: column; align-items: flex-start; }
+.services .cta-row { margin-top: auto; padding-top: 16px; }
+.all-services { margin: 0 0 12px; font-size: .95rem; }

@@ -28,5 +28,7 @@ export function databaseError(error: unknown): never {
   if (code === 'SM151') throw new ConflictException({ message: 'LEGAL_VERSION_CHANGED', kind: message, statusCode: 409 });
   // TAP-051: a confirmed phone, a second factor or a consent comes first.
   if (code === 'SM152') throw new ForbiddenException({ message, statusCode: 403 });
+  // CR-003: the company has not connected this service, or nobody gave the person a role in it.
+  if (code === 'SM153') throw new ForbiddenException({ message, service: detail, statusCode: 403 });
   throw error;
 }

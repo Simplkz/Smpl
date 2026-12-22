@@ -80,13 +80,20 @@ export function client(origin) {
       [createHash('sha256').update(token).digest(), id]);
     return { id, cookie: `smpl_session=${token}` };
   }
-  /** A person with a company: {id, cookie, company, at(path)}. */
-  async function party(label, sides) {
+  /** A person with a company in Wholesale (and in RFQ, if asked): {id, cookie, company, at(path)}. */
+  async function party(label, sides, { rfq = false } = {}) {
     const who = await user(label);
-    const { id } = await ok(who, 'POST', '/v1/companies', { legalName: `Пример ${label} ${runId}`, businessType: 'TOO', ...sides });
+    const { id } = await ok(who, 'POST', '/v1/companies', { legalName: `Пример ${label} ${runId}`, businessType: 'TOO', service: 'wholesale', authority: true, rules: true, ...sides });
+    if (rfq) await ok(who, 'PUT', `/v1/companies/${id}/services/rfq`, { authority: true, rules: true, ...sides });
     return { ...who, company: id, at: (path) => `/v1/companies/${id}/wholesale/${path}` };
   }
   return { call, ok, refuse, user, party };
+}
+
+/** A colleague with a role in the company and in the services named. */
+export async function addMember(company, person, role, services = ['wholesale']) {
+  await owner.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)', [company, person, role]);
+  for (const service of services) await owner.query('INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, $3, $4)', [company, person, service, role]);
 }
 
 const escape = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;');

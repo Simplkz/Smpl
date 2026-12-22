@@ -73,7 +73,7 @@ try {
   }
   async function company(label, sides) {
     const who = await person(label);
-    const { id } = await ok(who, 'POST', '/v1/companies', { legalName: `ТОО Пример ${label} ${runId}`, businessType: 'TOO', ...sides });
+    const { id } = await ok(who, 'POST', '/v1/companies', { legalName: `ТОО Пример ${label} ${runId}`, businessType: 'TOO', service: 'wholesale', authority: true, rules: true, ...sides });
     return { ...who, company: id, at: (path) => `/v1/companies/${id}/wholesale/${path}` };
   }
   const sells = { isBuyer: false, isSupplier: true }, buys = { isBuyer: true, isSupplier: false };

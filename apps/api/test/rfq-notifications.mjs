@@ -100,6 +100,7 @@ async function asOwner(sql, values) {
 const approveCompany = (id) => asOwner("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [id]);
 async function join_(member, companyId) {
   await asOwner("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')", [companyId, member.id]);
+    await asOwner("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'member')", [companyId, member.id]);
 }
 const notices = async (who) => (await call(who, 'GET', '/v1/rfq/notifications')).body;
 const kinds = async (who, requestId) => (await notices(who)).items.filter((n) => n.requestId === requestId).map((n) => n.kind).sort();

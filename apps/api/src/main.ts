@@ -5,7 +5,7 @@ import { RfqPublicModule } from './rfq/rfq-public.module';
 import { switchedOnFeatures } from './legal/flags';
 import { LegalGate } from './legal/legal-gate';
 import { LegalModule } from './legal/legal.module';
-import { RfqNotificationsModule } from './notifications/rfq-notifications.module';
+import { RfqNotificationsModule, WholesaleNotificationsModule } from './notifications/rfq-notifications.module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -143,7 +143,7 @@ class HealthController {
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
     // TAP-058: Wholesale is built on synthetic data only. Without WHOLESALE_ENABLED=on its routes do not exist.
-    ...(wholesaleEnabled() ? [WholesaleModule] : []),
+    ...(wholesaleEnabled() ? [WholesaleModule, WholesaleNotificationsModule] : []),
   ],
   controllers: [HealthController, CabinetController, RfqWebController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }, { provide: APP_GUARD, useExisting: LegalGate }],

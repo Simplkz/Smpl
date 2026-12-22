@@ -158,10 +158,14 @@ jobs:
         env:
           SMPL_RFQ_REVIEWS_TEST_PORT: '3029'
         run: npm run test:rfq-reviews
-      - name: Module switches CR-001, Wholesale is absent without its switch and refused in production (synthetic data; the test starts its own API)
+      - name: Module switches CR-003, Wholesale is absent without its switch and refused in production (synthetic data; the test starts its own API)
         env:
           SMPL_MODULES_TEST_PORT: '3031'
         run: npm run test:modules
+      - name: Two services CR-003, RFQ and Wholesale are connected and staffed apart, no retail service exists (synthetic data; the test starts its own API)
+        env:
+          SMPL_SERVICES_TEST_PORT: '3036'
+        run: npm run test:services
       - name: Wholesale goods, import of a price list, prices for clients and the catalog (synthetic data; the test starts its own API)
         env:
           SMPL_WS_CATALOG_TEST_PORT: '3032'

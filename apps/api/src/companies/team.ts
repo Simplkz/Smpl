@@ -11,6 +11,7 @@ import { requireRecentSignIn } from '../auth/recent-sign-in';
 import { type InviteRole, VerificationMail, verificationLocale } from '../auth/verification-mail';
 import { Database } from '../database';
 import { databaseError } from '../database-error';
+import { readServiceRoles, serviceRoles as roles, type ServiceName } from './services';
 
 // M4 (ADR-0003): members of a company and their roles, invitations, the BIN and the authority basis (migration 064).
 // The database decides who may do what; this layer checks the shape of the input and maps errors to HTTP.
@@ -18,7 +19,7 @@ import { databaseError } from '../database-error';
 // in the body of a request, never in a URL the server sees (the page keeps it in the fragment). When mail is set up,
 // the invited person also gets a letter with the link; the inviter sees whether it went.
 const uuid = new ParseUUIDPipe({ version: '4' });
-const roles = ['admin', 'member', 'procurement', 'sales', 'viewer'] as const;
+type Roles = Partial<Record<ServiceName, string | null>> | undefined;
 const ip = (request: AuthenticatedRequest) => request.ip ?? request.socket?.remoteAddress ?? 'unknown';
 const tokenHash = (token: string) => createHash('sha256').update(token, 'utf8').digest();
 
@@ -56,20 +57,21 @@ export class TeamService {
   }
 
   // TAP-051: the strict way. A link without an address: nothing about the invited person is kept before they join.
-  inviteLink(userId: string, companyId: string, role: string, asContact: boolean) {
+  inviteLink(userId: string, companyId: string, role: string, asContact: boolean, services?: Roles) {
     const token = randomBytes(32).toString('base64url');
     return this.inCompany(userId, companyId, async (client) => {
       const { rows: [{ invitation }] } = await client.query('SELECT public.rfq_invite_link($1, $2, $3) AS invitation', [role, asContact, tokenHash(token)]);
-      return { ...invitation, token, emailed: false };
+      return { ...invitation, services: await this.grant(client, invitation.id, services), token, emailed: false };
     });
   }
 
-  invite(userId: string, companyId: string, email: unknown, role: string, locale?: unknown) {
+  invite(userId: string, companyId: string, email: unknown, role: string, locale?: unknown, services?: Roles) {
     if (typeof email !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'email', statusCode: 400 });
     const token = randomBytes(32).toString('base64url');
     return this.inCompany(userId, companyId, async (client) => {
       const { rows: [{ invitation }] } = await client.query('SELECT public.rfq_invite_member($1, $2, $3) AS invitation',
         [email, role, tokenHash(token)]);
+      invitation.services = await this.grant(client, invitation.id, services);
       const { rows: [{ name }] } = await client.query<{ name: string }>(
         'SELECT coalesce(commercial_name, legal_name) AS name FROM companies WHERE id = $1', [companyId]);
       return { invitation, name };
@@ -80,15 +82,20 @@ export class TeamService {
     });
   }
 
+  /** What the invited person will be able to open (CR-003). */
+  private async grant(client: PoolClient, invitation: string, services: Roles) {
+    return (await client.query('SELECT public.invitation_services($1, $2) AS services', [invitation, services ?? null])).rows[0].services;
+  }
+
   revokeInvitation(userId: string, companyId: string, id: string) {
     return this.inCompany(userId, companyId, async (client) => {
       await client.query('SELECT public.rfq_revoke_invitation($1)', [id]);
     });
   }
 
-  setRole(userId: string, companyId: string, member: string, role: string) {
+  setRole(userId: string, companyId: string, member: string, role: string | null, services?: Roles) {
     return this.inCompany(userId, companyId, async (client) => {
-      await client.query('SELECT public.rfq_set_member_role($1, $2)', [member, role]);
+      await client.query('SELECT public.team_set($1, $2, $3)', [member, role, services ?? null]);
       const { rows: [{ team }] } = await client.query('SELECT public.rfq_company_members() AS team');
       return team;
     });
@@ -143,7 +150,7 @@ export class TeamService {
 
   readIdentity(userId: string, companyId: string) {
     return this.inCompany(userId, companyId, async (client) => {
-      await client.query(`SELECT public.rfq_require($1::uuid, 'read')`, [companyId]);
+      await client.query(`SELECT public.company_require($1::uuid, 'read')`, [companyId]);
       const { rows: [row] } = await client.query(
         'SELECT bin, authority_basis AS "authorityBasis", business_type AS "businessType" FROM companies WHERE id = $1', [companyId]);
       return row;
@@ -173,12 +180,13 @@ export class TeamController {
   @Post('companies/:companyId/invitations')
   @Header('Cache-Control', 'no-store, private')
   async invite(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
-    const body = readObject(input, ['email', 'role', 'locale', 'asContact']);
+    const body = readObject(input, ['email', 'role', 'locale', 'asContact', 'services']);
+    const services = readServiceRoles(body.services, false);
     await this.limits.check('security', ip(request), 60, request.auth.email, 30);
     if (body.email === undefined || body.email === null) {
-      return this.team.inviteLink(request.auth.userId, companyId, readRole(body.role), body.asContact === true);
+      return this.team.inviteLink(request.auth.userId, companyId, readRole(body.role), body.asContact === true, services);
     }
-    return this.team.invite(request.auth.userId, companyId, body.email, readRole(body.role), body.locale);
+    return this.team.invite(request.auth.userId, companyId, body.email, readRole(body.role), body.locale, services);
   }
 
   @Post('companies/:companyId/invitations/:id/revoke')
@@ -192,7 +200,10 @@ export class TeamController {
   @Header('Cache-Control', 'no-store, private')
   setRole(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string,
     @Param('userId', uuid) member: string, @Body() input: unknown) {
-    return this.team.setRole(request.auth.userId, companyId, member, readRole(readObject(input, ['role']).role));
+    const body = readObject(input, ['role', 'services']);
+    const services = readServiceRoles(body.services, true);
+    // Only the services may be named: the role in the company then stays as it is.
+    return this.team.setRole(request.auth.userId, companyId, member, body.role === undefined && services ? null : readRole(body.role), services);
   }
 
   @Post('companies/:companyId/owner')

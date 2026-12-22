@@ -126,6 +126,7 @@ try {
   await approve(buyerCompany);
   const colleague = await user('member');
   await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'member')", [buyerCompany, colleague.id]);
+    await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) VALUES ($1, $2, 'rfq', 'member')", [buyerCompany, colleague.id]);
   const buyerLead = await lead('buyer');
   const before = await fromPilot();
   let buyerToken;

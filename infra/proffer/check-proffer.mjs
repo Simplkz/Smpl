@@ -52,7 +52,10 @@ await check('the front page: the landing without forms, strict CSP, links to /ap
   for (const path of ['/styles.css', '/app.js', '/i18n.js', '/logo.svg', '/fonts/inter-cyrillic.woff2']) {
     expect((await get(origin + path)).status === 200, path);
   }
-  for (const path of ['/README.md', '/test/check.mjs']) expect((await get(origin + path)).status === 404, `${path} must stay closed`);
+  const rfq = await get(origin + '/rfq');
+  expect(rfq.status === 200 && rfq.body.includes('<h1') && !/<form/i.test(rfq.body), '/rfq');
+  expect((rfq.headers['content-security-policy'] ?? '') === csp, '/rfq: the same content-security-policy');
+  for (const path of ['/README.md', '/test/check.mjs', '/wholesale', '/wholesale.html']) expect((await get(origin + path)).status === 404, `${path} must stay closed`);
 });
 
 await check('the interface: strict CSP, no framing, security headers, no server banner', async () => {

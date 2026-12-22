@@ -1,5 +1,7 @@
 // Proffer landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage.
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
+// Three pages: the front page with two paths, and a page for each service (CR-003). Wholesale is shown only when the
+// server says it runs it.
 // The only request is one GET for the public operator details of the footer.
 (function () {
   'use strict';
@@ -38,6 +40,9 @@
     document.querySelectorAll('a[data-app]').forEach(function (a) {
       a.setAttribute('href', '/app/?lang=' + lang + '#/' + a.getAttribute('data-app'));
     });
+    document.querySelectorAll('a[data-page]').forEach(function (a) {
+      a.setAttribute('href', a.getAttribute('href').split('?')[0] + (lang === 'ru' ? '' : '?lang=' + lang));
+    });
     var current = null;
     document.querySelectorAll('.lang-btn').forEach(function (btn) {
       var on = btn.getAttribute('data-lang') === lang;
@@ -55,8 +60,12 @@
   // Operator details and links to the legal texts exist only while a legal release is published;
   // before the launch is allowed (PROD-HOLD) the page says that sign-up is closed.
   function applyLegal() {
+    var wholesale = Boolean(legal && (legal.modules || []).indexOf('wholesale') >= 0);
+    document.querySelectorAll('[data-module]').forEach(function (el) { el.hidden = !wholesale; });
+    document.querySelectorAll('[data-single]').forEach(function (el) { el.hidden = wholesale; });
+    document.querySelectorAll('[data-closed]').forEach(function (el) { el.hidden = wholesale; });
     var o = legal && legal.strict ? legal.operator : null;
-    document.querySelector('[data-hold]').hidden = !(legal && legal.hold);
+    document.querySelectorAll('[data-hold]').forEach(function (el) { el.hidden = !(legal && legal.hold); });
     document.querySelector('[data-docs]').hidden = !o;
     var line = document.querySelector('[data-operator]');
     line.hidden = !o;
