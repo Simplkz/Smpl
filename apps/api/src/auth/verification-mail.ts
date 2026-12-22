@@ -22,7 +22,23 @@ const resetMessages = {
   kk: { subject: 'Smpl құпиясөзін қалпына келтіру', text: 'Сілтемені ашып, жаңа құпиясөз орнатыңыз. Сілтеме 30 минут жарамды. Қалпына келтіруді сұрамаған болсаңыз, бұл хатты елемеңіз.' },
   en: { subject: 'Reset your Smpl password', text: 'Open the link to set a new password. The link is valid for 30 minutes. If you did not request a reset, ignore this email.' },
 };
-type MailPurpose = boolean | 'reset';
+// Invitation to a company team (M4, letter added after the M8 review). The link carries the one-time token in the
+// address fragment, so the server never sees it in an address; it works only after signing in with this email.
+const inviteRoles = {
+  ru: { admin: 'администратор', procurement: 'закупки', sales: 'продажи', viewer: 'наблюдатель' },
+  kk: { admin: 'әкімші', procurement: 'сатып алу', sales: 'сату', viewer: 'бақылаушы' },
+  en: { admin: 'admin', procurement: 'procurement', sales: 'sales', viewer: 'viewer' },
+} as const;
+const inviteMessages = {
+  ru: { subject: 'Приглашение в команду компании на Offerme',
+    text: (company: string, role: string) => `Компания «${company}» приглашает вас в свою команду на Offerme. Роль: ${role}.\n\nОткройте ссылку и войдите с этой почтой (или зарегистрируйтесь с ней). Ссылка действует 7 дней. Если вы не ждали приглашения, проигнорируйте это письмо.` },
+  kk: { subject: 'Offerme-дегі компания командасына шақыру',
+    text: (company: string, role: string) => `«${company}» компаниясы сізді Offerme-дегі командасына шақырады. Рөлі: ${role}.\n\nСілтемені ашып, осы поштамен кіріңіз (немесе онымен тіркеліңіз). Сілтеме 7 күн жарамды. Шақыруды күтпеген болсаңыз, бұл хатты елемеңіз.` },
+  en: { subject: 'Invitation to a company team on Offerme',
+    text: (company: string, role: string) => `${company} invites you to its team on Offerme. Role: ${role}.\n\nOpen the link and sign in with this email (or sign up with it). The link is valid for 7 days. If you did not expect this, ignore this email.` },
+};
+export type InviteRole = keyof typeof inviteRoles.ru;
+type MailPurpose = boolean | 'reset' | { company: string; role: InviteRole };
 
 @Injectable()
 export class VerificationMail {
@@ -40,12 +56,13 @@ export class VerificationMail {
       if (smtpUrl || process.env.NODE_ENV === 'production' || !isAbsolute(directory)) {
         throw new Error('AUTH_MAIL_DIRECTORY requires a local absolute path and non-production mode');
       }
-      this.send = async (email, token) => {
+      this.send = async (email, token, _locale, confirm) => {
         await mkdir(directory, { recursive: true, mode: 0o700 });
         const destination = join(directory, `${randomUUID()}.json`);
         const temporary = `${destination}.tmp`;
         try {
-          await writeFile(temporary, JSON.stringify({ email, token }), {
+          const purpose = typeof confirm === 'object' ? { purpose: 'invite' } : {};
+          await writeFile(temporary, JSON.stringify({ email, token, ...purpose }), {
             encoding: 'utf8', flag: 'wx', mode: 0o600,
           });
           await rename(temporary, destination);
@@ -87,6 +104,13 @@ export class VerificationMail {
       });
       this.send = async (email, token, locale, confirm) => {
         const url = new URL(target);
+        if (typeof confirm === 'object') {
+          url.hash = `/invite/${token}`;
+          const { subject, text } = inviteMessages[locale];
+          await transport.sendMail({ from, to: [{ address: email, name: '' }], subject,
+            text: `${text(confirm.company, inviteRoles[locale][confirm.role])}\n\n${url.href}` });
+          return;
+        }
         if (confirm === 'reset') {
           url.hash = new URLSearchParams({ reset: token }).toString();
           const { subject, text } = resetMessages[locale];
@@ -114,6 +138,18 @@ export class VerificationMail {
       return true;
     } catch {
       this.logger.warn('Password reset email delivery failed');
+      return false;
+    }
+  }
+
+  /** Sends a team invitation; false when there is no mail or it failed (the inviter still has the link). */
+  async deliverInvitation(email: string, token: string, locale: keyof typeof messages, company: string, role: InviteRole): Promise<boolean> {
+    if (!this.send) return false;
+    try {
+      await this.send(email, token, locale, { company, role });
+      return true;
+    } catch {
+      this.logger.warn('Invitation email delivery failed');
       return false;
     }
   }

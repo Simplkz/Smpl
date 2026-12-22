@@ -2083,12 +2083,12 @@ async function teamPage() {
       const errors = required(form, ['inviteEmail']);
       if (errors.length) return showErrors(form, errors);
       submitting(form, async () => {
-        const made = await api('POST', `${base()}/invitations`, { email: form.inviteEmail.value.trim(), role: form.inviteRole.value });
+        const made = await api('POST', `${base()}/invitations`, { email: form.inviteEmail.value.trim(), role: form.inviteRole.value, locale: state.lang });
         clearErrors(form);
         const link = `${location.origin}${location.pathname}#/invite/${made.token}`;
         const field_ = input('inviteLink', 'text', link, { readonly: true, id: 'invite-link' });
         out.replaceChildren(h('div', { class: 'notice notice-ok', role: 'status' },
-          h('p', null, t('inviteMade', { email: made.email })),
+          h('p', null, t(made.emailed ? 'inviteMailed' : 'inviteMade', { email: made.email })),
           field(t('inviteLink'), field_, { hint: t('inviteLinkHint') }),
           h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
             field_.select();

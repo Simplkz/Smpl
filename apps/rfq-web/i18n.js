@@ -630,6 +630,7 @@ export const T = {
   inviteLead: ['Укажите почту сотрудника. Принять приглашение сможет только тот, кто войдёт с этой почтой. Ссылка действует 7 дней.', 'Қызметкердің поштасын көрсетіңіз. Шақыруды тек осы поштамен кірген адам қабылдай алады. Сілтеме 7 күн жарамды.', 'Enter the colleague\'s email. Only a person signed in with this email can accept. The link works for 7 days.'],
   inviteSubmit: ['Создать приглашение', 'Шақыру жасау', 'Create the invitation'],
   inviteMade: ['Приглашение для {email} создано. Отправьте ссылку сотруднику сами: мы её больше не покажем.', '{email} үшін шақыру жасалды. Сілтемені қызметкерге өзіңіз жіберіңіз: біз оны қайта көрсетпейміз.', 'The invitation for {email} is ready. Send the link yourself: we will not show it again.'],
+  inviteMailed: ['Приглашение отправлено на {email}. Если письмо не дошло, передайте ссылку сами: мы её больше не покажем.', 'Шақыру {email} мекенжайына жіберілді. Хат келмесе, сілтемені өзіңіз жіберіңіз: біз оны қайта көрсетпейміз.', 'The invitation was emailed to {email}. If it does not arrive, send the link yourself: we will not show it again.'],
   inviteLink: ['Ссылка-приглашение', 'Шақыру сілтемесі', 'Invitation link'],
   inviteLinkHint: ['Одноразовая, только для указанной почты.', 'Бір реттік, тек көрсетілген пошта үшін.', 'One-time, only for that email.'],
   inviteCopy: ['Скопировать ссылку', 'Сілтемені көшіру', 'Copy the link'],

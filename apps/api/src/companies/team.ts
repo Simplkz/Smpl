@@ -8,13 +8,15 @@ import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthRateLimit } from '../auth/auth-rate-limit';
 import { requireRecentSignIn } from '../auth/recent-sign-in';
+import { type InviteRole, VerificationMail, verificationLocale } from '../auth/verification-mail';
 import { Database } from '../database';
 import { databaseError } from '../rfq/purchase-requests.module';
 
 // M4 (ADR-0003): members of a company and their roles, invitations, the BIN and the authority basis (migration 064).
 // The database decides who may do what; this layer checks the shape of the input and maps errors to HTTP.
 // An invitation is a one-time link: the token is shown once to the inviter, only its SHA-256 is stored, and it travels
-// in the body of a request, never in a URL the server sees (the page keeps it in the fragment).
+// in the body of a request, never in a URL the server sees (the page keeps it in the fragment). When mail is set up,
+// the invited person also gets a letter with the link; the inviter sees whether it went.
 const uuid = new ParseUUIDPipe({ version: '4' });
 const roles = ['admin', 'procurement', 'sales', 'viewer'] as const;
 const ip = (request: AuthenticatedRequest) => request.ip ?? request.socket?.remoteAddress ?? 'unknown';
@@ -44,7 +46,7 @@ function readRole(value: unknown) {
 
 @Injectable()
 export class TeamService {
-  constructor(private readonly database: Database) {}
+  constructor(private readonly database: Database, private readonly mail: VerificationMail) {}
 
   members(userId: string, companyId: string) {
     return this.inCompany(userId, companyId, async (client) => {
@@ -53,13 +55,19 @@ export class TeamService {
     });
   }
 
-  invite(userId: string, companyId: string, email: unknown, role: string) {
+  invite(userId: string, companyId: string, email: unknown, role: string, locale?: unknown) {
     if (typeof email !== 'string') throw new BadRequestException({ message: 'Invalid field', field: 'email', statusCode: 400 });
     const token = randomBytes(32).toString('base64url');
     return this.inCompany(userId, companyId, async (client) => {
       const { rows: [{ invitation }] } = await client.query('SELECT public.rfq_invite_member($1, $2, $3) AS invitation',
         [email, role, tokenHash(token)]);
-      return { ...invitation, token };
+      const { rows: [{ name }] } = await client.query<{ name: string }>(
+        'SELECT coalesce(commercial_name, legal_name) AS name FROM companies WHERE id = $1', [companyId]);
+      return { invitation, name };
+    }).then(async ({ invitation, name }) => {
+      // Sent after the invitation is stored: a letter never points to an invitation that was rolled back.
+      const emailed = await this.mail.deliverInvitation(invitation.email, token, verificationLocale(locale), name, role as InviteRole);
+      return { ...invitation, token, emailed };
     });
   }
 
@@ -156,9 +164,9 @@ export class TeamController {
   @Post('companies/:companyId/invitations')
   @Header('Cache-Control', 'no-store, private')
   async invite(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Body() input: unknown) {
-    const body = readObject(input, ['email', 'role']);
+    const body = readObject(input, ['email', 'role', 'locale']);
     await this.limits.check('security', ip(request), 60, request.auth.email, 30);
-    return this.team.invite(request.auth.userId, companyId, body.email, readRole(body.role));
+    return this.team.invite(request.auth.userId, companyId, body.email, readRole(body.role), body.locale);
   }
 
   @Post('companies/:companyId/invitations/:id/revoke')

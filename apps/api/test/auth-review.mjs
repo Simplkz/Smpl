@@ -1,4 +1,5 @@
-// M8 security review (ADR-0003, docs/security/AUTH_REVIEW_M8.md): the team journal (threat T4), the journal cannot
+// M8 security review (ADR-0003, docs/security/AUTH_REVIEW_M8.md): the team journal (threat T4), the invitation letter,
+// masked emails for viewers (068), the journal cannot
 // be read or changed past its function, a deleted account cannot sign in and leaves no contact person behind, and
 // the server output never carries a password, a session token or an invitation token.
 // Synthetic data only; local database only. Starts the built API itself and reads everything it prints.
@@ -62,7 +63,7 @@ async function call(who, method, path, body) {
   return { status: response.status, body: text ? JSON.parse(text) : undefined, cookies: response.headers.getSetCookie() };
 }
 
-async function mailToken(email) {
+async function mailToken(email, purpose) {
   const deadline = Date.now() + 5000;
   do {
     for (const file of await readdir(mailDirectory).catch(() => [])) {
@@ -71,7 +72,7 @@ async function mailToken(email) {
       const content = await readFile(path, 'utf8').catch(() => '');
       if (!content) continue;
       const delivery = JSON.parse(content);
-      if (delivery.email === email) {
+      if (delivery.email === email && delivery.purpose === purpose) {
         await unlink(path);
         return delivery.token;
       }
@@ -148,6 +149,30 @@ try {
       `role_changed ${boss.email} ${boss.email} owner admin`,
       `role_changed ${boss.email} ${deputy.email} admin owner`,
     ]);
+  });
+
+  await check('the invited person gets a letter with the same one-time link the inviter sees', async () => {
+    const later = await person('letter');
+    const made = await call(boss, 'POST', `/v1/companies/${company}/invitations`, { email: later.email, role: 'sales', locale: 'kk' });
+    assert.equal(made.status, 201);
+    secrets.push(made.body.token);
+    assert.equal(made.body.emailed, true);
+    assert.equal(await mailToken(later.email, 'invite'), made.body.token);
+    assert.equal((await call(boss, 'POST', `/v1/companies/${company}/invitations`, { email: later.email, role: 'sales', locale: 'xx' })).status, 201,
+      'an unknown language falls back to Russian');
+    await mailToken(later.email, 'invite');
+    assert.equal((await call(boss, 'POST', `/v1/companies/${company}/invitations`, { email: later.email, role: 'sales', extra: 1 })).status, 400);
+  });
+
+  await check('a viewer sees colleagues by masked email; others see them in full', async () => {
+    const asViewer = (await call(clerk, 'GET', `/v1/companies/${company}/members`)).body.members;
+    const own = asViewer.find((m) => m.me);
+    assert.equal(own.email, clerk.email, 'the viewer sees their own email');
+    const bossRow = asViewer.find((m) => m.userId === boss.id);
+    assert.equal(bossRow.email, `r***@${boss.email.split('@')[1]}`);
+    assert.ok(!JSON.stringify(asViewer).includes(boss.email) && !JSON.stringify(asViewer).includes(deputy.email));
+    const asOwner = (await call(deputy, 'GET', `/v1/companies/${company}/members`)).body.members;
+    assert.ok(asOwner.some((m) => m.email === clerk.email) && asOwner.some((m) => m.email === boss.email));
   });
 
   await check('only the owner and admins read the journal; others get 403 or 404', async () => {
