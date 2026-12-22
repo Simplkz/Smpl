@@ -519,7 +519,38 @@ try {
     await waitFor("document.getElementById('invite-link')?.value.includes('#/invite/')", 'invitation link');
   });
 
+  // Two viewers, one in each company, added straight to the database (invitations are covered by test:roles).
+  const watchers = [];
+  for (const [label, id] of [['watcher-buyer', buyerCompany], ['watcher-supplier', supplierCompany]]) {
+    const watcher = await user(label);
+    await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'viewer')", [id, watcher.id]);
+    watchers.push(watcher);
+  }
+  const [buyerWatcher, supplierWatcher] = watchers;
+  await check('roles (P1): the new role is offered in the team; a viewer sees requests, offers and the profile but no actions', async () => {
+    await signIn(buyer);
+    await open('#/team');
+    assert.deepEqual(await evaluate(`[...document.querySelector('select[name="inviteRole"]').options].map((o) => o.textContent)`),
+      ['Администратор', 'Закупки и продажи', 'Закупки', 'Продажи', 'Наблюдатель']);
+    await open(`#/requests/${request.id}`);
+    await waitFor("document.querySelector('#main .select-form')", 'the owner can select');
+    await signIn(buyerWatcher);
+    await open(`#/requests/${request.id}`);
+    await waitFor("document.getElementById('offers-h')", 'the viewer sees the offers');
+    const seen = await evaluate(`(() => { const m = document.querySelector('#main'); return { forms: m.querySelectorAll('form').length,
+      danger: m.querySelectorAll('.btn-danger').length, note: m.textContent.includes('Ваша роль в компании не позволяет это действие.') }; })()`);
+    assert.deepEqual(seen, { forms: 0, danger: 0, note: true });
+    await signIn(supplierWatcher);
+    await open('#/company');
+    await waitFor("document.querySelector('#main input[data-section]')?.disabled", 'the profile is read only');
+    assert.ok((await evaluate("document.querySelector('#main').textContent")).includes('Профиль меняют владелец, администратор и сотрудники с ролью продаж.'));
+    await open(`#/feed/${request.id}`);
+    await waitFor("document.getElementById('my-offer-h')", 'the viewer sees the own offer');
+    assert.equal(await evaluate("document.querySelectorAll('#main form, #main .btn-danger').length"), 0);
+  });
+
   const pages = [
+    [buyerWatcher, `#/requests/${request.id}`, {}], [supplierWatcher, '#/company', {}], [supplierWatcher, `#/feed/${request.id}`, { lang: 'kk' }],
     [buyer, '#/security', {}], [buyer, '#/security', { lang: 'kk' }],
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],

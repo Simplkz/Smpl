@@ -25,9 +25,9 @@ const resetMessages = {
 // Invitation to a company team (M4, letter added after the M8 review). The link carries the one-time token in the
 // address fragment, so the server never sees it in an address; it works only after signing in with this email.
 const inviteRoles = {
-  ru: { admin: 'администратор', procurement: 'закупки', sales: 'продажи', viewer: 'наблюдатель' },
-  kk: { admin: 'әкімші', procurement: 'сатып алу', sales: 'сату', viewer: 'бақылаушы' },
-  en: { admin: 'admin', procurement: 'procurement', sales: 'sales', viewer: 'viewer' },
+  ru: { admin: 'администратор', member: 'закупки и продажи', procurement: 'закупки', sales: 'продажи', viewer: 'наблюдатель' },
+  kk: { admin: 'әкімші', member: 'сатып алу және сату', procurement: 'сатып алу', sales: 'сату', viewer: 'бақылаушы' },
+  en: { admin: 'admin', member: 'procurement and sales', procurement: 'procurement', sales: 'sales', viewer: 'viewer' },
 } as const;
 const inviteMessages = {
   ru: { subject: 'Приглашение в команду компании на Offerme',
