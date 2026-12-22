@@ -151,6 +151,35 @@ try {
     assert.deepEqual([...new Set(events.filter((e) => e.service === 'wholesale').map((e) => e.action))].sort(), ['service_connected', 'service_disconnected', 'service_role']);
   });
 
+  await check('S2: a service switched off after a copy was made is switched off again, once, and nobody is left waiting', async () => {
+    const listed = async (kind, who) => (await owner.query('SELECT 1 FROM deletion_tombstones WHERE subject_kind = $1 AND subject_id = $2', [kind, who.company])).rowCount;
+    const replay = async (kind, who) => (await owner.query('SELECT tombstone_replay($1, $2) AS again', [kind, who.company])).rows[0].again;
+    assert.equal(await listed('wholesale_off', sup), 0, 'connecting again took it off the list');
+    // As in a copy: the service works and a request waits.
+    const place = (await ok(shop, 'GET', shop.ws('locations'))).items[0].id;
+    const goods = (await ok(shop, 'GET', shop.ws('catalog'))).items.find((g) => g.seller.id === sup.company);
+    await ok(shop, 'PUT', shop.ws(`locations/${place}/basket/${goods.id}`), { qty: '5' });
+    const { ids: [waiting] } = await ok(shop, 'POST', shop.ws('requests'), { locationId: place, sellers: [{ sellerId: sup.company, totalMinor: '250000', deliveryMode: 'pickup', desiredDate: dayAhead(5, [1, 2, 3, 4, 5]) }] }, { 'Idempotency-Key': `restore-${runId}` });
+    const rfq = (await services(sup)).rfq;
+    assert.deepEqual([await replay('wholesale_off', sup), await replay('wholesale_off', sup)], [true, false]);
+    assert.equal(await listed('wholesale_off', sup), 1);
+    const now = await services(sup);
+    assert.deepEqual([now.wholesale.status, now.rfq], ['disconnected', rfq]);
+    await refuse(403, /service_not_connected/, sup, 'GET', sup.ws('home'));
+    assert.equal((await ok(shop, 'GET', shop.ws(`requests/${waiting}`))).state, 'REJECTED');
+    // RFQ in the same way: what waits is ended, a draft stays a draft.
+    const [draft, sent] = [await ok(office, 'POST', office.rfq('requests'), requestForm()), await ok(office, 'POST', office.rfq('requests'), requestForm())];
+    await ok(office, 'POST', office.rfq(`requests/${sent.id}/publish`));
+    assert.equal(await replay('rfq_off', office), true);
+    assert.equal((await services(office)).rfq.status, 'disconnected');
+    assert.deepEqual((await owner.query('SELECT status FROM purchase_requests WHERE id = ANY ($1) ORDER BY status', [[draft.id, sent.id]])).rows.map((r) => r.status), ['cancelled', 'draft']);
+    await ok(office, 'PUT', `${office.services}/rfq`, { ...yes, isBuyer: true, isSupplier: false });
+    assert.equal(await listed('rfq_off', office), 0);
+    assert.equal(await replay('wholesale_off', office), false, 'a service the company never had');
+    await owner.query("DELETE FROM deletion_tombstones WHERE subject_kind = 'wholesale_off' AND subject_id = $1", [office.company]);
+    await ok(sup, 'PUT', `${sup.services}/wholesale`, { ...yes, isBuyer: false, isSupplier: true });
+  });
+
   await check('the application cannot read or write the tables of services by itself', async () => {
     for (const sql of ['SELECT 1 FROM service_enrollments', 'SELECT 1 FROM service_roles', "UPDATE service_enrollments SET status = 'active'"]) await assert.rejects(app.query(sql), /permission denied/);
     for (const call_ of ["service_set_role(gen_random_uuid(), 'rfq', 'admin')", 'invited_services(gen_random_uuid(), gen_random_uuid())', 'member_services(gen_random_uuid(), gen_random_uuid())',

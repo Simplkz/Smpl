@@ -240,6 +240,23 @@ try {
     await assert.rejects(owner.query('DELETE FROM request_allocations WHERE id = $1', [target.id]), (e) => e.code === 'SM147');
   });
 
+  await check('S2: a decision repeated after a restore is not stopped by chosen suppliers: the choice stays, the rest ends', async () => {
+    const { rows: [{ buyer_company_id: buyerCompany }] } = await owner.query('SELECT buyer_company_id FROM purchase_requests WHERE id = $1', [request]);
+    const now = async () => (await owner.query(`SELECT (SELECT status || ' ' || coalesce(close_reason, '-') FROM purchase_requests WHERE id = $1) AS request, (SELECT status FROM offers WHERE id = $2) AS offer,
+      (SELECT count(*)::int FROM request_allocations WHERE request_id = $1 AND cancelled_at IS NULL) AS chosen`, [request, offerA])).rows[0];
+    const was = await now();
+    for (const [kind, subject, state] of [['rfq_off', buyerCompany, 'closed supplier_selected'], ['company', buyerCompany, 'closed supplier_selected'], ['rfq_off', a.id, 'open -'], ['company', a.id, 'open -']]) {
+      await owner.query('BEGIN');
+      try {
+        assert.equal((await owner.query('SELECT tombstone_replay($1, $2) AS again', [kind, subject])).rows[0].again, true, kind);
+        assert.deepEqual(await now(), { ...was, request: state, offer: 'active' }, kind);
+      } finally {
+        await owner.query('ROLLBACK');
+      }
+    }
+    assert.deepEqual(await now(), was);
+  });
+
   await check('closing as supplier_selected makes the split final; the others get the neutral outcome', async () => {
     const closed = await call(buyer, 'POST', `${requests}/${request}/close`, { reason: 'supplier_selected' });
     assert.equal(closed.status, 200, JSON.stringify(closed.body));

@@ -79,7 +79,8 @@ try {
   const sells = { isBuyer: false, isSupplier: true }, buys = { isBuyer: true, isSupplier: false };
   const north = await company('Север', sells), south = await company('Юг', sells), west = await company('Запад', sells);
   const shop = await company('Магазин', buys), chain = await company('Сеть', buys), stranger = await company('Посторонний', buys);
-  const people = [north, south, west, shop, chain, stranger];
+  const leaver = await company('Ушедший', buys), back = await company('Вернувшийся', buys);
+  const people = [north, south, west, shop, chain, stranger, leaver, back];
 
   async function moderator(db) {
     const token = randomBytes(32).toString('base64url');
@@ -211,6 +212,9 @@ try {
   await ok(chain, 'PUT', chain.at(`favorites/${mop}`));
   await ok(chain, 'POST', chain.at('templates'), { name: 'Сеть, неделя', locationId: chainPlace });
   const open = (await send(chain, chainPlace, [part(south, '600000')], 'chain-0001')).body.ids[0];
+  const leaverPlace = (await ok(leaver, 'POST', leaver.at('locations'), { name: 'Точка', cityCode: home })).id;
+  await line(leaver, leaverPlace, mop, '3');
+  const left = (await send(leaver, leaverPlace, [part(south, '600000')], 'leaver-001')).body.ids[0];
   const early = (await report(stranger, broom)).id;
   const dump = `/tmp/${copyDb}.dump`;
   const list = join(folder, 'deletions.json');
@@ -250,12 +254,17 @@ try {
     await refuse(404, null, shop, 'GET', shop.at(`catalog/${gloves}`));
     await ok(chain, 'POST', '/v1/auth/account/delete', { confirmEmail: chain.email });
     assert.equal((await request(south, open)).state, 'CANCELLED');
+    // Two companies switch the service off after the copy; one of them comes back.
+    await ok(leaver, 'POST', leaver.at(`requests/${left}/cancel`), { revision: 1 });
+    for (const who of [leaver, back]) await ok(who, 'DELETE', `/v1/companies/${who.company}/services/wholesale`);
+    await ok(back, 'PUT', `/v1/companies/${back.company}/services/wholesale`, { authority: true, rules: true, ...buys });
     const exported = await cli('privacy-cli', ['tombstones', 'export', list]);
     assert.equal(exported.code, 0, exported.stderr);
     const rows = JSON.parse(await readFile(list, 'utf8'));
     assert.ok(rows.every((x) => Object.keys(x).join() === 'kind,id'), 'kinds and numbers only');
     const has = (kind, id) => rows.some((x) => x.kind === kind && x.id === id);
     assert.deepEqual([has('goods_hidden', broom), has('goods_hidden', bags), has('company_block', west.company), has('company', chain.company), has('goods_hidden', gloves)], [true, true, true, true, false]);
+    assert.deepEqual([has('wholesale_off', leaver.company), has('wholesale_off', back.company)], [true, false]);
   });
 
   // ---------- the loss and the restore ----------
@@ -286,6 +295,9 @@ try {
       (SELECT count(*)::int FROM ws_basket_lines WHERE company_id = $3) + (SELECT count(*)::int FROM ws_favorites WHERE company_id = $3) + (SELECT count(*)::int FROM ws_templates WHERE company_id = $3) + (SELECT count(*)::int FROM ws_clients WHERE buyer_company_id = $3) + (SELECT count(*)::int FROM ws_notices WHERE recipient_id = $4) AS traces`,
       [chainPlace, open, chain.company, chain.id]);
     assert.deepEqual(now, { address: null, place: null, state: 'CANCELLED', traces: 0 });
+    const { rows: [off] } = await restored.query(`SELECT (SELECT status FROM service_enrollments WHERE company_id = $1) AS leaver, (SELECT status FROM service_enrollments WHERE company_id = $2) AS back,
+      (SELECT state FROM ws_requests WHERE id = $3) AS state`, [leaver.company, back.company, left]);
+    assert.deepEqual(off, { leaver: 'disconnected', back: 'active', state: 'CANCELLED' });
   });
 
   await check('11: the site works on the restored database and keeps to every decision; the agreed terms are the same', async () => {
@@ -299,6 +311,8 @@ try {
     assert.equal((await there.call(shop, 'GET', '/v1/auth/me')).status, 401, 'sessions of the copy are gone');
     assert.equal((await enter(chain)).status, 401, 'the deleted person');
     const [buyer, seller, limited] = [await enter(shop), await enter(north), await enter(south)];
+    await there.refuse(403, /service_not_connected/, await enter(leaver), 'GET', leaver.at('home'));
+    await there.ok(await enter(back), 'GET', back.at('home'));
     for (const id of [bags, broom, gloves]) await there.refuse(404, null, buyer, 'GET', buyer.at(`catalog/${id}`));
     await there.ok(buyer, 'GET', buyer.at(`catalog/${mop}`));
     const agreed = await there.ok(buyer, 'GET', buyer.at(`requests/${fromNorth}`));
