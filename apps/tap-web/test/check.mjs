@@ -233,16 +233,17 @@ if (existsSync(out)) {
     assert.match(login, /autoComplete="current-password"|autocomplete="current-password"/, `${lang}/login: password autocomplete`);
     assert.match(login, /type="password"/, `${lang}/login: password field`);
     assert.ok(existsSync(join(out, lang, 'login', 'reset', 'index.html')), `${lang}/login/reset is built`);
-    // The header menu of a cabinet (TAP-046) says which one is open and leads to notifications, settings, the other cabinet and sign-out.
+    // The bar of a cabinet (TAP-048) says which one is open and leads to notifications, settings, the other cabinet and sign-out.
     for (const cabinet of ['buyer', 'supplier']) {
       const cabinetHtml = readFileSync(join(out, lang, cabinet, 'index.html'), 'utf8');
       const other = cabinet === 'buyer' ? 'supplier' : 'buyer';
-      const panel = cabinetHtml.slice(cabinetHtml.indexOf('class="acc-panel"'), cabinetHtml.indexOf('</header>'));
-      assert.ok(panel.includes(dictionaries[lang][cabinet === 'buyer' ? 'cabBuyer' : 'cabSupplier']), `${lang}/${cabinet}: the open cabinet in the menu`);
+      const start = cabinetHtml.indexOf('class="cabinet-bar"');
+      assert.ok(start > cabinetHtml.indexOf('</header>'), `${lang}/${cabinet}: the cabinet bar is under the header`);
+      const bar = cabinetHtml.slice(start, cabinetHtml.indexOf('<h1', start));
+      assert.ok(bar.includes(dictionaries[lang][cabinet === 'buyer' ? 'cabBuyer' : 'cabSupplier']), `${lang}/${cabinet}: the open cabinet in the bar`);
       for (const to of [`${cabinet}/notifications/`, `${cabinet}/settings/`, `${other}/`, `login/?role=${cabinet}`]) {
-        assert.ok(panel.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the account menu`);
+        assert.ok(bar.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the cabinet bar`);
       }
-      assert.ok(!cabinetHtml.includes('cabinet-bar'), `${lang}/${cabinet}: no second bar under the header`);
       const ntf = readFileSync(join(out, lang, cabinet, 'notifications', 'index.html'), 'utf8');
       assert.match(ntf, /role="switch"/, `${lang}/${cabinet}/notifications: channel switches`);
       assert.ok(ntf.includes(dictionaries[lang].ch_whatsappHint), `${lang}/${cabinet}/notifications: WhatsApp marked for later`);

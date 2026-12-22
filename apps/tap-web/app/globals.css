@@ -500,7 +500,20 @@ dialog::backdrop { background: var(--backdrop); }
 .password-toggle:hover { background: var(--brand-soft); }
 @media (max-width: 420px) { .password input { padding-right: 14px; } .password-toggle { position: static; translate: none; margin-top: 6px; } }
 
-/* Notifications (mock-up): the count in the account menu, feed, channel settings, a push preview. */
+/* Cabinet bar under the header (TAP-048): which cabinet is open, notifications, settings, the other cabinet, sign-out. */
+.cabinet-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: -8px 0 26px; padding: 12px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.cabinet-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cabinet-who b { display: block; font-size: .95rem; }
+.cabinet-who .hint { display: block; }
+.avatar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700; color: var(--on-brand); background: var(--brand); }
+.cabinet-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cabinet-actions .btn .icon { width: 17px; height: 17px; }
+
+/* Notifications (mock-up): bell with a count in the cabinet bar, feed, channel settings, a push preview. */
+.bell { position: relative; }
+.bell-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--pill); font-size: .74rem; font-weight: 700; line-height: 1;
+  background: var(--brand); color: var(--on-brand); }
 .ntf-grid { display: grid; gap: 20px; align-items: start; }
 @media (min-width: 980px) { .ntf-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
 .ntf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -704,16 +717,11 @@ h1 { font-weight: 700; letter-spacing: -.025em; }
 .menu-toggle[aria-expanded="true"], .acc-toggle[aria-expanded="true"], .lang-toggle[aria-expanded="true"] { border-color: var(--signal); box-shadow: none; }
 .acc-toggle > .icon:first-child, .lang-toggle > .icon:first-child, .acc-chevron, .lang-toggle .lang-chevron { color: var(--on-dark-muted); }
 .acc-toggle { padding-inline: 16px 12px; }
-.acc-toggle.is-user { position: relative; padding-inline: 6px 12px; }
+.acc-toggle.is-user { padding-inline: 6px 12px; }
 .lang-code-now { color: var(--on-dark); }
 .acc-avatar { background: var(--signal); color: var(--dark); border-radius: 50%; width: 32px; height: 32px; }
 .acc-avatar-lg { width: 42px; height: 42px; }
-@media (max-width: 899px) { .acc-toggle.is-user .acc-label { display: none; } }
 @media (max-width: 430px) { .menu-toggle, .lang-toggle { padding-inline: 11px; } .acc-toggle, .acc-toggle.is-user { padding-inline: 6px 8px; } }
-/* Unread notifications: on the corner of the button, and beside the words in the menu (TAP-046). */
-.acc-count { position: absolute; top: -7px; right: -5px; border: 2px solid var(--dark); background: var(--signal); color: var(--dark); }
-.acc-item-count { margin-left: auto; background: var(--brand); color: var(--on-brand); }
-.acc-count, .acc-item-count { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: var(--pill); font-size: .74rem; font-weight: 700; line-height: 1; }
 .acc-panel, .lang-list { padding: 8px; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 .acc-panel :focus-visible, .lang-list :focus-visible { outline-color: var(--brand); }
 .acc-list a, .lang-list a { min-height: 42px; border-radius: 12px; }
