@@ -51,7 +51,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* The logo (TAP-063): the mark in the signal colour, the word light; always on the deep blue header. */
 .logo { display: inline-flex; align-items: center; min-height: 40px; color: var(--on-dark); text-decoration: none; }
 .logo:hover { color: #ffffff; }
-.logo-img { display: block; width: 125px; height: 34px; flex: none; }
+.logo-img { display: block; width: 169px; height: 46px; flex: none; }
 .logo-mark { fill: var(--signal); }
 .header-tools { display: flex; align-items: center; gap: 8px; }
 .header-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--pill); color: var(--on-dark); font-size: .95rem; font-weight: 600; text-decoration: none; }
@@ -175,6 +175,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 }
 @media (min-width: 980px) { .hero-grid { grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr); gap: 56px; } }
 @media (max-width: 400px) {
+  .logo-img { width: 140px; height: 38px; }
   .header-row { gap: 6px; }
   .header-tools { gap: 2px; }
   .header-link { padding: 0 10px; }
