@@ -414,6 +414,29 @@ try {
     assert.equal(rows[0].n, 1);
   });
 
+  await check('a supplier chooses a whole section: one code is saved, its categories show as chosen and locked', async () => {
+    await signIn(supplier);
+    await open('#/company');
+    await waitFor(`document.querySelector('#main input[data-section][value="electrical"]')`, 'the section box');
+    const state = await evaluate(`(() => {
+      const all = document.querySelector('#main input[data-section][value="electrical"]');
+      const cables = all.closest('details').querySelector('input[value="cables"]');
+      const before = cables.checked && !cables.disabled;
+      all.click();
+      const locked = cables.checked && cables.disabled;
+      all.closest('form').requestSubmit();
+      return { before, locked };
+    })()`);
+    assert.deepEqual(state, { before: true, locked: true });
+    await waitFor(`[...document.querySelectorAll('#main .notice')].some((n) => n.textContent === 'Сохранено.')`, 'saved');
+    const saved = (await call(supplier, 'GET', `/v1/companies/${supplierCompany}/supplier-profile`)).body;
+    assert.deepEqual(saved.categories, ['electrical'], 'the section alone, not its categories');
+    await open('#/company');
+    await waitFor(`document.querySelector('#main input[data-section][value="electrical"]')?.checked`, 'the section stays chosen');
+    assert.equal(await evaluate(`document.querySelector('#main details input[value="cables"]').disabled`), true);
+    assert.equal((await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`, { categories: ['cables'] })).status, 200);
+  });
+
   await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);

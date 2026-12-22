@@ -1062,9 +1062,21 @@ async function companyPage() {
         groups.map((group) => {
           const leaves = ref.categories.filter((x) => x.parentCode === group.code);
           const open = leaves.some((x) => chosen.has(x.code)) || chosen.has(group.code);
+          // A whole section: one code for the section, which also covers categories added to it later. Its own
+          // categories show as chosen and locked while the section is chosen.
+          const whole = chosen.has(group.code);
+          const all = h('input', { name: 'categories', value: group.code, checked: whole, disabled: !owner, 'data-section': '' });
+          const boxes = leaves.map((leaf) => h('input', { name: 'categories', value: leaf.code, checked: whole || chosen.has(leaf.code), disabled: !owner || whole }));
+          all.addEventListener('change', () => {
+            for (const box of boxes) {
+              box.disabled = all.checked;
+              box.checked = all.checked || chosen.has(box.value);
+            }
+          });
           return h('details', { class: 'cat-group', open },
             h('summary', null, named(group.name)),
-            leaves.map((leaf) => check(named(leaf.name), h('input', { name: 'categories', value: leaf.code, checked: chosen.has(leaf.code), disabled: !owner }))));
+            h('div', { class: 'cat-whole' }, check(t('wholeSection'), all)),
+            leaves.map((leaf, i) => check(named(leaf.name), boxes[i])));
         })),
       radios(t('serviceArea'), 'serviceArea', [['city', t('areaCity')], ['region', t('areaRegion')]], profile?.serviceArea ?? 'city'),
       check(t('delivery'), h('input', { name: 'delivery', checked: profile?.delivery, disabled: !owner })),
@@ -1072,7 +1084,7 @@ async function companyPage() {
       owner ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : null);
     profileForm.addEventListener('submit', (event) => {
       event.preventDefault();
-      const categories = [...profileForm.querySelectorAll('input[name="categories"]:checked')].map((x) => x.value);
+      const categories = [...profileForm.querySelectorAll('input[name="categories"]:checked:not(:disabled)')].map((x) => x.value);
       if (!categories.length) return showErrors(profileForm, [{ name: 'categories', message: t('errRequired') }]);
       submitting(profileForm, async () => {
         await api('PUT', `${base()}/supplier-profile`, { categories, serviceArea: profileForm.serviceArea.value,
