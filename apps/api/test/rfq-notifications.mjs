@@ -361,7 +361,7 @@ try {
     assert.equal(ours.length, byState('sent').filter((n) => people.includes(n.recipient_id)).length - 1, 'one email per sent notification');
     assert.equal(new Set(ours.map((m) => m.messageId)).size, ours.length);
     // TAP-051: every letter is the same neutral line in the person's language, with a link to the account only.
-    const said = { ru: 'Обновление в Offerme', kk: 'Offerme жүйесіндегі жаңарту' };
+    const said = { ru: 'Обновление в Proffer', kk: 'Proffer жүйесіндегі жаңарту' };
     assert.ok(ours.some((m) => m.to === supplierA.email) && ours.filter((m) => m.to === supplierA.email).every((m) => m.subject === said.kk), 'Kazakh, as chosen in the settings');
     assert.ok(ours.some((m) => m.to === buyer.email) && ours.filter((m) => m.to === buyer.email).every((m) => m.subject === said.ru));
     for (const mail of ours) {

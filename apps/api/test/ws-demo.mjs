@@ -1,6 +1,6 @@
 // W10 (TAP-061): Wholesale from end to end on invented companies, under the legal rules in force (a sample release): people sign up
 // with consents and a code from an SMS file, then CR-001 scenarios 2-6, 8, 9 and 11 follow one another on the same companies.
-// At the end the database is copied, life goes on, the database is lost and is restored with infra/offerme/restore.sh.
+// At the end the database is copied, life goes on, the database is lost and is restored with infra/proffer/restore.sh.
 // Needs the container of the test database: SMPL_POSTGRES_CONTAINER. Synthetic data only.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -20,7 +20,7 @@ const dbUser = decodeURIComponent(ownerUrl.username);
 const source = ownerUrl.pathname.slice(1);
 const copyDb = `${source}_ws_restored`;
 const at = (url) => Object.assign(new URL(url), { pathname: `/${copyDb}` }).href;
-const folder = await mkdtemp(join(tmpdir(), 'offerme-ws-demo-'));
+const folder = await mkdtemp(join(tmpdir(), 'proffer-ws-demo-'));
 const sms = join(folder, 'sms');
 await mkdir(sms);
 await mkdir(join(folder, 'mail'));
@@ -258,7 +258,7 @@ try {
 
   // ---------- the loss and the restore ----------
   await check('11: restore.sh brings every Wholesale table back whole and keeps the application out until the list is repeated', async () => {
-    const script = (await readFile('../../infra/offerme/restore.sh', 'utf8')).replaceAll('\r', '');
+    const script = (await readFile('../../infra/proffer/restore.sh', 'utf8')).replaceAll('\r', '');
     await docker(`createdb --template=template0 ${copyDb}`);
     const said = await docker(`cat > ${dump}.sh && sh ${dump}.sh ${dump}`, script);
     assert.match(said, /restore_ok/);

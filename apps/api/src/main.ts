@@ -87,7 +87,7 @@ class CabinetController {
     return localization;
   }
 
-  // The old Smpl cabinet (catalog, cart, orders, subscriptions) is closed (C8). Everyone goes to the Offerme interface;
+  // The old Smpl cabinet (catalog, cart, orders, subscriptions) is closed (C8). Everyone goes to the Proffer interface;
   // the fragment of an email link (#token=..., #reset=...) survives the redirect. The old page stays only for the
   // legacy regression tests (SMPL_LEGACY_PAID_ROUTES=on, refused in production); its code is kept, not deleted.
   @Get()

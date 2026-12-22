@@ -19,7 +19,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { lang } = await params;
   return {
-    title: lang === 'en' ? 'Offerme - mock-up' : 'Offerme - макет',
+    title: lang === 'en' ? 'Proffer - mock-up' : 'Proffer - макет',
     robots: { index: false, follow: false },
     icons: { icon: [{ url: '/icons/logo.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
   };

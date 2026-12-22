@@ -26,7 +26,7 @@ const runId = letters;
 const [v1, v2] = [`t-${runId}-1`, `t-${runId}-2`];
 const owner = new pg.Client({ connectionString: ownerUrl });
 const app = new pg.Client({ connectionString: appUrl });
-const folder = await mkdtemp(join(tmpdir(), 'offerme-legal-'));
+const folder = await mkdtemp(join(tmpdir(), 'proffer-legal-'));
 const mailFolder = join(folder, 'mail');
 const smsFolder = join(folder, 'sms');
 const day = 86400_000;
@@ -248,11 +248,11 @@ try {
       (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stderr })));
     assert.deepEqual([refusedSample.code, /refused in production/.test(refusedSample.stderr)], [1, true]);
     const base = `http://127.0.0.1:${holdPort}`;
-    const production = await startApi({ NODE_ENV: 'production', APP_ORIGIN: 'https://offerme.test', AUTH_MAIL_DIRECTORY: '', SMS_DIRECTORY: '', NOTIFY_WORKER: 'off',
-      AUTH_SMTP_URL: 'smtps://user:pass@127.0.0.1:1', AUTH_EMAIL_FROM: 'no-reply@offerme.test', AUTH_VERIFY_URL: 'https://offerme.test/app/', PRODUCTION_LEGAL_APPROVAL: v1 }, holdPort, '/health/live');
+    const production = await startApi({ NODE_ENV: 'production', APP_ORIGIN: 'https://proffer.test', AUTH_MAIL_DIRECTORY: '', SMS_DIRECTORY: '', NOTIFY_WORKER: 'off',
+      AUTH_SMTP_URL: 'smtps://user:pass@127.0.0.1:1', AUTH_EMAIL_FROM: 'no-reply@proffer.test', AUTH_VERIFY_URL: 'https://proffer.test/app/', PRODUCTION_LEGAL_APPROVAL: v1 }, holdPort, '/health/live');
     try {
       assert.equal(production.exitCode, null, production.output.join(''));
-      const post = (path, body = {}, who = null) => call(who, 'POST', path, body, { Origin: 'https://offerme.test', 'X-Forwarded-Proto': 'https' }, base);
+      const post = (path, body = {}, who = null) => call(who, 'POST', path, body, { Origin: 'https://proffer.test', 'X-Forwarded-Proto': 'https' }, base);
       for (const path of ['/v1/auth/register', '/v1/companies', '/v1/auth/codes', `/v1/companies/${buyer.id}/requests`]) await refused(post(path, {}, buyer.who), 503, 'PROD_HOLD');
       assert.equal((await call(null, 'GET', '/v1/public/legal', undefined, {}, base)).body.hold, true);
       assert.notEqual((await post('/v1/public/privacy-requests', { kind: 'other', message: 'коротко', contact: 'x' })).status, 503, 'the way to ask about personal data stays open');

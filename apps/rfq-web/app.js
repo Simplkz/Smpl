@@ -1,4 +1,4 @@
-// Offerme D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
+// Proffer D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
@@ -24,9 +24,9 @@ function pickLang() {
   if (asked !== null) {
     url.searchParams.delete('lang');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
-    if (LANGS.includes(asked)) { safeSet('offerme-lang', asked); return asked; }
+    if (LANGS.includes(asked)) { safeSet('proffer-lang', asked); return asked; }
   }
-  const saved = safeGet('offerme-lang');
+  const saved = safeGet('proffer-lang');
   if (LANGS.includes(saved)) return saved;
   const nav = (navigator.language || '').slice(0, 2);
   return nav === 'kk' ? 'kk' : nav === 'en' ? 'en' : 'ru';
@@ -81,7 +81,7 @@ function page(title, ...content) {
     flash = null;
   }
   append(root, [heading, ...content]);
-  document.title = `${title} - Offerme`;
+  document.title = `${title} - Proffer`;
   heading.focus();
   return root;
 }
@@ -323,7 +323,7 @@ async function loadSession() {
 }
 async function loadCompanies() {
   state.companies = (await api('GET', '/v1/companies')).items ?? [];
-  const saved = safeGet('offerme-company');
+  const saved = safeGet('proffer-company');
   state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
 }
 async function loadReference() {
@@ -489,7 +489,7 @@ function companySwitch() {
   if (state.companies.length < 2) return null;
   const control = select('company', state.companies.map((c) => [c.id, c.commercialName || c.legalName]), state.companyId);
   control.id = 'company-switch';
-  control.addEventListener('change', () => { state.companyId = control.value; safeSet('offerme-company', control.value); route(); });
+  control.addEventListener('change', () => { state.companyId = control.value; safeSet('proffer-company', control.value); route(); });
   return h('div', { class: 'company-switch' }, h('label', { for: 'company-switch' }, t('companySwitch')), control);
 }
 
@@ -621,7 +621,7 @@ function syncFind() {
 }
 function setLang(code) {
   state.lang = code;
-  safeSet('offerme-lang', state.lang);
+  safeSet('proffer-lang', state.lang);
   applyLang();
   if (!catalogPanel().hidden && state.ref) renderCatalog();
   // The page is drawn again in the new language and takes the focus, so the drop-downs close.
@@ -908,7 +908,7 @@ async function securityPage() {
 
   // M7: deleting the account. What stops it is shown first, with a way to fix each item.
   const toCompany = (c, label) => h('li', null, c.name, ' - ', h('a', { href: '#/team', onclick: () => {
-    state.companyId = c.companyId; safeSet('offerme-company', c.companyId);
+    state.companyId = c.companyId; safeSet('proffer-company', c.companyId);
   } }, label));
   const blocked = blockers.staff || blockers.ownerWithMembers.length > 0 || (!strict() && blockers.liveWork.length > 0);
   let deleteBox;
@@ -1087,7 +1087,7 @@ async function companyNewPage() {
       const created = await api('POST', '/v1/companies', body);
       await loadCompanies();
       state.companyId = created.id;
-      safeSet('offerme-company', created.id);
+      safeSet('proffer-company', created.id);
       setFlash(t('companyCreated'));
       go('#/home');
     });
@@ -1596,7 +1596,7 @@ function downloadComparison(r, offers, lines) {
   }
   const text = '﻿' + rows.map((row) => row.map(cell).join(sep)).join('\r\n') + '\r\n';
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  const link = h('a', { href: url, download: `offerme-${r.publicNo}-${t('comparisonFile')}.csv`, hidden: true });
+  const link = h('a', { href: url, download: `proffer-${r.publicNo}-${t('comparisonFile')}.csv`, hidden: true });
   document.body.append(link);
   link.click();
   link.remove();
@@ -2005,7 +2005,7 @@ async function notificationsPage() {
     link.addEventListener('click', async (event) => {
       event.preventDefault();
       // The notification belongs to one of the person's companies: open the request as that company.
-      if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('offerme-company', n.companyId); }
+      if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('proffer-company', n.companyId); }
       if (!n.readAt) await api('POST', `/v1/rfq/notifications/${n.id}/read`).catch(() => null);
       // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
       const own = ['contacts_opened', 'contact_revoked'].includes(n.kind)
@@ -2419,7 +2419,7 @@ async function invitePage(token) {
     const { companyId } = await api('POST', '/v1/invitations/accept', { token });
     await loadCompanies();
     state.companyId = companyId;
-    safeSet('offerme-company', companyId);
+    safeSet('proffer-company', companyId);
     setFlash(t('inviteAccepted'));
     go(home());
   }) });

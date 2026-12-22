@@ -3,7 +3,7 @@ type Request = { method: string; path: string; originalUrl: string };
 type Response = { status(code: number): { json(body: unknown): void } };
 type NextFunction = () => void;
 
-// Offerme is a free RFQ service: subscriptions, bank details, invoices, order
+// Proffer is a free RFQ service: subscriptions, bank details, invoices, order
 // payments, refunds and waybills are out of scope (founder decision v4.0,
 // docs/SMPL_AUDIT.md finding F4), and so is the old Smpl marketplace (catalog,
 // storefronts, cart, orders, favorites, order notifications). The code and

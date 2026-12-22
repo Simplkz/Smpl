@@ -2,7 +2,7 @@
 // it must be reviewed by a native speaker before any public use.
 window.TAP_I18N = {
   ru: {
-    'meta.title': 'Offerme - найдите поставщика для вашей компании',
+    'meta.title': 'Proffer - найдите поставщика для вашей компании',
     'meta.description': 'Разместите запрос цен, получите предварительные предложения и сравните условия. Для ИП и юридических лиц Актюбинской области.',
     'nav.skip': 'Перейти к содержимому',
     'nav.lang': 'Язык',
@@ -34,7 +34,7 @@ window.TAP_I18N = {
     'paths.s2': 'Ваши цены не видят другие поставщики',
     'paths.s3': 'Отвечаете только на то, что подходит',
     'help.title': 'Вопросы и жалобы',
-    'footer.free': 'Offerme - бесплатный сервис для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи и не оформляет договоры между участниками. На время бета-тестирования нет комиссий и платных подписок. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию. Выбор предложения открывает возможность переговоров и не обязывает заключать сделку.',
+    'footer.free': 'Proffer - бесплатный сервис для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи и не оформляет договоры между участниками. На время бета-тестирования нет комиссий и платных подписок. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию. Выбор предложения открывает возможность переговоров и не обязывает заключать сделку.',
     'nav.login': 'Войти',
     'hold.text': 'Площадка ещё не открыта для регистрации и заявок: владелец не завершил подготовку к запуску.',
     'hero.ctaFeed': 'Посмотреть открытые заявки',
@@ -56,7 +56,7 @@ window.TAP_I18N = {
     'docs.restricted': 'Запрещённые категории',
   },
   kk: {
-    'meta.title': 'Offerme - компанияңызға жеткізуші табыңыз',
+    'meta.title': 'Proffer - компанияңызға жеткізуші табыңыз',
     'meta.description': 'Баға сұрауын орналастырыңыз, алдын ала ұсыныстар алыңыз және шарттарды салыстырыңыз. Ақтөбе облысындағы ЖК мен заңды тұлғаларға арналған.',
     'nav.skip': 'Мазмұнға өту',
     'nav.lang': 'Тіл',
@@ -88,7 +88,7 @@ window.TAP_I18N = {
     'paths.s2': 'Бағаңызды басқа жеткізушілер көрмейді',
     'paths.s3': 'Тек өзіңізге сәйкес келетін сұрауларға жауап бересіз',
     'help.title': 'Сұрақтар мен шағымдар',
-    'footer.free': 'Offerme - ЖК мен заңды тұлғаларға арналған тегін сервис. Платформа тауар сатпайды, төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Бета-тестілеу кезінде комиссия да, ақылы жазылым да жоқ. Бағалар мен шарттар алдын ала берілген; түпкілікті шарттарды тараптар өздері келіседі. Жеке байланыстарды, тыйым салынған тауарларды немесе бөтен құпия ақпаратты орналастырмаңыз. Ұсынысты таңдау келіссөзге мүмкіндік береді және мәміле жасасуға міндеттемейді.',
+    'footer.free': 'Proffer - ЖК мен заңды тұлғаларға арналған тегін сервис. Платформа тауар сатпайды, төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Бета-тестілеу кезінде комиссия да, ақылы жазылым да жоқ. Бағалар мен шарттар алдын ала берілген; түпкілікті шарттарды тараптар өздері келіседі. Жеке байланыстарды, тыйым салынған тауарларды немесе бөтен құпия ақпаратты орналастырмаңыз. Ұсынысты таңдау келіссөзге мүмкіндік береді және мәміле жасасуға міндеттемейді.',
     'nav.login': 'Кіру',
     'hold.text': 'Алаң тіркелу мен өтінімдер үшін әлі ашылған жоқ: иесі іске қосуға дайындықты аяқтамаған.',
     'hero.ctaFeed': 'Ашық өтінімдерді көру',
@@ -111,7 +111,7 @@ window.TAP_I18N = {
   },
   // English: for foreign suppliers and partners. Translated by AI; review before public use.
   en: {
-    'meta.title': 'Offerme - find a supplier for your company',
+    'meta.title': 'Proffer - find a supplier for your company',
     'meta.description': 'Post a request for quotation, get preliminary offers and compare terms. For sole proprietors and companies in Aktobe Region.',
     'nav.skip': 'Skip to content',
     'nav.lang': 'Language',
@@ -143,7 +143,7 @@ window.TAP_I18N = {
     'paths.s2': 'Other suppliers do not see your prices',
     'paths.s3': 'Answer only what fits you',
     'help.title': 'Questions and complaints',
-    'footer.free': 'Offerme is a free service for sole proprietors and companies. The platform does not sell goods, take payments or draw up contracts between participants. During the beta there are no commissions and no paid subscriptions. Prices and terms are preliminary; the parties agree on the final terms themselves. Do not post personal contacts, prohibited goods or other people\'s confidential information. Choosing an offer opens the way to talks and does not oblige anyone to make a deal.',
+    'footer.free': 'Proffer is a free service for sole proprietors and companies. The platform does not sell goods, take payments or draw up contracts between participants. During the beta there are no commissions and no paid subscriptions. Prices and terms are preliminary; the parties agree on the final terms themselves. Do not post personal contacts, prohibited goods or other people\'s confidential information. Choosing an offer opens the way to talks and does not oblige anyone to make a deal.',
     'nav.login': 'Sign in',
     'hold.text': 'The platform is not open for sign-up and requests yet: the owner has not finished preparing the launch.',
     'hero.ctaFeed': 'See open requests',

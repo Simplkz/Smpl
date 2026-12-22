@@ -17,7 +17,7 @@ function chromePath() {
   return found;
 }
 export async function launchChrome() {
-  const profile = await mkdtemp(join(tmpdir(), 'offerme-chrome-'));
+  const profile = await mkdtemp(join(tmpdir(), 'proffer-chrome-'));
   const child = spawn(chromePath(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--host-resolver-rules=MAP localhost 127.0.0.1',
     // The same browser language on every machine, so the chosen language of the page always comes from the test.
     '--lang=en-US', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--window-size=1280,900',

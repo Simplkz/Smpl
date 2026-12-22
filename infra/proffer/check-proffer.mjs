@@ -1,6 +1,6 @@
-// D4: checks a running Offerme from outside, the way a visitor reaches it. Saves nothing and signs in to nothing.
-//   node infra/offerme/check-offerme.mjs https://offerme.example.kz
-//   node infra/offerme/check-offerme.mjs --local          (rehearsal: https://localhost:8443, internal certificate)
+// D4: checks a running Proffer from outside, the way a visitor reaches it. Saves nothing and signs in to nothing.
+//   node infra/proffer/check-proffer.mjs https://proffer.example.kz
+//   node infra/proffer/check-proffer.mjs --local          (rehearsal: https://localhost:8443, internal certificate)
 // Prints PASS, FAIL or SKIP per check; the exit code is 1 when any check fails.
 import { request as httpsRequest } from 'node:https';
 import { request as httpRequest } from 'node:http';
@@ -8,7 +8,7 @@ import { request as httpRequest } from 'node:http';
 const local = process.argv.includes('--local');
 const target = new URL(process.argv.find((a) => /^https:\/\//.test(a)) ?? (local ? 'https://localhost:8443' : ''));
 if (!target.host) {
-  console.error('Usage: node check-offerme.mjs https://<host> | --local');
+  console.error('Usage: node check-proffer.mjs https://<host> | --local');
   process.exit(2);
 }
 const origin = target.origin;

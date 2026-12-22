@@ -381,7 +381,7 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
   // One light theme (TAP-040): no dark styles, no theme script or choice. The language sits in the header beside
-  // the account menu, a link to the same page in each language. Every page carries the Offerme logo.
+  // the account menu, a link to the same page in each language. Every page carries the Proffer logo.
   assert.doesNotMatch(css, /data-theme|theme-card|theme-choice/, 'no dark theme styles');
   for (const lang of ['ru', 'kk', 'en']) {
     const home = readFileSync(join(out, lang, 'index.html'), 'utf8');
@@ -401,7 +401,8 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
       const settings = readFileSync(join(out, lang, role, 'settings', 'index.html'), 'utf8');
       assert.equal((settings.match(/type="radio"/g) ?? []).length, 0, `${lang}/${role}/settings: no theme choice`);
     }
-    assert.match(home, /class="logo-word">Offer<span class="logo-me">me<\/span>/, `${lang}: Offerme logo`);
+    assert.match(home, /<a class="logo" href="[^"]*" aria-label="Proffer"><svg class="logo-img"/, `${lang}: Proffer logo`);
+    assert.ok(!/offerme/i.test(home), `${lang}: no old name`);
     assert.ok(!home.includes('TAP B2B'), `${lang}: no old product name`);
     // The public catalogue lists every section and only counts of open requests, never their titles.
     const catalogPage = readFileSync(join(out, lang, 'catalog', 'index.html'), 'utf8');

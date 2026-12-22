@@ -1,4 +1,4 @@
-// CR-001 / TAP-058: the parts of Offerme beside the free RFQ. Each is off unless switched on, and the server decides:
+// CR-001 / TAP-058: the parts of Proffer beside the free RFQ. Each is off unless switched on, and the server decides:
 // a part that is off is not loaded, so its addresses answer 404 as if they had never existed.
 const on = (value: string | undefined) => ['on', 'true', '1', 'yes'].includes((value ?? '').trim().toLowerCase());
 const off = (value: string | undefined) => ['', 'off', 'false', '0', 'no'].includes((value ?? '').trim().toLowerCase());

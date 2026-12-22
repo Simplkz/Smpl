@@ -13,7 +13,7 @@ import { databaseError } from '../database-error';
 import { RequestContentType } from '../request-origin.guard';
 import { importFields, importTypes, readPriceList, type ImportOptions } from './import-file';
 
-// CR-001 / TAP-058: Offerme Wholesale. The controller reads the shape of a request; the rules (who may do it, prices, minimums,
+// CR-001 / TAP-058: Proffer Wholesale. The controller reads the shape of a request; the rules (who may do it, prices, minimums,
 // states) are in the database functions of migrations 077-080. No payment, no order, no stock reservation.
 type Form = Record<string, unknown>;
 const uuid = new ParseUUIDPipe({ version: '4' });

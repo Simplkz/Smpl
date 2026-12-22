@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { app, check, client, count, dayAhead, owner, runId, startApi, xlsx } from './ws-fixture.mjs';
 
 const port = Number(process.env.SMPL_WS_NOTICES_TEST_PORT ?? 3035);
-const folder = await mkdtemp(join(tmpdir(), 'offerme-ws-mail-'));
+const folder = await mkdtemp(join(tmpdir(), 'proffer-ws-mail-'));
 let api = await startApi(port, { WHOLESALE_ENABLED: 'on', NOTIFY_WORKER: 'off' });
 const stop = async () => { const gone = new Promise((done) => api.child.once('exit', done)); api.child.kill(); await gone; };
 const { call, ok, refuse, user, party } = client(api.origin);

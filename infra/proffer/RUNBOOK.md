@@ -1,6 +1,6 @@
-# Offerme: что делать при сбое
+# Proffer: что делать при сбое
 
-Короткие шаги для оператора. Все команды - на сервере из папки `infra/offerme`. Запуск, обновление и полное восстановление описаны в [README.md](README.md).
+Короткие шаги для оператора. Все команды - на сервере из папки `infra/proffer`. Запуск, обновление и полное восстановление описаны в [README.md](README.md).
 
 Общие правила:
 - Сначала понять, что сломалось, потом чинить. Первая команда почти всегда `docker compose ps`, вторая - журнал службы: `docker compose logs <служба> --tail 100`.
@@ -29,7 +29,7 @@
    - «API startup failed: check the database role, connection, and listen address» - API не может войти в базу: смотрите `docker compose ps db` и раздел «База не работает». Если менялся пароль - он должен совпадать в `.env` и в базе (раздел «Смена паролей»).
    - После обновления кода - раздел «Новая версия сломала сайт».
 3. `api` healthy, но снаружи сайт не открывается: `docker compose logs gateway --tail 50`, проверить, что порты 80 и 443 открыты в файрволе провайдера и DNS-запись A указывает на сервер.
-4. Проверка снаружи с любого компьютера: `node infra/offerme/check-offerme.mjs https://<домен>`.
+4. Проверка снаружи с любого компьютера: `node infra/proffer/check-proffer.mjs https://<домен>`.
 
 ## База не работает
 
@@ -57,7 +57,7 @@ Caddy сам получает и продлевает сертификат Let's
 
 Признаки: регистрация и сброс пароля отвечают ошибкой, письма-уведомления не приходят. Уведомления в интерфейсе продолжают работать.
 
-1. `docker compose logs api --tail 200` - ищите «Email is not configured» (не заполнен `OFFERME_SMTP_URL`) или «delivery failed».
+1. `docker compose logs api --tail 200` - ищите «Email is not configured» (не заполнен `PROFFER_SMTP_URL`) или «delivery failed».
 2. Проверить почтовый сервис: не истёк ли тариф или пароль, не заблокирован ли отправитель.
 3. После правки `.env`: `docker compose up -d api`.
 4. Письмо-уведомление повторяется через 1, 5, 30 и 120 минут, потом помечается неудачным и само больше не отправляется. Пользователь всё равно видит уведомление в интерфейсе.
@@ -67,7 +67,7 @@ Caddy сам получает и продлевает сертификат Let's
 1. `docker compose logs backup --tail 50`: `backup_ok` - удачно, `backup_failed` - нет.
 2. Частые причины: кончилось место (раздел выше), база не работает (раздел выше), изменён пароль владельца базы без правки `.env`.
 3. После починки: `docker compose restart backup` - копия делается сразу при запуске.
-4. Убедиться, что копия восстанавливается: `docker compose exec -T backup sh /offerme/restore-check.sh`.
+4. Убедиться, что копия восстанавливается: `docker compose exec -T backup sh /proffer/restore-check.sh`.
 5. Список удалений: `docker compose logs deletions --tail 50`, затем `docker compose restart deletions`. Без свежего списка восстановленная копия вернёт удалённые данные.
 
 ## Новая версия сломала сайт
@@ -96,7 +96,7 @@ Caddy сам получает и продлевает сертификат Let's
    ```
    docker compose exec -T db psql -U smpl_owner -d smpl -c "ALTER ROLE smpl_app PASSWORD '<новый>'"
    ```
-   Записать его в `OFFERME_APP_PASSWORD` в `.env`, затем `docker compose up -d`.
-3. Пароль владельца - так же, `ALTER ROLE smpl_owner` и `OFFERME_DB_PASSWORD`, затем `docker compose up -d`.
-4. Ключ второго фактора `OFFERME_MODERATOR_MFA_KEY`: после смены все модераторы подключаются заново (`dist/moderator.js enroll`, README шаг 5).
+   Записать его в `PROFFER_APP_PASSWORD` в `.env`, затем `docker compose up -d`.
+3. Пароль владельца - так же, `ALTER ROLE smpl_owner` и `PROFFER_DB_PASSWORD`, затем `docker compose up -d`.
+4. Ключ второго фактора `PROFFER_MODERATOR_MFA_KEY`: после смены все модераторы подключаются заново (`dist/moderator.js enroll`, README шаг 5).
 5. Новый `.env` сохранить в менеджер паролей основателя: без него копии не восстановить.

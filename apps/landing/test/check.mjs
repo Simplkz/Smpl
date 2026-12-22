@@ -89,13 +89,13 @@ check(fontFiles.length === 3 && fontFiles.every((f) => /^fonts\/inter-[a-z-]+\.w
 check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the Inter licence is missing');
 
 // 6. The server: the gateway gives out the page and exactly the files it needs
-const caddy = read('..', '..', 'infra', 'offerme', 'Caddyfile');
+const caddy = read('..', '..', 'infra', 'proffer', 'Caddyfile');
 const paths = /@landing path ([^\n]+)/.exec(caddy)?.[1].trim().split(/\s+/) ?? [];
 const needed = [...html.matchAll(/(?:src|href)="([a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => '/' + m[1]);
 check(needed.length === 4 && JSON.stringify([...needed, '/', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
-  `infra/offerme/Caddyfile: @landing must list ${[...needed, '/', '/fonts/*'].join(' ')}`);
-check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/offerme/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
-check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'offerme', 'compose.yaml')), 'infra/offerme/compose.yaml: the landing is not mounted');
+  `infra/proffer/Caddyfile: @landing must list ${[...needed, '/', '/fonts/*'].join(' ')}`);
+check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/proffer/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
+check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'proffer', 'compose.yaml')), 'infra/proffer/compose.yaml: the landing is not mounted');
 
 if (failures.length) {
   console.error(`Landing checks failed (${failures.length}):\n- ${failures.join('\n- ')}`);

@@ -7,6 +7,6 @@ dist/
 infra/pilot/secrets/
 infra/launch/secrets/
 infra/launch/private/
-infra/offerme/secrets/
+infra/proffer/secrets/
 research/private/
 *.private.*

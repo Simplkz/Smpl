@@ -5,7 +5,7 @@ export const LANGS = ['ru', 'kk', 'en'];
 export const T = {
   // Shell
   skip: ['Перейти к содержимому', 'Мазмұнға өту', 'Skip to content'],
-  appName: ['Offerme', 'Offerme', 'Offerme'],
+  appName: ['Proffer', 'Proffer', 'Proffer'],
   tagline: ['Запросы цен для бизнеса Актюбинской области', 'Ақтөбе облысы бизнесіне арналған баға сұраулары', 'Price requests for businesses in Aktobe Region'],
   language: ['Язык', 'Тіл', 'Language'],
   mainNav: ['Основное меню', 'Негізгі мәзір', 'Main menu'],
@@ -892,7 +892,7 @@ export const T = {
   lgOperator: ['Оператор: {name}', 'Оператор: {name}', 'Operator: {name}'],
   lgAppeals: ['Обращения и жалобы', 'Өтініштер мен шағымдар', 'Requests and complaints'],
   lgRestricted: ['Запрещённые категории', 'Тыйым салынған санаттар', 'Prohibited categories'],
-  lgCookie: ['Offerme использует необходимые cookie для входа и безопасности, а также хранит настройки интерфейса в браузере. Рекламные cookie и сторонняя аналитика не используются. Подробнее - в Политике.', 'Offerme кіру мен қауіпсіздік үшін қажетті cookie файлдарын қолданады және интерфейс баптауларын браузерде сақтайды. Жарнамалық cookie мен бөгде аналитика қолданылмайды. Толығырақ - Саясатта.', 'Offerme uses the cookies needed for sign-in and security and keeps interface settings in the browser. No advertising cookies or third-party analytics. More in the Policy.'],
+  lgCookie: ['Proffer использует необходимые cookie для входа и безопасности, а также хранит настройки интерфейса в браузере. Рекламные cookie и сторонняя аналитика не используются. Подробнее - в Политике.', 'Proffer кіру мен қауіпсіздік үшін қажетті cookie файлдарын қолданады және интерфейс баптауларын браузерде сақтайды. Жарнамалық cookie мен бөгде аналитика қолданылмайды. Толығырақ - Саясатта.', 'Proffer uses the cookies needed for sign-in and security and keeps interface settings in the browser. No advertising cookies or third-party analytics. More in the Policy.'],
   lgCookieOk: ['Понятно', 'Түсінікті', 'Got it'],
 
   lgHeroTitle: ['Найдите поставщика для вашей компании', 'Компанияңызға жеткізуші табыңыз', 'Find a supplier for your company'],
@@ -904,7 +904,7 @@ export const T = {
   lgHeroD: ['Договоритесь о покупке напрямую.', 'Сатып алу туралы тікелей келісіңіз.', 'Agree on the purchase directly.'],
   lgHeroAsk: ['Разместить запрос цен', 'Баға сұрауын орналастыру', 'Post a price request'],
   lgHeroAnswer: ['Предложить условия', 'Шарттарды ұсыну', 'Offer your terms'],
-  lgHeroNote: ['Offerme - бесплатный сервис для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи и не оформляет договоры между участниками. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно.', 'Offerme - жеке кәсіпкерлер мен заңды тұлғаларға арналған тегін сервис. Платформа тауар сатпайды, төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Бағалар мен шарттар алдын ала; түпкілікті шарттарды тараптар өздері келіседі.', 'Offerme is a free service for sole proprietors and legal entities. The platform does not sell goods, take payments or draw up contracts between participants. Prices and terms are preliminary; the parties agree the final terms themselves.'],
+  lgHeroNote: ['Proffer - бесплатный сервис для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи и не оформляет договоры между участниками. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно.', 'Proffer - жеке кәсіпкерлер мен заңды тұлғаларға арналған тегін сервис. Платформа тауар сатпайды, төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Бағалар мен шарттар алдын ала; түпкілікті шарттарды тараптар өздері келіседі.', 'Proffer is a free service for sole proprietors and legal entities. The platform does not sell goods, take payments or draw up contracts between participants. Prices and terms are preliminary; the parties agree the final terms themselves.'],
   lgHeroTerms: ['Для бизнеса. Регистрация только представителями с полномочиями. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию.', 'Бизнеске арналған. Тек өкілеттігі бар өкілдер тіркеледі. Жеке байланыс деректерін, тыйым салынған тауарларды немесе біреудің құпия ақпаратын орналастырмаңыз.', 'For business. Only authorised representatives sign up. Do not post personal contacts, prohibited goods or confidential information of others.'],
   lgFeedNote: ['Информация о потребности. Это приглашение представить предварительные условия, а не обязательство купить.', 'Қажеттілік туралы ақпарат. Бұл алдын ала шарттарды ұсынуға шақыру, сатып алу міндеттемесі емес.', 'Information about a need. This is an invitation to submit preliminary terms, not an obligation to buy.'],
   lgFeedMore: ['Наименования и подробности видят зарегистрированные поставщики.', 'Атаулар мен мәліметтерді тіркелген жеткізушілер көреді.', 'Registered suppliers see the names and details.'],

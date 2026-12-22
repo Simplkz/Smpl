@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 
 root = Path(__file__).resolve().parents[2]
 out = Path(sys.argv[1])
-name = 'Offerme-dlya-yurista'
+name = 'Proffer-dlya-yurista'
 
 
 def read(path):
@@ -189,7 +189,7 @@ styles = (f'{head}<w:styles {ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w
           + style('Grid', 'Grid', '', kind='table', extra=f'<w:tblPr><w:tblBorders>{border}</w:tblBorders><w:tblCellMar>'
                   '<w:left w:w="85" w:type="dxa"/><w:right w:w="85" w:type="dxa"/></w:tblCellMar></w:tblPr>')
           + '</w:styles>')
-footer = (f'{head}<w:ftr {ns}>' + par(run('Offerme, материалы для юриста, 22.12.2026. Стр. ', False, 17)
+footer = (f'{head}<w:ftr {ns}>' + par(run('Proffer, материалы для юриста, 22.12.2026. Стр. ', False, 17)
           + '<w:r><w:rPr><w:sz w:val="17"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="17"/></w:rPr>'
           '<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:rPr><w:sz w:val="17"/></w:rPr>'
           '<w:fldChar w:fldCharType="end"/></w:r>') + '</w:ftr>')
@@ -251,6 +251,6 @@ h1,h2,h3,h4{color:#1e2a4a;break-after:avoid}p{margin:0 0 6pt}.li{display:flex;ga
 th,td{border:1px solid #a9b4c8;padding:3pt 4pt;text-align:left;vertical-align:top;overflow-wrap:break-word}th{background:#e8edf7}
 tr{break-inside:avoid}blockquote{margin:0 0 6pt;padding-left:8pt;border-left:3px solid #a9b4c8;color:#44506a}
 .code{background:#f4f6fa;padding:6pt;font-size:9.5pt;margin:0 0 8pt}'''
-(out / f'{name}.html').write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8"><title>Offerme: материалы для юриста'
+(out / f'{name}.html').write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8"><title>Proffer: материалы для юриста'
                                   f'</title><style>{css}</style><body>{page_html}</body></html>', encoding='utf-8')
 print(f'{len(blocks)} blocks, {len(links)} links -> {out / name}.docx and .html')

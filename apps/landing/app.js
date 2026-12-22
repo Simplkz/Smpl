@@ -1,4 +1,4 @@
-// Offerme landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage.
+// Proffer landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage.
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
 // The only request is one GET for the public operator details of the footer.
 (function () {
@@ -61,7 +61,7 @@
     var line = document.querySelector('[data-operator]');
     line.hidden = !o;
     line.textContent = o
-      ? ['Offerme', t('footer.operator') + ': ' + o.OPERATOR_LEGAL_NAME, o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ')
+      ? ['Proffer', t('footer.operator') + ': ' + o.OPERATOR_LEGAL_NAME, o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ')
       : '';
   }
   fetch('/v1/public/legal', { credentials: 'omit' })

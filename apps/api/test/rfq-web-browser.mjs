@@ -77,8 +77,8 @@ const aktobeDate = (days) => new Date(Date.now() + 5 * 3600_000 + days * day).to
 
 // ---------- The run ----------
 const output = [];
-const mailFolder = await mkdtemp(join(tmpdir(), 'offerme-web-mail-'));
-const smsFolder = await mkdtemp(join(tmpdir(), 'offerme-web-sms-'));
+const mailFolder = await mkdtemp(join(tmpdir(), 'proffer-web-mail-'));
+const smsFolder = await mkdtemp(join(tmpdir(), 'proffer-web-sms-'));
 const consentVersion = `web-${runId}`;
 const api = spawn(process.execPath, ['dist/main.js'], {
   env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off', AUTH_SMTP_URL: '', AUTH_MAIL_DIRECTORY: mailFolder, SMS_DIRECTORY: smsFolder },
@@ -147,7 +147,7 @@ try {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
     await send('Page.navigate', { url: `${origin}/app/` });
     await waitFor("document.readyState === 'complete'", 'load');
-    await evaluate(`localStorage.setItem('offerme-lang', ${JSON.stringify(lang)}); true`);
+    await evaluate(`localStorage.setItem('proffer-lang', ${JSON.stringify(lang)}); true`);
     // A hash alone would stay in the same document, which keeps the language it picked at load: load the page anew.
     await send('Page.navigate', { url: 'about:blank' });
     await waitFor("location.href === 'about:blank'", 'blank page');
@@ -239,7 +239,7 @@ try {
   await check('the typeface of the interface loads in the browser: Latin, Cyrillic and Kazakh letters', async () => {
     await signIn(null);
     await open('#/public');
-    await evaluate("document.fonts.load('16px \"Offerme Inter\"', 'Aа\u04d9'); true");
+    await evaluate("document.fonts.load('16px \"Proffer Inter\"', 'Aа\u04d9'); true");
     await waitFor("[...document.fonts].filter((f) => f.status === 'loaded').length >= 3", 'fonts load');
     assert.equal(await evaluate("[...document.fonts].filter((f) => f.status === 'error').length"), 0, 'no broken font file');
   });
@@ -252,7 +252,7 @@ try {
       inMenu: !!document.querySelector('#acc-panel [lang]'), themeControls: document.querySelectorAll('[data-acc]').length }))()`);
     assert.deepEqual(before, { theme: null, label: 'RU, Язык: Русский', hidden: true, inMenu: false, themeControls: 0 });
     // A dark theme chosen here before does not come back.
-    await evaluate("localStorage.setItem('offerme-theme', 'dark'); true");
+    await evaluate("localStorage.setItem('proffer-theme', 'dark'); true");
     await open('#/public');
     assert.equal(await evaluate('document.documentElement.dataset.theme ?? null'), null, 'no dark theme');
     await evaluate("document.getElementById('lang-toggle').click(); true");
@@ -262,7 +262,7 @@ try {
     await waitFor("document.getElementById('lang-list').hidden && document.activeElement?.id === 'lang-toggle'", 'Escape closes and returns focus');
     await evaluate("document.getElementById('lang-toggle').click(); document.querySelector('#lang-list button[lang=\"kk\"]').click(); true");
     await waitFor("document.documentElement.lang === 'kk' && document.getElementById('lang-list').hidden", 'Kazakh chosen');
-    const after = await evaluate(`({ label: document.getElementById('lang-toggle').getAttribute('aria-label'), saved: localStorage.getItem('offerme-lang'),
+    const after = await evaluate(`({ label: document.getElementById('lang-toggle').getAttribute('aria-label'), saved: localStorage.getItem('proffer-lang'),
       pressed: document.querySelector('#lang-list [aria-pressed="true"]').lang })`);
     assert.deepEqual(after, { label: 'KZ, Тіл: Қазақша', saved: 'kk', pressed: 'kk' });
     // The narrowest phone: the logo, the language and the account keep one row; nothing scrolls sideways.
@@ -280,7 +280,7 @@ try {
     await waitFor("location.href === 'about:blank'", 'blank page');
     await send('Page.navigate', { url: `${origin}/app/?lang=kk#/signup` });
     await waitFor("document.documentElement.lang === 'kk' && document.querySelector('#main form [name=email]')", 'sign-up in Kazakh');
-    assert.deepEqual(await evaluate("[location.pathname + location.search + location.hash, localStorage.getItem('offerme-lang')]"), ['/app/#/signup', 'kk']);
+    assert.deepEqual(await evaluate("[location.pathname + location.search + location.hash, localStorage.getItem('proffer-lang')]"), ['/app/#/signup', 'kk']);
     await send('Page.navigate', { url: 'about:blank' });
     await waitFor("location.href === 'about:blank'", 'blank page');
     await send('Page.navigate', { url: `${origin}/app/?lang=xx#/public` });
@@ -686,7 +686,7 @@ try {
     await says('Найдите поставщика для вашей компании');
     await says('Это приглашение представить предварительные условия, а не обязательство купить.');
     assert.equal(await evaluate("document.querySelectorAll('#foot-docs a').length"), 5, 'rules, privacy, prohibited, reviews, requests');
-    assert.match(await evaluate("document.getElementById('foot-operator').textContent"), /^Offerme · Оператор: /);
+    assert.match(await evaluate("document.getElementById('foot-operator').textContent"), /^Proffer · Оператор: /);
     await waitFor("document.querySelectorAll('#main .cards h2').length > 0", 'the public list');
     const cards = await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)");
     assert.ok(cards.length && !cards.some((x) => x.includes(runId)), 'a guest sees the category, not the title');
