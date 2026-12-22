@@ -470,6 +470,9 @@ try {
   await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
+    assert.equal(await evaluate("document.querySelector('.track [aria-current=\"step\"]').textContent.includes('Приём предложений')"), true, 'the way of the request');
+    await evaluate("document.querySelector('.track .btn').click(); true");
+    assert.equal(await evaluate("document.activeElement.id"), 'offers-h', 'one press leads to the offers');
     await evaluate(`(() => {
       window.__csv = null;
       const original = URL.createObjectURL.bind(URL);
@@ -518,7 +521,7 @@ try {
       await signIn(null);
       await open('#/login');
       await evaluate("document.querySelector('.passkey-login button').click(); true");
-      await waitFor("location.hash === '#/requests'", 'signed in with the passkey');
+      await waitFor("location.hash === '#/home'", 'signed in with the passkey');
       await open('#/security');
       const view = await evaluate(`({ current: document.querySelector('#main .card .badge')?.textContent,
         method: [...document.querySelectorAll('#main .card .meta span')].some((s) => s.textContent === 'по Passkey'),
@@ -528,6 +531,37 @@ try {
       await send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
       await send('WebAuthn.disable');
     }
+  });
+
+  await check('TAP-055: the cabinet - sections by role, the current one marked, a menu button on a phone, saving a request', async () => {
+    await signIn(buyer);
+    await open('#/');
+    await waitFor("location.hash === '#/home' && document.getElementById('todo-h')", 'the home page comes first');
+    const menu = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))");
+    assert.ok(menu.includes('#/requests/new') && !menu.includes('#/feed'), 'a buyer has no sales section');
+    assert.equal(await evaluate("document.querySelector('#nav [aria-current=\"page\"]').getAttribute('href')"), '#/home');
+    assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().right <= document.getElementById('main').getBoundingClientRect().left"), true, 'beside the page');
+    await open('#/requests/new');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/requests/new'], 'one current section');
+    for (const width of [320, 375]) {
+      await open('#/home', { width, lang: 'kk' });
+      assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.documentElement.scrollWidth <= innerWidth]"), [0, true], `${width} px`);
+    }
+    await evaluate("document.getElementById('nav-toggle').click(); true");
+    assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().height > 200"), true, 'the menu opens');
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true");
+    assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.activeElement.id]"), [0, 'nav-toggle']);
+    await signIn(supplier);
+    await open(`#/feed/${request.id}`);
+    await evaluate("document.querySelector('.save-btn').click(); true");
+    await waitFor("document.querySelector('.save-btn').getAttribute('aria-pressed') === 'true'", 'saved');
+    await open('#/saved');
+    assert.equal(await evaluate(`Boolean(document.querySelector('#main a[href="#/feed/${request.id}"]'))`), true);
+    await signIn(null);
+    await open('#/login');
+    assert.equal(await evaluate("document.getElementById('side').hidden"), true, 'a guest has no cabinet menu');
+    await evaluate("document.querySelector('.reveal').click(); true");
+    assert.equal(await evaluate("document.querySelector('[name=password]').type"), 'text');
   });
 
   await check('the team page (M4): members with roles, an invitation link, the BIN form for the owner', async () => {
@@ -580,6 +614,7 @@ try {
     [buyer, '#/security', {}], [buyer, '#/security', { lang: 'kk' }],
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
+    [buyer, '#/home', {}], [buyer, '#/home', { lang: 'kk', width: 375 }], [supplier, '#/home', { lang: 'en' }], [buyerWatcher, '#/home', {}], [supplier, '#/saved', {}],
     [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
     [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }], [buyer, '#/requests?status=draft&sort=due', { lang: 'en' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],

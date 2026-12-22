@@ -109,6 +109,7 @@ POST /v1/companies/:companyId/requests/:id/allocations/:allocationId/cancel|GET 
 POST /v1/companies/:companyId/requests/:id/selection|POST /v1/companies/:companyId/requests/:id/selection/outcome
 GET /v1/moderation/requests|GET /v1/moderation/requests/:id/suppliers|POST /v1/moderation/requests/:id/invitations
 POST /v1/moderation/requests/:id/decision
+GET /v1/companies/:companyId/home|PUT /v1/companies/:companyId/feed/:id/saved|DELETE /v1/companies/:companyId/feed/:id/saved
 GET /v1/companies/:companyId/feed|GET /v1/companies/:companyId/feed/:id|GET /v1/companies/:companyId/feed/:id/offer
 PUT /v1/companies/:companyId/feed/:id/offer|GET /v1/companies/:companyId/feed/:id/offer/contacts
 POST /v1/companies/:companyId/feed/:id/offer/withdraw|GET /v1/companies/:companyId/offers

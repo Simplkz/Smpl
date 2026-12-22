@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, Header, Headers, HttpCode, Injectable,
+  BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Injectable,
   Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards,
 } from '@nestjs/common';
 import type { PoolClient } from 'pg';
@@ -63,8 +63,8 @@ export class PurchaseRequestsService {
         `SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
            p.needed_by::text AS "neededBy", p.offers_due_at AS "offersDueAt", p.current_revision AS revision,
            p.visibility, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
-           p.created_at AS "createdAt", p.updated_at AS "updatedAt"
-         FROM purchase_requests p
+           coalesce(c.offers, 0) AS "offerCount", p.created_at AS "createdAt", p.updated_at AS "updatedAt"
+         FROM purchase_requests p LEFT JOIN public.rfq_offer_counts() c ON c.request_id = p.id
          WHERE p.buyer_company_id = $1 AND ($2::text IS NULL OR p.status = $2)
          ORDER BY p.created_at DESC, p.id DESC LIMIT 200`,
         [companyId, status ?? null],
@@ -149,12 +149,28 @@ export class PurchaseRequestsService {
   // C3: the supplier feed. The database returns only what a supplier may see.
   feed(userId: string, companyId: string, scope: string | undefined) {
     const value = scope ?? 'matching';
-    if (value !== 'matching' && value !== 'invited') {
+    if (value !== 'matching' && value !== 'invited' && value !== 'saved') {
       throw new BadRequestException({ message: 'Invalid field', field: 'scope', statusCode: 400 });
     }
     return this.buyer(userId, companyId, 'read', async (client) => {
-      const { rows: [{ items }] } = await client.query('SELECT public.rfq_supplier_feed($1) AS items', [value]);
+      const { rows: [{ items }] } = value === 'saved' ? await client.query('SELECT public.rfq_saved_requests() AS items')
+        : await client.query('SELECT public.rfq_supplier_feed($1) AS items', [value]);
       return { items };
+    });
+  }
+
+  // TAP-055 (migration 076): a request saved for the whole supplier company, and the home page of a company.
+  saveMark(userId: string, companyId: string, id: string, keep: boolean) {
+    return this.buyer(userId, companyId, 'sell', async (client) => {
+      await client.query('SELECT public.rfq_save_mark($1, $2)', [id, keep]);
+      return { saved: keep };
+    });
+  }
+
+  home(userId: string, companyId: string) {
+    return this.buyer(userId, companyId, 'read', async (client) => {
+      const { rows: [{ home }] } = await client.query('SELECT public.rfq_home() AS home');
+      return home;
     });
   }
 
@@ -704,6 +720,19 @@ class SupplierFeedController {
     return this.requests.feedItem(request.auth.userId, companyId, id);
   }
 
+  // TAP-055: saved requests of the supplier company.
+  @Put(':id/saved')
+  @Header('Cache-Control', 'no-store')
+  save(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.saveMark(request.auth.userId, companyId, id, true);
+  }
+
+  @Delete(':id/saved')
+  @Header('Cache-Control', 'no-store')
+  unsave(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
+    return this.requests.saveMark(request.auth.userId, companyId, id, false);
+  }
+
   // C4: the supplier's own offer on a request from its feed.
   @Get(':id/offer')
   @Header('Cache-Control', 'no-store')
@@ -730,6 +759,19 @@ class SupplierFeedController {
   @Header('Cache-Control', 'no-store')
   withdraw(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string) {
     return this.requests.offer(request.auth, companyId, id, 'withdraw');
+  }
+}
+
+// TAP-055: what the company has to do now.
+@Controller('v1/companies/:companyId/home')
+@UseGuards(AuthGuard)
+class CompanyHomeController {
+  constructor(private readonly requests: PurchaseRequestsService) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  get(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.requests.home(request.auth.userId, companyId);
   }
 }
 
@@ -924,7 +966,7 @@ class SupplierOffersController {
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [PurchaseRequestsController, PilotTransfersController, RequestModerationController, SupplierFeedController, SupplierOffersController,
+  controllers: [PurchaseRequestsController, PilotTransfersController, RequestModerationController, SupplierFeedController, SupplierOffersController, CompanyHomeController,
     CompanyContactController, CompanyReportsController, TrustModerationController, CompanyBlockController, RiskModerationController,
     CompanyReviewsController, ReviewModerationController],
   providers: [PurchaseRequestsService, ReviewsService],

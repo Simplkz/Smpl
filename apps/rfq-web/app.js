@@ -2,14 +2,15 @@
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
+import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
   privacyQueuePage, privacyRequestPage, questionsPanel, receivedReview, renderFooter, reviewAppealsPage, riskPanel, signupConsents, strict, talksControl, talksPanel,
 } from './legal.js';
 
 export {
-  announce, api, ApiError, base, button, can, check, company, dateText, dateTimeText, errorText, field, go, h, input, main, moderatorOnly, modTabs, page,
-  radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
+  announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
+  input, loadReference, main, moderatorOnly, modTabs, page, radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
 };
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
@@ -339,28 +340,9 @@ const ROLE_RIGHTS = {
 const can = (right, c = company()) => Boolean(c && ROLE_RIGHTS[right].includes(c.role));
 
 function renderNav(route) {
-  const nav = document.getElementById('nav');
   renderAccount();
-  nav.replaceChildren();
-  nav.hidden = Boolean(state.me) && !company();
-  if (nav.hidden) return;
-  nav.setAttribute('aria-label', t('mainNav'));
-  const c = company();
-  // Guests see the public feed (D2) and the way in; members see their sections.
-  const links = (c ? [
-    c.isBuyer && ['#/requests', 'navRequests'],
-    c.isSupplier && ['#/feed', 'navFeed'],
-    c.isSupplier && ['#/offers', 'navOffers'],
-    ['#/notifications', 'navNotices'],
-    ['#/company', 'navCompany'],
-    ['#/public', 'navPublic'],
-  ] : [['#/public', 'navPublic']]).filter(Boolean); // Sign-in and sign-up are in the account menu (TAP-037).
-  for (const [href, key] of links) {
-    const link = h('a', { href, 'aria-current': route === href.slice(1) || route.startsWith(href.slice(1) + '/') ? 'page' : null }, t(key));
-    if (key === 'navNotices') link.id = 'nav-notices';
-    nav.append(link);
-  }
-  if (c) refreshUnread();
+  renderSide(route); // Sign-in and sign-up are in the account menu (TAP-037), the sections in the side menu (TAP-055).
+  if (state.me && company()) refreshUnread();
 }
 /** The unread count in the menu (D3). It is a hint only, so a failure leaves the plain link. */
 async function refreshUnread(known) {
@@ -368,13 +350,7 @@ async function refreshUnread(known) {
   if (unread === undefined) {
     try { unread = (await api('GET', '/v1/rfq/notifications')).unread; } catch { return; }
   }
-  const link = document.getElementById('nav-notices');
-  if (!link) return;
-  link.replaceChildren(t('navNotices'));
-  if (unread > 0) {
-    link.append(' ', h('span', { class: 'count', 'aria-hidden': 'true' }, String(unread)),
-      h('span', { class: 'sr-only' }, t('unreadCount', { n: unread })));
-  }
+  showUnread(unread);
 }
 // ---------- Catalog drop-down (TAP-035) ----------
 // The header button opens every category of requests: groups on the left, the sections of the chosen group on the
@@ -530,6 +506,16 @@ const ICONS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
   shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
   lock: 'M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3',
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17Zm4 4h4',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
+  bookmark: 'M7 4h10v16l-5-4-5 4V4Z',
+  send: 'M20 4 10 14M20 4l-6 16-4-6-6-4 16-6Z',
+  star: 'm12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8L12 4Z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  check: 'm5 12 5 5 9-10',
+  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
   users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0m1-9a3 3 0 1 0 0-6m2 15a5 5 0 0 0-3-4.6',
 };
 function icon(name, extra) {
@@ -680,13 +666,15 @@ function home() {
   if (strict() && state.person && !state.person.agreed) return '#/privacy';
   const c = company();
   if (!c) return '#/company/new';
-  return c.isBuyer ? '#/requests' : '#/feed';
+  return '#/home';
 }
 const routes = [
   [/^\/login$/, () => loginPage(), { guest: true }],
   [/^\/signup$/, () => signupPage(), { guest: true }],
   [/^\/reset$/, () => resetPage(), { guest: true }],
   [/^\/company\/new$/, () => companyNewPage(), { noCompany: true }],
+  [/^\/home$/, () => homePage()],
+  [/^\/saved$/, () => savedPage()],
   [/^\/company$/, () => companyPage()],
   [/^\/requests$/, () => requestsPage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],
@@ -753,7 +741,7 @@ async function route() {
 function loginPage() {
   const form = h('form', { novalidate: true },
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
-    field(t('password'), input('password', 'password', '', { autocomplete: 'current-password', required: true })),
+    withReveal(field(t('password'), input('password', 'password', '', { autocomplete: 'current-password', required: true }))),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('loginSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -981,6 +969,7 @@ function testLinkNode(path) {
   const hash = path.slice(path.indexOf('#'));
   return h('p', null, h('a', { href: hash }, t('testLink')));
 }
+const signupSteps = (at) => steps(t('suSteps'), [t('suAccount'), t('suEmail'), t('suCompany')], at);
 async function signupPage() {
   await loadLegal();
   const fullName = strict() ? input('fullName', 'text', '', { autocomplete: 'name', required: true, maxlength: 200 }) : null;
@@ -988,7 +977,7 @@ async function signupPage() {
   const form = h('form', { novalidate: true },
     fullName ? field(t('lgFullName'), fullName, { hint: t('lgFullNameHint') }) : null,
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
-    field(t('password'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') }),
+    withReveal(field(t('password'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') })),
     agreements?.holder,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('signupSubmit'))));
   form.addEventListener('submit', (event) => {
@@ -1011,10 +1000,10 @@ async function signupPage() {
         }
         throw error;
       }
-      page(t('signupTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), testLinkNode(result?.testVerificationPath));
+      page(t('signupTitle'), signupSteps(1), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
     });
   });
-  page(t('signupTitle'), h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
+  page(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
 }
 async function confirmPage(token) {
   page(t('confirmTitle'), h('p', null, t('loading')));
@@ -1045,7 +1034,7 @@ function resetPage() {
 function resetConfirmPage(token) {
   renderNav('/reset');
   const form = h('form', { novalidate: true },
-    field(t('newPassword'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') }),
+    withReveal(field(t('newPassword'), input('password', 'password', '', { autocomplete: 'new-password', required: true, minlength: 12, maxlength: 128 }), { hint: t('passwordHint') })),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('setPassword'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1068,14 +1057,20 @@ function resetConfirmPage(token) {
 // ---------- Company ----------
 async function companyNewPage() {
   const ref = await loadReference();
+  const role = (name, title, why, picture, checked) => {
+    const box = check(t(title), h('input', { name, checked }));
+    box.className = 'role-card';
+    box.querySelector('label').append(h('span', { class: 'hint' }, t(why)));
+    box.append(icon(picture));
+    return box;
+  };
   const form = h('form', { novalidate: true },
+    h('fieldset', { 'data-field': 'isBuyer' }, h('legend', null, t('roles')), h('p', { class: 'hint' }, t('rolesBoth')),
+      h('div', { class: 'role-cards' }, role('isBuyer', 'roleBuyer', 'roleBuyerWhy', 'list', true), role('isSupplier', 'roleSupplier', 'roleSupplierWhy', 'send', false))),
     field(t('legalName'), input('legalName', 'text', '', { autocomplete: 'organization', required: true, maxlength: 200 }), { hint: t('legalNameHint') }),
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
     field(t('city'), select('cityCode', ref.cities.map((c) => [c.code, named(c.name)]), ref.cities[0]?.code, { required: true })),
-    h('fieldset', { 'data-field': 'isBuyer' }, h('legend', null, t('roles')),
-      check(t('roleBuyer'), h('input', { name: 'isBuyer', checked: true })),
-      check(t('roleSupplier'), h('input', { name: 'isSupplier' }))),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1091,10 +1086,10 @@ async function companyNewPage() {
       state.companyId = created.id;
       safeSet('offerme-company', created.id);
       setFlash(t('companyCreated'));
-      go('#/company');
+      go('#/home');
     });
   });
-  page(t('companyNewTitle'), h('p', null, t('companyNewLead')), form);
+  page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), form);
 }
 
 async function companyPage() {
@@ -1175,7 +1170,7 @@ async function companyPage() {
     });
   }
 
-  page(t('companyTitle'), companySwitch(),
+  page(t('companyTitle'),
     h('div', { class: 'panel' },
       h('dl', { class: 'facts' },
         h('dt', null, t('legalName')), h('dd', null, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
@@ -1254,13 +1249,14 @@ async function requestsPage() {
   const root = page(t('requestsTitle'));
   root.querySelector('h1').replaceWith(node);
   node.querySelector('h1').focus();
-  root.append(companySwitch() ?? '');
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')));
   const filtered = listFilters('/requests', items, { statuses: ['draft', 'pending_moderation', 'open', 'expired', 'closed', 'cancelled'] });
   root.append(filtered.form, filtered.count);
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
-    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
+    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)),
+      r.offerCount ? h('li', null, h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount }))) : null,
+      r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${r.publicNo}`),
       h('span', null, categoryName(r.categoryCode)),
@@ -1441,7 +1437,13 @@ async function requestPage(id) {
   const reach = ['draft', 'pending_moderation', 'open'].includes(r.status)
     ? await api('GET', `${base()}/requests/${id}/reach`).then((x) => x.suppliers).catch(() => null) : null;
   const root = page(r.title,
-    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
+    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null),
+    requestTrack(r, comparison?.offers?.length ?? 0, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
+      const title = document.getElementById('offers-h');
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+      title.scrollIntoView();
+    } })),
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
@@ -1807,22 +1809,14 @@ async function feedPage(scope) {
   const tabs = h('nav', { class: 'tabs', 'aria-label': t('feedTitle') },
     h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-current': scope === 'matching' ? 'page' : null }, t('feedMatching')),
     h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-current': scope === 'invited' ? 'page' : null }, t('feedInvited')));
-  const root = page(t('feedTitle'), companySwitch(), tabs);
+  const root = page(t('feedTitle'), tabs);
   if (!items.length) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
     return;
   }
   const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items);
   root.append(filtered.form, filtered.count);
-  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
-    h('h2', null, h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title)),
-    r.invited ? h('p', { class: 'badges' }, h('span', { class: 'badge badge-brand' }, t('invited'))) : null,
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${r.publicNo}`),
-      h('span', null, categoryName(r.categoryCode)),
-      h('span', null, cityName(r.cityCode)),
-      h('span', null, `${t('items')}: ${r.itemCount}`),
-      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`))))));
+  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
 async function feedItemPage(id) {
@@ -1838,6 +1832,7 @@ async function feedItemPage(id) {
   // A closed request is no longer in the feed: its title comes from the supplier's offer list.
   const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
   const root = page(title ?? t('requestNo'));
+  if (r) root.append(h('div', { class: 'request-top' }, dueBadge(r.offersDueAt), saveButton({ ...r, id }) ?? ''));
   if (offer) root.append(myOfferPanel(id, offer));
   if (offer?.outcome === 'selected') {
     const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
@@ -1968,7 +1963,7 @@ function offerForm(id, r, offer, contact) {
 async function myOffersPage() {
   if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
   const { items } = await api('GET', `${base()}/offers`);
-  const root = page(t('offersListTitle'), companySwitch());
+  const root = page(t('offersListTitle'));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
   root.append(h('ul', { class: 'cards' }, items.map((o) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title)),
@@ -2360,7 +2355,7 @@ async function teamPage() {
     });
   });
 
-  page(t('teamTitle'), companySwitch(),
+  page(t('teamTitle'),
     h('p', null, t('teamLead')),
     blockPanel(block),
     h('h2', null, t('teamMembers')), membersTable,
@@ -2898,7 +2893,7 @@ async function transferPage() {
       }
     });
   });
-  page(t('transferTitle'), h('p', null, t('transferLead')), companySwitch(), h('div', { class: 'panel' }, form), out);
+  page(t('transferTitle'), h('p', null, t('transferLead')), h('div', { class: 'panel' }, form), out);
 }
 function transferPreview(token, p, ref, c) {
   const buyer = p.kind === 'buyer';
@@ -3056,6 +3051,7 @@ async function start() {
   state.lang = pickLang();
   applyLang();
   setupAccount();
+  setupSide();
   renderAccount();
   renderLangPicker();
   window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); route(); });

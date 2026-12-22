@@ -20,7 +20,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -85,7 +85,7 @@ try {
   });
 
   await check('only the listed files and fonts are served', async () => {
-    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['app.css', /^text\/css/]]) {
+    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['app.css', /^text\/css/]]) {
       const response = await fetch(`${origin}/app/${name}`);
       assert.equal(response.status, 200, name);
       assert.match(response.headers.get('content-type'), type, name);
