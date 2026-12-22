@@ -8,7 +8,7 @@ import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { Database } from '../database';
 
 // C1 / TAP-027: what a supplier company offers and where, and the categories it answers requests in.
-// Read by the company's members, written by its owners. Other companies do not see it here.
+// Read by the company's members, written by the roles that sell (071: owner, admin, sales, member). Other companies do not see it here.
 export const MAX_SUPPLIER_CATEGORIES = 40;
 const MAX_DESCRIPTION = 1000;
 // Same rule as the request forms: contacts are disclosed only by the buyer's choice.
@@ -77,8 +77,9 @@ export class SupplierProfileController {
   ) {
     const profile = readSupplierProfile(input);
     return this.database.withCompanyContext(request.auth.userId, companyId, async (client) => {
-      const company = await this.company(client, companyId);
-      if (company.role !== 'owner') throw new ForbiddenException('Only company owners may edit the supplier profile');
+      await this.company(client, companyId);
+      const { rows: [{ allowed }] } = await client.query<{ allowed: boolean }>('SELECT public.rfq_supplier_editor($1) AS allowed', [companyId]);
+      if (!allowed) throw new ForbiddenException('Your role does not allow this');
 
       const { rows: known } = await client.query<{ code: string }>(
         'SELECT code FROM rfq_categories WHERE active AND code = ANY($1::text[])', [profile.categories],
@@ -106,15 +107,14 @@ export class SupplierProfileController {
 
   // The company in the context, if the user is a member; only supplier companies have a profile.
   private async company(client: PoolClient, companyId: string) {
-    const { rows: [company] } = await client.query<{ role: 'owner' | 'member'; isSupplier: boolean }>(
-      `SELECT m.role, c.is_supplier AS "isSupplier" FROM companies c
+    const { rows: [company] } = await client.query<{ isSupplier: boolean }>(
+      `SELECT c.is_supplier AS "isSupplier" FROM companies c
        JOIN company_members m ON m.company_id = c.id AND m.user_id = nullif(current_setting('smpl.user_id', true), '')::uuid
        WHERE c.id = $1`,
       [companyId],
     );
     if (!company) throw new NotFoundException('Company not found');
     if (!company.isSupplier) throw new ConflictException('The company is not a supplier');
-    return company;
   }
 
   private async read(client: PoolClient, companyId: string) {

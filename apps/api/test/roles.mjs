@@ -212,6 +212,53 @@ try {
     assert.equal((await call(stranger, 'GET', requests)).status, 404);
   });
 
+  await check('P1 (071): "procurement and sales" is given by invitation and in the team, buys and sells, does not manage the team', async () => {
+    const both = await user('both');
+    const invited = await call(people.admin, 'POST', `/v1/companies/${team}/invitations`, { email: both.email, role: 'member' });
+    assert.equal(invited.status, 201, JSON.stringify(invited.body));
+    assert.equal((await call(both, 'POST', '/v1/invitations/accept', { token: invited.body.token })).status, 200);
+    assert.equal((await call(both, 'POST', `/v1/companies/${team}/requests`, requestForm())).status, 201);
+    assert.equal((await call(both, 'PUT', `/v1/companies/${team}/feed/${foreignRequest}/offer`, offerForm())).status, 200);
+    assert.equal((await call(both, 'POST', `/v1/companies/${team}/invitations`, { email: `w-${runId}@example.test`, role: 'viewer' })).status, 403);
+    assert.equal((await call(both, 'PUT', `/v1/companies/${team}/contact`, contact)).status, 403);
+    assert.equal((await call(boss, 'PUT', `/v1/companies/${team}/members/${both.id}`, { role: 'viewer' })).status, 200);
+    assert.equal((await call(both, 'POST', `/v1/companies/${team}/requests`, requestForm())).status, 403, 'the new role works at once');
+    assert.equal((await call(people.admin, 'PUT', `/v1/companies/${team}/members/${both.id}`, { role: 'member' })).status, 200);
+    assert.ok((await call(boss, 'DELETE', `/v1/companies/${team}/members/${both.id}`)).status < 300);
+  });
+
+  await check('P1 (071): the supplier profile is edited by the roles that sell, in the API and in the database', async () => {
+    const path = `/v1/companies/${team}/supplier-profile`;
+    for (const role of ['procurement', 'viewer']) assert.equal((await call(people[role], 'PUT', path, { categories: ['tools'] })).status, 403, role);
+    assert.equal((await call(stranger, 'PUT', path, { categories: ['tools'] })).status, 404);
+    for (const role of ['admin', 'sales']) {
+      const saved = await call(people[role], 'PUT', path, { categories: ['cables'], serviceArea: 'region' });
+      assert.deepEqual([saved.status, saved.body.serviceArea], [200, 'region'], role);
+    }
+    // Row-level security refuses the same write past the API check.
+    await app.query('BEGIN');
+    await app.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)", [people.procurement.id, team]);
+    assert.equal((await app.query('UPDATE supplier_profiles SET delivery = true WHERE company_id = $1', [team])).rowCount, 0);
+    await assert.rejects(app.query("INSERT INTO supplier_categories (company_id, category_code) VALUES ($1, 'tools')", [team]), /row-level security/);
+    await app.query('ROLLBACK');
+  });
+
+  await check('P1 (071): notifications follow the side of the deal', async () => {
+    const heard = async (request) => (await owner.query('SELECT kind, recipient_id FROM rfq_notifications WHERE request_id = $1 AND company_id = $2', [request, team])).rows;
+    const who = (rows, kind) => Object.entries({ boss, ...people }).filter(([, p]) => rows.some((r) => r.kind === kind && r.recipient_id === p.id)).map(([name]) => name).sort();
+    const theirs = await call(seller, 'POST', `/v1/companies/${other}/requests`, requestForm());
+    assert.equal((await call(seller, 'POST', `/v1/companies/${other}/requests/${theirs.body.id}/publish`)).status, 200);
+    assert.deepEqual(who(await heard(theirs.body.id), 'request_matched'), ['admin', 'boss', 'sales', 'viewer']);
+    const ours = await call(people.procurement, 'POST', `/v1/companies/${team}/requests`, requestForm());
+    assert.equal((await call(people.procurement, 'POST', `/v1/companies/${team}/requests/${ours.body.id}/publish`)).status, 200);
+    const rival = await user('rival');
+    const rivalCompany = await company(rival, 'Другой поставщик', { isBuyer: false, isSupplier: true });
+    assert.equal((await call(rival, 'PUT', `/v1/companies/${rivalCompany}/supplier-profile`, { categories: ['cables'] })).status, 200);
+    assert.equal((await call(rival, 'PUT', `/v1/companies/${rivalCompany}/contact`, contact)).status, 200);
+    assert.equal((await call(rival, 'PUT', `/v1/companies/${rivalCompany}/feed/${ours.body.id}/offer`, offerForm())).status, 200);
+    assert.deepEqual(who(await heard(ours.body.id), 'offer_received'), ['admin', 'boss', 'procurement', 'viewer']);
+  });
+
   await check('the BIN: a valid check digit, one company per BIN, only the owner, nothing for a sole proprietor', async () => {
     const candidate = await company(seller, 'БИН');
     const bin = syntheticBin();

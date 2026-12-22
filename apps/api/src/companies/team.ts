@@ -18,7 +18,7 @@ import { databaseError } from '../rfq/purchase-requests.module';
 // in the body of a request, never in a URL the server sees (the page keeps it in the fragment). When mail is set up,
 // the invited person also gets a letter with the link; the inviter sees whether it went.
 const uuid = new ParseUUIDPipe({ version: '4' });
-const roles = ['admin', 'procurement', 'sales', 'viewer'] as const;
+const roles = ['admin', 'member', 'procurement', 'sales', 'viewer'] as const;
 const ip = (request: AuthenticatedRequest) => request.ip ?? request.socket?.remoteAddress ?? 'unknown';
 const tokenHash = (token: string) => createHash('sha256').update(token, 'utf8').digest();
 

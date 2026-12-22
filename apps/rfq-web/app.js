@@ -1029,6 +1029,7 @@ async function companyPage() {
   const ref = await loadReference();
   const c = company();
   const owner = c.role === 'owner';
+  const seller = can('sell', c);
   const [contactResult, profileResult, verification] = await Promise.all([
     api('GET', `${base()}/contact`),
     c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
@@ -1068,8 +1069,8 @@ async function companyPage() {
           // A whole section: one code for the section, which also covers categories added to it later. Its own
           // categories show as chosen and locked while the section is chosen.
           const whole = chosen.has(group.code);
-          const all = h('input', { name: 'categories', value: group.code, checked: whole, disabled: !owner, 'data-section': '' });
-          const boxes = leaves.map((leaf) => h('input', { name: 'categories', value: leaf.code, checked: whole || chosen.has(leaf.code), disabled: !owner || whole }));
+          const all = h('input', { name: 'categories', value: group.code, checked: whole, disabled: !seller, 'data-section': '' });
+          const boxes = leaves.map((leaf) => h('input', { name: 'categories', value: leaf.code, checked: whole || chosen.has(leaf.code), disabled: !seller || whole }));
           all.addEventListener('change', () => {
             for (const box of boxes) {
               box.disabled = all.checked;
@@ -1082,9 +1083,10 @@ async function companyPage() {
             leaves.map((leaf, i) => check(named(leaf.name), boxes[i])));
         })),
       radios(t('serviceArea'), 'serviceArea', [['city', t('areaCity')], ['region', t('areaRegion')]], profile?.serviceArea ?? 'city'),
-      check(t('delivery'), h('input', { name: 'delivery', checked: profile?.delivery, disabled: !owner })),
-      field(t('description'), h('textarea', { name: 'description', maxlength: 1000, disabled: !owner }, profile?.description ?? ''), { hint: t('descriptionHint'), optional: true }),
-      owner ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : null);
+      check(t('delivery'), h('input', { name: 'delivery', checked: profile?.delivery, disabled: !seller })),
+      field(t('description'), h('textarea', { name: 'description', maxlength: 1000, disabled: !seller }, profile?.description ?? ''), { hint: t('descriptionHint'), optional: true }),
+      seller ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : h('p', { class: 'hint' }, t('profileRoles')));
+    if (!seller) profileForm.querySelectorAll('input').forEach((x) => { x.disabled = true; });
     profileForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const categories = [...profileForm.querySelectorAll('input[name="categories"]:checked:not(:disabled)')].map((x) => x.value);
@@ -1341,18 +1343,19 @@ async function requestPage(id) {
   ]);
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
+  const buys = can('buy');
   const actions = h('div', { class: 'actions' });
-  if (r.status === 'draft') {
+  if (r.status === 'draft' && buys) {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
     actions.append(button(t('publish'), { onclick: (event) => act(event.target, async () => {
       const published = await api('POST', `${base()}/requests/${id}/publish`);
       setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
     }) }));
   }
-  if (r.status !== 'draft' && company().isBuyer && can('buy')) {
+  if (r.status !== 'draft' && company().isBuyer && buys) {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/repeat` }, t('repeatRequest')));
   }
-  if (['draft', 'pending_moderation', 'open'].includes(r.status) && !selection && !allocated) {
+  if (['draft', 'pending_moderation', 'open'].includes(r.status) && !selection && !allocated && buys) {
     actions.append(button(t('cancelRequest'), { class: 'btn btn-danger', onclick: (event) => {
       if (!confirm(t('cancelConfirm'))) return;
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
@@ -1364,7 +1367,7 @@ async function requestPage(id) {
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status))),
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
-    actions,
+    buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
@@ -1382,9 +1385,9 @@ async function requestPage(id) {
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
     const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
     root.append(comparisonPanel(id, r, withIds, allocated));
-    if (split && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding));
+    if (split && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding && buys));
   }
-  if (r.status === 'open' || r.status === 'expired') {
+  if (buys && (r.status === 'open' || r.status === 'expired')) {
     if (allocated) root.append(finishPanel(id));
     else if (!selection?.offerId) root.append(closePanel(id));
   }
@@ -1457,7 +1460,7 @@ function comparisonPanel(id, r, comparison, allocated) {
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
         h('tbody', null, rows)) : null);
     if (r.status === 'open' || r.status === 'expired') {
-      if (o.status !== 'expired' && !o.outdated && o.id && !allocated) card.append(selectForm(id, o));
+      if (o.status !== 'expired' && !o.outdated && o.id && !allocated && can('buy')) card.append(selectForm(id, o));
     }
     if (o.id && can('act')) card.append(reportForm({ offerId: o.id }));
     section.append(card);
@@ -1550,7 +1553,7 @@ function selectionPanel(id, s) {
       h('dt', null, t('total')), h('dd', null, money(s.totalMinor)),
       h('dt', null, t('selectedAt')), h('dd', null, dateTimeText(s.selectedAt)),
       s.purchaseOutcome ? [h('dt', null, t('outcomeTitle')), h('dd', null, t(s.purchaseOutcome === 'purchased' ? 'outcomePurchased' : 'outcomeNotPurchased'))] : null),
-    s.purchaseOutcome ? null : [h('h3', null, t('outcomeTitle')), outcome]);
+    s.purchaseOutcome || !can('buy') ? null : [h('h3', null, t('outcomeTitle')), outcome]);
 }
 // C9 in the interface: the buyer gives a line, or part of its quantity, to one supplier at the price of its offer.
 // Allowed while the request is open; an allocation can be cancelled with a reason until the buyer finishes the
@@ -1785,13 +1788,13 @@ async function feedItemPage(id) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
-  root.append(offerForm(id, r, offer));
+  root.append(can('sell') ? offerForm(id, r, offer) : h('p', { class: 'hint' }, t('roleCannot')));
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
   const status = offer.outcome ? t(`oc_${offer.outcome}`) : t(`of_${offer.status}`);
   const actions = h('div', { class: 'actions' });
-  if (offer.status === 'active' && !offer.outcome) {
+  if (offer.status === 'active' && !offer.outcome && can('sell')) {
     actions.append(button(t('withdraw'), { class: 'btn btn-danger', onclick: (event) => {
       if (!confirm(t('withdrawConfirm'))) return;
       act(event.target, async () => { await api('POST', `${base()}/feed/${id}/offer/withdraw`); setFlash(t('withdrawn')); });
@@ -2090,7 +2093,7 @@ async function moderationPage() {
 }
 
 // ---------- Team, invitations, BIN, block and appeal (M4-M6, ADR-0003) ----------
-const TEAM_ROLES = ['admin', 'procurement', 'sales', 'viewer'];
+const TEAM_ROLES = ['admin', 'member', 'procurement', 'sales', 'viewer'];
 const roleName = (role) => t(`role_${role}`);
 async function teamPage() {
   const c = company();
@@ -2256,7 +2259,7 @@ async function teamPage() {
     handOver,
     journalBox,
     h('h2', null, t('identityTitle')), h('div', { class: 'panel' }, identityForm),
-    h('details', { class: 'panel' }, h('summary', null, t('rolesExplained')),
+    h('details', { class: 'panel' }, h('summary', null, t('rolesExplained')), h('p', { class: 'hint' }, t('rolesNotify')),
       h('dl', { class: 'facts' }, ['owner', ...TEAM_ROLES].map((role) => [h('dt', null, roleName(role)), h('dd', null, t(`roleHint_${role}`))]))));
 }
 // M6: a blocked company sees why and may ask once for a review (owner or admin).
