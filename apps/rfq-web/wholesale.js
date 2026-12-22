@@ -466,7 +466,8 @@ async function catalogPage() {
     h('p', { class: 'muted', role: 'status' }, t('wsFound', { n: total })),
     items.length ? h('ul', { class: 'cards ws-goods' }, items.map((g) => h('li', { class: 'card' },
       h('div', null, h('h2', null, h('a', { class: 'stretch', href: `#/wholesale/catalog/${g.id}` }, goodsName(g))),
-        h('p', { class: 'badges' }, stockBadge(g.availability)), h('p', { class: 'meta' }, [g.brand, pack(g)].filter(Boolean).map((x) => h('span', null, x))), sellerLine(g.seller)),
+        h('p', { class: 'badges' }, stockBadge(g.availability)), h('p', { class: 'meta' }, [g.brand, pack(g)].filter(Boolean).map((x) => h('span', null, x))), sellerLine(g.seller),
+        g.others ? h('p', null, h('a', { href: `#/wholesale/catalog/${g.id}/compare` }, t('wsOthers', { n: g.others }), hidden(`: ${goodsName(g)}`))) : null),
       h('div', null, offerPrice(g), addForm(g, place ? () => place : null))))) : h('p', { class: 'panel' }, t('wsNothing')),
     pager('/wholesale/catalog', total, 24),
     can('buy') ? h('p', null, h('a', { href: '#/requests/new' }, t('wsAskRfq'))) : null);
@@ -483,9 +484,55 @@ async function itemPage(id) {
       fact(t('wsPackSize'), pack(g)), fact(t('wsAvailability'), t('wsUpdated', { date: dateText(g.availabilityAt) })))),
     h('section', { class: 'panel' }, h('h2', null, `${t('wsSeller')}: ${g.seller.name}`), termsFacts(g.terms),
       h('div', { class: 'actions' }, link(`#/wholesale/catalog?seller=${g.seller.id}`, t('wsAllOf')), can('buy') && !g.steps[0]?.own ? ask : null), can('buy') && !g.steps[0]?.own ? h('p', { class: 'hint' }, t('wsAskPricesHint')) : null),
-    g.sameGoods.length ? h('section', null, h('h2', null, t('wsSame')), h('p', { class: 'hint' }, t('wsSameHint')),
-      h('ul', { class: 'cards' }, g.sameGoods.map((x) => h('li', { class: 'card' }, h('h3', null, h('a', { href: `#/wholesale/catalog/${x.id}` }, goodsName(x))), sellerLine(x.seller), offerPrice(x))))) : null,
+    g.sameGoods.length ? h('section', { class: 'panel' }, h('h2', null, t('wsSame')), h('p', { class: 'hint' }, t('wsSameHint')),
+      h('div', { class: 'actions' }, link(`#/wholesale/catalog/${id}/compare`, t('wsOthers', { n: g.sameGoods.length })))) : null,
     complain({ listingId: id }, 'listing'));
+}
+/** The same goods of several sellers, counted by the server for the quantity needed. */
+async function comparePage(id) {
+  const found = await places();
+  await loadReference();
+  const path = (need, place) => `catalog/${id}/compare?${new URLSearchParams({ ...(need ? { need } : {}), ...(place ? { place } : {}) })}`;
+  const data = await api('GET', ws(path(query().get('need'), found.current?.id)));
+  const unit = unitName(data.baseUnit);
+  const form = h('form', { class: 'panel', novalidate: true }, h('div', { class: 'grid2' },
+    field(t('wsNeed', { unit }), input('need', 'text', number(data.need), { inputmode: 'decimal', autocomplete: 'off' })),
+    found.current ? placeSelect(found, () => route()) : null), h('div', { class: 'actions' }, submit(t('wsCount'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const need = typed(form.elements.need.value);
+    // Asked here first, so that a mistake is shown at the field.
+    submitting(form, async () => {
+      await api('GET', ws(path(need, found.current?.id)));
+      const next = `#/wholesale/catalog/${id}/compare?need=${encodeURIComponent(need)}`;
+      if (location.hash === next) route(); else go(next);
+    });
+  });
+  const row = (o) => {
+    const ok = o.state === 'ok';
+    const add = o.able && can('buy') && found.current ? button([t('wsAdd'), hidden(`: ${o.seller.name}, ${quantity(o.qty, o.sellUnit)}`)], { class: 'btn btn-secondary' }) : null;
+    add?.addEventListener('click', () => act(add, async () => { await api('PUT', ws(`locations/${found.current.id}/basket/${o.id}`), { qty: o.qty }); setFlash(t('wsAdded', { name: `${goodsName(o)}, ${o.seller.name}` })); }));
+    const { terms } = o;
+    return h('tr', { class: o.best ? 'is-best' : null },
+      cell(t('wsSeller'), null, h('b', null, o.seller.name), o.best ? h('div', null, badge(t('wsBest'), 'badge-ok')) : null, o.seller.verified ? h('div', { class: 'hint' }, t('wsVerified')) : null,
+        h('div', null, h('a', { href: `#/wholesale/catalog/${o.id}` }, goodsName(o))), stockBadge(o.availability), h('div', { class: 'hint' }, t('wsUpdated', { date: dateText(o.availabilityAt) }))),
+      cell(t('wsUnitPrice', { unit }), { class: 'num' }, ok ? [h('b', { class: 'ws-unit' }, money(o.perBaseMinor)), o.own ? h('div', null, badge(t('wsYourPrice'), 'badge-brand')) : null,
+        h('div', { class: 'hint' }, `${t('wsVat')} ${t(`wsVat_${o.vat}`)}`)] : h('span', { class: 'muted' }, t({ other_unit: 'wsOtherUnit', no_price: 'wsNoPrice', unavailable: 'ws_unavailable' }[o.state]))),
+      cell(t('wsTake'), null, ok ? [h('b', null, quantity(o.qty, o.sellUnit)), o.packSize !== '1' || o.sellUnit !== o.baseUnit ? h('div', { class: 'hint' }, t('wsBaseQty', { n: number(o.baseQty), unit })) : null,
+        h('div', { class: 'hint' }, `${money(o.priceMinor)} ${t('wsPer', { unit: unitName(o.sellUnit) })}`)] : '-'),
+      cell(t('wsLineSum'), { class: 'num' }, ok ? h('b', null, money(o.totalMinor)) : '-'),
+      cell(t('wsTermsShort'), null, terms ? [
+        ok && o.missingMinor !== '0' ? h('p', { class: 'ws-warn' }, t('wsMissing', { sum: money(o.missingMinor) })) : h('div', null, terms.minTotalMinor === '0' ? t('wsNoMin') : t('wsMinShort', { sum: money(terms.minTotalMinor) })),
+        o.cityServed === null ? (terms.delivery ? h('div', null, `${t('wsWay_delivery')}: ${terms.cityCodes.map(cityName).join(', ')}`) : null)
+          : h('div', null, t(o.cityServed ? 'wsBrings' : 'wsBringsNot')),
+        terms.pickup ? h('div', null, t('wsWay_pickup')) : null, h('div', { class: 'hint' }, t('wsNearest', { date: dateText(nextDay(terms)) }))]
+        : h('p', { class: 'ws-warn' }, t('wsNoTermsShort')), add));
+  };
+  wpage(t('wsCompare'), h('p', null, h('b', null, goodsName(data)), data.gtin ? h('span', { class: 'muted' }, `, ${t('wsGtin')} ${data.gtin}`) : null), h('p', { class: 'muted' }, t('wsCompareLead')), form,
+    can('buy') && !found.current ? needPlace() : null, data.vatDiffers ? h('p', { class: 'notice notice-warn' }, t('wsVatDiffers')) : null,
+    data.offers.length < 2 ? h('p', { class: 'notice' }, t('wsAloneOffer')) : null,
+    h('div', { class: 'ws-compare' }, table([[t('wsSeller')], [t('wsUnitPrice', { unit }), 'num'], [t('wsTake')], [t('wsLineSum'), 'num'], [t('wsTermsShort')]], data.offers.map(row))),
+    h('p', { class: 'hint' }, `${t('wsSameHint')} ${t('wsCompareNote')}`), h('div', { class: 'actions' }, link('#/wholesale/selection', t('wsSelection'))));
 }
 function termsFacts(terms) {
   if (!terms) return h('p', { class: 'muted' }, t('wsNoTerms'));
@@ -751,6 +798,6 @@ export const wholesaleRoutes = [
   [/^\/wholesale$/, homePage],
   to('goods', seller(goodsPage)), to('goods/new', seller(() => goodsForm(null))), to(`goods/${id}`, seller((m) => goodsForm(m[1]))), to('import', seller(importPage)),
   to('prices', seller(pricesPage)), to(`prices/${id}`, seller((m) => priceListPage(m[1]))), to('terms', seller(termsPage)), to('incoming', seller(() => requestsPage('seller'))),
-  to('catalog', buyer(catalogPage)), to(`catalog/${id}`, buyer((m) => itemPage(m[1]))), to('selection', buyer(selectionPage)), to('places', buyer(placesPage)), to('sent', buyer(() => requestsPage('buyer'))),
+  to('catalog', buyer(catalogPage)), to(`catalog/${id}`, buyer((m) => itemPage(m[1]))), to(`catalog/${id}/compare`, buyer((m) => comparePage(m[1]))), to('selection', buyer(selectionPage)), to('places', buyer(placesPage)), to('sent', buyer(() => requestsPage('buyer'))),
   to(`(?:sent|incoming)/${id}`, (m) => requestPage(m[1])),
 ];

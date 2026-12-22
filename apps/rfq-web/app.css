@@ -61,7 +61,7 @@ code, .factor-key { font-family: var(--mono); }
 /* The logo (TAP-063): the mark in the signal colour, the word light; always on the deep blue header. */
 .logo { display: inline-flex; align-items: center; min-height: 40px; color: var(--on-dark); text-decoration: none; }
 .logo:hover { color: #ffffff; }
-.logo-img { display: block; width: 125px; height: 34px; flex: none; }
+.logo-img { display: block; width: 169px; height: 46px; flex: none; }
 .logo-mark { fill: var(--signal); }
 .top-tools { display: flex; align-items: center; gap: 8px; }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -118,6 +118,7 @@ code, .factor-key { font-family: var(--mono); }
 }
 /* Narrow phones: the logo and the account button keep one row. */
 @media (max-width: 400px) {
+  .logo-img { width: 140px; height: 38px; }
   .top-row { column-gap: 8px; }
   .acc-chevron { display: none; }
   .acc-toggle, .acc-toggle.is-user { padding: 0 6px; }
@@ -444,6 +445,11 @@ form.decision { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(
 .ws-goods ~ p { margin-top: 18px; }
 .ws-goods > .card { display: grid; gap: 14px 24px; }
 @media (min-width: 760px) { .ws-goods > .card { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); } }
+.ws-compare { margin-top: 18px; }
+.ws-compare .ws-unit { font-size: 1.1rem; }
+.ws-compare tr.is-best > td { background: var(--ok-bg); }
+.ws-compare td .btn { margin-top: 10px; }
+.ws-compare td .badge { margin-top: 4px; }
 .price-steps { list-style: none; margin: 0 0 6px; padding: 0; font-variant-numeric: tabular-nums; }
 .price-steps b { font-size: 1.1rem; }
 .badge + .price-steps { margin-top: 8px; }

@@ -313,13 +313,33 @@ try {
     await says('Товары');
   });
 
+  await check('the same goods of two suppliers side by side: the quantity needed is counted, the choice goes to the selection', async () => {
+    await ok(rival, 'POST', rival.at('listings'), { sku: 'X-1', nameRu: 'Кабель ВВГнг-LS 3x2,5 ГОСТ', gtin: code, categoryCode: 'cables', sellUnit: 'm', packSize: '1', baseUnit: 'm', minQty: '1', orderMultiple: '1', basePriceMinor: '39000', vat: 'included' });
+    await ok(rival, 'PUT', rival.at('terms'), { minTotalMinor: '0', delivery: true, pickup: true, cityCodes: ['aktobe'], weekdays: [1, 2, 3, 4, 5] });
+    await signIn(buyer);
+    await open('#/wholesale/catalog?q=CAB-1');
+    await click('Ещё предложений: 1. Сравнить');
+    await says('Сравнение предложений');
+    await says('Самая низкая из доступных');
+    await fill('#main form', { need: 'сто' });
+    await waitFor("document.querySelector('#main [aria-invalid=\"true\"]')?.name === 'need'", 'the mistake at the field');
+    await fill('#main form', { need: '55' });
+    await says('60 м');
+    await waitFor("document.querySelectorAll('.ws-compare tbody tr').length === 2 && document.querySelector('.ws-compare tbody tr').textContent.includes('резерв')", 'the cheaper supplier first');
+    await says('21 450 ₸');
+    await shot('compare');
+    await click('В подборку: ', '.ws-compare tr.is-best');
+    await says('Добавлено в подборку: Кабель ВВГнг-LS 3x2,5 ГОСТ');
+    await open('#/wholesale/selection');
+    await says('ГОСТ');
+  });
+
   await check('every screen in ru, kk and en: axe finds nothing, nothing scrolls sideways at 320, 375 and 1280 px', async () => {
-    await ok(rival, 'POST', rival.at('listings'), { sku: 'X-1', nameRu: 'Кабель ВВГнг-LS 3x2,5 ГОСТ', gtin: code, categoryCode: 'cables', sellUnit: 'm', packSize: '1', baseUnit: 'm', minQty: '1', orderMultiple: '1', basePriceMinor: '44000', vat: 'included' });
     const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
     const { items } = await ok(seller, 'GET', seller.at('price-lists'));
     const screens = [
       [seller, ['wholesale', 'company', 'team', 'home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'wholesale/notifications']],
-      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
+      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, `wholesale/catalog/${goods.id}/compare`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
       [operator, ['moderation/reports', 'moderation/reports?status=resolved']],
     ];
     const problems = [];

@@ -1,6 +1,6 @@
 # CR-003: архитектура двух сервисов
 
-Описано построенное: миграции 077-082, `apps/api/src/companies/services.ts`, `apps/api/src/wholesale`, `apps/rfq-web/services.js` и `wholesale.js`. Общие правила (тиыны `bigint`, количества `numeric(18,3)`, RLS с FORCE, время UTC) - в [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0006](../adr/0006-separate-services.md).
+Описано построенное: миграции 077-083, `apps/api/src/companies/services.ts`, `apps/api/src/wholesale`, `apps/rfq-web/services.js` и `wholesale.js`. Общие правила (тиыны `bigint`, количества `numeric(18,3)`, RLS с FORCE, время UTC) - в [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0006](../adr/0006-separate-services.md).
 
 Устройство самого Wholesale (товары, порядок цен, состояния запроса, его API) не менялось: [разделы 2-6 и 9 документа CR-001](../cr001/ARCHITECTURE.md). Остальное в том документе заменено этим.
 
@@ -83,6 +83,10 @@ erDiagram
 Обратный путь, из RFQ в каталог поставщика, ещё не сделан: задача W14 в [backlog](BACKLOG.md).
 
 Адреса страниц: RFQ - прежние (`#/home`, `#/requests`, `#/feed`…), Wholesale - `#/wholesale…`, компания и аккаунт - общие. Поиск заявок и каталог в шапке принадлежат RFQ и в кабинете Wholesale скрыты.
+
+## Сравнение предложений (миграция 083)
+
+`GET /v1/companies/:companyId/wholesale/catalog/:id/compare?need=&place=` вызывает `ws_compare`. `need` - количество в единицах внутри упаковки, `place` - точка покупателя (чужая даёт 404). Сравниваются до 50 видимых предложений с тем же GTIN. Цена берётся из `ws_price`, количество округляется вверх до минимума и кратности. `able` - запрос отправить можно, `best` - самая низкая цена за единицу среди таких; при разном НДС не ставится. Товар с другой единицей внутри упаковки показан, но не сравнивается.
 
 ## 5. Миграция 082
 
