@@ -71,8 +71,8 @@ try {
   const fill = (selector, values, press = true) => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(selector)}); if (!f) throw new Error('no form ${selector}');
     for (const [name, value] of Object.entries(${JSON.stringify(values)})) { const c = f.elements[name]; c.value = value; c.dispatchEvent(new Event('change', { bubbles: true })); }
     if (${press}) f.querySelector('button[type="submit"]').click(); return true; })()`);
-  const click = (words, inside = '#main') => evaluate(`(() => { const b = [...document.querySelectorAll('${inside} button, ${inside} a')].find((x) => x.textContent.startsWith(${JSON.stringify(words)}) && !x.disabled);
-    if (!b) throw new Error('no control: ' + ${JSON.stringify(words)}); b.click(); return true; })()`);
+  const click = (words, inside = '#main') => waitFor(`(() => { const b = [...document.querySelectorAll('${inside} button, ${inside} a')].find((x) => x.textContent.startsWith(${JSON.stringify(words)}) && !x.disabled);
+    if (!b) return false; b.click(); return true; })()`, `the control "${words}"`);
   const shot = async (name) => {
     if (!process.env.WS_SHOTS) return;
     const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });

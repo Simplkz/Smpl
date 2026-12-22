@@ -198,7 +198,8 @@ try {
     assert.deepEqual(await states(shop), [{ kind: 'ws_rejected', email_state: 'sent', email_note: null }]);
     assert.equal((await states(sales))[0].email_state, 'skipped');
     const { rows: [{ email }] } = await owner.query('SELECT email FROM users WHERE id = $1', [shop.id]);
-    const mails = await Promise.all((await readdir(join(folder, 'notifications'))).map(async (name) => JSON.parse(await readFile(join(folder, 'notifications', name), 'utf8'))));
+    // A letter is written as .tmp and renamed; other people's letters may still be on their way.
+    const mails = await Promise.all((await readdir(join(folder, 'notifications'))).filter((name) => name.endsWith('.json')).map(async (name) => JSON.parse(await readFile(join(folder, 'notifications', name), 'utf8'))));
     assert.ok(mails.some((m) => m.to === email && /[әіңғүұқөһ]/i.test(m.text)), 'in Kazakh, as chosen');
     for (const m of mails) assert.doesNotMatch(m.subject + m.text, /OFW-|Салфетки|Пример|Нет на складе|7777|[–—]/);
   });

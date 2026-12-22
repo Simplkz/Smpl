@@ -642,8 +642,9 @@ try {
 
   // Last: a legal release is global. It is a sample one (synthetic operator), and the test retires it at the end.
   const problems = [];
-  const click = (scope, text) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)})].find((x) => x.textContent.trim() === ${JSON.stringify(text)});
-    if (!b) throw new Error(${JSON.stringify(`no button "${text}"`)}); b.click(); return true; })()`);
+  // The message may come before the list is drawn again, so the button is waited for.
+  const click = (scope, text) => waitFor(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)})].find((x) => x.textContent.trim() === ${JSON.stringify(text)});
+    if (!b) return false; b.click(); return true; })()`, `the button "${text}"`);
   const says = (text, ms) => waitFor(`document.getElementById('main').textContent.includes(${JSON.stringify(text)})`, text, ms);
   const form = (selector, script) => evaluate(`(() => { const f = document.querySelector(${JSON.stringify(selector)}); if (!f) throw new Error(${JSON.stringify(selector)}); ${script}; f.requestSubmit(); return true; })()`);
   const narrow = async (hash, name) => {

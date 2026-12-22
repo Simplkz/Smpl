@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { strToU8, zipSync } from 'fflate';
 import pg from 'pg';
+import { noteFailure } from './ci-note.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -20,7 +21,7 @@ export const app = new pg.Client({ connectionString: appUrl });
 
 let passed = 0;
 export async function check(name, body) {
-  await body();
+  try { await body(); } catch (error) { noteFailure(name, error); throw error; }
   passed += 1;
   console.log('PASS ' + name);
 }

@@ -103,7 +103,7 @@ export class WholesaleService {
       }
     }
     // Who may import is checked before the file is opened.
-    await this.one(auth, companyId, 'ws_may_sell()');
+    await this.one(auth, companyId, 'ws_may_sell()', [], !preview);
     const { rows: names } = await this.database.pool.query<{ kind: string; code: string; names: string[] }>(
       `SELECT 'category' AS kind, code, ARRAY[code, name_ru, name_kk, name_en] AS names FROM rfq_categories
        UNION ALL SELECT 'unit', code, ARRAY[code, name_ru, name_kk, name_en] FROM rfq_units`);
@@ -165,7 +165,7 @@ class WholesaleController {
   @Put('terms')
   async saveTerms(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
     const form = readForm(body, ['minTotalMinor', 'delivery', 'pickup', 'cityCodes', 'weekdays', 'cutoff', 'note']);
-    return { terms: await this.service.one(auth, company, 'ws_terms_save($1)', [form]) };
+    return { terms: await this.service.one(auth, company, 'ws_terms_save($1)', [form], true) };
   }
 
   @Get('listings')
@@ -189,7 +189,10 @@ class WholesaleController {
 
   @Put('listings/:id')
   async changeListing(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
-    return { id: await this.service.one(auth, company, 'ws_listing_save($1, $2)', [id, readForm(body, listingFields)], true) };
+    const form = readForm(body, listingFields);
+    // Taking goods off sale must always be possible, also after a consent was withdrawn.
+    const only = Object.keys(form).length === 1 && form.status === 'archived';
+    return { id: await this.service.one(auth, company, 'ws_listing_save($1, $2)', [id, form], !only) };
   }
 
   @Post('imports/preview')
@@ -216,7 +219,7 @@ class WholesaleController {
   @HttpCode(204)
   async undo(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
     readForm(body, []);
-    await this.service.one(auth, company, 'ws_import_undo($1)', [id]);
+    await this.service.one(auth, company, 'ws_import_undo($1)', [id], true);
   }
 
   @Get('clients')
@@ -250,7 +253,7 @@ class WholesaleController {
 
   @Put('price-lists')
   async savePriceList(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
-    return { id: await this.service.one(auth, company, 'ws_price_list_save($1)', [readForm(body, ['kind', 'targetId', 'vat', 'validUntil'])]) };
+    return { id: await this.service.one(auth, company, 'ws_price_list_save($1)', [readForm(body, ['kind', 'targetId', 'vat', 'validUntil'])], true) };
   }
 
   @Get('price-lists/:id/prices')
@@ -262,7 +265,7 @@ class WholesaleController {
   @Put('price-lists/:id/prices')
   setPrices(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
     const form = readForm(body, ['items']);
-    return this.service.one(auth, company, 'ws_set_prices($1, $2)', [id, JSON.stringify(form.items ?? null)]);
+    return this.service.one(auth, company, 'ws_set_prices($1, $2)', [id, JSON.stringify(form.items ?? null)], true);
   }
 
   // ---------- the buyer ----------
