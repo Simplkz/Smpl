@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 const known = ['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found',
   'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found', 'Review not found', 'Consent not found', 'Contact not found',
   'Disclosure not found', 'Question not found',
-  'Location not found', 'Listing not found', 'Group not found', 'Client not found', 'Price list not found', 'Import not found'];
+  'Location not found', 'Template not found', 'Listing not found', 'Group not found', 'Client not found', 'Price list not found', 'Import not found'];
 
 /** Errors raised by the database functions, as HTTP answers. Nothing else about the database reaches a person. */
 export function databaseError(error: unknown): never {

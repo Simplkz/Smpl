@@ -208,12 +208,14 @@ try {
   const decide = (who, id, extra) => ok(who, 'POST', `/v1/moderation/wholesale/reports/${id}/decision`, { decision: 'resolve', reason: 'Проверено по описанию', ...extra });
   const chainPlace = (await ok(chain, 'POST', chain.at('locations'), { name: 'Склад сети', cityCode: home, address: 'улица Выдуманная, 7' })).id;
   await line(chain, chainPlace, mop, '3');
+  await ok(chain, 'PUT', chain.at(`favorites/${mop}`));
+  await ok(chain, 'POST', chain.at('templates'), { name: 'Сеть, неделя', locationId: chainPlace });
   const open = (await send(chain, chainPlace, [part(south, '600000')], 'chain-0001')).body.ids[0];
   const early = (await report(stranger, broom)).id;
   const dump = `/tmp/${copyDb}.dump`;
   const list = join(folder, 'deletions.json');
   const tables = (await owner.query("SELECT relname FROM pg_class WHERE relname LIKE 'ws\\_%' AND relkind = 'r' ORDER BY 1")).rows.map((r) => r.relname);
-  assert.equal(tables.length, 16);
+  assert.equal(tables.length, 19);
   const prints = async (db) => {
     const found = {};
     for (const t of tables) found[t] = (await db.query(`SELECT count(*) || ' ' || coalesce(md5(string_agg(md5(t::text), '' ORDER BY md5(t::text))), '') AS p FROM ${t} t`)).rows[0].p;
@@ -281,7 +283,7 @@ try {
     console.log(`  ${done.stdout.trim()}`);
     assert.match((await replay()).stdout, / 0 repeated/, 'safe to repeat');
     const { rows: [now] } = await restored.query(`SELECT (SELECT address FROM ws_locations WHERE id = $1) AS address, (SELECT place->>'address' FROM ws_requests WHERE id = $2) AS place, (SELECT state FROM ws_requests WHERE id = $2) AS state,
-      (SELECT count(*)::int FROM ws_basket_lines WHERE company_id = $3) + (SELECT count(*)::int FROM ws_clients WHERE buyer_company_id = $3) + (SELECT count(*)::int FROM ws_notices WHERE recipient_id = $4) AS traces`,
+      (SELECT count(*)::int FROM ws_basket_lines WHERE company_id = $3) + (SELECT count(*)::int FROM ws_favorites WHERE company_id = $3) + (SELECT count(*)::int FROM ws_templates WHERE company_id = $3) + (SELECT count(*)::int FROM ws_clients WHERE buyer_company_id = $3) + (SELECT count(*)::int FROM ws_notices WHERE recipient_id = $4) AS traces`,
       [chainPlace, open, chain.company, chain.id]);
     assert.deepEqual(now, { address: null, place: null, state: 'CANCELLED', traces: 0 });
   });

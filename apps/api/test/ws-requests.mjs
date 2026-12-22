@@ -211,6 +211,98 @@ try {
     assert.equal((await request(shop, id)).revisions[0].lines[0].priceMinor, '200000');
   });
 
+  await check('W13: favourites are one list of the company; goods out of sight keep only their name', async () => {
+    const [seen, gone] = [north.goods[1], south.goods[1]];
+    for (const id of [seen, gone, seen]) assert.equal((await call(shop, 'PUT', shop.at(`favorites/${id}`))).status, 204);
+    const list = () => ok(shop, 'GET', shop.at('favorites'));
+    assert.deepEqual([(await list()).total, (await list()).items.every((x) => x.favorite && x.visible)], [2, true]);
+    assert.equal((await ok(shop, 'GET', shop.at(`catalog/${seen}`))).favorite, true);
+    const marks = Object.fromEntries((await ok(shop, 'GET', shop.at(`catalog?seller=${north.company}`))).items.map((x) => [x.id, x.favorite]));
+    assert.deepEqual([marks[north.goods[0]], marks[seen]], [false, true]);
+    assert.equal((await ok(stranger, 'GET', stranger.at('favorites'))).total, 0, 'another company has its own list');
+    assert.equal((await ok(stranger, 'GET', stranger.at(`catalog/${seen}`))).favorite, false);
+    await ok(south, 'PUT', south.at(`listings/${gone}`), { status: 'archived' });
+    const hidden = (await list()).items.find((x) => x.id === gone);
+    assert.deepEqual(Object.keys(hidden).sort(), ['favorite', 'id', 'nameKk', 'nameRu', 'visible']);
+    await refuse(404, /Listing not found/, stranger, 'PUT', stranger.at(`favorites/${gone}`));
+    await refuse(409, /not a buyer/, north, 'GET', north.at('favorites'));
+    assert.equal((await call(shop, 'DELETE', shop.at(`favorites/${gone}`))).status, 204, 'goods out of sight can be taken off');
+    await ok(south, 'PUT', south.at(`listings/${gone}`), { status: 'active' });
+    assert.equal((await list()).total, 1);
+  });
+
+  await check('W13: a template keeps goods without prices, fills the selection at today\'s prices and marks what cannot be bought', async () => {
+    const at = (await ok(shop, 'POST', shop.at('locations'), { name: 'Для шаблона', cityCode: home })).id;
+    const make = (body) => call(shop, 'POST', shop.at('templates'), body);
+    assert.match(JSON.stringify((await make({ name: 'Пустой', locationId: at })).body), /template_empty/);
+    await ok(north, 'PUT', north.at(`listings/${north.goods[0]}`), { status: 'active', availability: 'in_stock' });
+    for (const id of [north.goods[0], north.goods[1], south.goods[1]]) assert.equal((await line(id, '4', at)).status, 204);
+    const id = (await ok(shop, 'POST', shop.at('templates'), { name: 'Неделя', locationId: at })).id;
+    for (const [body, status, why] of [[{ name: 'неделя', locationId: at }, 409, /name_taken/], [{ name: 'Два', locationId: at, requestId: forNorth }, 400, /source/], [{ name: 'Ноль' }, 400, /source/],
+      [{ name: ' ', locationId: at }, 400, /templateName/], [{ name: 'пишите a@example.test', locationId: at }, 400, /contacts/], [{ name: 'Чужой', requestId: id }, 404, /Request not found/]]) {
+      const answer = await make(body);
+      assert.equal(answer.status, status, JSON.stringify(body));
+      assert.match(JSON.stringify(answer.body), why);
+    }
+    const view = () => ok(shop, 'GET', shop.at(`templates/${id}`));
+    const at0 = (x, goods) => x.lines.find((l) => l.id === goods);
+    const was = await view();
+    assert.deepEqual(was.lines.map((l) => [l.state, l.qty]), [['ok', '4'], ['ok', '4'], ['ok', '4']]);
+    // Every company sees and changes only its own.
+    for (const [method, path, body] of [['GET', ''], ['PUT', '', { name: 'Моё' }], ['DELETE', ''], ['POST', '/use', { locationId: at }]]) await refuse(404, /Template not found/, stranger, method, stranger.at(`templates/${id}${path}`), body);
+    // The seller changes the price, the rules and what is on sale.
+    await ok(north, 'PUT', north.at(`listings/${north.goods[0]}`), { basePriceMinor: '123000' });
+    await ok(north, 'PUT', north.at(`listings/${north.goods[1]}`), { minQty: '6' });
+    await ok(south, 'PUT', south.at(`listings/${south.goods[1]}`), { status: 'archived' });
+    const now = await view();
+    assert.equal(at0(now, north.goods[0]).priceMinor, '123000');
+    assert.equal(at0(now, north.goods[1]).state, 'quantity');
+    const lost = now.lines.find((l) => l.state === 'unavailable');
+    assert.deepEqual(Object.keys(lost).sort(), ['line', 'nameKk', 'nameRu', 'qty', 'sellUnit', 'state']);
+    const use = () => ok(shop, 'POST', shop.at(`templates/${id}/use`), { locationId: at });
+    for (const goods of [north.goods[0], north.goods[1], south.goods[1]]) await line(goods, null, at);
+    const done = await use();
+    assert.deepEqual([done.added, done.repriced, done.skipped.map((x) => x.reason).sort()], [1, [], ['quantity', 'unavailable']]);
+    const [group] = await basket(at);
+    assert.deepEqual(group.lines.map((l) => [l.id, l.qty, l.priceMinor, l.state]), [[north.goods[0], '4', '123000', 'ok']]);
+    // A line is corrected, another taken out; a wrong number is named by its line and changes nothing.
+    const n = at0(now, north.goods[1]).line;
+    const save = (lines, name = 'Месяц') => call(shop, 'PUT', shop.at(`templates/${id}`), { name, lines });
+    const wrong = await save({ [`qty-${n}`]: 'пять' }, 'Не сохранится');
+    assert.deepEqual([wrong.status, wrong.body.field, wrong.body.reason, (await view()).name], [400, `qty-${n}`, 'number', 'Неделя']);
+    for (const lines of [{ 'qty-99': '1' }, { other: '1' }, []]) assert.equal((await save(lines)).status, 400);
+    assert.equal((await save({ [`qty-${n}`]: '6', [`qty-${lost.line}`]: null })).status, 204);
+    assert.deepEqual([(await view()).name, (await view()).lines.map((l) => l.state)], ['Месяц', ['ok', 'ok']]);
+    assert.equal((await use()).added, 2);
+    // Five packs are not five boxes: goods sold by another unit now are left out until a person looks.
+    await owner.query("UPDATE ws_template_lines SET sell_unit = 'box' WHERE template_id = $1 AND listing_id = $2", [id, north.goods[0]]);
+    assert.equal(at0(await view(), north.goods[0]).state, 'quantity');
+    assert.deepEqual((await use()).skipped.map((x) => x.reason), ['quantity']);
+    // From a sent request, with the same rules.
+    const second = (await ok(shop, 'POST', shop.at('templates'), { name: 'Из запроса', requestId: forNorth })).id;
+    assert.deepEqual((await ok(shop, 'GET', shop.at('templates'))).items.map((x) => [x.id, x.lines]), [[second, 1], [id, 2]]);
+    assert.match(JSON.stringify((await call(shop, 'PUT', shop.at(`templates/${second}`), { name: 'Из запроса', lines: { 'qty-1': null } })).body), /template_empty/);
+    assert.equal((await call(shop, 'DELETE', shop.at(`templates/${second}`))).status, 204);
+    // Goods deleted by the seller leave their name in the template.
+    const temp = (await ok(north, 'POST', north.at('listings'), { sku: 'TMP-1', nameRu: 'Временный товар', categoryCode: 'cleaning', sellUnit: 'pcs', availability: 'in_stock', basePriceMinor: '1000', vat: 'included' })).id;
+    await line(temp, '1', at);
+    const third = (await ok(shop, 'POST', shop.at('templates'), { name: 'С временным', locationId: at })).id;
+    await owner.query('DELETE FROM ws_listings WHERE id = $1', [temp]);
+    assert.equal((await ok(shop, 'GET', shop.at(`templates/${third}`))).lines.find((l) => l.nameRu === 'Временный товар').state, 'unavailable');
+    assert.deepEqual((await ok(shop, 'POST', shop.at(`templates/${third}/use`), { locationId: at })).skipped.filter((x) => x.nameRu === 'Временный товар').map((x) => x.reason), ['unavailable']);
+    // What later checks expect to find.
+    await ok(north, 'PUT', north.at(`listings/${north.goods[1]}`), { minQty: '2' });
+    await ok(south, 'PUT', south.at(`listings/${south.goods[1]}`), { status: 'active' });
+    for (const goods of [north.goods[0], north.goods[1]]) await line(goods, null, at);
+    // Fifty templates at most, also at the same moment.
+    await owner.query("INSERT INTO ws_templates (company_id, name) SELECT $1, 'Место ' || n FROM generate_series(1, 47) n", [shop.company]);
+    await line(north.goods[0], '2', at);
+    const last = await Promise.all([1, 2, 3].map((k) => make({ name: `Последний ${k}`, locationId: at })));
+    assert.deepEqual(last.map((x) => x.status).sort(), [201, 409, 409]);
+    assert.match(JSON.stringify(last.find((x) => x.status === 409).body), /too_many_templates/);
+    await line(north.goods[0], null, at);
+  });
+
   await check('the CSV file has the current terms and no live formulas', async () => {
     const risky = (await ok(north, 'POST', north.at('listings'), { sku: 'F-1', nameRu: '=HYPERLINK("x";"y")', categoryCode: 'cleaning', sellUnit: 'pcs', availability: 'in_stock', basePriceMinor: '700050', vat: 'included' })).id;
     await line(north.goods[0], null);

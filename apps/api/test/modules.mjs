@@ -53,7 +53,7 @@ try {
   });
   await check('the application role cannot touch the Wholesale tables or inner functions', async () => {
     const { rows } = await owner.query("SELECT relname, relrowsecurity AND relforcerowsecurity AS closed FROM pg_class WHERE relname LIKE 'ws\\_%' AND relkind = 'r'");
-    assert.equal(rows.length, 16);
+    assert.equal(rows.length, 19);
     for (const { relname, closed } of rows) {
       assert.ok(closed, relname);
       await assert.rejects(app.query(`SELECT 1 FROM ${relname}`), /permission denied/);

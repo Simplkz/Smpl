@@ -1,6 +1,6 @@
 # CR-003: архитектура двух сервисов
 
-Описано построенное: миграции 077-084, `apps/api/src/companies/services.ts`, `apps/api/src/wholesale`, `apps/rfq-web/services.js` и `wholesale.js`. Общие правила (тиыны `bigint`, количества `numeric(18,3)`, RLS с FORCE, время UTC) - в [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0006](../adr/0006-separate-services.md).
+Описано построенное: миграции 077-085, `apps/api/src/companies/services.ts`, `apps/api/src/wholesale`, `apps/rfq-web/services.js` и `wholesale.js`. Общие правила (тиыны `bigint`, количества `numeric(18,3)`, RLS с FORCE, время UTC) - в [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0006](../adr/0006-separate-services.md).
 
 Устройство самого Wholesale (товары, порядок цен, состояния запроса, его API) не менялось: [разделы 2-6 и 9 документа CR-001](../cr001/ARCHITECTURE.md). Остальное в том документе заменено этим.
 
@@ -91,6 +91,10 @@ erDiagram
 ## Поиск, выгрузка и сводка запросов (миграция 084)
 
 `ws_found_requests` отбирает запросы одной стороны; наружу она не выдана. На ней стоят `GET wholesale/requests` (параметры `side`, `q`, `state`, `from`, `to`, `page`), `GET wholesale/requests.csv` (строки действующей версии, до 5 000, иначе 409 `too_many_rows`) и `GET wholesale/summary` (`from`, `to`, по умолчанию 30 дней; первые 20 товаров и клиентов). Файл и сводка только для продавца. Ячейки, похожие на формулы, обезврежены.
+
+## Избранное и шаблоны (миграция 085)
+
+Таблицы `ws_favorites`, `ws_templates`, `ws_template_lines` принадлежат компании-покупателю. Строка шаблона хранит товар, название, единицу и количество, без цены; если продавец удалил товар, название остаётся. Адреса: `GET wholesale/favorites`, `PUT` и `DELETE wholesale/favorites/:listingId`; `GET` и `POST wholesale/templates`, `GET`, `PUT` и `DELETE wholesale/templates/:id`, `POST wholesale/templates/:id/use`. Повтор запроса и шаблон заполняют подборку одной функцией `ws_fill_basket`.
 
 ## 5. Миграция 082
 
