@@ -364,6 +364,35 @@ try {
     assert.equal(copy.title, request.title);
   });
 
+  await check('list filters (P1): search, status and order on the buyer\'s requests, search in the supplier\'s feed, kept in the address', async () => {
+    await signIn(buyer);
+    await open('#/requests');
+    const titles = () => evaluate(`[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)`);
+    const all = await titles();
+    assert.ok(all.length >= 3, 'the published request and two drafts');
+    const apply = (script) => evaluate(`(() => { const form = document.querySelector('#main form[role=search]'); ${script}; form.requestSubmit(); return true; })()`);
+    await apply(`form.q.value = 'двойной КЛИК'`);
+    await waitFor(`location.hash.startsWith('#/requests?q=') && document.querySelectorAll('#main .cards h2').length === 1`, 'one match');
+    assert.deepEqual(await titles(), [`Двойной клик ${runId}`], 'the search ignores letter case');
+    assert.match(await evaluate(`document.querySelector('#main [role=status]').textContent`), /1/);
+    await apply(`form.q.value = ''; form.elements.status.value = 'open'`);
+    await waitFor(`location.hash === '#/requests?status=open' && document.querySelector('#main form[role=search]')?.elements.status.value === 'open'`
+      + ` && [...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent).join() === ${JSON.stringify(request.title)}`, 'only the open request');
+    await apply(`form.q.value = '${request.publicNo}'; form.elements.status.value = 'draft'`);
+    await waitFor(`document.querySelector('#main [role=status]')?.textContent === 'По этим условиям заявок нет.'`, 'nothing matches');
+    await evaluate(`[...document.querySelectorAll('#main a')].find((a) => a.textContent === 'Сбросить').click(), true`);
+    await waitFor(`location.hash === '#/requests' && document.querySelectorAll('#main .cards h2').length === ${all.length}`, 'the reset list');
+    await apply(`form.elements.sort.value = 'due'`);
+    await waitFor(`location.hash === '#/requests?sort=due' && document.querySelector('#main form[role=search]')?.elements.sort.value === 'due'`, 'the order kept in the address and the form');
+    await signIn(supplier);
+    await open('#/feed');
+    await waitFor(`document.querySelector('#main form[role=search]')`, 'the feed filter');
+    await apply(`form.q.value = '${request.publicNo}'`);
+    await waitFor(`document.querySelectorAll('#main .cards h2').length === 1`, 'the request by its number');
+    await apply(`form.q.value = 'нет такого ${runId}'`);
+    await waitFor(`document.querySelectorAll('#main .cards h2').length === 0 && location.hash.startsWith('#/feed?q=')`, 'an empty feed');
+  });
+
   await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
@@ -447,10 +476,10 @@ try {
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
-    [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }],
+    [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }], [buyer, '#/requests?status=draft&sort=due', { lang: 'en' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
-    [supplier, '#/feed', {}], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { lang: 'kk' }],
+    [supplier, '#/feed', {}], [supplier, '#/feed?q=x', { lang: 'kk' }], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { lang: 'kk' }],
     [moderator, '#/moderation', {}], [moderator, '#/moderation/companies', {}], [moderator, '#/moderation/reports', {}],
     [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}],
     [buyer, '#/team', {}], [buyer, '#/team', { lang: 'kk' }], [supplier, '#/team', { lang: 'en' }],
