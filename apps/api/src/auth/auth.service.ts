@@ -39,21 +39,39 @@ export class AuthService {
    * Returns the verification token only in the local test mail mode, where no email leaves the
    * server, so the interface can show the link instead of an inbox.
    */
-  async register(email: string, locale: ReturnType<typeof verificationLocale>, password?: string): Promise<string | null> {
+  async register(email: string, locale: ReturnType<typeof verificationLocale>, password?: string, consents?: unknown): Promise<string | null> {
     this.mail.requireTransport();
+    const agreed = await this.signupConsents(consents, locale);
     const token = createToken();
     const passwordHash = password === undefined ? null : await this.passwords.hash(password);
     const result = await this.database.pool.query(
-      `INSERT INTO email_verifications (token_hash, email, expires_at, password_hash)
-       SELECT $1, $2, now() + interval '30 minutes', $3
+      `INSERT INTO email_verifications (token_hash, email, expires_at, password_hash, consents)
+       SELECT $1, $2, now() + interval '30 minutes', $3, $4::jsonb
        WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = $2)`,
-      [tokenHash(token), email, passwordHash],
+      [tokenHash(token), email, passwordHash, agreed],
     );
     if (result.rowCount !== 1) {
       return null;
     }
     await this.mail.deliver(email, token, locale, passwordHash !== null);
     return this.mail.testLinks && passwordHash !== null ? token : null;
+  }
+
+  /**
+   * TAP-050: while approved texts are current, a sign-up needs their exact versions; checked before anything else, so
+   * the answer does not depend on whether the email is known. Migration 072 records them when the account is created.
+   */
+  private async signupConsents(given: unknown, locale: string): Promise<string | null> {
+    try {
+      const { rows: [{ agreed }] } = await this.database.pool.query<{ agreed: unknown }>(
+        'SELECT public.consent_signup_check($1::jsonb, $2) AS agreed', [JSON.stringify(given ?? null), locale]);
+      return agreed === null ? null : JSON.stringify(agreed);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'SM140') {
+        throw new BadRequestException({ message: 'Invalid field', field: 'consents', reason: 'detail' in error ? error.detail : undefined, statusCode: 400 });
+      }
+      throw error;
+    }
   }
 
   /** Opens the emailed link of a standard sign-up: creates the account and signs it in. */

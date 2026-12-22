@@ -46,7 +46,7 @@
 | OrganizationMembership, Role | `company_members` (есть) | роли `owner`, `admin`, `procurement`, `sales`, `viewer`; миграция переводит `member` → `procurement` + `sales` по согласованию |
 | Permission | в коде API (таблица разрешений по ролям), проверка на сервере и в функциях БД | Без таблицы в БД, пока роли фиксированы |
 | Invitation | `company_invitations` (новая) | приглашение по телефону или почте, срок, кто пригласил, кто подтвердил |
-| Consent | `consents` (новая) | `user_id`, вид, версия текста, время, способ. Тексты - только от юриста |
+| Consent | `user_consents`, `consent_editions`, `consent_texts` (миграция 072, TAP-050) | `user_id`, вид, версия и язык текста, время, отзыв; для контактов ещё компания и заявка. Тексты - только от юриста |
 | SecurityEvent | `security_events` (новая) | вход, неудачи, смена телефона, новые ключи; срок хранения 12 месяцев (OPEN: юрист) |
 | FraudEvent | `fraud_events` (новая) | правило, оценка, решение модератора; без бессрочного хранения |
 | AuditLog | `audit_log` (есть, 038) | без изменений |

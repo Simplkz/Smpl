@@ -121,6 +121,7 @@ GET /v1/companies/:companyId/members|POST /v1/companies/:companyId/invitations|P
 PUT /v1/companies/:companyId/members/:userId|DELETE /v1/companies/:companyId/members/:userId
 GET /v1/companies/:companyId/identity|PUT /v1/companies/:companyId/identity|POST /v1/invitations/preview|POST /v1/invitations/accept
 POST /v1/companies/:companyId/owner|GET /v1/companies/:companyId/team-events|GET /v1/companies/:companyId/requests/:id/reach|GET /v1/companies/:companyId/reviews|GET /v1/companies/:companyId/reviews/requests/:requestId|POST /v1/companies/:companyId/reviews/requests/:requestId|GET /v1/moderation/reviews|POST /v1/moderation/reviews/:id/hide|GET /v1/auth/account/deletion|POST /v1/auth/account/delete
+GET /v1/public/consents|GET /v1/public/consents/:kind|GET /v1/auth/consents|POST /v1/auth/consents|POST /v1/auth/consents/:id/withdraw
 GET /v1/companies/:companyId/block|POST /v1/companies/:companyId/block/appeal
 GET /v1/moderation/risk|POST /v1/moderation/risk/:id/decision|GET /v1/moderation/appeals|POST /v1/moderation/appeals/:id/decision
 `.trim().split(/[|\n]/);

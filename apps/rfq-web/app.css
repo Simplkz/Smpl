@@ -187,6 +187,16 @@ code, .factor-key { font-family: var(--mono); }
 .foot { background: var(--dark); color: var(--on-dark-muted); font-size: .9rem; border-radius: 26px 26px 0 0; }
 .foot p { margin: 18px 0; }
 .foot a { color: var(--on-dark); }
+.foot-docs { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: -8px 0 14px; }
+.foot-docs[hidden] { display: none; }
+.foot-docs a { display: inline-block; padding: 8px 0; }
+
+/* Consents (TAP-050): the link to the text under its checkbox, and the text page. */
+.check:has(+ .consent-text) { min-height: 0; margin-bottom: 4px; }
+.consent-text { margin: 0 0 14px 32px; }
+.cards + .cards { margin-top: 10px; }
+.card .actions > a:not(.btn) { align-self: center; }
+.doc p { white-space: pre-line; max-width: 72ch; }
 
 /* Panels and cards: white sheets with large round corners and a light shadow. */
 .panel, .card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow); }

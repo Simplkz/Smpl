@@ -28,6 +28,7 @@ import { CompanyReviewsController, ReviewModerationController, ReviewsService } 
 const statuses = ['draft', 'pending_moderation', 'open', 'closed', 'cancelled', 'expired'] as const;
 const closeReasons = ['supplier_selected', 'not_needed', 'no_suitable_offers', 'other'] as const;
 const uuid = new ParseUUIDPipe({ version: '4' });
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // M5: what a role may do in a company (rfq_role_allows, migration 064).
 export type Permission = 'read' | 'act' | 'buy' | 'sell' | 'members';
 
@@ -41,7 +42,7 @@ export function databaseError(error: unknown): never {
   if (code === 'SM141') throw new ConflictException(message);
   if (code === 'SM142') {
     throw new NotFoundException(['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found',
-      'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found', 'Review not found'].includes(message) ? message : 'Request not found');
+      'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found', 'Review not found', 'Consent not found'].includes(message) ? message : 'Request not found');
   }
   if (code === 'SM143') throw new ConflictException('The company is not a buyer');
   if (code === 'SM144') throw new ForbiddenException('Требуется двухфакторная аутентификация модератора.');
@@ -53,6 +54,29 @@ export function databaseError(error: unknown): never {
   // D5: a daily quota on RFQ writes (migration 059). The body names the quota, never the counts of other companies.
   if (code === 'SM150') throw new HttpException({ message: 'Daily limit reached', quota: message, statusCode: 429 }, HttpStatus.TOO_MANY_REQUESTS);
   throw error;
+}
+
+// TAP-050: the version and language of the contact consent text the person ticked. The database says when it is needed.
+interface TextConsent { version?: string; lang?: string }
+function readTextConsent(input: unknown): TextConsent {
+  const { consentVersion: version, consentLang: lang } = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
+  if (version !== undefined && (typeof version !== 'string' || version.length > 40)) {
+    throw new BadRequestException({ message: 'Invalid field', field: 'consentVersion', statusCode: 400 });
+  }
+  if (lang !== undefined && lang !== 'ru' && lang !== 'kk' && lang !== 'en') {
+    throw new BadRequestException({ message: 'Invalid field', field: 'consentLang', statusCode: 400 });
+  }
+  return { version, lang };
+}
+function withoutTextConsent(input: object) {
+  const { consentVersion: _version, consentLang: _lang, ...form } = input as Record<string, unknown>;
+  return form;
+}
+// In the transaction of the action itself: the consent stays only if the action succeeds.
+async function giveTextConsent(client: PoolClient, kind: 'buyer_contact' | 'supplier_contact', consent: TextConsent | undefined,
+  request: string, offer: string | null) {
+  if (consent?.version === undefined) return;
+  await client.query('SELECT public.consent_give($1, $2, $3, $4, $5)', [kind, consent.version, consent.lang ?? 'ru', request, offer]);
 }
 
 function readForm(input: unknown) {
@@ -178,14 +202,18 @@ export class PurchaseRequestsService {
   // C4: offers. Each call is one transaction in the company context; the database decides everything.
   offer(userId: string, companyId: string, request: string, action: 'get' | 'submit' | 'withdraw', input?: unknown) {
     let form: string | undefined;
+    let consent: TextConsent | undefined;
     if (action === 'submit') {
       if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an offer object');
       const allowed = ['deliveryMode', 'deliveryCostMinor', 'leadDays', 'vatIncluded', 'validUntil', 'comment', 'items'];
-      const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
+      consent = readTextConsent(input);
+      const offer = withoutTextConsent(input);
+      const unknown = Object.keys(offer).filter((key) => !allowed.includes(key));
       if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
-      form = JSON.stringify(input);
+      form = JSON.stringify(offer);
     }
     return this.buyer(userId, companyId, action === 'get' ? 'read' : 'sell', async (client) => {
+      if (action === 'submit') await giveTextConsent(client, 'supplier_contact', consent, request, null);
       const sql = action === 'submit' ? 'SELECT public.rfq_submit_offer($1, $2::jsonb) AS offer'
         : action === 'withdraw' ? 'SELECT public.rfq_withdraw_offer($1) AS offer' : 'SELECT public.rfq_supplier_offer($1) AS offer';
       const { rows: [{ offer }] } = await client.query(sql, action === 'submit' ? [request, form] : [request]);
@@ -220,9 +248,10 @@ export class PurchaseRequestsService {
   // C6: the selection. The buyer selects (final) and reads the supplier card; the selected supplier reads the buyer card.
   // 'select' takes the offer id and the buyer's consent; 'outcome' takes the voluntary purchase outcome.
   selection(userId: string, companyId: string, request: string, side: 'buyer' | 'select' | 'supplier' | 'outcome',
-    argument?: string, consent?: boolean) {
+    argument?: string, consent?: boolean, text?: TextConsent) {
     const permission = side === 'select' || side === 'outcome' ? 'buy' : 'read';
     return this.buyer(userId, companyId, permission, async (client) => {
+      if (side === 'select' && argument) await giveTextConsent(client, 'buyer_contact', text, request, argument);
       const sql = side === 'select' ? 'SELECT public.rfq_select_offer($1, $2, $3) AS selection'
         : side === 'outcome' ? 'SELECT public.rfq_mark_purchase_outcome($1, $2) AS selection'
         : side === 'buyer' ? 'SELECT public.rfq_buyer_selection($1) AS selection' : 'SELECT public.rfq_supplier_selection($1) AS selection';
@@ -234,9 +263,10 @@ export class PurchaseRequestsService {
 
   // C9: the buyer's split by lines. 'allocate' takes the form and the Idempotency-Key, 'cancel' the allocation and a reason.
   allocations(userId: string, companyId: string, request: string, action: 'read' | 'allocate' | 'cancel',
-    argument?: string, extra?: string) {
+    argument?: string, extra?: string, text?: TextConsent, offer?: unknown) {
     return this.buyer(userId, companyId, action === 'read' ? 'read' : 'buy', async (client) => {
       if (action === 'allocate') {
+        if (typeof offer === 'string' && uuidPattern.test(offer)) await giveTextConsent(client, 'buyer_contact', text, request, offer);
         const { rows: [{ allocation }] } = await client.query(
           'SELECT public.rfq_allocate($1, $2::jsonb, $3) AS allocation', [request, argument, extra ?? null]);
         return allocation;
@@ -549,7 +579,7 @@ class PurchaseRequestsController {
       throw new BadRequestException({ message: 'Invalid field', field: 'offerId', statusCode: 400 });
     }
     const consent = (input as Record<string, unknown>).consent;
-    return this.requests.selection(request.auth.userId, companyId, id, 'select', offerId.toLowerCase(), consent === true);
+    return this.requests.selection(request.auth.userId, companyId, id, 'select', offerId.toLowerCase(), consent === true, readTextConsent(input));
   }
 
   @Post(':id/selection/outcome')
@@ -576,12 +606,14 @@ class PurchaseRequestsController {
   allocate(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('id', uuid) id: string,
     @Headers('idempotency-key') key: string | undefined, @Body() input: unknown) {
     if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an allocation object');
-    const unknown = Object.keys(input).filter((field) => !['offerId', 'lineNo', 'qty', 'consent'].includes(field));
+    const text = readTextConsent(input);
+    const form = withoutTextConsent(input);
+    const unknown = Object.keys(form).filter((field) => !['offerId', 'lineNo', 'qty', 'consent'].includes(field));
     if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
     if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(key)) {
       throw new BadRequestException({ message: 'Invalid field', field: 'idempotencyKey', statusCode: 400 });
     }
-    return this.requests.allocations(request.auth.userId, companyId, id, 'allocate', JSON.stringify(input), key);
+    return this.requests.allocations(request.auth.userId, companyId, id, 'allocate', JSON.stringify(form), key, text, form.offerId);
   }
 
   @Post(':id/allocations/:allocationId/cancel')
