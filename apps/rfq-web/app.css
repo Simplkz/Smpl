@@ -126,7 +126,7 @@ code, .factor-key { font-family: var(--mono); }
   .lang-toggle > .icon:first-child { display: none; }
 }
 /* Second row (TAP-039): the catalogue and the request search, one white pill with its button inside. */
-.top-search { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; }
+.top-search { display: flex; align-items: center; gap: 12px; padding-block: 12px 18px; }
 .catalog-btn { flex: none; min-width: 148px; min-height: 48px; justify-content: flex-start; }
 .top .catalog-btn { background: var(--signal); border-color: var(--signal); color: var(--dark); }
 .top .catalog-btn:hover, .top .catalog-btn[aria-expanded="true"] { background: var(--signal-hover); border-color: var(--signal-hover); color: var(--dark); }
@@ -443,6 +443,7 @@ form.decision { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(
 .badges + .steps { margin-top: 14px; }
 .meta + .panel, .meta + form { margin-top: 14px; }
 .ws-goods ~ p { margin-top: 18px; }
+.ws-goods .save-btn { margin-top: 12px; }
 .ws-goods > .card { display: grid; gap: 14px 24px; }
 @media (min-width: 760px) { .ws-goods > .card { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); } }
 .ws-compare { margin-top: 18px; }

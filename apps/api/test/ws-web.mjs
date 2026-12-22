@@ -237,6 +237,48 @@ try {
     await says('было 430 ₸, стало 425 ₸');
   });
 
+  await check('favourites and templates: kept from the catalogue and from a request, used at today\'s prices, corrected and deleted', async () => {
+    await signIn(buyer);
+    await open('#/wholesale/favorites');
+    await says('Здесь будут товары');
+    await open('#/wholesale/catalog?q=CAB-1');
+    await click('В избранное');
+    await waitFor("document.querySelector('#main .save-btn')?.getAttribute('aria-pressed') === 'true'", 'the button pressed');
+    // The link of the card lies over it: the button must still take the click.
+    assert.equal(await evaluate("(() => { const b = document.querySelector('#main .save-btn'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()"), true);
+    await open('#/wholesale/favorites');
+    await says('Кабель ВВГнг-LS');
+    await shot('favorites');
+    await open(`#/wholesale/sent/${request.id}`);
+    await says('Сохранить как шаблон');
+    await evaluate("[...document.querySelectorAll('#main details')].forEach((d) => { d.open = true; }); true");
+    const form = '#main form:has([name="templateName"])';
+    await fill(form, { templateName: ' ' });
+    await waitFor("document.querySelector('#main [aria-invalid=\"true\"]')?.name === 'templateName'", 'the empty name shown at the field');
+    await fill(form, { templateName: 'Кабель на месяц' });
+    await says('Шаблон сохранён.');
+    await says('Сейчас можно взять товаров: 1 из 1.');
+    await shot('template');
+    await evaluate("document.querySelector('#main [name^=\"qty-\"]').value = 'сто'; true");
+    await click('Добавить в подборку');
+    await says('Вы изменили шаблон.');
+    await click('Сохранить');
+    await waitFor("document.querySelector('#main [aria-invalid=\"true\"]')?.name.startsWith('qty-')", 'the mistake at its line');
+    await open(await evaluate('location.hash'));
+    await click('Добавить в подборку');
+    await says('В подборку добавлено товаров: 1.');
+    await open('#/wholesale/templates');
+    await shot('templates');
+    await says('Товаров: 1');
+    request.template = await evaluate("document.querySelector('#main a.stretch').hash.split('/').pop()");
+    const extra = (await ok(buyer, 'POST', buyer.at('templates'), { name: 'Лишний', requestId: request.id })).id;
+    await open(`#/wholesale/templates/${extra}`);
+    await evaluate('window.confirm = () => true; true');
+    await click('Удалить шаблон');
+    await says('Шаблон удалён.');
+    await waitFor("location.hash === '#/wholesale/templates'", 'the list after deleting');
+  });
+
   await check('notifications lead to the request; a complaint about goods is decided, the seller sees why they are hidden, the moderator gives them back', async () => {
     await signIn(seller);
     await open('#/wholesale/notifications');
@@ -362,7 +404,7 @@ try {
     const { items } = await ok(seller, 'GET', seller.at('price-lists'));
     const screens = [
       [seller, ['wholesale', 'company', 'team', 'home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', 'wholesale/incoming/summary', 'wholesale/incoming/summary?from=2026-01-01&to=2026-01-02', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'wholesale/notifications']],
-      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, `wholesale/catalog/${goods.id}/compare`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
+      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, `wholesale/catalog/${goods.id}/compare`, 'wholesale/selection', 'wholesale/favorites', 'wholesale/templates', `wholesale/templates/${request.template}`, 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
       [operator, ['moderation/reports', 'moderation/reports?status=resolved']],
     ];
     const problems = [];

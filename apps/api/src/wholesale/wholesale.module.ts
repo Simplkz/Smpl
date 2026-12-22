@@ -346,6 +346,62 @@ class WholesaleController {
     await this.service.one(auth, company, 'ws_basket_set($1, $2, $3)', [location, listing, readForm(body, ['qty'])]);
   }
 
+  // W13: favourites and templates belong to the company; a template keeps no prices.
+  @Get('favorites')
+  @Header('Cache-Control', 'no-store')
+  favorites(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query('page') page?: string) {
+    return this.service.one(auth, company, 'ws_my_favorites($1)', [readPage(page)]);
+  }
+
+  @Put('favorites/:listingId')
+  @HttpCode(204)
+  async addFavorite(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('listingId', uuid) listing: string) {
+    await this.service.one(auth, company, 'ws_favorite_set($1, true)', [listing]);
+  }
+
+  @Delete('favorites/:listingId')
+  @HttpCode(204)
+  async dropFavorite(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('listingId', uuid) listing: string) {
+    await this.service.one(auth, company, 'ws_favorite_set($1, false)', [listing]);
+  }
+
+  @Get('templates')
+  @Header('Cache-Control', 'no-store')
+  async templates(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return { items: await this.service.one(auth, company, 'ws_my_templates()') };
+  }
+
+  @Post('templates')
+  async addTemplate(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
+    const form = readForm(body, ['name', 'locationId', 'requestId']);
+    for (const field of ['locationId', 'requestId']) if (form[field] !== undefined) readId(form[field], field);
+    return { id: await this.service.one(auth, company, 'ws_template_save(NULL, $1)', [form]) };
+  }
+
+  @Get('templates/:id')
+  @Header('Cache-Control', 'no-store')
+  template(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return this.service.one(auth, company, 'ws_template($1)', [id]);
+  }
+
+  @Put('templates/:id')
+  @HttpCode(204)
+  async saveTemplate(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    await this.service.one(auth, company, 'ws_template_save($1, $2)', [id, readForm(body, ['name', 'lines'])]);
+  }
+
+  @Delete('templates/:id')
+  @HttpCode(204)
+  async dropTemplate(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    await this.service.one(auth, company, 'ws_template_drop($1)', [id]);
+  }
+
+  @Post('templates/:id/use')
+  @HttpCode(200)
+  useTemplate(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() body: unknown) {
+    return this.service.one(auth, company, 'ws_template_use($1, $2)', [id, readId(readForm(body, ['locationId']).locationId, 'locationId')]);
+  }
+
   @Post('requests')
   async submit(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown,
     @Headers('idempotency-key') key: string | undefined) {

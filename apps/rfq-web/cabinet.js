@@ -113,20 +113,23 @@ export function withReveal(holder) {
 /** Saves a request for the whole company, or takes it off the list. */
 export function saveButton(r, onChange) {
   if (!can('sell')) return null;
-  let saved = Boolean(r.saved);
-  const text = h('span', null, t('saveRequest'));
-  const button = h('button', { type: 'button', class: 'btn btn-quiet save-btn', 'aria-pressed': String(saved) }, icon('bookmark'), text,
-    h('span', { class: 'sr-only' }, `: ${r.publicNo}`));
-  const draw = () => { text.textContent = t(saved ? 'savedRequest' : 'saveRequest'); button.setAttribute('aria-pressed', String(saved)); };
+  return keepButton({ on: r.saved, path: `${base()}/feed/${r.id}/saved`, about: r.publicNo, sign: 'bookmark', texts: ['saveRequest', 'savedRequest', 'savedOff', 'savedNow'], onChange });
+}
+/** A button with two states; texts: to keep, kept, said after letting go, said after keeping. */
+export function keepButton({ on, path, about, sign, texts, onChange }) {
+  let saved = Boolean(on);
+  const text = h('span', null);
+  const button = h('button', { type: 'button', class: 'btn btn-quiet save-btn' }, icon(sign), text, h('span', { class: 'sr-only' }, `: ${about}`));
+  const draw = () => { text.textContent = t(texts[Number(saved)]); button.setAttribute('aria-pressed', String(saved)); };
   draw();
   button.addEventListener('click', async () => {
     if (button.getAttribute('aria-busy') === 'true') return;
     button.setAttribute('aria-busy', 'true');
     try {
-      await api(saved ? 'DELETE' : 'PUT', `${base()}/feed/${r.id}/saved`);
+      await api(saved ? 'DELETE' : 'PUT', path);
       saved = !saved;
       draw();
-      announce(t(saved ? 'savedNow' : 'savedOff'));
+      announce(t(texts[2 + Number(saved)]));
       onChange?.(saved);
     } catch (error) {
       announce(errorText(error));
