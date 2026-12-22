@@ -642,6 +642,7 @@ const routes = [
   [/^\/requests$/, () => requestsPage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],
   [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
+  [/^\/requests\/([0-9a-f-]{36})\/repeat$/, (m) => requestFormPage(null, m[1])],
   [/^\/requests\/([0-9a-f-]{36})$/, (m) => requestPage(m[1])],
   [/^\/feed$/, () => feedPage('matching')],
   [/^\/feed\/invited$/, () => feedPage('invited')],
@@ -1160,40 +1161,43 @@ function renumber(list) {
   });
 }
 
-async function requestFormPage(id) {
+// P1 (TAP-042): "repeat" opens a new request form filled from an earlier one. Nothing is stored until the buyer
+// saves; the dates start fresh because the old ones have passed.
+async function requestFormPage(id, fromId = null) {
   if (!company().isBuyer) return page(t('newRequest'), h('p', null, t('buyerOnly')));
   if (!can('buy')) return page(t('newRequest'), h('p', { class: 'panel' }, t('roleCannot')));
   const ref = await loadReference();
   const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
   if (current && current.status !== 'draft') return go(`#/requests/${id}`);
+  const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
   const groups = ref.categories.filter((x) => !x.parentCode);
   const category = h('select', { name: 'categoryCode', required: true },
     h('option', { value: '' }, t('chooseCategory')),
     groups.map((g) => h('optgroup', { label: named(g.name) },
-      ref.categories.filter((x) => x.parentCode === g.code).map((leaf) => h('option', { value: leaf.code, selected: leaf.code === current?.categoryCode }, named(leaf.name))))));
-  const list = h('div', null, (current?.items?.length ? current.items : [null]).map((item, i) => itemBlock(item, i, ref.units)));
+      ref.categories.filter((x) => x.parentCode === g.code).map((leaf) => h('option', { value: leaf.code, selected: leaf.code === source?.categoryCode }, named(leaf.name))))));
+  const list = h('div', null, (source?.items?.length ? source.items : [null]).map((item, i) => itemBlock(item, i, ref.units)));
   const add = button(t('addItem'), { class: 'btn btn-secondary' });
   const defaultDue = aktobeLocal(new Date(Date.now() + 3 * 86400_000).toISOString()).slice(0, 11) + '18:00';
   const form = h('form', { novalidate: true },
     h('fieldset', null, h('legend', null, t('secMain')),
-      field(t('title'), input('title', 'text', current?.title, { required: true, maxlength: 200 }), { hint: t('titleHint') }),
+      field(t('title'), input('title', 'text', source?.title, { required: true, maxlength: 200 }), { hint: t('titleHint') }),
       field(t('category'), category),
-      field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, current?.description ?? ''), { optional: true })),
+      field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, source?.description ?? ''), { optional: true })),
     h('fieldset', null, h('legend', null, t('secDates')),
       h('div', { class: 'grid2' },
         field(t('neededBy'), input('neededBy', 'date', current?.neededBy ?? aktobeToday(14), { required: true, min: aktobeToday(0) })),
         field(t('offersDueAt'), input('offersDueAt', 'datetime-local', current ? aktobeLocal(current.offersDueAt) : defaultDue, { required: true }), { hint: t('offersDueHint') }))),
     h('fieldset', null, h('legend', null, t('secTerms')),
       h('div', { class: 'grid2' },
-        field(t('deliveryMode'), select('deliveryMode', [['to_buyer', t('dmToBuyer')], ['pickup', t('dmPickup')], ['any', t('dmAny')]], current?.deliveryMode ?? 'any')),
-        field(t('paymentTerms'), select('paymentTerms', [['any', t('ptAny')], ['prepay', t('ptPrepay')], ['postpay', t('ptPostpay')], ['on_delivery', t('ptOnDelivery')]], current?.paymentTerms ?? 'any'))),
-      check(t('vatRequired'), h('input', { name: 'vatRequired', checked: current?.vatRequired })),
-      check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: current?.partialAllowed ?? true }))),
+        field(t('deliveryMode'), select('deliveryMode', [['to_buyer', t('dmToBuyer')], ['pickup', t('dmPickup')], ['any', t('dmAny')]], source?.deliveryMode ?? 'any')),
+        field(t('paymentTerms'), select('paymentTerms', [['any', t('ptAny')], ['prepay', t('ptPrepay')], ['postpay', t('ptPostpay')], ['on_delivery', t('ptOnDelivery')]], source?.paymentTerms ?? 'any'))),
+      check(t('vatRequired'), h('input', { name: 'vatRequired', checked: source?.vatRequired })),
+      check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: source?.partialAllowed ?? true }))),
     h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), list, h('div', { class: 'actions' }, add)),
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')),
       h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft')),
-      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : '#/requests' }, t('cancel'))));
+      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
   renumber(list);
   add.addEventListener('click', () => {
     if (list.children.length >= 50) return;
@@ -1246,7 +1250,9 @@ async function requestFormPage(id) {
       go(`#/requests/${saved.id}`);
     });
   });
-  page(id ? t('editRequest') : t('newRequest'), form);
+  page(id ? t('editRequest') : t('newRequest'),
+    fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
+    form);
 }
 /** Field errors for item lines: the control is known directly. */
 function showItemErrors(form, errors) {
@@ -1288,6 +1294,9 @@ async function requestPage(id) {
       const published = await api('POST', `${base()}/requests/${id}/publish`);
       setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
     }) }));
+  }
+  if (r.status !== 'draft' && company().isBuyer && can('buy')) {
+    actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/repeat` }, t('repeatRequest')));
   }
   if (['draft', 'pending_moderation', 'open'].includes(r.status) && !selection && !allocated) {
     actions.append(button(t('cancelRequest'), { class: 'btn btn-danger', onclick: (event) => {
