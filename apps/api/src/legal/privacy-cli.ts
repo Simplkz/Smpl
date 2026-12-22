@@ -85,7 +85,7 @@ async function main() {
         const rows = JSON.parse(readFileSync(args[0], 'utf8')) as { kind: string; id: string }[];
         let deleted = 0;
         for (const { kind, id } of rows) {
-          if (!['user', 'company', 'request', 'contact_role', 'consent', 'disclosure', 'goods_hidden', 'company_block'].includes(kind) || !uuid.test(id)) throw new Error('The file is damaged');
+          if (!['user', 'company', 'request', 'contact_role', 'consent', 'disclosure', 'goods_hidden', 'company_block', 'rfq_off', 'wholesale_off'].includes(kind) || !uuid.test(id)) throw new Error('The file is damaged');
           const { rows: [{ again }] } = await client.query('SELECT public.tombstone_replay($1, $2) AS again', [kind, id]);
           if (again) deleted += 1;
         }
