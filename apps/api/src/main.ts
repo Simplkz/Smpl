@@ -34,7 +34,7 @@ import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
 import { moduleRefusal, wholesaleEnabled } from './modules';
 import { WholesaleModule } from './wholesale/wholesale.module';
-import { importType, maxImportSize } from './wholesale/import-file';
+import { importTypes, maxImportSize } from './wholesale/import-file';
 
 const requiredMigrations = [
   '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
@@ -201,7 +201,7 @@ async function bootstrap() {
     }
     if (wholesaleEnabled()) {
       // A price list is sent as the file itself; every other body keeps the usual limit.
-      app.useBodyParser('raw', { type: importType, limit: maxImportSize });
+      app.useBodyParser('raw', { type: importTypes, limit: maxImportSize });
       Logger.warn('Wholesale is enabled for synthetic data only', 'Bootstrap');
     }
     await app.get(Database).assertRuntimeRole();

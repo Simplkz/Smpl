@@ -159,6 +159,37 @@ try {
     await refuse(409, /not a supplier/, shop, 'POST', shop.at('imports'), odd);
   });
 
+  await check('the same price list as CSV gives the same result in every usual encoding and separator', async () => {
+    const line = (cells, by) => cells.map((v) => { const s = v === null ? '' : String(v); return s.includes(by) || /["\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; }).join(by);
+    const csv = (rows, by = ';', end = '\r\n') => rows.map((cells) => line(cells, by)).join(end) + end;
+    const csvType = { 'Content-Type': 'text/csv' };
+    const cp1251 = (text) => Buffer.from([...text].map((c) => { const n = c.charCodeAt(0); return n < 128 || n === 160 ? n : c === 'ё' ? 0xb8 : c === '₸' ? 0x3f : n - 0x410 + 0xc0; }));
+    const plain = [...header.slice(0, 9), 'Цена'];
+    const utf16 = (text) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+    const rows = [row(1, { 1: `Мешки "Прочные"; ${runId}`, 9: '1 250,50' }), row(2, { 9: 'дорого' }), row(3, { 1: `Пакеты, белые ${runId}`, 9: '99' })];
+    const files = { 'utf-8 ;': Buffer.from(csv([header, ...rows])), 'utf-8 mark ,': Buffer.from('\ufeff' + csv([header, ...rows], ',', '\n')), 'utf-16 tab': utf16(csv([header, ...rows], '\t')),
+      'windows-1251 ;': cp1251(csv([plain, ...rows])), 'named separator': Buffer.from('sep=,\r\n' + csv([header, ...rows], ',')), 'empty lines after': Buffer.from(csv([header, ...rows]) + ';;;;;;;;;\r\n'.repeat(1200)) };
+    for (const [name, file] of Object.entries(files)) {
+      const who = await party('csv', { isBuyer: false, isSupplier: true });
+      const preview = await ok(who, 'POST', who.at('imports/preview?vat=included'), file, csvType);
+      assert.deepEqual([preview.created, preview.errors.map(({ row: at, field }) => [at, field])], [2, [[3, 'price']]], name);
+      const done = await ok(who, 'POST', who.at('imports?vat=included&skipErrors=yes'), file, csvType);
+      assert.deepEqual([done.written, done.created], [true, 2], name);
+      const { items } = await ok(who, 'GET', who.at('listings'));
+      assert.deepEqual(items.map((i) => [i.sku, i.nameRu, i.basePrices[0].priceMinor]).sort(),
+        [['IMP-1', `Мешки "Прочные"; ${runId}`, '125050'], ['IMP-3', `Пакеты, белые ${runId}`, '9900']], name);
+    }
+    const bad = async (file, reason = /unreadable/) => refuse(400, reason, importer, 'POST', importer.at('imports'), Buffer.from(file), csvType);
+    await bad(csv([header, ...Array.from({ length: 1001 }, (_, i) => row(i))]));
+    await bad(csv([header]) + '"IMP-9;not closed');
+    await bad(csv([Array.from({ length: 33 }, (_, i) => `c${i}`)]));
+    await bad('\u0000\u0001 binary');
+    await bad(csv([header]), /empty/);
+    // A formula is only text, and it is made harmless again when a spreadsheet file is given out.
+    const formula = await ok(importer, 'POST', importer.at('imports/preview'), Buffer.from(csv([header, row(700, { 9: '=1+1' })])), csvType);
+    assert.deepEqual(formula.errors.map(({ field }) => field), ['price']);
+  });
+
   await check('a thousand rows are imported within the time of one request', async () => {
     const big = await party('большой прайс', { isBuyer: false, isSupplier: true });
     const at = Date.now();

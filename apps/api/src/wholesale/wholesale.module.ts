@@ -11,7 +11,7 @@ import { setPrivilegedSession } from '../auth/moderator-mfa';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { RequestContentType } from '../request-origin.guard';
-import { importFields, importType, readPriceList, type ImportOptions } from './import-file';
+import { importFields, importTypes, readPriceList, type ImportOptions } from './import-file';
 
 // CR-001 / TAP-058: Offerme Wholesale. The controller reads the shape of a request; the rules (who may do it, prices, minimums,
 // states) are in the database functions of migrations 077-080. No payment, no order, no stock reservation.
@@ -197,14 +197,14 @@ class WholesaleController {
 
   @Post('imports/preview')
   @HttpCode(200)
-  @RequestContentType(importType)
+  @RequestContentType(importTypes)
   preview(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() file: unknown, @Query() query: Record<string, unknown>) {
     return this.service.import(auth, company, file, query, true);
   }
 
   @Post('imports')
   @HttpCode(200)
-  @RequestContentType(importType)
+  @RequestContentType(importTypes)
   import(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() file: unknown, @Query() query: Record<string, unknown>) {
     return this.service.import(auth, company, file, query, false);
   }

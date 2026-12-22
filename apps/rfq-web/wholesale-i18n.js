@@ -72,7 +72,7 @@ export const W = {
   wsAddGoods: ['Добавить товар', 'Тауар қосу', 'Add goods'],
   wsEditGoods: ['Изменить товар', 'Тауарды өзгерту', 'Edit goods'],
   wsImport: ['Загрузить прайс', 'Прайсты жүктеу', 'Upload a price list'],
-  wsGoodsEmpty: ['Товаров пока нет. Загрузите прайс из Excel или добавьте товар вручную.', 'Әзірге тауар жоқ. Excel прайсын жүктеңіз немесе тауарды қолмен қосыңыз.', 'No goods yet. Upload a price list from Excel or add goods by hand.'],
+  wsGoodsEmpty: ['Товаров пока нет. Загрузите прайс из Excel или CSV либо добавьте товар вручную.', 'Әзірге тауар жоқ. Excel немесе CSV прайсын жүктеңіз не тауарды қолмен қосыңыз.', 'No goods yet. Upload a price list from Excel or CSV, or add goods by hand.'],
   wsOnSale: ['В каталоге', 'Каталогта', 'In the catalog'],
   wsArchived: ['Снятые', 'Алынғандар', 'Withdrawn'],
   wsWithdraw: ['Снять с каталога', 'Каталогтан алу', 'Withdraw from the catalog'],
@@ -86,8 +86,8 @@ export const W = {
   wsFind: ['Название, бренд, артикул или штрихкод', 'Атауы, бренді, артикулы немесе штрихкоды', 'Name, brand, SKU or barcode'],
 
   // Import
-  wsFile: ['Файл Excel', 'Excel файлы', 'Excel file'],
-  wsFileHint: ['Формат XLSX, до 1 000 строк и 512 КБ. Читается первый лист, названия колонок - в первой строке.', 'XLSX пішімі, 1 000 жолға және 512 КБ дейін. Бірінші парақ оқылады, баған атаулары бірінші жолда.', 'XLSX, up to 1,000 rows and 512 KB. The first sheet is read, with column names in the first row.'],
+  wsFile: ['Файл прайса', 'Прайс файлы', 'Price list file'],
+  wsFileHint: ['Excel (XLSX) или CSV, до 1 000 строк и 512 КБ. Названия колонок - в первой строке, в Excel читается первый лист. Если в CSV есть казахские буквы, сохраняйте его как «CSV UTF-8».', 'Excel (XLSX) немесе CSV, 1 000 жолға және 512 КБ дейін. Баған атаулары бірінші жолда, Excel файлында бірінші парақ оқылады. CSV файлында қазақ әріптері болса, оны «CSV UTF-8» түрінде сақтаңыз.', 'Excel (XLSX) or CSV, up to 1,000 rows and 512 KB. Column names go in the first row; in Excel the first sheet is read. If a CSV has Kazakh letters, save it as "CSV UTF-8".'],
   wsColumnsTitle: ['Какие колонки нужны', 'Қандай бағандар қажет', 'Which columns are needed'],
   wsColumnsNeed: ['Обязательные: Артикул, Наименование, Единица продажи, Цена.', 'Міндетті: Артикул, Наименование, Единица продажи, Цена.', 'Required: Артикул, Наименование, Единица продажи, Цена.'],
   wsColumnsMore: ['Можно добавить: Категория, Штрихкод, Бренд, Название (каз), В упаковке, Единица внутри, Минимум, Кратность, Наличие.', 'Қосуға болады: Категория, Штрихкод, Бренд, Название (каз), В упаковке, Единица внутри, Минимум, Кратность, Наличие.', 'You may add: Категория, Штрихкод, Бренд, Название (каз), В упаковке, Единица внутри, Минимум, Кратность, Наличие.'],
@@ -321,7 +321,7 @@ export const W = {
   wsWhy_same_unit: ['Если единицы одинаковые, внутри должна быть 1', 'Бірліктер бірдей болса, ішінде 1 болуы керек', 'When both units are the same, it must be 1'],
   wsWhy_weekday: ['Поставщик не работает в этот день', 'Жеткізуші бұл күні жұмыс істемейді', 'The supplier does not work on this day'],
   wsWhy_range: ['Слишком рано или больше чем через 90 дней', 'Тым ерте немесе 90 күннен кеш', 'Too early or more than 90 days ahead'],
-  wsWhy_unreadable: ['Не удалось прочитать. Нужен файл XLSX до 1 000 строк', 'Оқу мүмкін болмады. 1 000 жолға дейінгі XLSX файлы керек', 'Could not be read. An XLSX file of up to 1,000 rows is needed'],
+  wsWhy_unreadable: ['Не удалось прочитать. Нужен файл XLSX или CSV до 1 000 строк', 'Оқу мүмкін болмады. 1 000 жолға дейінгі XLSX немесе CSV файлы керек', 'Could not be read. An XLSX or CSV file of up to 1,000 rows is needed'],
   wsWhy_contacts: ['Уберите телефоны, почту и ссылки', 'Телефон, пошта және сілтемелерді алып тастаңыз', 'Remove phone numbers, emails and links'],
   wsWhy_gtin: ['Проверьте цифры: контрольная цифра не сходится', 'Сандарды тексеріңіз: бақылау саны сәйкес емес', 'Check the digits: the check digit does not match'],
 };

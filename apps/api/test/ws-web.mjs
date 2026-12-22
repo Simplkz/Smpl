@@ -94,12 +94,18 @@ try {
 
   await check('the seller uploads a price list: columns are matched by hand, a wrong row is explained and left out', async () => {
     const file = join(folder, 'price.xlsx');
+    const csv = join(folder, 'price.csv');
+    await writeFile(csv, 'Артикул;Наименование;Единица продажи;Цена\r\nCSV-1;Перчатки;пара?;100\r\nCSV-2;Каска;шт;"1 200,50"\r\n');
     await writeFile(file, xlsx([['Артикул', 'Наименование', 'Штрихкод', 'Единица продажи', 'В упаковке', 'Единица внутри', 'Кратность', 'Минимум', 'Стоимость опт'],
       ['CAB-1', 'Кабель ВВГнг-LS 3x2,5', code, 'м', null, null, 10, 20, '450,50'], ['BOX-1', 'Саморезы 4x40', null, 'упак.', 100, 'шт.', 1, 1, 1200], ['BAD-1', 'Без цены', null, 'шт', null, null, null, null, null]]));
     await signIn(seller);
     await open('#/wholesale/import');
     const { root } = await send('DOM.getDocument');
     const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '#main input[type="file"]' });
+    await send('DOM.setFileInputFiles', { nodeId, files: [csv] });
+    await fill('#main form', { vat: 'included', categoryCode: 'cables' });
+    await says('Новых товаров: 1. Обновится: 0. Строк с ошибками: 1.');
+    await delay(1600);
     await send('DOM.setFileInputFiles', { nodeId, files: [file] });
     await fill('#main form', { vat: 'included', categoryCode: 'cables' });
     await says('Мы не узнали часть колонок');

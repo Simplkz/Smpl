@@ -12,6 +12,8 @@ Object.assign(T, W);
 Object.assign(FIELD_LABELS, W_FIELDS);
 
 const fileType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+// Windows names a CSV differently from computer to computer, so the extension is looked at.
+const typeOf = (file) => (/\.(csv|txt)$/i.test(file.name) ? 'text/csv' : fileType);
 const importFields = ['sku', 'nameRu', 'sellUnit', 'price', 'categoryCode', 'nameKk', 'gtin', 'brand', 'packSize', 'baseUnit', 'minQty', 'orderMultiple', 'availability'];
 const availabilities = ['in_stock', 'to_order', 'unavailable'];
 const vats = ['included', 'excluded', 'not_applicable'];
@@ -206,7 +208,7 @@ async function importPage() {
   const result = h('div', { 'aria-live': 'polite' });
   const mapping = h('div');
   let columns = null;
-  const file = input('file', 'file', '', { accept: `.xlsx,${fileType}`, required: true });
+  const file = input('file', 'file', '', { accept: `.xlsx,.csv,${fileType},text/csv`, required: true });
   const form = h('form', { class: 'panel', novalidate: true },
     field(t('wsFile'), file, { hint: t('wsFileHint') }), vatSelect(baseList?.vat),
     field(t('wsDefaultCategory'), categorySelect('categoryCode', '', t('wsMapNone')), { optional: true }),
@@ -220,7 +222,7 @@ async function importPage() {
       const chosen = [...mapping.querySelectorAll('select')].filter((s) => s.value !== '').map((s) => `${s.name.slice(4)}:${s.value}`);
       if (chosen.length) params.set('columns', chosen.join(','));
     }
-    return api('POST', ws(`${path}?${params}`), file.files[0], { 'Content-Type': fileType });
+    return api('POST', ws(`${path}?${params}`), file.files[0], { 'Content-Type': typeOf(file.files[0]) });
   };
   const label = (name) => t(name === 'categoryCode' ? 'category' : W_FIELDS[name]);
   function drawMapping(found) {

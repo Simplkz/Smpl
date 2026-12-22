@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
-export const RequestContentType = Reflector.createDecorator<string>();
+export const RequestContentType = Reflector.createDecorator<string | string[]>();
 
 interface IncomingRequest {
   method: string;
@@ -39,11 +39,11 @@ export class RequestOriginGuard implements CanActivate {
     }
 
     const contentType = headers['content-type'];
-    const expected = this.reflector.get(RequestContentType, context.getHandler()) ?? 'application/json';
+    const expected = [this.reflector.get(RequestContentType, context.getHandler()) ?? 'application/json'].flat();
     if (['POST', 'PUT', 'PATCH'].includes(method) &&
         (typeof contentType !== 'string' ||
-          contentType.split(';', 1)[0].trim().toLowerCase() !== expected)) {
-      throw new BadRequestException('Content-Type must be ' + expected);
+          !expected.includes(contentType.split(';', 1)[0].trim().toLowerCase()))) {
+      throw new BadRequestException('Content-Type must be ' + expected.join(' or '));
     }
     return true;
   }
