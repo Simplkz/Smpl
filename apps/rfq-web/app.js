@@ -2023,9 +2023,10 @@ const TEAM_ROLES = ['admin', 'procurement', 'sales', 'viewer'];
 const roleName = (role) => t(`role_${role}`);
 async function teamPage() {
   const c = company();
-  const [team, identity, block] = await Promise.all([
-    api('GET', `${base()}/members`), api('GET', `${base()}/identity`), api('GET', `${base()}/block`)]);
   const manage = can('members', c);
+  const [team, identity, block, journal] = await Promise.all([
+    api('GET', `${base()}/members`), api('GET', `${base()}/identity`), api('GET', `${base()}/block`),
+    manage ? api('GET', `${base()}/team-events`) : null]);
   const owner = c.role === 'owner';
   const choices = (current) => TEAM_ROLES.filter((role) => owner || role !== 'admin' || role === current).map((role) => [role, roleName(role)]);
 
@@ -2107,6 +2108,24 @@ async function teamPage() {
     inviteBox = [h('h2', null, t('inviteTitle')), h('div', { class: 'panel' }, form, out), h('h3', null, t('inviteOpen')), open];
   }
 
+  // M8: who changed the team and when (owner and admins).
+  const person = (email, deleted) => (deleted ? t('journalDeleted') : email ?? t('journalSystem'));
+  const journalText = (e) => {
+    const target = person(e.target, e.targetDeleted);
+    if (e.action === 'joined') return t('journalJoined', { who: target, role: roleName(e.newRole) });
+    if (e.action === 'role_changed') return t('journalRole', { who: target, from: roleName(e.oldRole), to: roleName(e.newRole) });
+    if (e.action === 'removed') return t('journalRemoved', { who: target });
+    if (e.action === 'left') return t('journalLeft', { who: target });
+    if (e.action === 'invited') return t('journalInvited', { role: roleName(e.newRole) });
+    return t('journalRevoked', { role: roleName(e.oldRole) });
+  };
+  const journalBox = journal ? [h('h2', null, t('journalTitle')), h('p', { class: 'hint' }, t('journalLead')),
+    journal.events.length
+      ? h('ul', { class: 'event-list' }, journal.events.map((e) => h('li', null,
+        h('span', null, journalText(e)),
+        h('span', { class: 'hint' }, `${dateTimeText(e.at)}, ${t('journalBy')}: ${person(e.actor, e.actorDeleted)}`))))
+      : h('p', null, t('eventsNone'))] : null;
+
   // M7: the owner hands the company to another member and stays as an admin.
   const others = team.members.filter((m) => !m.me);
   let handOver = null;
@@ -2164,6 +2183,7 @@ async function teamPage() {
     h('h2', null, t('teamMembers')), membersTable,
     inviteBox,
     handOver,
+    journalBox,
     h('h2', null, t('identityTitle')), h('div', { class: 'panel' }, identityForm),
     h('details', { class: 'panel' }, h('summary', null, t('rolesExplained')),
       h('dl', { class: 'facts' }, ['owner', ...TEAM_ROLES].map((role) => [h('dt', null, roleName(role)), h('dd', null, t(`roleHint_${role}`))]))));
