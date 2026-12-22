@@ -150,6 +150,10 @@ jobs:
         env:
           SMPL_ACCOUNT_TEST_PORT: '3027'
         run: npm run test:account
+      - name: Security review M8, the team journal and who reads it, a deleted account cannot sign in, no secrets in the server output (synthetic data; the test starts its own API)
+        env:
+          SMPL_AUTH_REVIEW_TEST_PORT: '3028'
+        run: npm run test:auth-review
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
           SMPL_RFQ_LOAD_TEST_PORT: '3022'

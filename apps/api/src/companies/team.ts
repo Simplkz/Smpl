@@ -116,6 +116,14 @@ export class TeamService {
     });
   }
 
+  // M8: the team journal (migration 067), for the owner and admins.
+  events(userId: string, companyId: string) {
+    return this.inCompany(userId, companyId, async (client) => {
+      const { rows: [{ events }] } = await client.query('SELECT public.rfq_company_team_events() AS events');
+      return { events };
+    });
+  }
+
   readIdentity(userId: string, companyId: string) {
     return this.inCompany(userId, companyId, async (client) => {
       await client.query(`SELECT public.rfq_require($1::uuid, 'read')`, [companyId]);
@@ -184,6 +192,12 @@ export class TeamController {
   @Header('Cache-Control', 'no-store')
   remove(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string, @Param('userId', uuid) member: string) {
     return this.team.remove(request.auth.userId, companyId, member);
+  }
+
+  @Get('companies/:companyId/team-events')
+  @Header('Cache-Control', 'no-store, private')
+  events(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) companyId: string) {
+    return this.team.events(request.auth.userId, companyId);
   }
 
   @Get('companies/:companyId/identity')
