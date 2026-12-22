@@ -5,12 +5,12 @@ import { isAbsolute, join } from 'node:path';
 import nodemailer from 'nodemailer';
 
 const messages = {
-  ru: { subject: 'Подтвердите email для Smpl', instructions: 'Откройте ссылку и задайте пароль для Smpl.',
-    confirm: 'Откройте ссылку, чтобы подтвердить почту и войти в Smpl. Ссылка действует 30 минут.' },
-  kk: { subject: 'Smpl үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Smpl үшін құпия сөз орнатыңыз.',
-    confirm: 'Поштаны растап, Smpl-ге кіру үшін сілтемені ашыңыз. Сілтеме 30 минут жарамды.' },
-  en: { subject: 'Verify your email for Smpl', instructions: 'Open the link and set your Smpl password.',
-    confirm: 'Open the link to confirm your email and sign in to Smpl. The link is valid for 30 minutes.' },
+  ru: { subject: 'Подтвердите email для Offerme', instructions: 'Откройте ссылку и задайте пароль для Offerme.',
+    confirm: 'Откройте ссылку, чтобы подтвердить почту и войти в Offerme. Ссылка действует 30 минут.' },
+  kk: { subject: 'Offerme үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Offerme үшін құпия сөз орнатыңыз.',
+    confirm: 'Поштаны растап, Offerme-ге кіру үшін сілтемені ашыңыз. Сілтеме 30 минут жарамды.' },
+  en: { subject: 'Verify your email for Offerme', instructions: 'Open the link and set your Offerme password.',
+    confirm: 'Open the link to confirm your email and sign in to Offerme. The link is valid for 30 minutes.' },
 };
 
 export function verificationLocale(value: unknown): keyof typeof messages {
@@ -18,9 +18,9 @@ export function verificationLocale(value: unknown): keyof typeof messages {
 }
 
 const resetMessages = {
-  ru: { subject: 'Восстановление пароля Smpl', text: 'Откройте ссылку и задайте новый пароль. Ссылка действует 30 минут. Если вы не запрашивали сброс, проигнорируйте это письмо.' },
-  kk: { subject: 'Smpl құпиясөзін қалпына келтіру', text: 'Сілтемені ашып, жаңа құпиясөз орнатыңыз. Сілтеме 30 минут жарамды. Қалпына келтіруді сұрамаған болсаңыз, бұл хатты елемеңіз.' },
-  en: { subject: 'Reset your Smpl password', text: 'Open the link to set a new password. The link is valid for 30 minutes. If you did not request a reset, ignore this email.' },
+  ru: { subject: 'Восстановление пароля Offerme', text: 'Откройте ссылку и задайте новый пароль. Ссылка действует 30 минут. Если вы не запрашивали сброс, проигнорируйте это письмо.' },
+  kk: { subject: 'Offerme құпиясөзін қалпына келтіру', text: 'Сілтемені ашып, жаңа құпиясөз орнатыңыз. Сілтеме 30 минут жарамды. Қалпына келтіруді сұрамаған болсаңыз, бұл хатты елемеңіз.' },
+  en: { subject: 'Reset your Offerme password', text: 'Open the link to set a new password. The link is valid for 30 minutes. If you did not request a reset, ignore this email.' },
 };
 // Invitation to a company team (M4, letter added after the M8 review). The link carries the one-time token in the
 // address fragment, so the server never sees it in an address; it works only after signing in with this email.
