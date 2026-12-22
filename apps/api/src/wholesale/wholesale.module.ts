@@ -14,7 +14,7 @@ import { RequestContentType } from '../request-origin.guard';
 import { importFields, importTypes, readPriceList, type ImportOptions } from './import-file';
 
 // CR-001 / TAP-058: Proffer Wholesale. The controller reads the shape of a request; the rules (who may do it, prices, minimums,
-// states) are in the database functions of migrations 077-080. No payment, no order, no stock reservation.
+// states) are in the database functions of migrations 077-084. No payment, no order, no stock reservation.
 type Form = Record<string, unknown>;
 const uuid = new ParseUUIDPipe({ version: '4' });
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -56,6 +56,23 @@ function csvCell(value: unknown) {
   const raw = value === null || value === undefined ? '' : String(value);
   const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[";\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+const csvFile = (table: unknown[][]) => '\ufeff' + table.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+const stateNames: Record<string, string> = { SUBMITTED: 'Отправлен', UNDER_REVIEW: 'Рассматривается', PROPOSED_CHANGE: 'Предложены изменения', BUYER_CONFIRMED: 'Покупатель согласен',
+  SUPPLIER_CONFIRMED: 'Условия согласованы предварительно', CLOSED_EXTERNALLY: 'Закрыт', REJECTED: 'Поставщик отказал', CANCELLED: 'Отозван покупателем', EXPIRED: 'Срок ответа истёк' };
+const vatNames: Record<string, string> = { included: 'включён', excluded: 'не включён', not_applicable: 'не применяется' };
+
+function readDay(value: unknown, field: string) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return invalid(field);
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value) ? value : invalid(field);
+}
+
+/** What to look for among supply requests: the same for the list and the file. */
+function readSearch(query: Record<string, unknown>): Form {
+  if (query.state !== undefined && !states.includes(query.state as string)) invalid('state');
+  return { q: readText(query.q, 'q', 100), state: query.state ?? null, from: readDay(query.from, 'from'), to: readDay(query.to, 'to') };
 }
 const tenge = (minor: string) => `${minor.padStart(3, '0').slice(0, -2)},${minor.padStart(3, '0').slice(-2)}`;
 
@@ -354,8 +371,32 @@ class WholesaleController {
   @Header('Cache-Control', 'no-store')
   requests(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query() query: Record<string, unknown>) {
     if (query.side !== 'buyer' && query.side !== 'seller') invalid('side');
-    if (query.state !== undefined && !states.includes(query.state as string)) invalid('state');
-    return this.service.one(auth, company, 'ws_my_requests($1, $2, $3)', [query.side, query.state ?? null, readPage(query.page as string)]);
+    return this.service.one(auth, company, 'ws_my_requests($1, $2, $3)', [query.side, readSearch(query), readPage(query.page as string)]);
+  }
+
+  /** The seller's numbers for a period. */
+  @Get('summary')
+  @Header('Cache-Control', 'no-store')
+  summary(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query() query: Record<string, unknown>) {
+    return this.service.one(auth, company, 'ws_seller_summary($1)', [{ from: readDay(query.from, 'from'), to: readDay(query.to, 'to') }]);
+  }
+
+  /** Every line of the requests found, with the same search as the list. The delivery cost stands once per request, so that a column can be added up. */
+  @Get('requests.csv')
+  @Header('Cache-Control', 'no-store')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Disposition', 'attachment; filename="supply-requests.csv"')
+  async requestsFile(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query() query: Record<string, unknown>) {
+    const lines = await this.service.one<Array<Record<string, string>>>(auth, company, 'ws_seller_lines($1)', [readSearch(query)]);
+    let last = '';
+    return csvFile([['Запрос', 'Отправлен', 'Состояние', 'Клиент', 'Точка', 'Желаемая дата', 'Получение', 'Версия', 'Артикул', 'Название', 'Единица', 'Количество', 'Цена, тенге', 'НДС', 'Сумма, тенге', 'Доставка запроса, тенге'],
+      ...lines.map((x) => {
+        const delivery = x.publicNo !== last && x.deliveryCostMinor ? tenge(x.deliveryCostMinor) : '';
+        last = x.publicNo;
+        return [x.publicNo, x.sentOn, stateNames[x.state] ?? x.state, x.buyer, x.place, x.desiredDate, x.deliveryMode === 'pickup' ? 'Самовывоз' : 'Доставка', x.revision, x.sku, x.nameRu, x.sellUnit,
+          x.qty.replace('.', ','), tenge(x.priceMinor), vatNames[x.vat] ?? x.vat, tenge(x.totalMinor), delivery];
+      })]);
   }
 
   @Get('requests/:id')
@@ -376,7 +417,7 @@ class WholesaleController {
     const lines = request.revisions.find(({ revision }) => revision === request.revision)?.lines ?? [];
     const table = [['Запрос', 'Версия', 'Артикул', 'Название', 'Единица', 'Количество', 'Цена, тенге', 'НДС', 'Сумма, тенге'],
       ...lines.map((line) => [request.publicNo, request.revision, line.sku, line.nameRu, line.sellUnit, line.qty.replace('.', ','), tenge(line.priceMinor), line.vat, tenge(line.totalMinor)])];
-    return '\ufeff' + table.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+    return csvFile(table);
   }
 
   @Post('requests/:id/propose')

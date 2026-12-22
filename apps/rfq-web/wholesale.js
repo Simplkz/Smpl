@@ -90,12 +90,14 @@ function finder(path, names, ...fields) {
     h('div', { class: 'actions' }, submit(t('applyFilter')), params.size ? link(`#${path}`, t('resetFilter'), 'btn-quiet') : null));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (form.elements.from?.value && form.elements.to?.value && form.elements.from.value > form.elements.to.value) return showErrors(form, [{ name: 'to', message: t('wsRangeWrong') }]);
     const next = new URLSearchParams();
     for (const name of names) {
       const value = (form.elements[name]?.value ?? params.get(name) ?? '').trim();
       if (value) next.set(name, value);
     }
-    go(`#${path}${next.size ? `?${next}` : ''}`);
+    const target = `#${path}${next.size ? `?${next}` : ''}`;
+    if (location.hash === target) route(); else go(target);
   });
   return form;
 }
@@ -640,19 +642,62 @@ async function selectionPage() {
 
 // ---------- Supply requests ----------
 const pathOf = (side) => (side === 'seller' ? 'incoming' : 'sent');
+const requestFilters = ['q', 'state', 'from', 'to'];
+const dayField = (name, label, value) => field(label, input(name, 'date', value ?? '', { min: '2026-01-01', max: '2099-12-31' }));
 async function requestsPage(side) {
-  const params = search(['state', 'page']);
+  const params = search([...requestFilters, 'page']);
+  const chosen = requestFilters.some((name) => query().get(name));
   params.set('side', side);
   const { total, items } = await api('GET', ws(`requests?${params}`));
   const path = `/wholesale/${pathOf(side)}`;
   wpage(t(side === 'seller' ? 'wsIncoming' : 'wsSent'),
-    total || query().get('state') ? finder(path, ['state'], field(t('wsState'), select('state', [['', t('wsAllStates')], ...states.map((x) => [x, t(`ws_${x}`)])], query().get('state') ?? ''))) : null,
+    side === 'seller' && (total || chosen) ? h('div', { class: 'actions' }, link('#/wholesale/incoming/summary', t('wsSummary'))) : null,
+    total || chosen ? finder(path, requestFilters, field(t('listSearch'), input('q', 'search', query().get('q') ?? '', { maxlength: '100', autocomplete: 'off' }), { hint: t('wsFindRequest') }),
+      h('div', { class: 'grid2' }, field(t('wsState'), select('state', [['', t('wsAllStates')], ...states.map((x) => [x, t(`ws_${x}`)])], query().get('state') ?? '')),
+        dayField('from', t('wsFrom'), query().get('from')), dayField('to', t('wsTo'), query().get('to')))) : null,
+    total || chosen ? h('p', { class: 'muted', role: 'status' }, t('wsFound', { n: total })) : null,
+    side === 'seller' && total ? downloadFound() : null,
     items.length ? h('ul', { class: 'cards' }, items.map((r) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#${path}/${r.id}` }, `${r.publicNo}, ${r.party.name}`)),
       h('p', { class: 'badges' }, stateBadge(r.state)),
       h('p', { class: 'meta' }, h('span', null, `${t('wsSum')}: ${money(r.totalMinor)}`), h('span', null, `${t('items')}: ${r.lineCount}`), h('span', null, `${t('wsPlace')}: ${r.locationName}`), h('span', null, `${t('wsDate')}: ${dateText(r.desiredDate)}`),
         ['SUBMITTED', 'UNDER_REVIEW', 'PROPOSED_CHANGE', 'BUYER_CONFIRMED'].includes(r.state) ? h('span', null, `${t('wsReplyDue')}: ${dateTimeText(r.replyDueAt)}`) : null))))
-      : h('p', { class: 'panel' }, t(query().get('state') ? 'wsNothing' : side === 'seller' ? 'wsNoIncoming' : 'wsNoSent')),
+      : h('p', { class: 'panel' }, t(chosen ? 'wsNothing' : side === 'seller' ? 'wsNoIncoming' : 'wsNoSent')),
     pager(path, total, 50));
+}
+
+/** A file with every line of what was found. Fetched first, so that a refusal is shown here in words. */
+function downloadFound() {
+  const control = button(t('wsDownloadFound'), { class: 'btn btn-quiet' });
+  control.addEventListener('click', () => act(control, async () => {
+    const response = await fetch(ws(`requests.csv?${search(requestFilters)}`), { credentials: 'same-origin' });
+    if (!response.ok) throw Object.assign(new Error('csv'), { status: response.status, body: await response.json().catch(() => ({})) });
+    const url = URL.createObjectURL(await response.blob());
+    h('a', { href: url, download: 'supply-requests.csv' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    announce(t('wsDone'));
+  }));
+  return h('div', { class: 'actions' }, control, h('span', { class: 'hint' }, t('wsDownloadHint')));
+}
+
+/** The seller's numbers for a period: how requests ended, which goods and which clients. */
+async function summaryPage() {
+  const [data] = await Promise.all([api('GET', ws(`summary?${search(['from', 'to'])}`)), loadReference()]);
+  const path = '/wholesale/incoming/summary';
+  const period = `from=${data.from}&to=${data.to}`;
+  const form = finder(path, ['from', 'to'], h('div', { class: 'grid2' }, dayField('from', t('wsFrom'), data.from), dayField('to', t('wsTo'), data.to)));
+  const fact = (label, value, note) => [h('dt', null, label), h('dd', null, h('b', null, value), note ? h('div', { class: 'hint' }, note) : null)];
+  const rest = (shown, n) => (n > shown ? h('p', { class: 'hint' }, t('wsTopOnly', { shown, n })) : null);
+  wpage(t('wsSummary'), h('p', { class: 'muted' }, t('wsSummaryLead')), form,
+    data.total ? [h('section', { class: 'panel' }, h('dl', { class: 'facts' }, fact(t('wsSumAll'), h('a', { href: `#/wholesale/incoming?${period}` }, String(data.total))), fact(t('wsSumOpen'), String(data.open)),
+      fact(t('wsSumAgreed'), String(data.agreed)), fact(t('wsSumLost'), String(data.lost), data.expired ? t('wsSumExpired', { n: data.expired }) : null), fact(t('wsSumTotal'), money(data.agreedMinor), t('wsSumNote')))),
+    h('section', { class: 'ws-after' }, h('h2', null, t('wsByGoods')), table([[t('itemName')], [t('wsRequestsN'), 'num'], [t('wsAgreedQty'), 'num'], [t('wsSumTotal'), 'num']], data.goods.map((g) => h('tr', null,
+      cell(t('itemName'), null, goodsName(g), h('div', { class: 'hint' }, `${t('wsSku')} ${g.sku}`)), cell(t('wsRequestsN'), { class: 'num' }, String(g.requests)),
+      cell(t('wsAgreedQty'), { class: 'num' }, quantity(g.agreedQty, g.sellUnit)), cell(t('wsSumTotal'), { class: 'num' }, money(g.agreedMinor))))), rest(data.goods.length, data.goodsCount)),
+    h('section', { class: 'ws-after' }, h('h2', null, t('wsByClients')), table([[t('wsClient')], [t('wsRequestsN'), 'num'], [t('wsSumAgreed'), 'num'], [t('wsSumTotal'), 'num']], data.clients.map((c) => h('tr', null,
+      cell(t('wsClient'), null, h('a', { href: `#/wholesale/incoming?${new URLSearchParams({ q: c.name, from: data.from, to: data.to })}` }, c.name)), cell(t('wsRequestsN'), { class: 'num' }, String(c.requests)),
+      cell(t('wsSumAgreed'), { class: 'num' }, String(c.agreed)), cell(t('wsSumTotal'), { class: 'num' }, money(c.agreedMinor))))), rest(data.clients.length, data.clientCount))]
+      : h('p', { class: 'panel' }, t('wsSummaryEmpty')),
+    h('div', { class: 'actions' }, link('#/wholesale/incoming', t('wsIncoming'))));
 }
 
 async function requestPage(id) {
@@ -797,7 +842,7 @@ const to = (path, render) => [new RegExp(`^/wholesale/${path}$`), render];
 export const wholesaleRoutes = [
   [/^\/wholesale$/, homePage],
   to('goods', seller(goodsPage)), to('goods/new', seller(() => goodsForm(null))), to(`goods/${id}`, seller((m) => goodsForm(m[1]))), to('import', seller(importPage)),
-  to('prices', seller(pricesPage)), to(`prices/${id}`, seller((m) => priceListPage(m[1]))), to('terms', seller(termsPage)), to('incoming', seller(() => requestsPage('seller'))),
+  to('prices', seller(pricesPage)), to(`prices/${id}`, seller((m) => priceListPage(m[1]))), to('terms', seller(termsPage)), to('incoming', seller(() => requestsPage('seller'))), to('incoming/summary', seller(summaryPage)),
   to('catalog', buyer(catalogPage)), to(`catalog/${id}`, buyer((m) => itemPage(m[1]))), to(`catalog/${id}/compare`, buyer((m) => comparePage(m[1]))), to('selection', buyer(selectionPage)), to('places', buyer(placesPage)), to('sent', buyer(() => requestsPage('buyer'))),
   to(`(?:sent|incoming)/${id}`, (m) => requestPage(m[1])),
 ];

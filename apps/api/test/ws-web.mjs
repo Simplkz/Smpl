@@ -313,6 +313,29 @@ try {
     await says('Товары');
   });
 
+  await check('the seller finds a request, downloads what was found and opens the summary (W12)', async () => {
+    await signIn(seller);
+    await open('#/wholesale/incoming');
+    await fill('#main form[role=search]', { q: request.publicNo.slice(-6) });
+    await says('Найдено: 1');
+    await says(request.publicNo);
+    await evaluate(`(() => { window.saved = null; const make = URL.createObjectURL; URL.createObjectURL = (blob) => { blob.text().then((x) => { window.saved = x; }); return make(blob); }; return true; })()`);
+    await click('Скачать найденное');
+    await waitFor(`window.saved?.includes(${JSON.stringify(request.publicNo)})`, 'the file');
+    await fill('#main form[role=search]', { q: 'нет такого' });
+    await says('Ничего не нашлось');
+    await fill('#main form[role=search]', { q: '', from: '2026-12-31', to: '2026-12-01' });
+    await says('Конец периода раньше начала');
+    await open('#/wholesale/incoming');
+    await shot('incoming');
+    await click('Сводка по запросам');
+    await says('Согласовано на сумму');
+    await says('По клиентам');
+    await shot('summary');
+    await click('Пример магазин');
+    await says('Найдено:');
+  });
+
   await check('the same goods of two suppliers side by side: the quantity needed is counted, the choice goes to the selection', async () => {
     await ok(rival, 'POST', rival.at('listings'), { sku: 'X-1', nameRu: 'Кабель ВВГнг-LS 3x2,5 ГОСТ', gtin: code, categoryCode: 'cables', sellUnit: 'm', packSize: '1', baseUnit: 'm', minQty: '1', orderMultiple: '1', basePriceMinor: '39000', vat: 'included' });
     await ok(rival, 'PUT', rival.at('terms'), { minTotalMinor: '0', delivery: true, pickup: true, cityCodes: ['aktobe'], weekdays: [1, 2, 3, 4, 5] });
@@ -338,7 +361,7 @@ try {
     const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
     const { items } = await ok(seller, 'GET', seller.at('price-lists'));
     const screens = [
-      [seller, ['wholesale', 'company', 'team', 'home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'wholesale/notifications']],
+      [seller, ['wholesale', 'company', 'team', 'home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', 'wholesale/incoming/summary', 'wholesale/incoming/summary?from=2026-01-01&to=2026-01-02', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'wholesale/notifications']],
       [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, `wholesale/catalog/${goods.id}/compare`, 'wholesale/selection', 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
       [operator, ['moderation/reports', 'moderation/reports?status=resolved']],
     ];

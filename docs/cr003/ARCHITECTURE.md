@@ -1,6 +1,6 @@
 # CR-003: архитектура двух сервисов
 
-Описано построенное: миграции 077-083, `apps/api/src/companies/services.ts`, `apps/api/src/wholesale`, `apps/rfq-web/services.js` и `wholesale.js`. Общие правила (тиыны `bigint`, количества `numeric(18,3)`, RLS с FORCE, время UTC) - в [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0006](../adr/0006-separate-services.md).
+Описано построенное: миграции 077-084, `apps/api/src/companies/services.ts`, `apps/api/src/wholesale`, `apps/rfq-web/services.js` и `wholesale.js`. Общие правила (тиыны `bigint`, количества `numeric(18,3)`, RLS с FORCE, время UTC) - в [ARCHITECTURE.md](../ARCHITECTURE.md). Почему так - [ADR-0006](../adr/0006-separate-services.md).
 
 Устройство самого Wholesale (товары, порядок цен, состояния запроса, его API) не менялось: [разделы 2-6 и 9 документа CR-001](../cr001/ARCHITECTURE.md). Остальное в том документе заменено этим.
 
@@ -87,6 +87,10 @@ erDiagram
 ## Сравнение предложений (миграция 083)
 
 `GET /v1/companies/:companyId/wholesale/catalog/:id/compare?need=&place=` вызывает `ws_compare`. `need` - количество в единицах внутри упаковки, `place` - точка покупателя (чужая даёт 404). Сравниваются до 50 видимых предложений с тем же GTIN. Цена берётся из `ws_price`, количество округляется вверх до минимума и кратности. `able` - запрос отправить можно, `best` - самая низкая цена за единицу среди таких; при разном НДС не ставится. Товар с другой единицей внутри упаковки показан, но не сравнивается.
+
+## Поиск, выгрузка и сводка запросов (миграция 084)
+
+`ws_found_requests` отбирает запросы одной стороны; наружу она не выдана. На ней стоят `GET wholesale/requests` (параметры `side`, `q`, `state`, `from`, `to`, `page`), `GET wholesale/requests.csv` (строки действующей версии, до 5 000, иначе 409 `too_many_rows`) и `GET wholesale/summary` (`from`, `to`, по умолчанию 30 дней; первые 20 товаров и клиентов). Файл и сводка только для продавца. Ячейки, похожие на формулы, обезврежены.
 
 ## 5. Миграция 082
 
