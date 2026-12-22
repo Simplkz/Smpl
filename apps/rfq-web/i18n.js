@@ -562,6 +562,7 @@ export const T = {
   publicLead: ['Компании Актюбинской области ищут поставщиков. Название покупателя и контакты открываются только после выбора предложения.', 'Ақтөбе облысының компаниялары жеткізуші іздеуде. Сатып алушының атауы мен байланысы ұсыныс таңдалғаннан кейін ғана ашылады.', 'Companies in Aktobe Region are looking for suppliers. The buyer name and contacts are shared only after an offer is selected.'],
   publicEmpty: ['Сейчас открытых заявок с такими условиями нет.', 'Қазір мұндай шарттармен ашық өтінім жоқ.', 'There are no open requests with these filters now.'],
   filters: ['Фильтр', 'Сүзгі', 'Filter'],
+  wholeSection: ['Весь раздел, включая новые категории', 'Бүкіл бөлім, жаңа санаттарды қоса', 'The whole section, new categories included'],
   modTabMatching: ['Подбор', 'Іріктеу', 'Matching'],
   matchTitle: ['Подбор поставщиков', 'Жеткізушілерді іріктеу', 'Supplier matching'],
   matchLead: ['Открытые заявки и подходящие поставщики по правилам: категория, город, слова из заявки, ответы, скорость, проверка и покупки. Приглашаете вы, сами приглашения не уходят.', 'Ашық өтінімдер және ережелер бойынша сәйкес жеткізушілер: санат, қала, өтінімдегі сөздер, жауаптар, жылдамдық, тексеру және сатып алулар. Сіз шақырасыз, шақырулар өздігінен жіберілмейді.', 'Open requests and the suppliers that suit them by rules: category, city, words of the request, answers, speed, checks and purchases. You invite; nothing is sent on its own.'],
