@@ -394,22 +394,26 @@ try {
   });
 
   await check('supplier matching (P1): the buyer sees a count, the operator sees scored suppliers and invites one', async () => {
+    // CI runs every suite against one database: other suites leave suppliers of cables too, so the count comes from the API.
+    const reach = (await call(buyer, 'GET', `${requests}/${request.id}/reach`)).body.suppliers;
+    assert.ok(reach >= 1, 'at least the test supplier');
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
-    await waitFor(`[...document.querySelectorAll('#main .panel')].some((p) => p.textContent.startsWith('Подходящих поставщиков на площадке: 1.'))`, 'the count');
+    await waitFor(`[...document.querySelectorAll('#main .panel')].some((p) => p.textContent.startsWith('Подходящих поставщиков на площадке: ${reach}.'))`, 'the count');
     assert.ok(!(await evaluate(`document.querySelector('#main').textContent`)).includes('Кабель поставщик'), 'no supplier name for the buyer');
     await signIn(moderator);
     await open('#/moderation/matching');
     await waitFor(`document.getElementById('mr-${request.id}')`, 'the open request');
     await evaluate(`document.getElementById('mr-${request.id}').closest('article').querySelector('button').click(), true`);
-    await waitFor(`document.querySelector('#match-${request.id} li h3')?.textContent === 'Кабель поставщик ${runId}'`, 'the scored supplier');
-    const card = await evaluate(`(() => { const li = document.querySelector('#match-${request.id} li');
+    const mine = `[...document.querySelectorAll('#match-${request.id} li')].find((li) => li.querySelector('h3').textContent === 'Кабель поставщик ${runId}')`;
+    await waitFor(mine, 'the scored supplier');
+    const card = await evaluate(`(() => { const li = ${mine};
       return { score: li.querySelector('.meta strong').textContent, parts: li.querySelectorAll('dl dt').length, button: li.querySelector('.actions button').textContent }; })()`);
     assert.match(card.score, /^Оценка \d{1,3} из 100$/);
     assert.equal(card.parts, 7);
     assert.equal(card.button, 'Пригласить');
-    await evaluate(`document.querySelector('#match-${request.id} li .actions button').click(), true`);
-    await waitFor(`document.querySelector('#match-${request.id} li .actions button').textContent === 'Приглашён'`, 'invited');
+    await evaluate(`${mine}.querySelector('.actions button').click(), true`);
+    await waitFor(`${mine}.querySelector('.actions button').textContent === 'Приглашён'`, 'invited');
     const { rows } = await owner.query('SELECT count(*)::int AS n FROM request_invitations WHERE request_id = $1 AND supplier_company_id = $2', [request.id, supplierCompany]);
     assert.equal(rows[0].n, 1);
   });
