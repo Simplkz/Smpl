@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...name) => readFileSync(join(root, ...name), 'utf8');
-const pages = Object.fromEntries(['index', 'rfq', 'wholesale'].map((name) => [name, read(`${name}.html`)]));
+const pages = Object.fromEntries(['index', 'rfq', 'wholesale', 'guides'].map((name) => [name, read(`${name}.html`)]));
 const html = Object.values(pages).join('\n');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
@@ -44,7 +44,10 @@ check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test
   'language choice must be a pop-up: a toggle button and a list hidden by default');
 
 // 2. The page collects and keeps nothing (TAP-053)
-check(!/<(form|input|select|textarea)\b/i.test(html), 'index.html: the landing has no forms, people sign up in /app');
+check(!/<(form|select|textarea)\b/i.test(html), 'the landing has no forms, people sign up in /app');
+// The one field is the search (TAP-072): its words leave only in the address of /app after "#", which browsers do not send to a server.
+for (const [name, source] of Object.entries(pages)) check([...source.matchAll(/<input\b[^>]*>/gi)].map((m) => /type="search" id="find"/.test(m[0])).join() === 'true', `${name}.html: only the search field`);
+check(/assign\('\/app\/\?lang=' \+ lang \+ '#\/public'/.test(appJs) && /get\('find'\)/.test(site), 'the search must open /app with the words after "#"');
 check(!existsSync(join(root, 'live')) && !existsSync(join(root, 'build.mjs')), 'the pilot intake build is retired');
 check(!/\sstyle="/.test(html), "inline style attributes are blocked by the page CSP (style-src 'self')");
 for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
@@ -100,9 +103,9 @@ check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the In
 const caddy = read('..', '..', 'infra', 'proffer', 'Caddyfile');
 const paths = /@landing path ([^\n]+)/.exec(caddy)?.[1].trim().split(/\s+/) ?? [];
 const needed = [...html.matchAll(/(?:src|href)="(\/[a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => m[1]).filter((x, i, list) => list.indexOf(x) === i);
-check(needed.length === 4 && JSON.stringify([...needed, '/', '/rfq', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
-  `infra/proffer/Caddyfile: @landing must list ${[...needed, '/', '/rfq', '/fonts/*'].join(' ')}`);
-check(/rewrite \/rfq \/rfq\.html/.test(caddy) && !/^[^#\n]*\/wholesale/m.test(caddy), 'infra/proffer/Caddyfile: /rfq is served, /wholesale is not before its release');
+check(needed.length === 4 && JSON.stringify([...needed, '/', '/rfq', '/guides', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
+  `infra/proffer/Caddyfile: @landing must list ${[...needed, '/', '/rfq', '/guides', '/fonts/*'].join(' ')}`);
+check(/rewrite \/rfq \/rfq\.html/.test(caddy) && /rewrite \/guides \/guides\.html/.test(caddy) && !/^[^#\n]*\/wholesale/m.test(caddy), 'infra/proffer/Caddyfile: /rfq is served, /wholesale is not before its release');
 check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/proffer/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
 check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'proffer', 'compose.yaml')), 'infra/proffer/compose.yaml: the landing is not mounted');
 

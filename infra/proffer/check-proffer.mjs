@@ -55,6 +55,7 @@ await check('the front page: the landing without forms, strict CSP, links to /ap
   const rfq = await get(origin + '/rfq');
   expect(rfq.status === 200 && rfq.body.includes('<h1') && !/<form/i.test(rfq.body), '/rfq');
   expect((rfq.headers['content-security-policy'] ?? '') === csp, '/rfq: the same content-security-policy');
+  expect((await get(origin + '/guides')).status === 200, '/guides');
   for (const path of ['/README.md', '/test/check.mjs', '/wholesale', '/wholesale.html']) expect((await get(origin + path)).status === 404, `${path} must stay closed`);
 });
 

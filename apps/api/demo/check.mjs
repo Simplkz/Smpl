@@ -14,7 +14,7 @@ try {
   await check('the front page is open, the site and its data are not', async () => {
     const front = await ask('/');
     assert.equal(front.status, 200); assert.match(front.headers.get('x-robots-tag'), /noindex/); assert.match(front.headers.get('content-security-policy'), /default-src 'none'/);
-    for (const path of ['/rfq', '/wholesale', '/styles.css', '/v1/public/legal', '/app/app.css', '/demo']) assert.equal((await ask(path)).status, 200, path);
+    for (const path of ['/rfq', '/wholesale', '/guides', '/styles.css', '/v1/public/legal', '/app/app.css', '/demo']) assert.equal((await ask(path)).status, 200, path);
     assert.equal((await ask('/app/')).headers.get('location'), '/demo');
     for (const path of ['/v1/cities', '/v1/public/requests', '/v1/auth/me']) assert.equal((await ask(path)).status, 401, path);
     assert.notEqual((await ask('/health/ready')).status, 200);

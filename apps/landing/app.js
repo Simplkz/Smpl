@@ -1,6 +1,7 @@
-// Proffer landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage.
+// Proffer landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage;
+// the words of the search box go to /app in the address after "#".
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
-// Three pages: the front page with two paths, and a page for each service (CR-003). Wholesale is shown only when the
+// The front page, the guides, and a page for each service (CR-003). Wholesale is shown only when the
 // server says it runs it.
 // The only request is one GET for the public operator details of the footer.
 (function () {
@@ -41,7 +42,8 @@
       a.setAttribute('href', '/app/?lang=' + lang + '#/' + a.getAttribute('data-app'));
     });
     document.querySelectorAll('a[data-page]').forEach(function (a) {
-      a.setAttribute('href', a.getAttribute('href').split('?')[0] + (lang === 'ru' ? '' : '?lang=' + lang));
+      var to = a.getAttribute('href').split('#');
+      a.setAttribute('href', to[0].split('?')[0] + (lang === 'ru' ? '' : '?lang=' + lang) + (to[1] ? '#' + to[1] : ''));
     });
     var current = null;
     document.querySelectorAll('.lang-btn').forEach(function (btn) {
@@ -96,6 +98,29 @@
   });
   document.querySelectorAll('.lang-btn').forEach(function (btn) {
     btn.addEventListener('click', function () { applyLang(btn.getAttribute('data-lang')); setLangOpen(false, true); });
+  });
+
+  // The search box keeps nothing: /app finds the request or the category by these words.
+  var find = document.getElementById('find');
+  function search() {
+    var words = find.value.trim();
+    window.location.assign('/app/?lang=' + lang + '#/public' + (words ? '?find=' + encodeURIComponent(words) : ''));
+  }
+  document.querySelector('.find-go').addEventListener('click', search);
+  find.addEventListener('keydown', function (event) { if (event.key === 'Enter') search(); });
+
+  // On a narrow screen the links of the header open under a button; Escape or a link closes them.
+  var menu = document.querySelector('.menu-toggle');
+  var nav = document.getElementById('site-nav');
+  function setMenuOpen(open, refocus) {
+    menu.setAttribute('aria-expanded', String(open));
+    nav.classList.toggle('is-open', open);
+    if (!open && refocus) menu.focus();
+  }
+  menu.addEventListener('click', function () { setMenuOpen(menu.getAttribute('aria-expanded') !== 'true'); });
+  nav.addEventListener('click', function (event) { if (event.target.closest('a')) setMenuOpen(false); });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') setMenuOpen(false, true);
   });
 
   applyLang(lang);

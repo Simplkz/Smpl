@@ -83,7 +83,7 @@ try {
     await signIn(seller);
     await open('#/wholesale');
     const links = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))");
-    assert.deepEqual(links, ['#/wholesale', '#/wholesale/notifications', '#/wholesale/incoming', '#/wholesale/goods', '#/wholesale/import', '#/wholesale/prices', '#/wholesale/terms',
+    assert.deepEqual(links, ['#/wholesale', '#/wholesale/incoming', '#/wholesale/goods', '#/wholesale/import', '#/wholesale/prices', '#/wholesale/terms',
       '#/company', '#/team', '#/wholesale/reports']);
     assert.equal(await evaluate("document.querySelector('.top-search').checkVisibility()"), false, 'the search of price requests is not here');
     await says('Первые шаги');
@@ -333,7 +333,7 @@ try {
     const menu = () => evaluate("[...document.querySelectorAll('#nav ul a')].map((a) => a.getAttribute('href'))");
     assert.ok((await menu()).includes('#/requests') && !(await menu()).some((x) => x.includes('wholesale')), 'price requests have their own menu');
     await shot('rfq-cabinet');
-    await click('Опт', '#nav');
+    await click('Опт', '#cabinet-bar');
     await waitFor("location.hash === '#/wholesale' && document.querySelector('#nav a[href=\"#/wholesale/goods\"]')", 'the wholesale cabinet');
     assert.ok(!(await menu()).includes('#/requests'));
     await open('#/team');
@@ -426,7 +426,7 @@ try {
     await signIn(buyer);
     await open(`#/wholesale/catalog/${goods.id}`);
     await shot('item');
-    await click('Создать заявку');
+    await click('Создать заявку', '#main');
     await says('Цена и поставщик не перенесены');
     const form = await evaluate("(() => { const f = document.querySelector('#main form'); return [f.title.value, f.categoryCode.value, f.querySelector('[name=name]').value, f.querySelector('[name=qty]').value, f.querySelector('[name=unit]').value, document.getElementById('main').textContent]; })()");
     assert.deepEqual(form.slice(0, 5), ['Кабель ВВГнг-LS 3x2,5', 'cables', 'Кабель ВВГнг-LS 3x2,5', '20', 'm']);

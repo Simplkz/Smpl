@@ -19,7 +19,14 @@
           <path fill="currentColor" fill-rule="evenodd" d="M568.7 175.6H651.2C694.6 176.4 721.1 202.7 721.7 238.9C720.4 276.3 695.2 306.2 650.2 305.6H616.4V365.3H568.7ZM616.4 212.4V268.3H646.8C665 268 677.2 255.7 676.2 237.8C675.7 223.8 663.3 212 648.2 212.3ZM732.4 224.3H771.3V241.9C782.6 225.2 799.6 217.3 822.2 223.5V260.9C796.2 252.3 775 265.2 775.3 296.3V365.3H732.6ZM820.3 292.3C820.2 251 853.4 218.2 895.9 217.6C941 219.4 973.9 250 972.7 296.2C970.6 337.9 937.4 369 895.9 368.9C853.5 369 820.2 336.3 820.2 294.8ZM863.5 292.5C863.2 271 877.5 255.2 899.1 255.3C916.5 258.2 929.4 271.2 929.9 294.3C928.3 315.8 913.7 331 897.5 330.7C877.3 331 863.2 314 863.2 291.5ZM989.7 365V256.3H972.3V224.3H989.7V210.8C990 173.4 1026.4 147.3 1072.3 169L1063.9 198.3C1045.1 193.1 1032.2 195.2 1032.6 215V224.3H1057.3V256.3H1032.6V365.4ZM1085.5 365.3V256.3H1068.8V224.3H1085.6V209.6C1085.4 173.1 1123.3 147.6 1168.9 168.4L1160 199.2C1140.8 190.5 1127.7 197.3 1127.9 213.6V224.3H1155.7V256.3H1127.9V365.3ZM1302.5 305.5H1202.3C1205 326.3 1220.4 334.7 1233.5 335.2C1248.7 334.9 1255.9 329.3 1264.9 316.7L1298.5 333.3C1285.2 357 1261.8 369 1233.9 369C1190.5 369 1158.9 338.7 1158 294.5C1158.9 246.9 1189.9 217.9 1235.2 218C1279 219.5 1307.5 253.8 1303.3 302ZM1209 276.4H1261.7C1257.9 257.7 1245.4 250.9 1230.6 250.8C1215.2 252 1204.2 263 1202.9 276.8ZM1317.9 224.3H1356.8V241.9C1364.9 222.2 1395 214.3 1408.6 222.9V259.7C1375.5 254.1 1359.5 264.7 1361.6 298.6V365.3H1317.7Z"/>
         </svg>
       </a>
+      <!-- The pages of the site in front of /app; app.js adds the language to the address. -->
+      <nav class="top-links" data-label="mainNav">
+        <a href="/rfq#buy" data-t="topBuyer">Покупателю</a>
+        <a href="/rfq#sell" data-t="topSupplier">Поставщику</a>
+        <a href="/guides" data-t="topGuides">Гайды</a>
+      </nav>
       <div class="top-tools">
+        <a id="top-create" class="btn top-create" href="#/requests/new" hidden data-t="topCreate">Создать заявку</a>
         <!-- The language (TAP-040) and the account menu (TAP-037): built by app.js. -->
         <div class="lang-picker" id="lang-picker"></div>
         <div class="acc" id="account"></div>
@@ -42,6 +49,8 @@
     </div>
     <div id="catalog" class="catalog" role="region" aria-labelledby="catalog-title" hidden></div>
   </header>
+  <!-- Which cabinet is open, its notifications, settings and sign-out: drawn by cabinet.js. -->
+  <div class="wrap"><div id="cabinet-bar" class="cabinet-bar" role="region" hidden></div></div>
   <div class="wrap shell">
     <!-- The side menu of the cabinet (TAP-055): drawn by cabinet.js for a member of a company. -->
     <div id="side" class="side" hidden>
@@ -55,7 +64,7 @@
   <div id="status" class="sr-only" role="status" aria-live="polite"></div>
   <div id="cookie-note" class="cookie-note" hidden></div>
   <footer class="foot">
-    <div class="wrap"><p data-t="footerFree">Площадка бесплатна: без комиссий и платных подписок.</p><p id="foot-operator" hidden></p><nav id="foot-docs" class="foot-docs" hidden></nav></div>
+    <div class="wrap"><p data-t="footerFree">Площадка бесплатна: без комиссий и платных подписок.</p><p id="foot-operator" hidden></p><nav class="foot-docs foot-pages" data-label="topGuides"><a href="/rfq#buy" data-t="topBuyer">Покупателю</a><a href="/rfq#sell" data-t="topSupplier">Поставщику</a><a href="/guides" data-t="topGuides">Гайды</a></nav><nav id="foot-docs" class="foot-docs" hidden></nav></div>
   </footer>
   <noscript><p class="wrap">Для работы площадки включите JavaScript. / Алаң жұмыс істеуі үшін JavaScript-ті қосыңыз.</p></noscript>
 </body>
