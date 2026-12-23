@@ -3,8 +3,8 @@
 }
 
 # No access log: visitor addresses and form traffic are not written anywhere by the gateway.
-{$PROFFER_HOST} {
-	tls {$PROFFER_TLS}
+{$KLICK_HOST} {
+	tls {$KLICK_TLS}
 	encode gzip
 
 	header {
@@ -13,7 +13,7 @@
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		# Until the founder decides to open the public feed to search engines.
-		X-Robots-Tag "{$PROFFER_ROBOTS}"
+		X-Robots-Tag "{$KLICK_ROBOTS}"
 		-Server
 		-X-Powered-By
 	}

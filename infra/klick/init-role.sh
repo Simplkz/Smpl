@@ -4,7 +4,7 @@
 # request cannot hold the database. Nobody but the owner and smpl_app may connect.
 set -eu
 psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<'SQL'
-\getenv app_password PROFFER_APP_PASSWORD
+\getenv app_password KLICK_APP_PASSWORD
 CREATE ROLE smpl_app LOGIN PASSWORD :'app_password'
   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 40;
 ALTER ROLE smpl_app SET statement_timeout = '15s';

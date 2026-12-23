@@ -1,4 +1,4 @@
-// Where Proffer works (TAP-026): only Aktobe Region, so the city choice lists only Aktobe and says that the
+// Where Klick works (TAP-026): only Aktobe Region, so the city choice lists only Aktobe and says that the
 // service works only in Aktobe Region. Other cities come back here when the service reaches them (TAP-023
 // kept a list of 20 cities marked "soon"). Nothing about the choice is stored.
 import type { Text } from './data.ts';

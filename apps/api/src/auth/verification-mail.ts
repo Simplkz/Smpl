@@ -5,12 +5,12 @@ import { isAbsolute, join } from 'node:path';
 import nodemailer from 'nodemailer';
 
 const messages = {
-  ru: { subject: 'Подтвердите email для Proffer', instructions: 'Откройте ссылку и задайте пароль для Proffer.',
-    confirm: 'Подтвердите адрес для Proffer. Если вы не регистрировались, не открывайте ссылку. Ссылка действительна ограниченное время.' },
-  kk: { subject: 'Proffer үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Proffer үшін құпия сөз орнатыңыз.',
-    confirm: 'Proffer үшін мекенжайыңызды растаңыз. Егер сіз тіркелмеген болсаңыз, сілтемені ашпаңыз. Сілтеме шектеулі уақыт жарамды.' },
-  en: { subject: 'Verify your email for Proffer', instructions: 'Open the link and set your Proffer password.',
-    confirm: 'Confirm your address for Proffer. If you did not sign up, do not open the link. The link is valid for a limited time.' },
+  ru: { subject: 'Подтвердите email для Klick', instructions: 'Откройте ссылку и задайте пароль для Klick.',
+    confirm: 'Подтвердите адрес для Klick. Если вы не регистрировались, не открывайте ссылку. Ссылка действительна ограниченное время.' },
+  kk: { subject: 'Klick үшін email мекенжайын растаңыз', instructions: 'Сілтемені ашып, Klick үшін құпия сөз орнатыңыз.',
+    confirm: 'Klick үшін мекенжайыңызды растаңыз. Егер сіз тіркелмеген болсаңыз, сілтемені ашпаңыз. Сілтеме шектеулі уақыт жарамды.' },
+  en: { subject: 'Verify your email for Klick', instructions: 'Open the link and set your Klick password.',
+    confirm: 'Confirm your address for Klick. If you did not sign up, do not open the link. The link is valid for a limited time.' },
 };
 
 export function verificationLocale(value: unknown): keyof typeof messages {
@@ -18,9 +18,9 @@ export function verificationLocale(value: unknown): keyof typeof messages {
 }
 
 const resetMessages = {
-  ru: { subject: 'Восстановление пароля Proffer', text: 'Откройте ссылку и задайте новый пароль. Ссылка действует 30 минут. Если вы не запрашивали сброс, проигнорируйте это письмо.' },
-  kk: { subject: 'Proffer құпиясөзін қалпына келтіру', text: 'Сілтемені ашып, жаңа құпиясөз орнатыңыз. Сілтеме 30 минут жарамды. Қалпына келтіруді сұрамаған болсаңыз, бұл хатты елемеңіз.' },
-  en: { subject: 'Reset your Proffer password', text: 'Open the link to set a new password. The link is valid for 30 minutes. If you did not request a reset, ignore this email.' },
+  ru: { subject: 'Восстановление пароля Klick', text: 'Откройте ссылку и задайте новый пароль. Ссылка действует 30 минут. Если вы не запрашивали сброс, проигнорируйте это письмо.' },
+  kk: { subject: 'Klick құпиясөзін қалпына келтіру', text: 'Сілтемені ашып, жаңа құпиясөз орнатыңыз. Сілтеме 30 минут жарамды. Қалпына келтіруді сұрамаған болсаңыз, бұл хатты елемеңіз.' },
+  en: { subject: 'Reset your Klick password', text: 'Open the link to set a new password. The link is valid for 30 minutes. If you did not request a reset, ignore this email.' },
 };
 // Invitation to a company team (M4, letter added after the M8 review). The link carries the one-time token in the
 // address fragment, so the server never sees it in an address; it works only after signing in with this email.
@@ -30,18 +30,18 @@ const inviteRoles = {
   en: { admin: 'admin', member: 'procurement and sales', procurement: 'procurement', sales: 'sales', viewer: 'viewer' },
 } as const;
 const inviteMessages = {
-  ru: { subject: 'Приглашение в команду компании на Proffer',
-    text: (company: string, role: string) => `Компания «${company}» приглашает вас в свою команду на Proffer. Роль: ${role}.\n\nОткройте ссылку и войдите с этой почтой (или зарегистрируйтесь с ней). Ссылка действует 7 дней. Если вы не ждали приглашения, проигнорируйте это письмо.` },
-  kk: { subject: 'Proffer-дегі компания командасына шақыру',
-    text: (company: string, role: string) => `«${company}» компаниясы сізді Proffer-дегі командасына шақырады. Рөлі: ${role}.\n\nСілтемені ашып, осы поштамен кіріңіз (немесе онымен тіркеліңіз). Сілтеме 7 күн жарамды. Шақыруды күтпеген болсаңыз, бұл хатты елемеңіз.` },
-  en: { subject: 'Invitation to a company team on Proffer',
-    text: (company: string, role: string) => `${company} invites you to its team on Proffer. Role: ${role}.\n\nOpen the link and sign in with this email (or sign up with it). The link is valid for 7 days. If you did not expect this, ignore this email.` },
+  ru: { subject: 'Приглашение в команду компании на Klick',
+    text: (company: string, role: string) => `Компания «${company}» приглашает вас в свою команду на Klick. Роль: ${role}.\n\nОткройте ссылку и войдите с этой почтой (или зарегистрируйтесь с ней). Ссылка действует 7 дней. Если вы не ждали приглашения, проигнорируйте это письмо.` },
+  kk: { subject: 'Klick-тегі компания командасына шақыру',
+    text: (company: string, role: string) => `«${company}» компаниясы сізді Klick-тегі командасына шақырады. Рөлі: ${role}.\n\nСілтемені ашып, осы поштамен кіріңіз (немесе онымен тіркеліңіз). Сілтеме 7 күн жарамды. Шақыруды күтпеген болсаңыз, бұл хатты елемеңіз.` },
+  en: { subject: 'Invitation to a company team on Klick',
+    text: (company: string, role: string) => `${company} invites you to its team on Klick. Role: ${role}.\n\nOpen the link and sign in with this email (or sign up with it). The link is valid for 7 days. If you did not expect this, ignore this email.` },
 };
 export type InviteRole = keyof typeof inviteRoles.ru;
 const codeMessages = {
-  ru: { subject: 'Код подтверждения Proffer', text: (code: string) => `Код: ${code}. Никому не сообщайте код, он действует 5 минут. Если вы не запрашивали его, проигнорируйте письмо.` },
-  kk: { subject: 'Proffer растау коды', text: (code: string) => `Код: ${code}. Кодты ешкімге айтпаңыз, ол 5 минут жарамды. Егер оны сұратпаған болсаңыз, хатты елемеңіз.` },
-  en: { subject: 'Proffer confirmation code', text: (code: string) => `Code: ${code}. Do not share it; it is valid for 5 minutes. If you did not request it, ignore this email.` },
+  ru: { subject: 'Код подтверждения Klick', text: (code: string) => `Код: ${code}. Никому не сообщайте код, он действует 5 минут. Если вы не запрашивали его, проигнорируйте письмо.` },
+  kk: { subject: 'Klick растау коды', text: (code: string) => `Код: ${code}. Кодты ешкімге айтпаңыз, ол 5 минут жарамды. Егер оны сұратпаған болсаңыз, хатты елемеңіз.` },
+  en: { subject: 'Klick confirmation code', text: (code: string) => `Code: ${code}. Do not share it; it is valid for 5 minutes. If you did not request it, ignore this email.` },
 };
 type MailPurpose = boolean | 'reset' | 'code' | { company: string; role: InviteRole };
 

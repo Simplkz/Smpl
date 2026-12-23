@@ -37,7 +37,7 @@ export function Nav({ lang, labels }: {
         <span className="menu-bars" aria-hidden="true"><span /><span /><span /></span>
         <span className="menu-label">{open ? labels.close : labels.open}</span>
       </button>
-      <nav id={`${id}-nav`} className={'nav' + (open ? ' is-open' : '')} aria-label="Proffer">
+      <nav id={`${id}-nav`} className={'nav' + (open ? ' is-open' : '')} aria-label="Klick">
         {items.map(([key, label]) => (
           <a key={key} href={href(lang, key === 'guides' ? key : `${key}/home`)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
         ))}

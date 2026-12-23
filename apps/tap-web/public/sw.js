@@ -1,4 +1,4 @@
-// Proffer starts as a website, without an installable app (TAP-026). Browsers that installed the earlier
+// Klick starts as a website, without an installable app (TAP-026). Browsers that installed the earlier
 // app (service worker 'tap-mockup-v1'...'v8') still check this file for updates; this version deletes the saved
 // copies of the pages, unregisters itself and reloads open tabs, so they get the site from the network.
 // It handles no requests and keeps nothing.

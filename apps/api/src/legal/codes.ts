@@ -5,9 +5,9 @@ import { isAbsolute, join } from 'node:path';
 import { VerificationMail, verificationLocale } from '../auth/verification-mail';
 
 const sms = {
-  ru: (code: string) => `Proffer: код ${code}. Никому не сообщайте код. Если вы не запрашивали его, проигнорируйте сообщение`,
-  kk: (code: string) => `Proffer: код ${code}. Кодты ешкімге айтпаңыз. Егер оны сұратпаған болсаңыз, хабарламаны елемеңіз`,
-  en: (code: string) => `Proffer: code ${code}. Do not share it with anyone. If you did not request it, ignore this message`,
+  ru: (code: string) => `Klick: код ${code}. Никому не сообщайте код. Если вы не запрашивали его, проигнорируйте сообщение`,
+  kk: (code: string) => `Klick: код ${code}. Кодты ешкімге айтпаңыз. Егер оны сұратпаған болсаңыз, хабарламаны елемеңіз`,
+  en: (code: string) => `Klick: code ${code}. Do not share it with anyone. If you did not request it, ignore this message`,
 };
 
 // One-time codes for a phone or a work email: six digits, five minutes, limited tries (migration 073). The key of the

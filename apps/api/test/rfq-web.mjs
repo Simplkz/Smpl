@@ -111,7 +111,7 @@ try {
     }
   });
 
-  await check('the old Smpl cabinet is closed: the root leads to the Proffer interface', async () => {
+  await check('the old Smpl cabinet is closed: the root leads to the Klick interface', async () => {
     for (const path of ['/', '/?lang=kk']) {
       const response = await fetch(origin + path, { redirect: 'manual' });
       assert.equal(response.status, 302, path);

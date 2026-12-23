@@ -46,7 +46,9 @@ check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test
 // 2. The page collects and keeps nothing (TAP-053)
 check(!/<(form|select|textarea)\b/i.test(html), 'the landing has no forms, people sign up in /app');
 // The one field is the search (TAP-072): its words leave only in the address of /app after "#", which browsers do not send to a server.
-for (const [name, source] of Object.entries(pages)) check([...source.matchAll(/<input\b[^>]*>/gi)].map((m) => /type="search" id="find"/.test(m[0])).join() === 'true', `${name}.html: only the search field`);
+for (const [name, source] of Object.entries(pages)) {
+  check([...source.matchAll(/<input\b[^>]*>/gi)].map((m) => /type="search" id="find"/.test(m[0])).join() === (name === 'index' ? 'true' : ''), `${name}.html: only the search field of the front page`);
+}
 check(/assign\('\/app\/\?lang=' \+ lang \+ '#\/public'/.test(appJs) && /get\('find'\)/.test(site), 'the search must open /app with the words after "#"');
 check(!existsSync(join(root, 'live')) && !existsSync(join(root, 'build.mjs')), 'the pilot intake build is retired');
 check(!/\sstyle="/.test(html), "inline style attributes are blocked by the page CSP (style-src 'self')");
@@ -78,6 +80,7 @@ for (const [name, source] of Object.entries(pages)) {
   check((source.match(/<[^>]+service=wholesale[^>]*>/g) ?? []).length === 0 || /data-module="wholesale" hidden/.test(source), `${name}.html: Wholesale is hidden until the server runs it`);
 }
 check(!/consumer|розничн|b2c/i.test(html + i18nJs), 'two business services only, no retail (CR-003)');
+check(/half-rfq/.test(pages.index) && /half-ws" data-module="wholesale" hidden/.test(pages.index), 'the front page shows two platforms, the second only when the server runs it (TAP-073)');
 check(count('signup') >= 5 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 check(/get\('lang'\)/.test(site), '/app must accept the language chosen on the landing');
 check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /data-docs hidden/.test(html), 'index.html: hold note and operator details are hidden until the server answers');
@@ -86,7 +89,7 @@ check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /dat
 const excluded = /(оплат(ить|а онлайн)|подписк[аи] на тариф|корзин|тариф[ыа]?\b|subscription|checkout|cart\b)/i;
 check(!excluded.test(html), 'index.html: excluded scope wording found');
 
-// 5. Design v7 "Soft" (TAP-052): the palette of /app, flat colour, no motion, fonts from this folder with their licence
+// 5. Design v8 (TAP-073): the palette of /app, flat colour, no motion, fonts from this folder with their licence
 const tokens = (source) => Object.fromEntries([...source.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
 const own = tokens(css);
 const app = tokens(read('..', 'rfq-web', 'app.css'));
@@ -100,14 +103,14 @@ check(fontFiles.length === 3 && fontFiles.every((f) => /^fonts\/inter-[a-z-]+\.w
 check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the Inter licence is missing');
 
 // 6. The server: the gateway gives out the page and exactly the files it needs
-const caddy = read('..', '..', 'infra', 'proffer', 'Caddyfile');
+const caddy = read('..', '..', 'infra', 'klick', 'Caddyfile');
 const paths = /@landing path ([^\n]+)/.exec(caddy)?.[1].trim().split(/\s+/) ?? [];
 const needed = [...html.matchAll(/(?:src|href)="(\/[a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => m[1]).filter((x, i, list) => list.indexOf(x) === i);
 check(needed.length === 4 && JSON.stringify([...needed, '/', '/rfq', '/guides', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
-  `infra/proffer/Caddyfile: @landing must list ${[...needed, '/', '/rfq', '/guides', '/fonts/*'].join(' ')}`);
-check(/rewrite \/rfq \/rfq\.html/.test(caddy) && /rewrite \/guides \/guides\.html/.test(caddy) && !/^[^#\n]*\/wholesale/m.test(caddy), 'infra/proffer/Caddyfile: /rfq is served, /wholesale is not before its release');
-check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/proffer/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
-check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'proffer', 'compose.yaml')), 'infra/proffer/compose.yaml: the landing is not mounted');
+  `infra/klick/Caddyfile: @landing must list ${[...needed, '/', '/rfq', '/guides', '/fonts/*'].join(' ')}`);
+check(/rewrite \/rfq \/rfq\.html/.test(caddy) && /rewrite \/guides \/guides\.html/.test(caddy) && !/^[^#\n]*\/wholesale/m.test(caddy), 'infra/klick/Caddyfile: /rfq is served, /wholesale is not before its release');
+check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/klick/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
+check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'klick', 'compose.yaml')), 'infra/klick/compose.yaml: the landing is not mounted');
 
 if (failures.length) {
   console.error(`Landing checks failed (${failures.length}):\n- ${failures.join('\n- ')}`);

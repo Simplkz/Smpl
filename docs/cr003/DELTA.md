@@ -1,12 +1,12 @@
 # CR-003: что меняется, а что нет
 
-Основание: «Consolidated Master Development Addendum / Change Request CR-003» v2.0 от 22.12.2026 (файл у основателя) и сообщение основателя о названии Proffer. CR-003 полностью заменяет CR-001 и CR-002. Аудит проведён 23.12.2026 на `main` = `eed8c4b`, только чтение.
+Основание: «Consolidated Master Development Addendum / Change Request CR-003» v2.0 от 22.12.2026 (файл у основателя) и сообщение основателя о названии Klick. CR-003 полностью заменяет CR-001 и CR-002. Аудит проведён 23.12.2026 на `main` = `eed8c4b`, только чтение.
 
 Связанные документы: [архитектура](ARCHITECTURE.md), [backlog, ворота и риски](BACKLOG.md), [правовые пробелы](LEGAL_GAP.md), [трассировка](../REQUIREMENTS_TRACEABILITY.md), [ADR-0006](../adr/0006-separate-services.md). История: [CR-001](../cr001/DELTA.md).
 
 ## 1. Решение основателя
 
-Proffer - только B2B и только два самостоятельных сервиса:
+Klick - только B2B и только два самостоятельных сервиса:
 
 - **RFQ, «Запросы цен»** - бесплатные запросы коммерческих предложений;
 - **Wholesale, «Оптовые закупки и продажи»** - каталог, прайсы и запросы на поставку.
@@ -20,7 +20,7 @@ Proffer - только B2B и только два самостоятельных
 | `AGENTS.md`, `README.md`, `docs/MVP_SCOPE.md`, `ROADMAP.md`, `DECISION_LOG.md`, `CURRENT_STATUS.md`, `cr001/*`, `adr/*`, `legal/*` | Границы, GATE, решения TAP-001…TAP-063 |
 | `apps/api/src`: `modules.ts`, `companies/*`, `rfq/*`, `wholesale/*`, `notifications/*`, `legal/*` | Где проверяется доступ и роль, что общее у двух сервисов |
 | Миграции 001-081 и схема базы | Роли, права RLS, уведомления, журнал команды |
-| `apps/rfq-web`, `apps/landing`, `apps/tap-web`, `infra/proffer` | Меню, регистрация, главная, маршруты |
+| `apps/rfq-web`, `apps/landing`, `apps/tap-web`, `infra/klick` | Меню, регистрация, главная, маршруты |
 | `apps/api/test` | Какие проверки держат прежнее поведение RFQ |
 
 `CLAUDE.md` и `PROJECT_STATE` в репозитории нет, их роль выполняют `AGENTS.md` и `docs/CURRENT_STATUS.md`.
