@@ -28,6 +28,7 @@ import { SellerOrdersModule } from './orders/seller-orders.module';
 import { ProductsModule } from './products/products.module';
 import { RequestOriginGuard } from './request-origin.guard';
 import { RfqReferenceModule } from './rfq/rfq-reference.module';
+import { PlansModule } from './plans/plans.module';
 import { PurchaseRequestsModule } from './rfq/purchase-requests.module';
 import { StorefrontsModule } from './storefronts/storefronts.module';
 import { VerificationModule } from './verification/verification.module';
@@ -132,7 +133,7 @@ class HealthController {
 
 @Module({
   imports: [
-    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, RfqPublicModule, RfqNotificationsModule, LegalModule,
+    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, PlansModule, RfqPublicModule, RfqNotificationsModule, LegalModule,
     // C8: the old marketplace (catalog, storefronts, cart, orders, invoices, waybills, favorites, order
     // notifications) is frozen. Its routes exist only for the legacy regression tests (smoke, load).
     ...(legacyPaidRoutesEnabled() ? [ProductsModule, StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule,

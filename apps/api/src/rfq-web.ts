@@ -15,6 +15,7 @@ const types: Record<string, string> = {
   'cabinet.js': 'text/javascript; charset=utf-8',
   'service.js': 'text/javascript; charset=utf-8',
   'paste.js': 'text/javascript; charset=utf-8',
+  'plans.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
   'chevron.svg': 'image/svg+xml',
 };

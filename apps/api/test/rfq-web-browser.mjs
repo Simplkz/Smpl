@@ -669,8 +669,41 @@ try {
     [buyer, '#/team', {}], [buyer, '#/team', { lang: 'kk' }], [supplier, '#/team', { lang: 'en' }],
     [null, `#/invite/${'A'.repeat(43)}`, {}], [moderator, '#/moderation/risk', {}], [moderator, '#/moderation/appeals', {}],
     [buyer, '#/privacy', {}], [null, '#/privacy-request', { lang: 'kk' }], [moderator, '#/moderation/privacy', {}], [moderator, '#/moderation/review-appeals', { lang: 'en' }],
+    [supplier, '#/plan', { plans: true }], [supplier, '#/plan', { plans: true, lang: 'kk', width: 375 }], [moderator, '#/moderation/plans', { plans: true }],
     [buyer, '#/reviews', {}], [supplier, '#/reviews', { lang: 'en' }], [moderator, '#/moderation/reviews', { lang: 'kk' }],
   ];
+  await check('plans (TAP-077): the free limit gives way to the plans, a plan is chosen, the operator records a payment', async () => {
+    await owner.query('UPDATE plan_settings SET enabled = true, free_offers = 1');
+    const other = (await call(buyer, 'POST', requests, { title: `Второй кабель ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14), offersDueAt: new Date(Date.now() + 3 * day).toISOString(),
+      items: [{ name: 'Кабель ВВГнг 3x1,5', qty: '100', unit: 'm' }] })).body;
+    assert.equal((await call(buyer, 'POST', `${requests}/${other.id}/publish`)).body.status, 'open');
+    await signIn(supplier);
+    await open(`#/feed/${other.id}`);
+    await waitFor("document.querySelector('#main .notice-warn[data-plan-left=\"0\"] a[href=\"#/plan\"]')", 'the limit is reached');
+    assert.equal(await evaluate("Boolean(document.getElementById('offer-form-h'))"), false, 'no form that would be refused');
+    await open('#/plan');
+    await waitFor("document.querySelector('[data-plan=\"year\"]')", 'the plans');
+    const seen = (await evaluate("document.getElementById('main').textContent")).replace(/\u00a0/g, ' ');
+    for (const text of ['9 900 ₸ в месяц', '99 000 ₸ в год', 'Первый месяц бесплатно', 'Первые 3 месяца бесплатно', 'использовано: 1 из 1']) assert.ok(seen.includes(text), text);
+    await evaluate("document.querySelector('[data-plan=\"year\"]').click(); true");
+    await waitFor("[...document.querySelectorAll('#main .notice')].some((n) => n.textContent === 'Тариф выбран.')", 'the plan is chosen');
+    assert.ok((await evaluate("document.getElementById('main').textContent")).includes('бесплатный срок до'));
+    await open(`#/feed/${other.id}`);
+    await waitFor("document.getElementById('offer-form-h')", 'the form is back');
+    await signIn(moderator);
+    await open('#/moderation/plans');
+    await waitFor("document.querySelector('#main form.decision')", 'the list of plans');
+    await evaluate("(() => { window.confirm = () => true; const f = document.querySelector('#main form.decision'); f.reference.value = 'ПП 77 " + runId + "'; f.requestSubmit(); return true; })()");
+    await waitFor("[...document.querySelectorAll('#main .notice')].some((n) => n.textContent.startsWith('Оплата записана.'))", 'the payment');
+    assert.ok((await evaluate("document.getElementById('main').textContent")).includes('Оплачен'));
+    // Off again: other suites work on this database, and the menu has no such section.
+    await owner.query('UPDATE plan_settings SET enabled = false, free_offers = 5');
+    await signIn(supplier);
+    await open('#/plan');
+    await waitFor("location.hash === '#/home'", 'no page without plans');
+    assert.equal(await evaluate("Boolean(document.querySelector('#nav a[href=\"#/plan\"]'))"), false);
+  });
+
   const runAxe = async (where) => {
     const result = await evaluate(`(async () => {
       if (!window.axe) { ${axeSource}; }
@@ -719,11 +752,13 @@ try {
     const problems = [];
     let signedAs;
     for (const [who, hash, options] of pages) {
+      if (options.plans) await owner.query('UPDATE plan_settings SET enabled = true');
       if (who !== signedAs) { await signIn(who); signedAs = who; }
       await open(hash, options);
       // TAP-076: the preview of a list, with a unit and a quantity to check.
       if (options.pasted) assert.equal(await evaluate("(() => { const p = document.querySelector('.paste'); p.open = true; const a = p.querySelector('textarea'); a.value = 'Кабель\\tм\\t500\\nЛента\\tрулон\\t1,500'; a.dispatchEvent(new Event('input')); return p.querySelectorAll('tbody tr').length; })()"), 2, 'the preview');
       problems.push(...await runAxe(`${hash} ${JSON.stringify(options)}`));
+      if (options.plans) await owner.query('UPDATE plan_settings SET enabled = false');
     }
     // The open account menu, the open language list and the open catalog.
     await signIn(buyer);

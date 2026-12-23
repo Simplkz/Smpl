@@ -31,7 +31,9 @@ const used = new Set([
 for (const lang of ['ru', 'kk', 'en']) {
   for (const key of used) check(typeof texts[lang][key] === 'string' && texts[lang][key].trim(), `${lang}: missing text "${key}"`);
   for (const key of Object.keys(texts[lang])) check(used.has(key), `${lang}: unused text "${key}"`);
-  for (const key of ['paths.b1', 'footer.free', 'hero.eyebrow']) {
+  // TAP-077: buyers pay nothing and there is no commission; only suppliers have plans.
+  check((lang === 'ru' ? /Комиссии со сделок нет/ : lang === 'kk' ? /комиссия жоқ/i : /no commission on deals/i).test(texts[lang]['footer.free'] + texts[lang]['price.lead']), `: no word about the commission`);
+  for (const key of ['hero.eyebrow']) {
     check((lang === 'en' ? /beta/i : /бета/i).test(texts[lang][key]), `${lang} ${key}: must say the terms hold during the beta`);
   }
 }
@@ -85,7 +87,8 @@ check(/get\('lang'\)/.test(site), '/app must accept the language chosen on the l
 check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /data-docs hidden/.test(html), 'index.html: hold note and operator details are hidden until the server answers');
 
 // 4. Excluded scope must not appear (section 26)
-const excluded = /(оплат(ить|а онлайн)|подписк[аи] на тариф|корзин|тариф[ыа]?\b|subscription|checkout|cart\b)/i;
+// The plans of suppliers are in scope since TAP-077; paying on the site, a cart and orders are not.
+const excluded = /(оплат(ить|а онлайн)|корзин|checkout|cart\b)/i;
 check(!excluded.test(html), 'index.html: excluded scope wording found');
 
 // 5. Design v9 (TAP-074): the palette of /app, flat colour, no motion, fonts from this folder with their licence

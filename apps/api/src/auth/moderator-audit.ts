@@ -8,7 +8,7 @@ type AuditAction = 'mfa_setup' | 'mfa_enrollment_started' | 'mfa_enrollment_comp
   | 'request_queue' | 'request_approve' | 'request_reject' | 'request_open_list' | 'request_candidates' | 'request_invite'
   | 'report_queue' | 'report_decision' | 'company_block' | 'company_unblock' | 'offer_view' | 'metrics_view'
   | 'risk_queue' | 'risk_decision' | 'appeal_queue' | 'appeal_decision' | 'review_queue' | 'review_decision'
-  | 'privacy_queue' | 'privacy_decision';
+  | 'privacy_queue' | 'privacy_decision' | 'plan_queue';
 type Outcome = 'succeeded' | 'unchanged' | 'denied' | 'failed';
 
 export async function recordModeratorAudit(client: PoolClient, action: AuditAction, outcome: Outcome, target: string | null) {

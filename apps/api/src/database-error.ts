@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 
 const known = ['Offer not found', 'Selection not found', 'Company not found', 'Report not found', 'Allocation not found', 'Transfer not found',
   'Invitation not found', 'Member not found', 'Signal not found', 'Appeal not found', 'Review not found', 'Consent not found', 'Contact not found',
-  'Disclosure not found', 'Question not found',
+  'Disclosure not found', 'Question not found', 'Plan not found',
   'Location not found', 'Template not found', 'Listing not found', 'Group not found', 'Client not found', 'Price list not found', 'Import not found'];
 
 /** Errors raised by the database functions, as HTTP answers. Nothing else about the database reaches a person. */
@@ -23,7 +23,7 @@ export function databaseError(error: unknown): never {
   if (code === 'SM148') throw new ForbiddenException(message);
   if (code === 'SM149') throw new ForbiddenException(message);
   // D5: a daily quota on RFQ writes (migration 059). The body names the quota, never the counts of other companies.
-  if (code === 'SM150') throw new HttpException({ message: 'Daily limit reached', quota: message, statusCode: 429 }, HttpStatus.TOO_MANY_REQUESTS);
+  if (code === 'SM150') throw new HttpException({ message: message === 'plan' ? 'Free plan limit reached' : 'Daily limit reached', quota: message, statusCode: 429 }, HttpStatus.TOO_MANY_REQUESTS);
   // TAP-051: the text changed between showing and sending, so it has to be read again.
   if (code === 'SM151') throw new ConflictException({ message: 'LEGAL_VERSION_CHANGED', kind: message, statusCode: 409 });
   // TAP-051: a confirmed phone, a second factor or a consent comes first.

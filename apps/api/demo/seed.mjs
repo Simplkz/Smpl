@@ -107,6 +107,11 @@ export async function seed(ownerUrl, appUrl, port = 3071) {
     const { formId } = await call(buyer, 'POST', '/v1/auth/forms', { kind: 'buyer_contact', lang: 'ru', companyId: buyer.company, requestId: main, offerId: best, lines: [1, 3] });
     await buyer.do('POST', `requests/${main}/disclosures`, { offerId: best, lines: [1, 3], negotiation: true, formId });
 
+    // TAP-077: plans are on in the demo. The main supplier is on the free plan, two others have chosen paid ones.
+    await owner.query('UPDATE plan_settings SET enabled = true');
+    await cable.do('PUT', 'plan', { period: 'month' });
+    await wear.do('PUT', 'plan', { period: 'year' });
+
     // The sessions made here are not needed any more.
     await owner.query('DELETE FROM sessions');
     await owner.query('DELETE FROM auth_rate_limits');
