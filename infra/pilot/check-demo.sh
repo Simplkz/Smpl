@@ -6,7 +6,14 @@ umask 077
 scratch=$(mktemp -d)
 project="smpl-pilot-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 export COMPOSE_PROFILES=offsite
-compose=(docker compose --project-name "$project")
+# The smoke suite exercises archived Smpl routes on this disposable database.
+cat > "$scratch/legacy-smoke.yaml" <<'YAML'
+services:
+  api:
+    environment:
+      SMPL_LEGACY_PAID_ROUTES: "on"
+YAML
+compose=(docker compose --project-name "$project" -f compose.yaml -f "$scratch/legacy-smoke.yaml")
 cleanup() {
   status=$?
   if (( status )); then "${compose[@]}" logs --tail 80 gateway api monitor backup db >&2 || true; fi
