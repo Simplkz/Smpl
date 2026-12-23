@@ -794,13 +794,31 @@ try {
   await L('L-29', 'a withdrawal after a view: new views close, the recipient is told, the past view stays on record', async () => {
     const id = await openRequest(buyer.who, buyer.id, 'Кабель с отзывом согласия');
     const made = await offer(sup, id);
+    // W14: the way to the supplier's Wholesale catalogue is open exactly as long as the contacts are.
+    for (const [company, buys] of [[buyer.id, true], [sup.id, false]]) {
+      await owner.query("INSERT INTO service_enrollments (company_id, service, status, buys, sells, authority_confirmed_at, rules_version, connected_by) SELECT company_id, 'wholesale', 'active', $2, NOT $2, now(), rules_version, connected_by FROM service_enrollments WHERE company_id = $1 AND service = 'rfq'", [company, buys]);
+      await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) SELECT company_id, user_id, 'wholesale', role FROM service_roles WHERE company_id = $1 AND service = 'rfq'", [company]);
+    }
+    await owner.query("INSERT INTO ws_listings (seller_company_id, sku, name_ru, category_code, sell_unit, base_unit, availability) VALUES ($1, 'L-29', 'Кабель', 'cables', 'm', 'm', 'in_stock')", [sup.id]);
+    const shops = async () => {
+      await app.query('BEGIN');
+      try {
+        await app.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true), set_config('smpl.wholesale', 'on', true)", [buyer.who.id, buyer.id]);
+        return (await app.query('SELECT ws_request_sellers($1) AS r', [id])).rows[0].r.items.map((x) => x.id);
+      } finally {
+        await app.query('ROLLBACK');
+      }
+    };
+    assert.deepEqual(await shops(), []);
     const shared = await ask(buyer, id, made.id, [1]);
+    assert.deepEqual(await shops(), [sup.id]);
     await ok(view(buyer, shared.id));
     const item = (await consentsOf(sup.who)).items.find((x) => x.kind === 'supplier_contact' && !x.withdrawnAt);
     await refused(withdraw(buyer.who, item.id), 404);
     await ok(withdraw(sup.who, item.id));
     await refused(withdraw(sup.who, item.id), 409);
     await refused(view(buyer, shared.id), 409);
+    assert.deepEqual(await shops(), []);
     const trail = (await events(shared.id)).map((x) => x.action);
     assert.deepEqual([trail.includes('VIEWED'), trail.includes('REVOKED'), trail.at(-1)], [true, true, 'NOTICE_SENT']);
     const { rows } = await owner.query("SELECT recipient_id FROM rfq_notifications WHERE kind = 'contact_revoked' AND request_id = $1", [id]);

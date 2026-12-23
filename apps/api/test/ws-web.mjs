@@ -399,12 +399,62 @@ try {
     await says('ГОСТ');
   });
 
+  let linked;
+  await check('W14 and W15: goods of the catalogue start a price request without the price and the supplier; a chosen supplier leads back to its catalogue', async () => {
+    const both = { authority: true, rules: true };
+    await ok(buyer, 'PUT', `/v1/companies/${buyer.company}/services/rfq`, { ...both, isBuyer: true, isSupplier: false });
+    await ok(seller, 'PUT', `/v1/companies/${seller.company}/services/rfq`, { ...both, isBuyer: false, isSupplier: true });
+    const contact = (n) => ({ personName: 'Тестовый менеджер', phone: `+7 700 000 00 2${n}`, email: `links-${n}@example.test` });
+    for (const [n, who] of [buyer, seller].entries()) await ok(who, 'PUT', `/v1/companies/${who.company}/contact`, contact(n));
+    await ok(seller, 'PUT', `/v1/companies/${seller.company}/supplier-profile`, { categories: ['cables'] });
+    const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
+    await signIn(buyer);
+    await open(`#/wholesale/catalog/${goods.id}`);
+    await shot('item');
+    await click('Создать заявку');
+    await says('Цена и поставщик не перенесены');
+    const form = await evaluate("(() => { const f = document.querySelector('#main form'); return [f.title.value, f.categoryCode.value, f.querySelector('[name=name]').value, f.querySelector('[name=qty]').value, f.querySelector('[name=unit]').value, document.getElementById('main').textContent]; })()");
+    assert.deepEqual(form.slice(0, 5), ['Кабель ВВГнг-LS 3x2,5', 'cables', 'Кабель ВВГнг-LS 3x2,5', '20', 'm']);
+    assert.ok(!form[5].includes('склад') && !/42[05] ₸/.test(form[5]), 'neither the supplier nor its price');
+    await shot('request-from-goods');
+    assert.equal((await ok(buyer, 'GET', `/v1/companies/${buyer.company}/requests`)).items.length, 0, 'nothing is stored before the button');
+    await evaluate("[...document.querySelectorAll('#main form button[type=submit]')].find((x) => x.value === 'draft').click(); true");
+    await waitFor("/^#\\/requests\\/[0-9a-f-]{36}$/.test(location.hash)", 'the draft');
+    linked = (await evaluate('location.hash')).split('/').at(-1);
+    // The way back opens only with the choice; the operator's approval is made by hand here.
+    await ok(buyer, 'POST', `/v1/companies/${buyer.company}/requests/${linked}/publish`);
+    await owner.query("UPDATE purchase_requests SET status = 'open', published_at = now() WHERE id = $1", [linked]);
+    const offer = await ok(seller, 'PUT', `/v1/companies/${seller.company}/feed/${linked}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: '0', leadDays: 2, vatIncluded: true,
+      validUntil: new Date(Date.now() + 10 * 86400_000).toISOString(), items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '40000', qty: '20' }] });
+    assert.deepEqual((await ok(buyer, 'GET', buyer.at(`from-request/${linked}`))).items, [], 'offers are anonymous before the choice');
+    await open(`#/requests/${linked}`);
+    assert.equal(await evaluate("Boolean(document.getElementById('shops-h'))"), false);
+    await ok(buyer, 'POST', `/v1/companies/${buyer.company}/requests/${linked}/selection`, { offerId: offer.id, consent: true });
+    const shops = (await ok(buyer, 'GET', buyer.at(`from-request/${linked}`))).items;
+    assert.deepEqual(shops.map((x) => [x.id, x.goods]), [[seller.company, 1]], 'the goods the moderator hid are not counted');
+    for (const who of [seller, rival]) {
+      const refused = await fetch(origin + who.at(`from-request/${linked}`), { headers: { cookie: who.cookie } });
+      assert.equal(refused.ok, false, 'the buyer only');
+      assert.match((await refused.json()).message, /not a buyer/);
+    }
+    await open(`#/requests/${linked}`);
+    await says('Каталог поставщика');
+    await shot('request-with-shop');
+    await click('Открыть каталог');
+    await waitFor(`location.hash === '#/wholesale/catalog?seller=${seller.company}'`, 'the catalogue of the supplier');
+    await says('Кабель ВВГнг-LS 3x2,5');
+    // A supplier who left Wholesale is not shown, whatever was agreed before.
+    await owner.query("UPDATE service_enrollments SET status = 'disconnected', disconnected_at = now() WHERE company_id = $1 AND service = 'wholesale'", [seller.company]);
+    assert.deepEqual((await ok(buyer, 'GET', buyer.at(`from-request/${linked}`))).items, []);
+    await owner.query("UPDATE service_enrollments SET status = 'active', disconnected_at = NULL WHERE company_id = $1 AND service = 'wholesale'", [seller.company]);
+  });
+
   await check('every screen in ru, kk and en: axe finds nothing, nothing scrolls sideways at 320, 375 and 1280 px', async () => {
     const goods = (await ok(seller, 'GET', seller.at('listings?q=CAB-1'))).items[0];
     const { items } = await ok(seller, 'GET', seller.at('price-lists'));
     const screens = [
       [seller, ['wholesale', 'company', 'team', 'home', 'wholesale/goods', 'wholesale/goods/new', `wholesale/goods/${goods.id}`, 'wholesale/import', 'wholesale/prices', `wholesale/prices/${items[0].id}`, 'wholesale/terms', 'wholesale/incoming', 'wholesale/incoming/summary', 'wholesale/incoming/summary?from=2026-01-01&to=2026-01-02', `wholesale/incoming/${request.id}`, `wholesale/goods/${request.box}`, 'wholesale/notifications']],
-      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, `wholesale/catalog/${goods.id}/compare`, 'wholesale/selection', 'wholesale/favorites', 'wholesale/templates', `wholesale/templates/${request.template}`, 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports']],
+      [buyer, ['wholesale', 'wholesale/catalog', `wholesale/catalog/${goods.id}`, `wholesale/catalog/${goods.id}/compare`, 'wholesale/selection', 'wholesale/favorites', 'wholesale/templates', `wholesale/templates/${request.template}`, 'wholesale/places', 'wholesale/sent', `wholesale/sent/${request.id}`, 'wholesale/notifications', 'wholesale/reports', 'home', `requests/new?goods=${goods.id}`, `requests/${linked}`]],
       [operator, ['moderation/reports', 'moderation/reports?status=resolved']],
     ];
     const problems = [];

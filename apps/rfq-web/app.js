@@ -84,7 +84,10 @@ function page(title, ...content) {
     root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
     flash = null;
   }
-  append(root, [heading, ...content]);
+  // The main actions of a page stand beside its title.
+  const [first, ...rest] = content;
+  const beside = first instanceof HTMLElement && first.classList.contains('actions') && first.childElementCount > 0;
+  append(root, beside ? [h('div', { class: 'head' }, heading, first), ...rest] : [heading, ...content]);
   document.title = `${title} - Proffer`;
   heading.focus();
   return root;
@@ -1313,7 +1316,9 @@ async function requestFormPage(id, fromId = null) {
   const ref = await loadReference();
   const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
   if (current && current.status !== 'draft') return go(`#/requests/${id}`);
-  const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
+  // W15: goods of the Wholesale catalogue as a start. The price and the supplier stay there.
+  const goods = !id && !fromId && opened('wholesale') ? await state.ws.goodsForRequest() : null;
+  const source = current ?? goods ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
   const groups = ref.categories.filter((x) => !x.parentCode);
   const category = h('select', { name: 'categoryCode', required: true },
     h('option', { value: '' }, t('chooseCategory')),
@@ -1341,7 +1346,7 @@ async function requestFormPage(id, fromId = null) {
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')),
       h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft')),
-      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
+      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : goods ? `#/wholesale/catalog/${goods.goodsId}` : '#/requests' }, t('cancel'))));
   renumber(list);
   add.addEventListener('click', () => {
     if (list.children.length >= 50) return;
@@ -1395,7 +1400,7 @@ async function requestFormPage(id, fromId = null) {
     });
   });
   page(id ? t('editRequest') : t('newRequest'),
-    fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
+    fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : goods ? h('p', { class: 'notice notice-ok' }, goods.lead) : null,
     form);
 }
 /** Field errors for item lines: the control is known directly. */
@@ -1490,6 +1495,7 @@ async function requestPage(id) {
     if (strict()) append(root, [await talksPanel(id, buys)]);
     append(root, [await questionsPanel(id, 'buyer', false)]);
   }
+  if (r.status !== 'draft' && opened('wholesale')) append(root, [await state.ws.requestSellers(id)]);
   if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id);
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));

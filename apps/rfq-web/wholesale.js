@@ -458,10 +458,27 @@ function addForm(g, place) {
 /** Favourites are one list for the whole company. */
 const favoriteButton = (g, onChange) => (can('buy') ? keepButton({ on: g.favorite, path: ws(`favorites/${g.id}`), about: goodsName(g), sign: 'star',
   texts: ['wsFavAdd', 'wsFavIn', 'wsFavOff', 'wsFavNow'], onChange }) : null);
+/** W14: on a price request, the catalogues of the suppliers whose contacts are open. */
+export async function requestSellers(requestId) {
+  if (!company()?.services?.wholesale?.isBuyer) return null;
+  const { items } = await api('GET', ws(`from-request/${requestId}`)).catch(() => ({ items: [] }));
+  return items.length ? h('section', { class: 'panel', 'aria-labelledby': 'shops-h' }, h('h2', { id: 'shops-h' }, t('wsFromRfq')), h('p', { class: 'muted' }, t('wsFromRfqLead')),
+    h('ul', { class: 'plain shops' }, items.map((s) => h('li', null, h('span', null, h('b', null, s.name), ' ', h('span', { class: 'hint' }, t('wsGoodsN', { n: s.goods }))),
+      link(`#/wholesale/catalog?seller=${s.id}`, [t('wsOpenShop'), hidden(`: ${s.name}`)]))))) : null;
+}
+/** W15: goods named in the address as the start of a price request; null when there are none. */
+export async function goodsForRequest() {
+  const id = query().get('goods');
+  if (!/^[0-9a-f-]{36}$/.test(id ?? '')) return null;
+  const g = await api('GET', ws(`catalog/${id}`)).catch(() => null);
+  return g && { goodsId: g.id, lead: t('wsToRfqLead'), title: g.nameRu, categoryCode: g.categoryCode,
+    items: [{ name: g.nameRu, brand: g.brand?.slice(0, 100), qty: g.minQty, unit: g.sellUnit, specs: pack(g), analogsAllowed: true }] };
+}
+const toRequest = (text, lead, href) => (can('buy') ? h('section', { class: 'panel ask' }, h('div', null, h('h2', null, text), h('p', { class: 'muted' }, lead)), link(href, t('wsToRfq'))) : null);
 const goodsCard = (g, place, onChange) => h('li', { class: 'card' },
   h('div', null, h('h2', null, h('a', { class: 'stretch', href: `#/wholesale/catalog/${g.id}` }, goodsName(g))),
     h('p', { class: 'badges' }, stockBadge(g.availability)), h('p', { class: 'meta' }, [g.brand, pack(g)].filter(Boolean).map((x) => h('span', null, x))), sellerLine(g.seller),
-    g.others ? h('p', null, h('a', { href: `#/wholesale/catalog/${g.id}/compare` }, t('wsOthers', { n: g.others }), hidden(`: ${goodsName(g)}`))) : null, favoriteButton(g, onChange)),
+    h('div', { class: 'ws-links' }, favoriteButton(g, onChange), g.others ? h('a', { href: `#/wholesale/catalog/${g.id}/compare` }, t('wsOthers', { n: g.others }), hidden(`: ${goodsName(g)}`)) : null)),
   h('div', null, offerPrice(g), addForm(g, place)));
 async function favoritesPage() {
   const [{ total, items }, found] = await Promise.all([api('GET', ws(`favorites?${search(['page'])}`)), places(), loadReference()]);
@@ -487,7 +504,7 @@ async function catalogPage() {
     h('p', { class: 'muted', role: 'status' }, t('wsFound', { n: total })),
     items.length ? h('ul', { class: 'cards ws-goods' }, items.map((g) => goodsCard(g, place ? () => place : null))) : h('p', { class: 'panel' }, t('wsNothing')),
     pager('/wholesale/catalog', total, 24),
-    can('buy') ? h('p', null, h('a', { href: '#/requests/new' }, t('wsAskRfq'))) : null);
+    toRequest(t('wsNotFound'), t('wsAskRfq'), '#/requests/new'));
 }
 async function itemPage(id) {
   const [g, found] = await Promise.all([api('GET', ws(`catalog/${id}`)), places(), loadReference()]);
@@ -503,6 +520,7 @@ async function itemPage(id) {
       h('div', { class: 'actions' }, link(`#/wholesale/catalog?seller=${g.seller.id}`, t('wsAllOf')), can('buy') && !g.steps[0]?.own ? ask : null), can('buy') && !g.steps[0]?.own ? h('p', { class: 'hint' }, t('wsAskPricesHint')) : null),
     g.sameGoods.length ? h('section', { class: 'panel' }, h('h2', null, t('wsSame')), h('p', { class: 'hint' }, t('wsSameHint')),
       h('div', { class: 'actions' }, link(`#/wholesale/catalog/${id}/compare`, t('wsOthers', { n: g.sameGoods.length })))) : null,
+    toRequest(t('wsMoreOffers'), t('wsMoreOffersLead'), `#/requests/new?goods=${id}`),
     complain({ listingId: id }, 'listing'));
 }
 /** The same goods of several sellers, counted by the server for the quantity needed. */

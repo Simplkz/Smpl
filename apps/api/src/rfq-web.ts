@@ -16,6 +16,7 @@ const types: Record<string, string> = {
   'cabinet.js': 'text/javascript; charset=utf-8',
   'services.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
+  'chevron.svg': 'image/svg+xml',
   // TAP-059: without the module its screens are not served either.
   ...(wholesaleEnabled() ? { 'wholesale.js': 'text/javascript; charset=utf-8', 'wholesale-i18n.js': 'text/javascript; charset=utf-8' } : {}),
 };
