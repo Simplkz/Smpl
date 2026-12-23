@@ -521,3 +521,4 @@ main > .cards > .card::before { left: -10px; clip-path: inset(0 0 0 9px); }
 main > .cards > .card::after { right: -10px; clip-path: inset(0 9px 0 0); }
 main > .cards > .card { padding-inline: 26px; }
 .top-find, .top-find input[type="search"] { border-radius: var(--pill); }
+.paste { margin-bottom: 16px; } .paste .badge { white-space: normal; } .paste [role="status"]:empty { display: none; }
