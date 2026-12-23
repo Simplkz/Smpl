@@ -1,0 +1,45 @@
+// Builds the closed demo for Vercel (TAP-071): the database with invented data, then one function and the front page as files
+// (Build Output API). Run by vercel.json; locally: see docs/DEMO_VERCEL.md.
+import { execSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, relative, resolve } from 'node:path';
+import { prepareDatabase } from './database.mjs';
+import { seed } from './seed.mjs';
+
+execSync('npm run build', { stdio: 'inherit' });
+const require = createRequire(import.meta.url);
+const { demoEnvironment, demoSecret } = require('../dist/demo/demo-mode.js');
+const settings = demoEnvironment(process.env);
+const ownerUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+console.log(`Migrations: ${await prepareDatabase(ownerUrl, demoSecret('database').toString('hex'))}`);
+await seed(ownerUrl, settings.DATABASE_URL);
+console.log('Invented data is ready');
+
+const root = resolve('../..');
+const out = resolve(process.env.DEMO_OUTPUT || '.vercel/output');
+rmSync(out, { recursive: true, force: true });
+const site = join(out, 'functions/api.func');
+mkdirSync(site, { recursive: true });
+for (const path of ['apps/api/dist', 'apps/api/package.json', 'apps/web', 'apps/rfq-web', 'apps/tap-web/public/fonts']) cpSync(join(root, path), join(site, path), { recursive: true });
+// Only what the server needs at run time.
+const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+for (const [path, about] of Object.entries(packages)) {
+  // Optional parts for other systems are listed too, but not installed.
+  if (!path.startsWith('node_modules/') || about.dev || !existsSync(path)) continue;
+  cpSync(path, join(site, 'apps/api', path), { recursive: true, filter: (from) => !relative(path, from).split(/[\\/]/).includes('node_modules') });
+}
+writeFileSync(join(site, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'apps/api/dist/demo/handler.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 30, regions: ['fra1'] }));
+
+const landing = join(root, 'apps/landing');
+mkdirSync(join(out, 'static'), { recursive: true });
+for (const name of readdirSync(landing)) if (/\.(html|css|js|svg)$/.test(name) || name === 'fonts') cpSync(join(landing, name), join(out, 'static', name), { recursive: true });
+const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+writeFileSync(join(out, 'config.json'), JSON.stringify({ version: 3, routes: [
+  { src: '^/.*$', headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'X-Content-Type-Options': 'nosniff', 'Strict-Transport-Security': 'max-age=31536000', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()' }, continue: true },
+  { src: '^/(rfq|wholesale)?$', headers: { 'Content-Security-Policy': policy, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }, continue: true },
+  { src: '^/(rfq|wholesale)$', dest: '/$1.html' },
+  { handle: 'filesystem' },
+  { src: '^/.*$', dest: '/api' },
+] }, null, 2));
+console.log('The demo is built');

@@ -140,6 +140,7 @@ function errorText(error) {
   if (status === 400 && body.field === 'body') return body.reason === 'contacts' ? t('reviewNoContacts') : t('reviewBodyHint');
   if (status === 400) return t('errField');
   if (status === 401) return t('errSession');
+  if (status === 403 && body?.message === 'DEMO_CLOSED') return t('errDemo');
   if (status === 403 && body?.reauth) return t('errReauth');
   if (status === 403) return /blocked/i.test(body.message ?? '') ? t('errBlocked') : t('errForbidden');
   if (status === 404) return t('errNotFound');
