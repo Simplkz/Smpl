@@ -15,7 +15,7 @@ CREATE INDEX service_notices_recipient ON service_notices (recipient_id, created
 CREATE INDEX service_notices_member ON service_notices (company_id, recipient_id);
 ALTER TABLE service_notices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE service_notices FORCE ROW LEVEL SECURITY;
-CREATE POLICY service_notices_owner ON service_notices TO smpl USING (true) WITH CHECK (true);
+CREATE POLICY service_notices_owner ON service_notices TO CURRENT_USER USING (true) WITH CHECK (true);
 REVOKE ALL ON service_notices FROM PUBLIC;
 
 -- The journal is written by the same action, so the notice cannot get lost; a restore from a copy writes no journal and tells nobody.

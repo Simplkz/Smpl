@@ -25,6 +25,9 @@ const legacySets = (process.env.SMPL_LEGACY_SETS ?? '').split(';').filter(Boolea
 const withDb = (url, db) => Object.assign(new URL(url), { pathname: '/' + db }).toString();
 const sqlFiles = (dir) => readdirSync(dir).filter((file) => /^\d{3}_[a-z0-9_]+\.sql$/.test(file)).sort();
 
+// The owner has another name on a server (smpl_owner, infra/proffer): a migration says CURRENT_USER, never the local name.
+for (const file of sqlFiles('migrations')) assert.doesNotMatch(readFileSync(join('migrations', file), 'utf8'), /\bTO smpl\b(?!_)/, `${file} names the local owner role`);
+
 async function withClient(url, work) {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
