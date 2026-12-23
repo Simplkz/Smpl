@@ -46,7 +46,7 @@ async function main() {
       case 'retention --apply': {
         need(0);
         const apply = action === '--apply';
-        const { rows: [{ result }] } = await client.query("SELECT public.retention_run($1) || jsonb_build_object('wholesale', public.ws_prune($1), 'serviceNotices', public.service_notices_prune($1)) AS result", [!apply]);
+        const { rows: [{ result }] } = await client.query("SELECT public.retention_run($1) || jsonb_build_object('serviceNotices', public.service_notices_prune($1)) AS result", [!apply]);
         if (apply) await audit('retention_run');
         console.log(JSON.stringify(result, null, 2));
         break;
@@ -85,7 +85,7 @@ async function main() {
         const rows = JSON.parse(readFileSync(args[0], 'utf8')) as { kind: string; id: string }[];
         let deleted = 0;
         for (const { kind, id } of rows) {
-          if (!['user', 'company', 'request', 'contact_role', 'consent', 'disclosure', 'goods_hidden', 'company_block', 'rfq_off', 'wholesale_off'].includes(kind) || !uuid.test(id)) throw new Error('The file is damaged');
+          if (!['user', 'company', 'request', 'contact_role', 'consent', 'disclosure', 'company_block', 'rfq_off'].includes(kind) || !uuid.test(id)) throw new Error('The file is damaged');
           const { rows: [{ again }] } = await client.query('SELECT public.tombstone_replay($1, $2) AS again', [kind, id]);
           if (again) deleted += 1;
         }

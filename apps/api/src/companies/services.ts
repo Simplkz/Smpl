@@ -1,12 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, NotFoundException, Param, ParseUUIDPipe, Patch, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, NotFoundException, Param, ParseUUIDPipe, Put, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { Database } from '../database';
 import { databaseError } from '../database-error';
-import { wholesaleEnabled } from '../modules';
 
-// CR-003 / TAP-064: the two services of Klick. A company connects each of them by itself; the rules are in migration 082.
-export const serviceNames = ['rfq', 'wholesale'] as const;
+// A company connects the price requests, and each colleague gets a role in them (migration 082; the only service since 089, TAP-074).
+export const serviceNames = ['rfq'] as const;
 export const serviceRoles = ['admin', 'member', 'procurement', 'sales', 'viewer'] as const;
 export type ServiceName = (typeof serviceNames)[number];
 export type CompanyServices = Partial<Record<ServiceName, { status: 'active' | 'disconnected'; role: string | null; isBuyer: boolean; isSupplier: boolean; connectedAt: string }>>;
@@ -14,17 +13,12 @@ export type CompanyServices = Partial<Record<ServiceName, { status: 'active' | '
 const uuid = new ParseUUIDPipe({ version: '4' });
 const invalid = (field: string): never => { throw new BadRequestException({ message: 'Invalid field', field, statusCode: 400 }); };
 
-/** A service this server runs; one that is switched off does not exist for a client. */
+/** A service of Klick; any other name does not exist. */
 export function readService(value: unknown): ServiceName {
-  if (value === 'rfq' || (value === 'wholesale' && wholesaleEnabled())) return value;
+  if (value === 'rfq') return value;
   throw new NotFoundException('Service not found');
 }
-/** What a company may be told about: Wholesale only while the server runs it. */
-export function visibleServices(services: CompanyServices): CompanyServices {
-  if (wholesaleEnabled()) return services;
-  return services.rfq ? { rfq: services.rfq } : {};
-}
-/** {rfq: 'sales', wholesale: null}: null takes the service away. Undefined stays undefined: nothing was said about services. */
+/** {rfq: 'sales'}: null takes the service away. Undefined stays undefined: nothing was said about services. */
 export function readServiceRoles(value: unknown, mayTakeAway: boolean): Partial<Record<ServiceName, string | null>> | undefined {
   if (value === undefined) return undefined;
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return invalid('services');
@@ -54,7 +48,7 @@ export class ServicesController {
       return await this.database.withCompanyContext(request.auth.userId, company, async (client) => {
         await client.query("SELECT public.company_require($1::uuid, 'read')", [company]);
         const { rows: [{ services }] } = await client.query<{ services: CompanyServices }>(`SELECT public.${call} AS services`, values);
-        return { services: visibleServices(services) };
+        return { services };
       });
     } catch (error) {
       return databaseError(error);
@@ -72,15 +66,6 @@ export class ServicesController {
   @Header('Cache-Control', 'no-store, private')
   connect(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('service') service: string, @Body() body: unknown) {
     return this.run(request, company, 'service_connect($1, $2)', [readService(service), readConnection(body)]);
-  }
-
-  /** What the company does in Wholesale; for RFQ this is in the company profile. */
-  @Patch('wholesale')
-  @Header('Cache-Control', 'no-store, private')
-  sides(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() body: unknown) {
-    readService('wholesale');
-    const form = readConnection(body);
-    return this.run(request, company, 'service_sides($1, $2)', [form.isBuyer ?? false, form.isSupplier ?? false]);
   }
 
   @Delete(':service')

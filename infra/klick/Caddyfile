@@ -30,10 +30,8 @@
 	}
 
 	# The front page: static files of apps/landing, no forms and no data. Only these names are given out.
-	# /wholesale is added here with its release (CR-003): until then the page is not given out.
-	@landing path / /rfq /guides /styles.css /app.js /i18n.js /logo.svg /fonts/*
+	@landing path / /guides /styles.css /app.js /i18n.js /logo.svg /fonts/*
 	handle @landing {
-		rewrite /rfq /rfq.html
 		rewrite /guides /guides.html
 		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header X-Frame-Options "DENY"

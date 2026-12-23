@@ -14,7 +14,7 @@ try {
   await check('the front page is open, the site and its data are not', async () => {
     const front = await ask('/');
     assert.equal(front.status, 200); assert.match(front.headers.get('x-robots-tag'), /noindex/); assert.match(front.headers.get('content-security-policy'), /default-src 'none'/);
-    for (const path of ['/rfq', '/wholesale', '/guides', '/styles.css', '/v1/public/legal', '/app/app.css', '/demo']) assert.equal((await ask(path)).status, 200, path);
+    for (const path of ['/guides', '/styles.css', '/v1/public/legal', '/app/app.css', '/demo']) assert.equal((await ask(path)).status, 200, path);
     assert.equal((await ask('/app/')).headers.get('location'), '/demo');
     for (const path of ['/v1/cities', '/v1/public/requests', '/v1/auth/me']) assert.equal((await ask(path)).status, 401, path);
     assert.notEqual((await ask('/health/ready')).status, 200);
@@ -32,21 +32,19 @@ try {
   });
   const who = {};
   await check('every role enters, the moderator with a second factor, twice in a row too', async () => {
-    for (const role of ['buyer', 'supplier', 'distributor', 'moderator', 'moderator']) {
+    for (const role of ['buyer', 'supplier', 'moderator', 'moderator']) {
       const entered = await ask('/demo/enter', { cookie: visitor, form: { role } });
       assert.match(entered.headers.get('location') ?? '', /^\/app\/#/, role + ' ' + entered.status);
       who[role] = visitor + '; ' + cookieOf(entered);
     }
-    assert.equal((await ask('/demo/enter', { cookie: visitor, form: { role: 'plant' } })).headers.get('location'), '/demo');
+    assert.equal((await ask('/demo/enter', { cookie: visitor, form: { role: 'distributor' } })).headers.get('location'), '/demo');
   });
   const data = async (role, path) => { const r = await ask(path, { cookie: who[role] }); assert.equal(r.status, 200, role + ' ' + path + ' ' + r.status); return r.json(); };
   const company = async (role) => { const x = await data(role, '/v1/companies'); return (x.items ?? x)[0].id; };
   await check('each has something to look at', async () => {
-    const buyer = await company('buyer'), supplier = await company('supplier'), distributor = await company('distributor');
+    const buyer = await company('buyer'), supplier = await company('supplier');
     assert.equal((await data('buyer', `/v1/companies/${buyer}/requests`)).items.length, 3);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/feed`)).items.length >= 2);
-    assert.equal((await data('distributor', `/v1/companies/${distributor}/wholesale/requests?side=seller`)).total, 2);
-    assert.ok((await data('buyer', `/v1/companies/${buyer}/wholesale/catalog`)).items.length >= 8);
     assert.ok((await data('moderator', '/v1/moderation/requests')).items.length >= 1);
   });
   await check('nobody real gets in: no sign-up, no codes, no invitations, no privacy requests, no passkeys', async () => {

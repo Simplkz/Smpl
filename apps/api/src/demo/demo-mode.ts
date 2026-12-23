@@ -6,10 +6,10 @@ import { join } from 'node:path';
 // TAP-071: a closed show of the whole site on invented data, outside Kazakhstan (Vercel). It is not production and does not
 // touch PROD-HOLD: nobody can sign up, only the prepared invented people can be entered, and only by those who know DEMO_KEY.
 // Used by demo/handler.ts alone; the server of the product (main.ts) has no way to switch it on.
-export const demoRoles = ['buyer', 'supplier', 'distributor', 'moderator'] as const;
+export const demoRoles = ['buyer', 'supplier', 'moderator'] as const;
 export type DemoRole = (typeof demoRoles)[number];
 export const demoEmail = (role: string) => `demo-${role}@example.test`;
-const starts: Record<DemoRole, string> = { buyer: '#/home', supplier: '#/home', distributor: '#/wholesale', moderator: '#/moderation' };
+const starts: Record<DemoRole, string> = { buyer: '#/home', supplier: '#/home', moderator: '#/moderation' };
 
 /** Everything secret in the demo comes from its one key. */
 export function demoSecret(purpose: string, key = process.env.DEMO_KEY ?? ''): Buffer {
@@ -30,7 +30,7 @@ export function demoEnvironment(env: NodeJS.ProcessEnv): Record<string, string> 
   const host = env.DEMO_ORIGIN || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : '');
   if (!host) throw new Error('DEMO_ORIGIN or VERCEL_PROJECT_PRODUCTION_URL is required');
   return {
-    NODE_ENV: 'demo', DEMO_MODE: 'on', DATABASE_URL: url.href, APP_ORIGIN: new URL(host).origin, WHOLESALE_ENABLED: 'on',
+    NODE_ENV: 'demo', DEMO_MODE: 'on', DATABASE_URL: url.href, APP_ORIGIN: new URL(host).origin,
     NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', TRUST_PROXY: '1', DATABASE_CONNECT_TIMEOUT_MS: '8000',
     MODERATOR_MFA_KEY: demoSecret('mfa', env.DEMO_KEY).toString('hex'),
   };
@@ -60,11 +60,11 @@ const languages = ['ru', 'kk', 'en'] as const;
 type Language = (typeof languages)[number];
 const texts: Record<Language, Record<string, string>> = {
   ru: { title: 'Klick - демонстрация', note: 'Все компании, люди и заявки вымышленные. Не вводите настоящие данные: сервер находится за пределами Казахстана.', key: 'Ключ доступа', open: 'Открыть', wrong: 'Ключ не подошёл.', many: 'Слишком много попыток. Подождите минуту.', who: 'Под кем войти', enter: 'Войти',
-    buyer: 'Покупатель', buyerText: 'Заявки, сравнение предложений, оптовые закупки', supplier: 'Поставщик', supplierText: 'Подходящие заявки, предложения и оптовый каталог', distributor: 'Дистрибьютор', distributorText: 'Прайс, цены для клиентов и входящие запросы', moderator: 'Модератор', moderatorText: 'Проверка заявок и жалобы', site: 'Главная страница сайта' },
+    buyer: 'Покупатель', buyerText: 'Заявки, сравнение предложений и открытие контактов', supplier: 'Поставщик', supplierText: 'Подходящие заявки и свои предложения', moderator: 'Модератор', moderatorText: 'Проверка заявок и жалобы', site: 'Главная страница сайта' },
   kk: { title: 'Klick - көрсетілім', note: 'Барлық компаниялар, адамдар мен өтінімдер ойдан шығарылған. Шынайы деректерді енгізбеңіз: сервер Қазақстаннан тыс жерде.', key: 'Кіру кілті', open: 'Ашу', wrong: 'Кілт сәйкес келмеді.', many: 'Әрекет тым көп. Бір минут күтіңіз.', who: 'Кім болып кіру керек', enter: 'Кіру',
-    buyer: 'Сатып алушы', buyerText: 'Өтінімдер, ұсыныстарды салыстыру, көтерме сатып алу', supplier: 'Жеткізуші', supplierText: 'Сәйкес өтінімдер, ұсыныстар және көтерме каталог', distributor: 'Дистрибьютор', distributorText: 'Прайс, клиенттерге арналған бағалар және кіріс сұраулар', moderator: 'Модератор', moderatorText: 'Өтінімдерді тексеру және шағымдар', site: 'Сайттың басты беті' },
+    buyer: 'Сатып алушы', buyerText: 'Өтінімдер, ұсыныстарды салыстыру және байланысты ашу', supplier: 'Жеткізуші', supplierText: 'Сәйкес өтінімдер және өз ұсыныстары', moderator: 'Модератор', moderatorText: 'Өтінімдерді тексеру және шағымдар', site: 'Сайттың басты беті' },
   en: { title: 'Klick - demonstration', note: 'All companies, people and requests are invented. Do not enter real data: the server is outside Kazakhstan.', key: 'Access key', open: 'Open', wrong: 'The key did not fit.', many: 'Too many attempts. Wait a minute.', who: 'Who to sign in as', enter: 'Sign in',
-    buyer: 'Buyer', buyerText: 'Requests, comparing offers, wholesale purchases', supplier: 'Supplier', supplierText: 'Suitable requests, offers and the wholesale catalogue', distributor: 'Distributor', distributorText: 'Price list, prices for clients and incoming requests', moderator: 'Moderator', moderatorText: 'Checking requests and complaints', site: 'The front page of the site' },
+    buyer: 'Buyer', buyerText: 'Requests, comparing offers and opening contacts', supplier: 'Supplier', supplierText: 'Suitable requests and own offers', moderator: 'Moderator', moderatorText: 'Checking requests and complaints', site: 'The front page of the site' },
 };
 
 // Read from the file: rfq-web.ts must not load before the settings of the demo are in place.

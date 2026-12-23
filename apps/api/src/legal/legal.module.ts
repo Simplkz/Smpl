@@ -9,7 +9,6 @@ import { AuthModule } from '../auth/auth.module';
 import { AuthRateLimit } from '../auth/auth-rate-limit';
 import { recordModeratorAudit } from '../auth/moderator-audit';
 import { setPrivilegedSession } from '../auth/moderator-mfa';
-import { wholesaleEnabled } from '../modules';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { CodeSender } from './codes';
@@ -97,9 +96,7 @@ class PublicLegalController {
   async legal() {
     const { strict, version, sample, effectiveAt, config } = await this.gate.status();
     return { strict, version: version ?? null, sample: sample ?? null, effectiveAt: effectiveAt ?? null, operator: config ?? null,
-      hold: (await this.gate.holdReasons()).length > 0,
-      // TAP-059: tells the interface which extra modules this server runs; absent when there are none.
-      ...(wholesaleEnabled() ? { modules: ['wholesale'] } : {}) };
+      hold: (await this.gate.holdReasons()).length > 0 };
   }
 
   @Get('consents')
@@ -467,7 +464,7 @@ class RetentionJob implements OnApplicationBootstrap, OnApplicationShutdown {
     const client = new Client({ connectionString: process.env.DATABASE_URL, connectionTimeoutMillis: 5000, options: '-c statement_timeout=120000' });
     try {
       await client.connect();
-      const { rows: [{ result }] } = await client.query("SELECT public.retention_run(false) || jsonb_build_object('wholesale', public.ws_prune(false), 'serviceNotices', public.service_notices_prune(false)) AS result");
+      const { rows: [{ result }] } = await client.query("SELECT public.retention_run(false) || jsonb_build_object('serviceNotices', public.service_notices_prune(false)) AS result");
       const { attention } = result;
       if (attention.privacyOverdue || attention.incidentsOverdue || attention.holdsToCheck || attention.inactiveAccounts) {
         this.logger.warn(`Needs a person: ${JSON.stringify(attention)}`);

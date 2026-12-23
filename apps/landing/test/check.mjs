@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...name) => readFileSync(join(root, ...name), 'utf8');
-const pages = Object.fromEntries(['index', 'rfq', 'wholesale', 'guides'].map((name) => [name, read(`${name}.html`)]));
+const pages = Object.fromEntries(['index', 'guides'].map((name) => [name, read(`${name}.html`)]));
 const html = Object.values(pages).join('\n');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
@@ -26,7 +26,7 @@ const texts = sandbox.window.TAP_I18N;
 const used = new Set([
   ...[...html.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]),
   ...[...html.matchAll(/data-i18n-attr="([^"]+)"/g)].flatMap((m) => m[1].split(';').map((p) => p.split(':')[1])),
-  ...[...appJs.matchAll(/t\('([a-z]+\.[A-Za-z0-9]+)'\)/g)].map((m) => m[1]),
+  ...[...appJs.matchAll(/t\('([a-z]+\.[A-Za-z0-9]+)'\)|'(board\.[A-Za-z0-9]+)'/g)].map((m) => m[1] ?? m[2]),
 ]);
 for (const lang of ['ru', 'kk', 'en']) {
   for (const key of used) check(typeof texts[lang][key] === 'string' && texts[lang][key].trim(), `${lang}: missing text "${key}"`);
@@ -73,15 +73,14 @@ for (const [tag, path] of links) {
   check(site.includes(second ? `/^\\/${first}\\/(` : `/^\\/${first}$/`), `link ${path}: /app has no such page`);
 }
 const count = (path) => links.filter(([, p]) => p.split('?')[0] === path).length;
-check(links.some(([, p]) => p === 'signup?service=rfq') && links.some(([, p]) => p === 'signup?service=wholesale'), 'each path leads to its own service (CR-003)');
-check([...pages.rfq.matchAll(/data-app="signup([^"]*)"/g)].every((m) => m[1] === '?service=rfq') && [...pages.wholesale.matchAll(/data-app="signup([^"]*)"/g)].every((m) => m[1] === '?service=wholesale'), 'a page of a service signs up to that service only');
 for (const [name, source] of Object.entries(pages)) {
   check([...source.matchAll(/<h1\b/g)].length === 1, `${name}.html: one main heading`);
-  check((source.match(/<[^>]+service=wholesale[^>]*>/g) ?? []).length === 0 || /data-module="wholesale" hidden/.test(source), `${name}.html: Wholesale is hidden until the server runs it`);
 }
-check(!/consumer|розничн|b2c/i.test(html + i18nJs), 'two business services only, no retail (CR-003)');
-check(/half-rfq/.test(pages.index) && /half-ws" data-module="wholesale" hidden/.test(pages.index), 'the front page shows two platforms, the second only when the server runs it (TAP-073)');
-check(count('signup') >= 5 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
+check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|көтерме/i.test(html + i18nJs + appJs), 'price requests only: no platform for distributors, no retail (TAP-074)');
+const order = (id) => pages.index.indexOf(`data-offer="${id}"`);
+check([...pages.index.matchAll(/data-by="(price|speed|stock)" aria-pressed="(true|false)"/g)].map((m) => m[2]).join() === 'true,false,false' && order('b') > 0 && order('b') < order('a') && order('a') < order('c') && /board\.note/.test(pages.index),
+  'the example on the front page opens ordered by price and says that it is invented (TAP-074)');
+check(count('signup') >= 4 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 check(/get\('lang'\)/.test(site), '/app must accept the language chosen on the landing');
 check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /data-docs hidden/.test(html), 'index.html: hold note and operator details are hidden until the server answers');
 
@@ -89,7 +88,7 @@ check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /dat
 const excluded = /(оплат(ить|а онлайн)|подписк[аи] на тариф|корзин|тариф[ыа]?\b|subscription|checkout|cart\b)/i;
 check(!excluded.test(html), 'index.html: excluded scope wording found');
 
-// 5. Design v8 (TAP-073): the palette of /app, flat colour, no motion, fonts from this folder with their licence
+// 5. Design v9 (TAP-074): the palette of /app, flat colour, no motion, fonts from this folder with their licence
 const tokens = (source) => Object.fromEntries([...source.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
 const own = tokens(css);
 const app = tokens(read('..', 'rfq-web', 'app.css'));
@@ -106,9 +105,9 @@ check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the In
 const caddy = read('..', '..', 'infra', 'klick', 'Caddyfile');
 const paths = /@landing path ([^\n]+)/.exec(caddy)?.[1].trim().split(/\s+/) ?? [];
 const needed = [...html.matchAll(/(?:src|href)="(\/[a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => m[1]).filter((x, i, list) => list.indexOf(x) === i);
-check(needed.length === 4 && JSON.stringify([...needed, '/', '/rfq', '/guides', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
-  `infra/klick/Caddyfile: @landing must list ${[...needed, '/', '/rfq', '/guides', '/fonts/*'].join(' ')}`);
-check(/rewrite \/rfq \/rfq\.html/.test(caddy) && /rewrite \/guides \/guides\.html/.test(caddy) && !/^[^#\n]*\/wholesale/m.test(caddy), 'infra/klick/Caddyfile: /rfq is served, /wholesale is not before its release');
+check(needed.length === 4 && JSON.stringify([...needed, '/', '/guides', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
+  `infra/klick/Caddyfile: @landing must list ${[...needed, '/', '/guides', '/fonts/*'].join(' ')}`);
+check(/rewrite \/guides \/guides\.html/.test(caddy) && !/\/(rfq|wholesale)\b/.test(caddy.replace(/\/v1\/\S+/g, '')), 'infra/klick/Caddyfile: only the front page and the guides are served');
 check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/klick/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
 check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'klick', 'compose.yaml')), 'infra/klick/compose.yaml: the landing is not mounted');
 

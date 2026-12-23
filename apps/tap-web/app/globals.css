@@ -9,36 +9,36 @@
 @font-face { font-family: "Klick Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("/fonts/inter-cyrillic-ext.woff2") format("woff2"); unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
 
-/* Klick design v7 "Soft" (TAP-047), the same look as the working interface (apps/rfq-web/app.css): round shapes, calm
-   colours, pill buttons, large card corners, light shadows, a deep blue header and footer with one lime accent.
+/* Klick design v9 "Ticket" (TAP-074), the same look as the working interface (apps/rfq-web/app.css): offers are tear-off slips
+   with notches, the header ends in a perforation; chalk, dark green and one coral accent.
    Flat colour only, nothing moves. One light theme (TAP-040). Text contrast >= 4.5:1, control borders >= 3:1. */
 :root {
   color-scheme: light;
-  --ink: #171a26; --ink-2: #253a4e; --muted: #576979;
-  --bg: #f6f7fb; --surface: #ffffff; --surface-3: #eef1f6;
-  --line: #e3e8ef; --control: #7d8a99; --line-hover: #576979;
+  --ink: #12302d; --ink-2: #2c4a46; --muted: #526b66;
+  --bg: #f2f6f3; --surface: #ffffff; --surface-3: #e8efeb;
+  --line: #d9e4de; --control: #74908a; --line-hover: #526b66;
   /* Action colour (links, main buttons, focus) and the signal colour (on dark only) */
-  --brand: #144cf3; --brand-hover: #2743c4; --on-brand: #ffffff; --brand-soft: #eef2ff; --brand-soft-2: #cbd7ff;
-  /* What is filled: the main button, the current step. Blue for price requests, yellow for distributors. */
-  --fill: #4668ec; --fill-hover: #2743c4;
-  --signal: #edc75b; --signal-hover: #e3b942; --signal-soft: #fff6dc; --signal-line: #ebdca8;
+  --brand: #0b6a5b; --brand-hover: #084d43; --on-brand: #ffffff; --brand-soft: #e1f2ec; --brand-soft-2: #aed9cb;
+  /* What is filled: the main button, the current step. */
+  --fill: #0b6a5b; --fill-hover: #084d43;
+  --signal: #ff7d5e; --signal-hover: #f76c4b; --signal-soft: #ffeee8; --signal-line: #ffc9b8;
   /* Deep blue: header, footer */
-  --dark: #171a26; --dark-2: #262b3d; --dark-line: #48506a; --on-dark: #f6f7fb; --on-dark-muted: #bcc5d3;
-  --ok: #17693f; --ok-bg: #e4f6ea; --ok-line: #b5dfc8; --err: #b3302a; --err-bg: #fdeeed; --err-line: #efc2bf;
+  --dark: #12302d; --dark-2: #1d423e; --dark-line: #42665f; --on-dark: #f2f6f3; --on-dark-muted: #b4cac4;
+  --ok: #2f6a14; --ok-bg: #e9f5dd; --ok-line: #c3e0a9; --err: #b3302a; --err-bg: #fdeeed; --err-line: #efc2bf;
   --warn-ink: #6f4a06; --warn-bg: #fdf3da; --warn-line: #ecd59c;
-  --radius: 12px; --radius-lg: 16px; --pill: 999px;
-  --shadow: 0 1px 2px rgb(23 26 38 / .04), 0 16px 34px -22px rgb(39 67 196 / .35);
-  --shadow-lg: 0 2px 6px rgb(23 26 38 / .06), 0 22px 44px -18px rgb(39 67 196 / .4);
-  --placeholder: #626b80; --line-strong: #c3cbdb; --bg-alt: #eef1f8;
-  --tint: 23 26 38; --backdrop: rgb(23 26 38 / .5);
+  --radius: 14px; --radius-lg: 20px; --pill: 999px;
+  --shadow: 0 1px 2px rgb(18 48 45 / .06);
+  --shadow-lg: 0 2px 6px rgb(18 48 45 / .06), 0 22px 44px -18px rgb(18 48 45 / .4);
+  --placeholder: #526b66; --line-strong: #bccdc5; --bg-alt: #e8efeb;
+  --tint: 18 48 45; --backdrop: rgb(18 48 45 / .5);
   --font: "Klick Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Roboto, Arial, sans-serif;
 }
 /* Dark areas: the same rules with light text; the signal colour takes the place of the blue. */
 .cta-band {
   color-scheme: dark;
-  --ink: #f6f7fb; --ink-2: #dbe1ea; --muted: #bcc5d3; --bg: #171a26; --tint: 255 255 255;
-  --brand: #edc75b; --brand-hover: #e3b942; --brand-soft: #262b3d; --brand-soft-2: #5b657f; --fill: #edc75b;
-  --line: #48506a; --line-strong: #5b657f; --line-hover: #bcc5d3;
+  --ink: #f2f6f3; --ink-2: #d3e2dc; --muted: #b4cac4; --bg: #12302d; --tint: 255 255 255;
+  --brand: #ff7d5e; --brand-hover: #f76c4b; --brand-soft: #1d423e; --brand-soft-2: #55786f; --fill: #ff7d5e;
+  --line: #42665f; --line-strong: #55786f; --line-hover: #b4cac4;
 }
 
 * { box-sizing: border-box; }
@@ -74,7 +74,7 @@ a:hover { color: var(--brand-hover); }
 /* Header (colours in the v6 layer at the end) */
 .site-header { position: sticky; top: 0; z-index: 20; background: var(--dark); border-bottom: 1px solid var(--line); }
 .header-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 66px; padding-block: 8px; }
-/* The logo (TAP-073): a blue tile with a K and the word. */
+/* The logo (TAP-074): a slip with a K and the word. */
 .logo { display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; margin-right: auto; }
 .logo-img { display: block; flex: none; width: 166px; height: 46px; }
 /* Mobile: links fold into a panel under the header, opened by the menu button. */
@@ -873,10 +873,24 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 }
 @media print { .cabinet-menu { display: none; } }
 
-/* The header and the footer are light (TAP-073): the rules for a dark bar with light values. */
-.site-header, .site-footer { --dark: #ffffff; --dark-2: #f6f7fb; --dark-line: #c9d1db; --on-dark: #171a26; --on-dark-muted: #576979; --signal: #144cf3; }
-.site-header { border-bottom: 1px solid var(--line); box-shadow: 0 8px 24px -16px rgb(23 26 38 / .25); }
-.site-footer { border-top: 1px solid var(--line); }
+/* The header is light and ends in a perforation (TAP-074); the footer is dark. */
+.site-header { --dark: #f2f6f3; --dark-2: #ffffff; --dark-line: #bccdc5; --on-dark: #12302d; --on-dark-muted: #526b66; --signal: #0b6a5b; }
+.site-header { border-bottom: 4px dotted var(--dark-line); box-shadow: none; }
 .site-header .acc-avatar { background: var(--fill); color: #ffffff; }
-.header-catalog, .header-catalog:hover, .header-catalog[aria-current="page"] { background: #edc75b; border-color: #edc75b; color: var(--ink); }
+.header-catalog, .header-catalog:hover, .header-catalog[aria-current="page"] { background: #ff7d5e; border-color: #ff7d5e; color: #12302d; }
 .header-catalog:hover { background: var(--signal-hover); }
+.btn { border-radius: var(--pill); }
+/* The picture of the front page: a request on dark green, the offers under it are slips with notches. */
+.hv { background: var(--dark); border-color: var(--dark); }
+.hv-fan { color: #b4cac4; }
+.hv-foot, .hv-foot li, .hv-foot .icon { color: #f2f6f3; }
+.hv-offer { position: relative; }
+.hv-offer::before { content: ""; position: absolute; left: -8px; top: calc(50% - 8px); width: 16px; height: 16px; border-radius: 50%; background: var(--dark); }
+.hv-offer::after { content: ""; position: absolute; right: -8px; top: calc(50% - 8px); width: 16px; height: 16px; border-radius: 50%; background: var(--dark); }
+/* The last call is the coral slip. */
+.cta-band { color-scheme: light; --ink: #12302d; --ink-2: #12302d; --muted: #12302d; --brand: #12302d; --brand-hover: #1d423e; --fill: #12302d; --fill-hover: #1d423e; --on-brand: #ffffff; --line: #12302d; background: #ff7d5e; }
+.site-footer { --muted: #b4cac4; --ink: #f2f6f3; --ink-2: #d3e2dc; }
+.cta-band .btn-secondary { background: transparent; color: #12302d; border-color: #12302d; }
+.cta-band .btn-secondary:hover { background: #12302d; color: #ffffff; }
+.cta-band .btn-primary { background: #12302d; border-color: #12302d; color: #ffffff; }
+.cta-band .btn-primary:hover { background: #1d423e; border-color: #1d423e; }

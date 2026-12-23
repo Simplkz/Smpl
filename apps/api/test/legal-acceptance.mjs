@@ -714,21 +714,23 @@ try {
     // Friday 2026-12-11; 16 December is a holiday; the New Year days follow.
     assert.deepEqual([await dates('2026-12-11T06:00:00Z', 1), await dates('2026-12-11T06:00:00Z', 3), await dates('2026-12-31T06:00:00Z', 1)].map((x) => x.length), [10, 10, 10]);
     const file = (kind) => ok(call(sup.who, 'POST', '/v1/privacy/requests', { kind, message: `Синтетическое обращение вида ${kind}` }), 201);
+    const own = new Set(); // other suites on the same database leave requests with the same term
     for (const [kind, days] of [['violation', 1], ['correction', 1], ['access', 3], ['withdrawal', 15], ['deletion', 15], ['objection', 3]]) {
       const made = await file(kind);
+      own.add(made.no);
       const { rows: [{ same }] } = await owner.query('SELECT work_days_after($1, $2) = $3::timestamptz AS same', [made.receivedAt, days, made.dueAt]);
       assert.ok(same && /^PD-\d{6}$/.test(made.no), kind);
     }
     await refused(call(plainModerator, 'GET', '/v1/moderation/privacy'), 403);
     const queue = (await ok(call(operator, 'GET', '/v1/moderation/privacy'))).items;
     assert.deepEqual([...queue].sort((x, y) => x.dueAt.localeCompare(y.dueAt)).map((x) => x.id), queue.map((x) => x.id), 'the nearest term first');
-    const violation = queue.find((x) => x.kind === 'violation');
+    const violation = queue.find((x) => x.kind === 'violation' && own.has(x.no));
     await ok(call(operator, 'POST', `/v1/moderation/privacy/${violation.id}`, { decision: 'restrict' }));
     await refused(call(sup.who, 'PUT', `/v1/companies/${sup.id}/feed/${request}/offer`, offerForm(3)), 403, 'PROCESSING_RESTRICTED');
     await ok(call(operator, 'POST', `/v1/moderation/privacy/${violation.id}`, { decision: 'unrestrict' }));
     await refused(call(operator, 'POST', `/v1/moderation/privacy/${violation.id}`, { decision: 'refused', answer: 'По нашим правилам нельзя' }), 400, 'legalBasis');
     await ok(call(operator, 'POST', `/v1/moderation/privacy/${violation.id}`, { decision: 'refused', answer: 'Нарушение не подтвердилось, обработка по согласию', legalBasis: 'ст. 24 Закона № 94-V' }));
-    const access = queue.find((x) => x.kind === 'access');
+    const access = queue.find((x) => x.kind === 'access' && own.has(x.no));
     await ok(call(operator, 'POST', `/v1/moderation/privacy/${access.id}`, { decision: 'done', answer: 'Перечень данных виден в разделе «Персональные данные».' }));
     const mine = await ok(call(sup.who, 'GET', '/v1/privacy'));
     assert.equal(mine.requests.find((x) => x.no === access.no).answer, 'Перечень данных виден в разделе «Персональные данные».');
@@ -794,31 +796,13 @@ try {
   await L('L-29', 'a withdrawal after a view: new views close, the recipient is told, the past view stays on record', async () => {
     const id = await openRequest(buyer.who, buyer.id, 'Кабель с отзывом согласия');
     const made = await offer(sup, id);
-    // W14: the way to the supplier's Wholesale catalogue is open exactly as long as the contacts are.
-    for (const [company, buys] of [[buyer.id, true], [sup.id, false]]) {
-      await owner.query("INSERT INTO service_enrollments (company_id, service, status, buys, sells, authority_confirmed_at, rules_version, connected_by) SELECT company_id, 'wholesale', 'active', $2, NOT $2, now(), rules_version, connected_by FROM service_enrollments WHERE company_id = $1 AND service = 'rfq'", [company, buys]);
-      await owner.query("INSERT INTO service_roles (company_id, user_id, service, role) SELECT company_id, user_id, 'wholesale', role FROM service_roles WHERE company_id = $1 AND service = 'rfq'", [company]);
-    }
-    await owner.query("INSERT INTO ws_listings (seller_company_id, sku, name_ru, category_code, sell_unit, base_unit, availability) VALUES ($1, 'L-29', 'Кабель', 'cables', 'm', 'm', 'in_stock')", [sup.id]);
-    const shops = async () => {
-      await app.query('BEGIN');
-      try {
-        await app.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true), set_config('smpl.wholesale', 'on', true)", [buyer.who.id, buyer.id]);
-        return (await app.query('SELECT ws_request_sellers($1) AS r', [id])).rows[0].r.items.map((x) => x.id);
-      } finally {
-        await app.query('ROLLBACK');
-      }
-    };
-    assert.deepEqual(await shops(), []);
     const shared = await ask(buyer, id, made.id, [1]);
-    assert.deepEqual(await shops(), [sup.id]);
     await ok(view(buyer, shared.id));
     const item = (await consentsOf(sup.who)).items.find((x) => x.kind === 'supplier_contact' && !x.withdrawnAt);
     await refused(withdraw(buyer.who, item.id), 404);
     await ok(withdraw(sup.who, item.id));
     await refused(withdraw(sup.who, item.id), 409);
     await refused(view(buyer, shared.id), 409);
-    assert.deepEqual(await shops(), []);
     const trail = (await events(shared.id)).map((x) => x.action);
     assert.deepEqual([trail.includes('VIEWED'), trail.includes('REVOKED'), trail.at(-1)], [true, true, 'NOTICE_SENT']);
     const { rows } = await owner.query("SELECT recipient_id FROM rfq_notifications WHERE kind = 'contact_revoked' AND request_id = $1", [id]);
@@ -1034,8 +1018,7 @@ try {
   });
 
   await L('L-22', 'no button, status or letter speaks of an offer accepted, an order or a contract', async () => {
-    const source = (await readFile('../rfq-web/i18n.js', 'utf8')) + (await readFile('../rfq-web/index.html', 'utf8')) + (await readFile('../rfq-web/app.js', 'utf8'))
-    + (await readFile('../rfq-web/wholesale-i18n.js', 'utf8')) + (await readFile('../rfq-web/wholesale.js', 'utf8'));
+    const source = (await readFile('../rfq-web/i18n.js', 'utf8')) + (await readFile('../rfq-web/index.html', 'utf8')) + (await readFile('../rfq-web/app.js', 'utf8'));
     const bad = /оферт|акцепт|оформить заказ|заказать|заключить (сделку|договор)|купить сейчас|принять предложение|корзин|тапсырыс беру|place (the |an )?order|accept (the )?offer|buy now|purchase order/i;
     const hits = source.split('\n').filter((line) => bad.test(line) && !/^\s*\/\//.test(line)).map((line) => line.trim().slice(0, 160));
     assert.deepEqual(hits.filter((line) => !/не (заключ|означает|является)|not |емес|жасаспай/i.test(line)), []);

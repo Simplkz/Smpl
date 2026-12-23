@@ -1,8 +1,7 @@
 // Klick landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage;
 // the words of the search box go to /app in the address after "#".
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
-// The front page, the guides, and a page for each service (CR-003). Wholesale is shown only when the
-// server says it runs it.
+// The front page and the guides (TAP-074).
 // The only request is one GET for the public operator details of the footer.
 (function () {
   'use strict';
@@ -62,10 +61,6 @@
   // Operator details and links to the legal texts exist only while a legal release is published;
   // before the launch is allowed (PROD-HOLD) the page says that sign-up is closed.
   function applyLegal() {
-    var wholesale = Boolean(legal && (legal.modules || []).indexOf('wholesale') >= 0);
-    document.querySelectorAll('[data-module]').forEach(function (el) { el.hidden = !wholesale; });
-    document.querySelectorAll('[data-single]').forEach(function (el) { el.hidden = wholesale; });
-    document.querySelectorAll('[data-closed]').forEach(function (el) { el.hidden = wholesale; });
     var o = legal && legal.strict ? legal.operator : null;
     document.querySelectorAll('[data-hold]').forEach(function (el) { el.hidden = !(legal && legal.hold); });
     document.querySelector('[data-docs]').hidden = !o;
@@ -98,6 +93,20 @@
   });
   document.querySelectorAll('.lang-btn').forEach(function (btn) {
     btn.addEventListener('click', function () { applyLang(btn.getAttribute('data-lang')); setLangOpen(false, true); });
+  });
+
+  // The example on the front page: three invented offers in the order of what matters to the visitor.
+  var slips = document.querySelector('.slips');
+  var orders = { price: ['b', 'a', 'c'], speed: ['c', 'a', 'b'], stock: ['a', 'c', 'b'] };
+  document.querySelectorAll('[data-by]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var by = button.getAttribute('data-by');
+      document.querySelectorAll('[data-by]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      orders[by].forEach(function (id) { slips.appendChild(slips.querySelector('[data-offer="' + id + '"]')); });
+      var why = document.querySelector('.why');
+      why.setAttribute('data-i18n', { price: 'board.whyPrice', speed: 'board.whySpeed', stock: 'board.whyStock' }[by]);
+      why.textContent = t(why.getAttribute('data-i18n'));
+    });
   });
 
   // The search box keeps nothing: /app finds the request or the category by these words.

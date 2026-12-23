@@ -158,40 +158,16 @@ jobs:
         env:
           SMPL_RFQ_REVIEWS_TEST_PORT: '3029'
         run: npm run test:rfq-reviews
-      - name: Module switches CR-003, Wholesale is absent without its switch and refused in production (synthetic data; the test starts its own API)
+      - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
-          SMPL_MODULES_TEST_PORT: '3031'
-        run: npm run test:modules
-      - name: Two services CR-003, RFQ and Wholesale are connected and staffed apart, no retail service exists (synthetic data; the test starts its own API)
-        env:
-          SMPL_SERVICES_TEST_PORT: '3036'
-        run: npm run test:services
-      - name: Wholesale goods, import of a price list, prices for clients and the catalog (synthetic data; the test starts its own API)
-        env:
-          SMPL_WS_CATALOG_TEST_PORT: '3032'
-        run: npm run test:ws-catalog
-      - name: Wholesale selection, supply requests, agreeing terms and repeating (synthetic data; the test starts its own API)
-        env:
-          SMPL_WS_REQUESTS_TEST_PORT: '3033'
-        run: npm run test:ws-requests
-      - name: Wholesale notifications, letters, complaints and their decisions (synthetic data; the test starts its own API)
-        env:
-          SMPL_WS_NOTICES_TEST_PORT: '3035'
-        run: npm run test:ws-notices
-      - name: Wholesale screens in a real browser, from a price list to agreed terms, axe in three languages (synthetic data; the test starts its own API)
-        env:
-          SMPL_WS_WEB_TEST_PORT: '3034'
-        run: npm run test:ws-web
+          SMPL_SERVICE_TEST_PORT: '3036'
+          SMPL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: npm run test:service
       - name: Legal acceptance TAP-051, L-01 to L-30 of the compliance specification (synthetic operator and people; the test starts its own API twice)
         env:
           SMPL_LEGAL_TEST_PORT: '3030'
           SMPL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: npm run test:legal
-      - name: Wholesale end to end under the legal rules, a lost database and restore.sh with the replay (W10, synthetic data; the test starts its own API twice)
-        env:
-          SMPL_WS_DEMO_TEST_PORT: '3036'
-          SMPL_POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-        run: npm run test:ws-demo
       - name: Load reference D5, p95 under 1 s with 20 users on the request path (synthetic data; the test starts its own API)
         env:
           SMPL_RFQ_LOAD_TEST_PORT: '3022'
