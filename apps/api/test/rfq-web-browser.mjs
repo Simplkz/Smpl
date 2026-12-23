@@ -706,6 +706,20 @@ try {
     await open(`#/feed/${other.id}`);
     await waitFor("document.querySelector('#main .notice-warn[data-plan-left=\"0\"] a[href=\"#/plan\"]')", 'the limit is reached');
     assert.equal(await evaluate("Boolean(document.getElementById('offer-form-h'))"), false, 'no form that would be refused');
+    // TAP-080: a guest who picked a plan on the front page comes to the sign-up; a supplier sees it marked, and nothing starts by itself.
+    await signIn(null);
+    await open('#/plan?period=year');
+    await waitFor("location.hash === '#/signup' && document.querySelector('#main .notice')?.textContent.includes('«Год»')", 'sign-up names the plan');
+    await signIn(buyer);
+    await open('#/plan?period=year');
+    await waitFor("document.querySelector('#main .panel a[href=\"#/company\"]')", 'a buyer is told that only suppliers need a plan');
+    await signIn(supplier);
+    await open('#/plan?period=year');
+    await waitFor("document.querySelector('.plan.is-picked [data-plan=\"year\"]')", 'the picked plan is marked');
+    assert.equal(await evaluate("document.querySelectorAll('.plan details').length"), 3);
+    assert.equal((await owner.query('SELECT 1 FROM company_plans WHERE company_id = $1', [supplierCompany])).rowCount, 0, 'the link alone starts nothing');
+    await evaluate("document.querySelector('.plan.is-picked summary').click(); true");
+    assert.ok((await evaluate("document.querySelector('.plan.is-picked details').innerText")).replace(/\u00a0/g, ' ').includes('19 800 ₸'), 'what the year saves');
     await open('#/plan');
     await waitFor("document.querySelector('[data-plan=\"year\"]')", 'the plans');
     const seen = (await evaluate("document.getElementById('main').textContent")).replace(/\u00a0/g, ' ');

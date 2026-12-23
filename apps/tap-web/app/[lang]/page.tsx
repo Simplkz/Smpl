@@ -20,10 +20,11 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     [t('valSupplierTitle'), t('valSupplierText'), 'inbox'],
     [t('valCompareTitle'), t('valCompareText'), 'scale'],
   ];
-  const prices: ReadonlyArray<readonly [string, string, readonly string[]]> = [
-    [t('priceFree'), '0 ₸', [t('priceFreeText')]],
-    [t('priceMonth'), t('priceMonthSum'), [t('priceMonthText'), t('priceAny')]],
-    [t('priceYear'), t('priceYearSum'), [t('priceYearText'), t('priceAny')]],
+  // Name, price, points; then whom it suits and the terms under "Details" (TAP-080).
+  const prices: ReadonlyArray<readonly [string, string, readonly string[], string, readonly string[]]> = [
+    [t('priceFree'), '0 ₸', [t('priceFreeText'), t('priceFreeText2')], t('priceFreeFor'), [t('priceFreeC'), t('priceFreeD')]],
+    [t('priceMonth'), t('priceMonthSum'), [t('priceMonthText'), t('priceAny')], t('priceMonthFor'), [t('priceMonthPay'), t('priceOnce'), t('priceKeep')]],
+    [t('priceYear'), t('priceYearSum'), [t('priceYearText'), t('priceAny')], t('priceYearFor'), [t('priceYearPay'), t('priceYearLess'), t('priceOnce'), t('priceKeep')]],
   ];
   // The title has two parts around the dash; the second one is in the action colour.
   const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
@@ -133,11 +134,17 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
           <p>{t('priceLead')}</p>
         </div>
         <ul className="value-grid price-grid">
-          {prices.map(([title, sum, lines]) => (
+          {prices.map(([title, sum, lines, fit, facts], i) => (
             <li key={title}>
               <h3>{title}</h3>
               <p className="sum">{sum}</p>
-              {lines.map((line) => <p key={line}>{line}</p>)}
+              <div>{lines.map((line) => <p key={line}>{line}</p>)}</div>
+              <a className={i === 2 ? 'btn btn-primary' : 'btn btn-secondary'} href={href(lang, 'login')}>{t('priceChoose')}<span className="sr-only"> {title}</span></a>
+              <details>
+                <summary>{t('priceMore')}<span className="sr-only"> {title}</span></summary>
+                <p>{fit}</p>
+                <ul>{facts.map((fact) => <li key={fact}>{fact}</li>)}</ul>
+              </details>
             </li>
           ))}
         </ul>

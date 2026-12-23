@@ -3,7 +3,7 @@
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
 import { parseItems } from './paste.js';
-import { loadPlan, loadPlans, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
+import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -688,6 +688,7 @@ function go(hash) {
   if (location.hash === hash) route(); else location.hash = hash;
 }
 let pendingInvite = null;
+let pendingPlan = null; // picked on the front page before the person had an account or a company
 function home() {
   if (!state.me) return '#/public';
   if (pendingInvite) {
@@ -699,6 +700,11 @@ function home() {
   if (strict() && state.person && !state.person.agreed) return '#/privacy';
   const c = company();
   if (!c) return '#/company/new';
+  if (pendingPlan && c.isSupplier && state.plans) {
+    const hash = `#/plan?period=${pendingPlan}`;
+    pendingPlan = null;
+    return hash;
+  }
   return opened(c) ? '#/home' : '#/company';
 }
 const routes = [
@@ -758,6 +764,10 @@ async function route() {
     const match = pattern.exec(path);
     if (!match) continue;
     if (options.guest && state.me) return go(home());
+    if (path === '/plan' && pickedPlan() && !(state.me && company())) {
+      pendingPlan = pickedPlan() === 'free' ? null : pickedPlan();
+      if (!state.me) return go('#/signup');
+    }
     if (!options.open) {
       if (!options.guest && !state.me) return go('#/login');
       if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
@@ -1055,7 +1065,7 @@ async function signupPage() {
       page(t('signupTitle'), signupSteps(1), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
     });
   });
-  page(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
+  page(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), pendingPlan ? h('p', { class: 'notice' }, t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
 }
 async function confirmPage(token) {
   page(t('confirmTitle'), h('p', null, t('loading')));
@@ -1114,7 +1124,7 @@ async function companyNewPage() {
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
     field(t('city'), select('cityCode', ref.cities.map((c) => [c.code, named(c.name)]), ref.cities[0]?.code, { required: true })),
-    connection({ isBuyer: true, isSupplier: false }),
+    connection({ isBuyer: true, isSupplier: Boolean(pendingPlan) }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1129,7 +1139,7 @@ async function companyNewPage() {
       state.companyId = created.id;
       safeSet('klick-company', created.id);
       setFlash(t('companyCreated'));
-      go('#/home');
+      go(pendingPlan ? home() : '#/home');
     });
   });
   page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), form);
