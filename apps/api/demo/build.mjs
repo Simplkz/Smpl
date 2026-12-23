@@ -37,8 +37,8 @@ for (const name of readdirSync(landing)) if (/\.(html|css|js|svg)$/.test(name) |
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 writeFileSync(join(out, 'config.json'), JSON.stringify({ version: 3, routes: [
   { src: '^/.*$', headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'X-Content-Type-Options': 'nosniff', 'Strict-Transport-Security': 'max-age=31536000', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()' }, continue: true },
-  { src: '^/(rfq|wholesale|guides)?$', headers: { 'Content-Security-Policy': policy, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }, continue: true },
-  { src: '^/(rfq|wholesale|guides)$', dest: '/$1.html' },
+  { src: '^/(guides)?$', headers: { 'Content-Security-Policy': policy, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }, continue: true },
+  { src: '^/(guides)$', dest: '/$1.html' },
   { handle: 'filesystem' },
   { src: '^/.*$', dest: '/api' },
 ] }, null, 2));

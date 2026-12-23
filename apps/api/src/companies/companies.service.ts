@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import type { PoolClient } from 'pg';
 import { Database } from '../database';
 import { databaseError } from '../database-error';
-import { type CompanyServices, type ServiceName, visibleServices } from './services';
+import { type CompanyServices, type ServiceName } from './services';
 
 interface CompanyChanges {
   legalName?: string;
@@ -28,7 +28,6 @@ interface CompanyView {
   role: 'owner' | 'admin' | 'procurement' | 'sales' | 'viewer' | 'member';
   services: CompanyServices;
 }
-const shown = (row: CompanyView): CompanyView => ({ ...row, services: visibleServices(row.services) });
 
 interface CompanySubscription {
   plan: string;
@@ -65,7 +64,7 @@ export class CompaniesService {
         `${selectCompanies} ORDER BY c.created_at DESC, c.id DESC`,
         [userId],
       );
-      return result.rows.map(shown);
+      return result.rows;
     });
   }
 
@@ -145,7 +144,7 @@ export class CompaniesService {
     if (result.rows.length === 0) {
       throw new NotFoundException('Company not found');
     }
-    return shown(result.rows[0]);
+    return result.rows[0];
   }
 
   private async inCompanyContext<T>(

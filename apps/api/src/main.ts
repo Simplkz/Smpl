@@ -5,7 +5,7 @@ import { RfqPublicModule } from './rfq/rfq-public.module';
 import { switchedOnFeatures } from './legal/flags';
 import { LegalGate } from './legal/legal-gate';
 import { LegalModule } from './legal/legal.module';
-import { RfqNotificationsModule, WholesaleNotificationsModule } from './notifications/rfq-notifications.module';
+import { RfqNotificationsModule } from './notifications/rfq-notifications.module';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -32,9 +32,6 @@ import { PurchaseRequestsModule } from './rfq/purchase-requests.module';
 import { StorefrontsModule } from './storefronts/storefronts.module';
 import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
-import { moduleRefusal, wholesaleEnabled } from './modules';
-import { WholesaleModule } from './wholesale/wholesale.module';
-import { importTypes, maxImportSize } from './wholesale/import-file';
 
 const requiredMigrations = [
   '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
@@ -142,8 +139,6 @@ class HealthController {
       BuyerOrdersModule, BuyerFavoritesModule, WaybillsModule, OrderNotificationsModule] : []),
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
-    // TAP-058: Wholesale is built on synthetic data only. Without WHOLESALE_ENABLED=on its routes do not exist.
-    ...(wholesaleEnabled() ? [WholesaleModule, WholesaleNotificationsModule] : []),
   ],
   controllers: [HealthController, CabinetController, RfqWebController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }, { provide: APP_GUARD, useExisting: LegalGate }],
@@ -161,8 +156,6 @@ function trustedProxyHops(value = process.env.TRUST_PROXY) {
 
 /** The API with its settings applied, not listening yet. `first` stands before every route. */
 export async function createApp(first?: (app: NestExpressApplication) => void) {
-  const refusal = moduleRefusal();
-  if (refusal) throw new Error(refusal);
   const proxyHops = trustedProxyHops();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: new ConsoleLogger({ json: true }),
@@ -176,11 +169,6 @@ export async function createApp(first?: (app: NestExpressApplication) => void) {
       Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
     } else {
       app.use(frozenPaidRoutes);
-    }
-    if (wholesaleEnabled()) {
-      // A price list is sent as the file itself; every other body keeps the usual limit.
-      app.useBodyParser('raw', { type: importTypes, limit: maxImportSize });
-      Logger.warn('Wholesale is enabled for synthetic data only', 'Bootstrap');
     }
     await app.get(Database).assertRuntimeRole();
     return app;
@@ -208,12 +196,6 @@ async function bootstrap() {
   const switchedOn = switchedOnFeatures();
   if (switchedOn.length) {
     new ConsoleLogger({ json: true }).error(`These features are not built or approved and must stay off: ${switchedOn.join(', ')}`, 'Bootstrap');
-    process.exitCode = 1;
-    return;
-  }
-  const refusal = moduleRefusal();
-  if (refusal) {
-    new ConsoleLogger({ json: true }).error(refusal, 'Bootstrap');
     process.exitCode = 1;
     return;
   }

@@ -105,7 +105,7 @@ class CompaniesController {
   @Post()
   @Header('Cache-Control', 'no-store')
   create(@Req() request: AuthenticatedRequest, @Body() input: unknown) {
-    // CR-003: a company is created for one service. Without a word about it this is RFQ, as it was when there was only one.
+    // A company is created together with the price requests; the old way says nothing about them.
     const { service, authority, rules, ...details } = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     const changes = readChanges(Array.isArray(input) ? input : details);
     const chosen = service === undefined ? 'rfq' : readService(service);

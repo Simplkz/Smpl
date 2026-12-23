@@ -11,12 +11,10 @@ import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
-import { wholesaleEnabled } from '../modules';
 
 // D3 / TAP-033: RFQ notifications (migrations/058_rfq_notifications.sql). The database writes a notification in the
 // same transaction as its event; this module lists them, keeps each person's settings and sends the emails from the
 // outbox. Email uses the same transport as the sign-in letters (AUTH_SMTP_URL or, locally, AUTH_MAIL_DIRECTORY).
-// With Wholesale on (migration 080) its notifications join the same list and the same letters; off, they are not touched.
 // An email is always neutral: no request number, title, name, contact or price, only a link to the account.
 
 type Locale = 'ru' | 'kk' | 'en';
@@ -33,12 +31,6 @@ export function composeEmail(notice: { locale: string }, appUrl: string) {
   const { subject, text, settings } = letters[notice.locale as Locale] ?? letters.ru;
   return { subject, text: `${text.replace('{link}', `${appUrl}#/notifications`)}\n\n${settings}` };
 }
-
-/** Where letters wait: a function that claims a batch and one that saves the result. */
-const outboxes = () => [
-  { claim: 'rfq_claim_notification_emails', finish: 'rfq_finish_notification_email' },
-  ...(wholesaleEnabled() ? [{ claim: 'ws_claim_emails', finish: 'ws_finish_email' }] : []),
-];
 
 type Send = (to: string, subject: string, text: string, messageId: string) => Promise<void>;
 
@@ -118,14 +110,10 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 
   /** Sends what is due, in batches of 20, until nothing is due. Errors are counted, never logged with addresses. */
   async drain() {
-    for (const box of outboxes()) await this.empty(box);
-  }
-
-  private async empty({ claim, finish }: { claim: string; finish: string }) {
-    for (let round = 0; round < 10; round += 1) {
+        for (let round = 0; round < 10; round += 1) {
       let batch: Claimed[];
       try {
-        batch = (await this.database.pool.query(`SELECT public.${claim}(20) AS batch`)).rows[0].batch;
+        batch = (await this.database.pool.query('SELECT public.rfq_claim_notification_emails(20) AS batch')).rows[0].batch;
       } catch {
         this.logger.warn('Notification outbox is unavailable');
         return;
@@ -143,7 +131,7 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
           failed += 1;
           note = (error as { code?: string }).code?.slice(0, 40) ?? 'send';
         }
-        await this.database.pool.query(`SELECT public.${finish}($1, $2, $3)`, [notice.id, sent, note])
+        await this.database.pool.query('SELECT public.rfq_finish_notification_email($1, $2, $3)', [notice.id, sent, note])
           .catch(() => this.logger.warn('A notification result was not saved; its lease will run out and it will be retried'));
       }
       if (failed) this.logger.warn(`Notification emails failed: ${failed} of ${batch.length}, will retry`);
@@ -154,22 +142,9 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 const uuid = new ParseUUIDPipe({ version: '4' });
 const flags = ['emailNewRequests', 'emailOffers', 'emailSelection'] as const;
 
-// CR-003: each service has its own notifications and its own switches; only the language of the letters is shared.
-interface Box { list: string; mail: string; read(client: PoolClient, id: string | null): Promise<number> }
-const rfqBox: Box = {
-  list: 'rfq_my_notifications', mail: 'email_',
-  read: async (client, id) => (await client.query(`UPDATE rfq_notifications SET read_at = coalesce(read_at, now())
-    WHERE recipient_id = nullif(current_setting('smpl.user_id', true), '')::uuid AND (id = $1 OR $1::uuid IS NULL AND read_at IS NULL)`, [id])).rowCount ?? 0,
-};
-const wholesaleBox: Box = {
-  list: 'ws_my_notices', mail: 'ws_email_',
-  read: async (client, id) => (await client.query<{ n: number }>('SELECT public.ws_notices_read($1) AS n', [id])).rows[0].n,
-};
-
 @Controller('v1/rfq/notifications')
 @UseGuards(AuthGuard)
 class NotificationsController {
-  protected readonly box: Box = rfqBox;
   constructor(private readonly database: Database) {}
 
   private as<T>(request: AuthenticatedRequest, operation: (client: PoolClient) => Promise<T>) {
@@ -182,13 +157,15 @@ class NotificationsController {
       throw new BadRequestException({ message: 'Invalid field', field: 'before', statusCode: 400 });
     }
     return this.as(request, async (client) =>
-      (await client.query(`SELECT public.${this.box.list}($1::timestamptz) AS result`, [before ?? null])).rows[0].result);
+      (await client.query('SELECT public.rfq_my_notifications($1::timestamptz) AS result', [before ?? null])).rows[0].result);
   }
 
-  // A notice about a service itself stands in both lists and is read in both at once (088).
+  // Notices about the service itself stand in the same list (088).
   private async mark(client: PoolClient, id: string | null) {
     const { rows: [{ n }] } = await client.query<{ n: number }>('SELECT public.service_notices_read($1) AS n', [id]);
-    return n + await this.box.read(client, id);
+    const { rowCount } = await client.query(`UPDATE rfq_notifications SET read_at = coalesce(read_at, now())
+      WHERE recipient_id = nullif(current_setting('smpl.user_id', true), '')::uuid AND (id = $1 OR $1::uuid IS NULL AND read_at IS NULL)`, [id]);
+    return n + (rowCount ?? 0);
   }
 
   @Post('read')
@@ -222,10 +199,10 @@ class NotificationsController {
     }
     return this.as(request, async (client) => {
       await client.query(
-        `INSERT INTO notification_settings (user_id, locale, ${this.box.mail}new_requests, ${this.box.mail}offers, ${this.box.mail}selection)
+        `INSERT INTO notification_settings (user_id, locale, email_new_requests, email_offers, email_selection)
          VALUES (nullif(current_setting('smpl.user_id', true), '')::uuid, $1, $2, $3, $4)
-         ON CONFLICT (user_id) DO UPDATE SET locale = EXCLUDED.locale, ${this.box.mail}new_requests = EXCLUDED.${this.box.mail}new_requests,
-           ${this.box.mail}offers = EXCLUDED.${this.box.mail}offers, ${this.box.mail}selection = EXCLUDED.${this.box.mail}selection, updated_at = now()`,
+         ON CONFLICT (user_id) DO UPDATE SET locale = EXCLUDED.locale, email_new_requests = EXCLUDED.email_new_requests,
+           email_offers = EXCLUDED.email_offers, email_selection = EXCLUDED.email_selection, updated_at = now()`,
         [input.locale, input.emailNewRequests, input.emailOffers, input.emailSelection]);
       return this.readSettings(client);
     });
@@ -233,21 +210,11 @@ class NotificationsController {
 
   private async readSettings(client: PoolClient) {
     const { rows: [row] } = await client.query(
-      `SELECT locale, ${this.box.mail}new_requests AS "emailNewRequests", ${this.box.mail}offers AS "emailOffers", ${this.box.mail}selection AS "emailSelection"
+      `SELECT locale, email_new_requests AS "emailNewRequests", email_offers AS "emailOffers", email_selection AS "emailSelection"
        FROM notification_settings WHERE user_id = nullif(current_setting('smpl.user_id', true), '')::uuid`);
     return row ?? { locale: 'ru', emailNewRequests: true, emailOffers: true, emailSelection: true };
   }
 }
-
-@Controller('v1/wholesale/notifications')
-@UseGuards(AuthGuard)
-class WholesaleNotificationsController extends NotificationsController {
-  protected override readonly box: Box = wholesaleBox;
-  constructor(database: Database) { super(database); }
-}
-/** Loaded together with Wholesale only (main.ts). */
-@Module({ imports: [DatabaseModule, AuthModule], controllers: [WholesaleNotificationsController] })
-export class WholesaleNotificationsModule {}
 
 @Module({ imports: [DatabaseModule, AuthModule], controllers: [NotificationsController], providers: [NotificationOutbox] })
 export class RfqNotificationsModule {}

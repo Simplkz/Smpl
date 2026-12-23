@@ -3,12 +3,10 @@
 import {
   announce, api, base, can, categoryName, cityName, company, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, signOut, state, t,
 } from './app.js';
-import { serviceSwitch } from './services.js';
 
 // ---------- Side menu ----------
 /** The sections of the member's company, by what the company does and what the role allows. */
 function groups(c) {
-  if (state.service === 'wholesale') return tidy(state.ws.wholesaleSections(c));
   return tidy([
     [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
@@ -60,7 +58,7 @@ function renderBar(c, route) {
   bar.setAttribute('aria-label', title);
   bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, name.trim().charAt(0).toUpperCase()),
     h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
-  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), serviceSwitch(), link(state.service === 'wholesale' ? '#/wholesale/notifications' : '#/notifications', 'navNotices', 'bell', 'nav-notices'),
+  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
     link('#/company', 'barSettings', 'cog'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('back'), h('span', null, t('logout')))].filter(Boolean)));
 }
 export function setSideOpen(open, focusToggle) {

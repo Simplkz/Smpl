@@ -20,16 +20,13 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8');
-const { W, W_FIELDS } = await import(pathToFileURL(join(root, 'wholesale-i18n.js')).href);
-const ws = readFileSync(join(root, 'wholesale.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
 await check('every text has Russian, Kazakh and English, with plain hyphens only', async () => {
   assert.deepEqual(LANGS, ['ru', 'kk', 'en']);
-  assert.deepEqual(Object.keys(W).filter((key) => T[key]), [], 'Wholesale texts do not replace the common ones');
-  for (const [key, row] of [...Object.entries(T), ...Object.entries(W)]) {
+  for (const [key, row] of Object.entries(T)) {
     assert.equal(row.length, 3, key);
     for (const text of row) {
       assert.ok(typeof text === 'string' && text.trim(), `${key}: empty text`);
@@ -39,20 +36,18 @@ await check('every text has Russian, Kazakh and English, with plain hyphens only
   // Kazakh texts are Kazakh: at least some of them use the letters Russian does not have.
   assert.ok(Object.values(T).filter(([, kk]) => /[әғқңөұүһі]/i.test(kk)).length > 100, 'Kazakh texts');
   for (const label of Object.values(FIELD_LABELS)) assert.ok(T[label], `field label ${label}`);
-  for (const [name, label] of Object.entries(W_FIELDS)) assert.ok(W[label] && !FIELD_LABELS[name], `Wholesale field label ${name}`);
 });
 
 await check('the interface uses only defined texts and builds no markup from strings', async () => {
   const used = new Set([...app.matchAll(/\bt\('([A-Za-z_]+)'/g)].map((m) => m[1]));
   assert.ok(used.size > 150, 'texts are looked up');
   assert.deepEqual([...used].filter((key) => !T[key]), [], 'unknown text keys');
-  assert.deepEqual([...ws.matchAll(/\bt\('([A-Za-z_]+)'/g)].map((m) => m[1]).filter((key) => !T[key] && !W[key]), [], 'unknown Wholesale text keys');
   for (const pattern of [/innerHTML/, /outerHTML/, /insertAdjacentHTML/, /document\.write/, /\beval\(/, /new Function/]) {
-    assert.doesNotMatch(app + ws, pattern, String(pattern));
+    assert.doesNotMatch(app, pattern, String(pattern));
   }
   for (const match of html.matchAll(/data-t="([A-Za-z]+)"/g)) assert.ok(T[match[1]], match[1]);
   assert.doesNotMatch(html, /<script>(?!\s*<\/script>)|\son[a-z]+=|style=/, 'no inline script, handler or style');
-  assert.doesNotMatch(app + ws + html + css, /[–—]/, 'no long dash in the interface files');
+  assert.doesNotMatch(app + html + css, /[–—]/, 'no long dash in the interface files');
   // Accessibility basics fixed in the files: skip link, live region, the account menu (TAP-037), focus outline.
   assert.match(html, /class="skip" href="#main"/);
   assert.match(html, /role="status" aria-live="polite"/);
@@ -104,9 +99,7 @@ try {
       assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', `${name} is a font file, not text`);
       assert.ok(bytes.equals(readFileSync(join(root, '..', 'tap-web', 'public', 'fonts', name))), `${name} is served unchanged`);
     }
-    // TAP-059: this server runs without Wholesale, so its screens are not served and the page is not told about it.
-    assert.equal((await (await fetch(`${origin}/v1/public/legal`)).json()).modules, undefined);
-    for (const path of ['/app/wholesale.js', '/app/wholesale-i18n.js', '/app/index.html', '/app/README.md', '/app/..%2Fapi%2Fpackage.json', '/app/fonts/inter-OFL.txt', '/app/fonts/x.woff2']) {
+    for (const path of ['/app/index.html', '/app/README.md', '/app/..%2Fapi%2Fpackage.json', '/app/fonts/inter-OFL.txt', '/app/fonts/x.woff2']) {
       assert.equal((await fetch(origin + path)).status, 404, path);
     }
   });

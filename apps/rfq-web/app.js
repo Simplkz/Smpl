@@ -2,10 +2,7 @@
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
-import {
-  chooseService, companyRole, connectionBody, connectionErrors, connectPage, firstService, inviteAccess, journalLine, memberRoles, opened, rolesText, separateRoles,
-  serviceError, serviceHome, serviceName, serviceOf, services, servicesPanel, staffed,
-} from './services.js';
+import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
@@ -18,7 +15,7 @@ export {
   act, FIELD_LABELS, fromMinor, loadCompanies, money, named, T, toMinor, unitName,
 };
 
-const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null, service: null };
+const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
 
 // ---------- Language ----------
 function pickLang() {
@@ -128,8 +125,6 @@ async function api(method, path, body, headers = {}) {
 }
 function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
-  const own = state.ws?.wholesaleError(error);
-  if (own) return own;
   const about = serviceError(error);
   if (about) return about;
   const { status, body } = error;
@@ -342,17 +337,17 @@ async function loadReference() {
   state.ref = { cities: cities.items, categories: categories.items, units: units.items };
   return state.ref;
 }
-/** The company as the open cabinet sees it: what it does in this service and the person's role there. */
+/** The company with what it does in the price requests and the person's role there. */
 const company = () => {
   const c = state.companies.find((x) => x.id === state.companyId);
   if (!c) return null;
-  const mine = c.services?.[state.service];
+  const mine = c.services?.rfq;
   const on = mine?.status === 'active' && mine.role;
   return { ...c, isBuyer: Boolean(on && mine.isBuyer), isSupplier: Boolean(on && mine.isSupplier), serviceRole: on ? mine.role : null };
 };
 const base = () => `/v1/companies/${state.companyId}`;
 // M5: what the member's role allows (the API checks it again: rfq_role_allows, migration 064). 'member' is the role
-// of members added before roles existed: it buys and sells. 'members' is about the company, the rest about the open service.
+// of members added before roles existed: it buys and sells. 'members' is about the company, the rest about the price requests.
 const ROLE_RIGHTS = {
   read: ['admin', 'procurement', 'sales', 'viewer', 'member'], act: ['admin', 'procurement', 'sales', 'member'],
   buy: ['admin', 'procurement', 'member'], sell: ['admin', 'sales', 'member'], admin: ['admin'], members: ['owner', 'admin'],
@@ -362,17 +357,15 @@ const can = (right, c = company()) => Boolean(c && ROLE_RIGHTS[right].includes(r
 function renderNav(route) {
   renderAccount();
   renderSide(route); // Sign-in and sign-up are in the account menu (TAP-037), the sections in the side menu (TAP-055).
-  // The search and the catalogue of the header are those of price requests.
   const create = document.getElementById('top-create');
-  create.hidden = !(state.me && state.service === 'rfq' && company()?.isBuyer && can('buy')); // for a company that buys, as in the mock-ups
-  document.querySelector('.top-search').hidden = Boolean(state.me && state.service === 'wholesale');
-  if (state.me && opened(state.service)) refreshUnread();
+  create.hidden = !(state.me && company()?.isBuyer && can('buy')); // for a company that buys, as in the mock-ups
+  if (state.me && opened()) refreshUnread();
 }
 /** The unread count in the menu (D3). It is a hint only, so a failure leaves the plain link. */
 async function refreshUnread(known) {
   let unread = known;
   if (unread === undefined) {
-    try { unread = (await api('GET', `/v1/${state.service}/notifications`)).unread; } catch { return; }
+    try { unread = (await api('GET', '/v1/rfq/notifications')).unread; } catch { return; }
   }
   showUnread(unread);
 }
@@ -510,7 +503,7 @@ function companySwitch() {
   if (state.companies.length < 2) return null;
   const control = select('company', state.companies.map((c) => [c.id, c.commercialName || c.legalName]), state.companyId);
   control.id = 'company-switch';
-  control.addEventListener('change', () => { state.companyId = control.value; safeSet('klick-company', control.value); if (serviceOf(location.hash.slice(1).split('?')[0]) && !opened(state.service)) go(home()); else route(); });
+  control.addEventListener('change', () => { state.companyId = control.value; safeSet('klick-company', control.value); if (inCabinet(location.hash.slice(1).split('?')[0]) && !opened()) go(home()); else route(); });
   return h('div', { class: 'company-switch' }, h('label', { for: 'company-switch' }, t('companySwitch')), control);
 }
 
@@ -586,7 +579,7 @@ function renderAccount() {
   const item = (href, iconName, text) => h('li', null, h('a', { href }, icon(iconName), text));
   const mod = state.me && state.access?.mfa;
   const links = c || mod ? h('ul', { class: 'acc-list' },
-    state.service === 'rfq' && c?.isBuyer && can('buy', c) ? item('#/requests/new', 'plus', t('newRequest')) : null,
+    c?.isBuyer && can('buy', c) ? item('#/requests/new', 'plus', t('newRequest')) : null,
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
@@ -694,8 +687,7 @@ function home() {
   if (strict() && state.person && !state.person.agreed) return '#/privacy';
   const c = company();
   if (!c) return '#/company/new';
-  const service = [state.service, ...services()].find((x) => opened(x, c));
-  return service ? serviceHome(service) : '#/company';
+  return opened(c) ? '#/home' : '#/company';
 }
 const routes = [
   [/^\/login$/, () => loginPage(), { guest: true }],
@@ -746,7 +738,6 @@ async function route() {
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   closeCatalog();
-  chooseService(path, hash.split('?')[1]);
   renderNav(path);
   if (path === '/') return go(home());
   for (const [pattern, render, options = {}] of routes) {
@@ -758,9 +749,8 @@ async function route() {
       if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
     }
     try {
-      // A cabinet of a service that is not connected, or where the person has no role, does not open.
-      const service = serviceOf(path);
-      if (service && company() && !opened(service)) connectPage(service); else await render(match);
+      // The cabinet does not open while the requests are not connected, or where the person has no role.
+      if (inCabinet(path) && company() && !opened()) connectPage(); else await render(match);
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
     }
@@ -1089,13 +1079,12 @@ function resetConfirmPage(token) {
 // ---------- Company ----------
 async function companyNewPage() {
   const ref = await loadReference();
-  const first = firstService();
   const form = h('form', { novalidate: true },
     field(t('legalName'), input('legalName', 'text', '', { autocomplete: 'organization', required: true, maxlength: 200 }), { hint: t('legalNameHint') }),
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
     field(t('city'), select('cityCode', ref.cities.map((c) => [c.code, named(c.name)]), ref.cities[0]?.code, { required: true })),
-    first.nodes,
+    connection({ isBuyer: true, isSupplier: false }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1103,14 +1092,14 @@ async function companyNewPage() {
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const body = { legalName: form.legalName.value.trim(), businessType: form.businessType.value, cityCode: form.cityCode.value,
-        service: first.value(), ...connectionBody(form) };
+        service: 'rfq', ...connectionBody(form) };
       if (form.commercialName.value.trim()) body.commercialName = form.commercialName.value.trim();
       const created = await api('POST', '/v1/companies', body);
       await loadCompanies();
       state.companyId = created.id;
       safeSet('klick-company', created.id);
       setFlash(t('companyCreated'));
-      go(serviceHome(body.service));
+      go('#/home');
     });
   });
   page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), form);
@@ -1121,8 +1110,7 @@ async function companyPage() {
   const c = company();
   const owner = c.role === 'owner';
   const seller = can('sell', c);
-  // The profile of a supplier, reviews and complaints here are those of price requests.
-  const rfq = state.service === 'rfq' && opened('rfq', c);
+  const rfq = opened(c);
   const [contactResult, profileResult, verification, personal, risk] = await Promise.all([
     strict() ? null : api('GET', `${base()}/contact`),
     rfq && c.isSupplier ? api('GET', `${base()}/supplier-profile`).catch(() => null) : null,
@@ -1202,8 +1190,7 @@ async function companyPage() {
         h('dt', null, t('legalName')), h('dd', null, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('city')), h('dd', null, cityName(c.cityCode)),
-        services().length < 2 ? [h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))] : null)),
-    servicesPanel(),
+        h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; ')))),
     verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), personal ?? h('div', { class: 'panel' }, contactForm),
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
@@ -1323,9 +1310,7 @@ async function requestFormPage(id, fromId = null) {
   const ref = await loadReference();
   const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
   if (current && current.status !== 'draft') return go(`#/requests/${id}`);
-  // W15: goods of the Wholesale catalogue as a start. The price and the supplier stay there.
-  const goods = !id && !fromId && opened('wholesale') ? await state.ws.goodsForRequest() : null;
-  const source = current ?? goods ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
+  const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
   const groups = ref.categories.filter((x) => !x.parentCode);
   const category = h('select', { name: 'categoryCode', required: true },
     h('option', { value: '' }, t('chooseCategory')),
@@ -1353,7 +1338,7 @@ async function requestFormPage(id, fromId = null) {
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')),
       h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft')),
-      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : goods ? `#/wholesale/catalog/${goods.goodsId}` : '#/requests' }, t('cancel'))));
+      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
   renumber(list);
   add.addEventListener('click', () => {
     if (list.children.length >= 50) return;
@@ -1407,7 +1392,7 @@ async function requestFormPage(id, fromId = null) {
     });
   });
   page(id ? t('editRequest') : t('newRequest'),
-    fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : goods ? h('p', { class: 'notice notice-ok' }, goods.lead) : null,
+    fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
     form);
 }
 /** Field errors for item lines: the control is known directly. */
@@ -1502,7 +1487,6 @@ async function requestPage(id) {
     if (strict()) append(root, [await talksPanel(id, buys)]);
     append(root, [await questionsPanel(id, 'buyer', false)]);
   }
-  if (r.status !== 'draft' && opened('wholesale')) append(root, [await state.ws.requestSellers(id)]);
   if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id);
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
@@ -2014,25 +1998,21 @@ const noticeKinds = {
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
 };
-const wholesaleNotice = (n) => state.ws && n.kind.startsWith('ws_');
 function noticeTarget(n) {
-  if (wholesaleNotice(n)) return state.ws.wholesaleNoticeTarget(n);
   if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
   return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
-  // Each service has its own list and its own mail switches.
-  const box = `/v1/${state.service}/notifications`;
-  const about = (key) => t(state.service === 'wholesale' ? `ws${key}` : key.charAt(0).toLowerCase() + key.slice(1));
+  const box = '/v1/rfq/notifications';
   const data = await api('GET', box);
   const settings = await api('GET', `${box}/settings`);
   refreshUnread(data.unread);
   const list = h('ul', { class: 'cards' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   function item(n) {
-    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.service ? serviceName(n.service) : n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
+    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.service ? t('sv_rfq') : n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
     link.addEventListener('click', async (event) => {
       event.preventDefault();
       // The notification belongs to one of the person's companies: open the request as that company.
@@ -2048,7 +2028,7 @@ async function notificationsPage() {
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
       h('p', { class: 'meta' },
         n.readAt ? null : h('span', { class: 'badge badge-brand' }, t('unread')),
-        h('span', null, t(wholesaleNotice(n) ? `nk_${n.kind}` : noticeKinds[n.kind] ?? 'nk_matched')),
+        h('span', null, t(noticeKinds[n.kind] ?? 'nk_matched')),
         h('span', null, dateTimeText(n.createdAt))),
       h('h2', null, link),
       n.service ? h('p', { class: 'hint' }, t(n.kind === 'service_connected' ? 'nk_service_onWhy' : 'nk_service_offWhy')) : null);
@@ -2072,11 +2052,11 @@ async function notificationsPage() {
 
   const form = h('form', { class: 'panel', novalidate: true, 'aria-labelledby': 'notice-settings-h' },
     h('h2', { id: 'notice-settings-h' }, t('noticeSettings')),
-    h('p', null, about('NoticeSettingsLead')),
+    h('p', null, t('noticeSettingsLead')),
     h('fieldset', null, h('legend', null, t('emailAbout')),
-      check(about('EmailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
-      check(about('EmailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
-      check(about('EmailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection }))),
+      check(t('emailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
+      check(t('emailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
+      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection }))),
     field(t('emailLanguage'), select('locale', [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']], settings.locale)),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
   form.addEventListener('submit', (event) => {
@@ -2257,11 +2237,10 @@ async function teamPage() {
     }
     route();
   };
-  const separate = separateRoles();
   const rows = team.members.map((m) => {
     const fixed = m.role === 'owner' || m.me || !manage || (!owner && m.role === 'admin');
     let roleCell = roleName(m.role);
-    if (!fixed && !separate) {
+    if (!fixed) {
       const control = select('role', choices(m.role), m.role);
       control.setAttribute('aria-label', `${t('teamRole')}: ${m.email}`);
       control.addEventListener('change', () => save(m, { role: control.value }));
@@ -2282,19 +2261,19 @@ async function teamPage() {
       } }) : null;
     return h('tr', null,
       h('td', { 'data-label': t('email') }, m.email, m.me ? [' ', h('span', { class: 'badge badge-brand' }, t('teamYou'))] : null),
-      separate ? memberRoles(m, { fixed, manage, withAdmin: owner, save }) : h('td', { 'data-label': t('teamRole') }, roleCell),
+      h('td', { 'data-label': t('teamRole') }, roleCell),
       h('td', { 'data-label': t('teamSince') }, dateText(m.since)),
       h('td', { 'data-label': t('actionsCol') }, remove ?? '-'));
   });
   const membersTable = h('table', { class: 'stack panel' },
-    h('thead', null, h('tr', null, ...[t('email'), ...(separate ? [t('svAccess'), ...staffed().map(serviceName)] : [t('teamRole')]), t('teamSince'), t('actionsCol')].map((x) => h('th', { scope: 'col' }, x)))),
+    h('thead', null, h('tr', null, ...[t('email'), t('teamRole'), t('teamSince'), t('actionsCol')].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, rows));
 
   let inviteBox = null;
   if (manage) {
     const out = h('div', { 'aria-live': 'polite' });
     const plain = () => { const node = select('inviteRole', choices(''), 'procurement'); return { nodes: [field(t('teamRole'), node)], value: () => ({ role: node.value }) }; };
-    const access = separate ? inviteAccess(owner) : plain();
+    const access = plain();
     const form = strict() ? null : h('form', { novalidate: true },
       h('p', { class: 'hint' }, t('inviteLead')),
       field(t('email'), input('inviteEmail', 'email', '', { autocomplete: 'off', required: true })),
@@ -2324,7 +2303,7 @@ async function teamPage() {
     });
     const open = team.invitations.length ? h('ul', { class: 'cards' }, team.invitations.map((i) => h('li', { class: 'card' },
       h('h3', null, i.email ?? t('lgInviteOne')),
-      h('p', { class: 'meta' }, h('span', null, separate ? rolesText(i.services) || t('svNone') : roleName(i.role)), h('span', null, `${t('inviteUntil')}: ${dateTimeText(i.expiresAt)}`)),
+      h('p', { class: 'meta' }, h('span', null, roleName(i.role)), h('span', null, `${t('inviteUntil')}: ${dateTimeText(i.expiresAt)}`)),
       h('div', { class: 'actions' }, button(t('inviteRevoke'), { class: 'btn btn-secondary', 'aria-label': `${t('inviteRevoke')}: ${i.email ?? t('lgInviteOne')}`,
         onclick: (event) => act(event.target, async () => {
           await api('POST', `${base()}/invitations/${i.id}/revoke`);
@@ -2339,12 +2318,12 @@ async function teamPage() {
     const target = person(e.target, e.targetDeleted);
     const line = journalLine(e, target);
     if (line) return line;
-    if (e.action === 'joined') return t('journalJoined', { who: target, role: companyRole(e.newRole) });
-    if (e.action === 'role_changed') return t('journalRole', { who: target, from: companyRole(e.oldRole), to: companyRole(e.newRole) });
+    if (e.action === 'joined') return t('journalJoined', { who: target, role: roleName(e.newRole) });
+    if (e.action === 'role_changed') return t('journalRole', { who: target, from: roleName(e.oldRole), to: roleName(e.newRole) });
     if (e.action === 'removed') return t('journalRemoved', { who: target });
     if (e.action === 'left') return t('journalLeft', { who: target });
-    if (e.action === 'invited') return t('journalInvited', { role: companyRole(e.newRole) });
-    return t('journalRevoked', { role: companyRole(e.oldRole) });
+    if (e.action === 'invited') return t('journalInvited', { role: roleName(e.newRole) });
+    return t('journalRevoked', { role: roleName(e.oldRole) });
   };
   const journalBox = journal ? [h('h2', null, t('journalTitle')), h('p', { class: 'hint' }, t('journalLead')),
     journal.events.length
@@ -2465,9 +2444,7 @@ async function invitePage(token) {
     go(home());
   }) });
   page(t('inviteAcceptTitle'), h('div', { class: 'panel' },
-    separateRoles()
-      ? [h('p', null, t('svInvite', { company: preview.companyName })), h('p', null, rolesText(preview.services) || t('svInviteNone'))]
-      : [h('p', null, t('inviteWhat', { company: preview.companyName, role: roleName(preview.role) })), h('p', { class: 'hint' }, t(`roleHint_${preview.role}`))],
+    h('p', null, t('inviteWhat', { company: preview.companyName, role: roleName(preview.role) })), h('p', { class: 'hint' }, t(`roleHint_${preview.role}`)),
     h('p', { class: 'hint' }, `${t('inviteUntil')}: ${dateTimeText(preview.expiresAt)}`),
     h('div', { class: 'actions' }, accept)));
 }
@@ -2546,8 +2523,8 @@ const REPORT_CATEGORIES = ['restricted', 'fake', 'personal_data', 'spam', 'fraud
 const REPORT_TARGETS = { offerId: 'offer', requestId: 'request', supplierOfferId: 'supplier', questionId: 'question', reviewId: 'review' };
 // A company reports an offer on its own request (buyer) or a request it can see or answered (supplier). The company
 // itself cannot be named: the moderator sees who is behind the target. One open report per target.
-// Wholesale (TAP-060) files its own complaints: another address and another name of the target.
-function reportForm(target, { path = 'reports', kind = REPORT_TARGETS[Object.keys(target)[0]] } = {}) {
+function reportForm(target) {
+  const kind = REPORT_TARGETS[Object.keys(target)[0]];
   const form = h('form', { novalidate: true },
     h('p', { class: 'hint' }, t('reportLead')),
     field(t('reportCategory'), select('category', REPORT_CATEGORIES.map((code) => [code, t(`rc_${code}`)]), '', { required: true, placeholder: t('reportChoose') })),
@@ -2559,7 +2536,7 @@ function reportForm(target, { path = 'reports', kind = REPORT_TARGETS[Object.key
     if ([...form.details.value.trim()].length < 10) errors.push({ name: 'details', message: t('reportDetailsHint') });
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
-      const result = await api('POST', `${base()}/${path}`, { ...target, category: form.category.value, details: form.details.value.trim() });
+      const result = await api('POST', `${base()}/reports`, { ...target, category: form.category.value, details: form.details.value.trim() });
       setFlash(result?.created === false ? t('reportAlready') : t('reportFiled'));
       route();
     });
@@ -2567,7 +2544,7 @@ function reportForm(target, { path = 'reports', kind = REPORT_TARGETS[Object.key
   return h('details', { class: 'report' }, h('summary', null, t(`lgReport_${kind}`)), form);
 }
 async function companyReportsPage() {
-  const { items } = await api('GET', `${base()}/${state.service === 'wholesale' ? 'wholesale/' : ''}reports`);
+  const { items } = await api('GET', `${base()}/reports`);
   const root = page(t('reportsTitle'), h('p', null, t('reportsLead')));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('reportsEmpty')));
   root.append(h('table', { class: 'stack panel' },
@@ -2785,13 +2762,7 @@ async function companyQueuePage() {
 async function reportQueuePage() {
   const status = new URLSearchParams(location.hash.split('?')[1] ?? '').get('status');
   const state_ = ['open', 'resolved', 'dismissed'].includes(status) ? status : 'open';
-  // One queue for the moderator: the complaints of Wholesale stand among the others, by time.
-  const data = await moderatorOnly(async () => {
-    const [rfq, wholesale] = await Promise.all([api('GET', `/v1/moderation/reports?status=${state_}`), state.ws ? api('GET', `/v1/moderation/wholesale/reports?status=${state_}`) : null]);
-    if (!wholesale?.items.length) return rfq;
-    const items = [...rfq.items, ...wholesale.items.map((r) => ({ ...r, wholesale: true }))];
-    return { items: items.sort((a, b) => (state_ === 'open' ? new Date(a.createdAt) - new Date(b.createdAt) : new Date(b.decidedAt) - new Date(a.decidedAt))) };
-  }, t('modReportsTitle'));
+  const data = await moderatorOnly(() => api('GET', `/v1/moderation/reports?status=${state_}`), t('modReportsTitle'));
   if (!data) return;
   const root = page(t('modReportsTitle'), modTabs('reports'),
     h('p', { class: 'actions' }, ['open', 'resolved', 'dismissed'].map((s) =>
@@ -2802,7 +2773,7 @@ async function reportQueuePage() {
     const card = h('article', { class: 'panel', 'aria-labelledby': `rep-${r.id}` },
       h('h2', { id: `rep-${r.id}` }, `${t(`rc_${r.category}`)}: ${t(`lgTarget_${r.target}`)}`),
       h('dl', { class: 'facts' },
-        h('dt', null, t(r.target === 'listing' ? 'wsSku' : 'requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
+        h('dt', null, t('requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
         h('dt', null, t('reportFrom')), h('dd', null, r.reporter?.legalName ?? '-'),
         h('dt', null, t('reportAbout')), h('dd', null, subject.legalName ?? '-',
           subject.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
@@ -2817,7 +2788,6 @@ async function reportQueuePage() {
       if (r.target === 'offer' && r.offerId) card.append(offerAccessForm(r));
       card.append(decisionForm(r));
     }
-    if (r.canRestore || r.restoredAt) card.append(state.ws.restorePart(r));
     if (subject.companyId) card.append(blockForm(subject));
     root.append(card);
   }
@@ -2854,9 +2824,9 @@ function offerAccessForm(r) {
 function decisionForm(r) {
   const form = h('form', { novalidate: true, class: 'decision' },
     radios(t('reportDecision'), 'decision', [['resolve', t('decisionResolve')], ['dismiss', t('decisionDismiss')]], 'resolve'),
-    ['offer', 'question', 'review', 'listing'].includes(r.target) ? check(t(r.target === 'offer' ? 'decisionHideOffer' : 'lgHideContent'), h('input', { name: 'hideOffer' })) : null,
+    ['offer', 'question', 'review'].includes(r.target) ? check(t(r.target === 'offer' ? 'decisionHideOffer' : 'lgHideContent'), h('input', { name: 'hideOffer' })) : null,
     check(t('decisionBlock'), h('input', { name: 'blockCompany' })),
-    field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t(r.target === 'listing' ? 'wsDecisionHint' : 'decisionReasonHint') }),
+    field(t('decisionReason'), h('textarea', { name: 'decisionReason', maxlength: 500, rows: 2 }), { hint: t('decisionReasonHint') }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('decisionSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2869,7 +2839,7 @@ function decisionForm(r) {
     if (errors.length) return showErrors(form, errors);
     if (blockCompany && !confirm(t('blockConfirm'))) return;
     submitting(form, async () => {
-      await api('POST', `/v1/moderation/${r.wholesale ? 'wholesale/' : ''}reports/${r.id}/decision`, { decision, reason: form.decisionReason.value.trim(), hideOffer, blockCompany });
+      await api('POST', `/v1/moderation/reports/${r.id}/decision`, { decision, reason: form.decisionReason.value.trim(), hideOffer, blockCompany });
       setFlash(t('decisionSaved'));
       route();
     });
@@ -3126,11 +3096,6 @@ async function start() {
   try {
     await loadLegal();
     renderFooter();
-    // TAP-059: the Wholesale screens exist only when the server runs with the module; otherwise the file is not even served.
-    if (state.legal?.modules?.includes('wholesale')) {
-      state.ws = await import('./wholesale.js');
-      routes.push(...state.ws.wholesaleRoutes, [/^\/wholesale\/notifications$/, () => notificationsPage()], [/^\/wholesale\/reports$/, () => companyReportsPage()]);
-    }
     await loadSession();
   } catch (error) {
     page(t('errServer'), h('p', null, errorText(error)));

@@ -52,9 +52,9 @@ await check('the front page: the landing without forms, strict CSP, links to /ap
   for (const path of ['/styles.css', '/app.js', '/i18n.js', '/logo.svg', '/fonts/inter-cyrillic.woff2']) {
     expect((await get(origin + path)).status === 200, path);
   }
-  const rfq = await get(origin + '/rfq');
-  expect(rfq.status === 200 && rfq.body.includes('<h1') && !/<form/i.test(rfq.body), '/rfq');
-  expect((rfq.headers['content-security-policy'] ?? '') === csp, '/rfq: the same content-security-policy');
+  const guides = await get(origin + '/guides');
+  expect(guides.status === 200 && guides.body.includes('<h1') && !/<form/i.test(guides.body), '/guides');
+  expect((guides.headers['content-security-policy'] ?? '') === csp, '/guides: the same content-security-policy');
   expect((await get(origin + '/guides')).status === 200, '/guides');
   for (const path of ['/README.md', '/test/check.mjs', '/wholesale', '/wholesale.html']) expect((await get(origin + path)).status === 404, `${path} must stay closed`);
 });
