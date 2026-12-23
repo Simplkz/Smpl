@@ -1,4 +1,4 @@
-// Acceptance test 7 (C8, TAP-027): Proffer is free and the old Smpl marketplace is closed.
+// Acceptance test 7 (C8, TAP-027): Klick is free and the old Smpl marketplace is closed.
 // - the API without the legacy flag maps only reviewed routes, none of them paid or marketplace ones;
 // - every route that exists only with the legacy flag, and every frozen route, answers like a route that never existed;
 // - the whole RFQ path works for companies that have no subscription at all, and nothing in it talks about money owed;

@@ -17,7 +17,7 @@ import { addMember, check, client, count, gtin13, owner, startApi, xlsx } from '
 
 const port = Number(process.env.SMPL_WS_WEB_TEST_PORT ?? 3034);
 const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
-const folder = await mkdtemp(join(tmpdir(), 'proffer-ws-web-'));
+const folder = await mkdtemp(join(tmpdir(), 'klick-ws-web-'));
 const { child, origin } = await startApi(port, { WHOLESALE_ENABLED: 'true', RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' });
 let chrome;
 try {

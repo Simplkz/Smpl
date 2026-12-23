@@ -5,14 +5,14 @@ on:
     paths:
       - 'apps/landing/**'
       - 'apps/rfq-web/app.*'
-      - 'infra/proffer/**'
+      - 'infra/klick/**'
       - '.github/workflows/landing.yml'
   push:
     branches: [main]
     paths:
       - 'apps/landing/**'
       - 'apps/rfq-web/app.*'
-      - 'infra/proffer/**'
+      - 'infra/klick/**'
 
 permissions:
   contents: read

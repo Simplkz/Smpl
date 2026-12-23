@@ -5,7 +5,7 @@ import { Database } from '../database';
 import { databaseError } from '../database-error';
 import { wholesaleEnabled } from '../modules';
 
-// CR-003 / TAP-064: the two services of Proffer. A company connects each of them by itself; the rules are in migration 082.
+// CR-003 / TAP-064: the two services of Klick. A company connects each of them by itself; the rules are in migration 082.
 export const serviceNames = ['rfq', 'wholesale'] as const;
 export const serviceRoles = ['admin', 'member', 'procurement', 'sales', 'viewer'] as const;
 export type ServiceName = (typeof serviceNames)[number];

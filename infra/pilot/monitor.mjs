@@ -55,7 +55,7 @@ if (process.argv[2] === 'health') {
     backup: () => fresh('/backups/last-success'),
     gateway: gatewayListening,
     ...(process.env.PILOT_OFFSITE_CHECK === 'true' ? { offsite: () => fresh('/backups/offsite-last-success') } : {}),
-    // The list of deletions is written every 5 minutes (infra/proffer/deletions.sh).
+    // The list of deletions is written every 5 minutes (infra/klick/deletions.sh).
     ...(process.env.PILOT_DELETIONS_CHECK === 'true' ? { deletions: () => fresh('/backups/deletions-last-success', 2 * 60 * 60 * 1000) } : {}),
   };
   const checkNames = { api: 'API', backup: 'резервная копия', gateway: 'HTTPS-шлюз', offsite: 'копия вне хоста', deletions: 'список удалений' };

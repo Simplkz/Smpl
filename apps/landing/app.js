@@ -1,4 +1,4 @@
-// Proffer landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage;
+// Klick landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage;
 // the words of the search box go to /app in the address after "#".
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
 // The front page, the guides, and a page for each service (CR-003). Wholesale is shown only when the
@@ -72,7 +72,7 @@
     var line = document.querySelector('[data-operator]');
     line.hidden = !o;
     line.textContent = o
-      ? ['Proffer', t('footer.operator') + ': ' + o.OPERATOR_LEGAL_NAME, o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ')
+      ? ['Klick', t('footer.operator') + ': ' + o.OPERATOR_LEGAL_NAME, o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ')
       : '';
   }
   fetch('/v1/public/legal', { credentials: 'omit' })
@@ -106,8 +106,11 @@
     var words = find.value.trim();
     window.location.assign('/app/?lang=' + lang + '#/public' + (words ? '?find=' + encodeURIComponent(words) : ''));
   }
-  document.querySelector('.find-go').addEventListener('click', search);
-  find.addEventListener('keydown', function (event) { if (event.key === 'Enter') search(); });
+  // Only the front page has it, above the catalogue.
+  if (find) {
+    document.querySelector('.find-go').addEventListener('click', search);
+    find.addEventListener('keydown', function (event) { if (event.key === 'Enter') search(); });
+  }
 
   // On a narrow screen the links of the header open under a button; Escape or a link closes them.
   var menu = document.querySelector('.menu-toggle');

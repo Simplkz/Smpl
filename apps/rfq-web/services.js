@@ -1,4 +1,4 @@
-// TAP-064 (CR-003): the two services of Proffer - price requests (RFQ) and Wholesale. A company connects each of them by
+// TAP-064 (CR-003): the two services of Klick - price requests (RFQ) and Wholesale. A company connects each of them by
 // itself, a person gets a role in each of them by itself, and each has its own cabinet: menu, overview, notifications.
 // The address says which cabinet is open. The API decides about the access again; this file only shows it.
 // app.js and this file import each other: nothing at the top level may call app.js.
@@ -24,9 +24,10 @@ export const serviceOf = (path) => (/^\/wholesale(\/|$)/.test(path) ? 'wholesale
 export function chooseService(path, query) {
   const wish = new URLSearchParams(query ?? '').get('service');
   const known = (service) => (services().includes(service) ? service : null);
-  state.service = known(serviceOf(path)) ?? known(wish) ?? known(state.service) ?? known(safeGet('proffer-service')) ?? 'rfq';
+  state.service = known(serviceOf(path)) ?? known(wish) ?? known(state.service) ?? known(safeGet('klick-service')) ?? 'rfq';
   if (state.me && company() && !serviceOf(path) && !opened(state.service)) state.service = services().find((x) => opened(x)) ?? state.service;
-  safeSet('proffer-service', state.service);
+  safeSet('klick-service', state.service);
+  document.body.dataset.service = state.service;
 }
 
 // ---------- Connecting ----------

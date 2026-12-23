@@ -55,7 +55,7 @@ function saveText(name, text) {
 /** The whole text before the checkbox, in a box that scrolls with the keyboard too, and a way to keep it. */
 function textBox({ kind, version, title, body }) {
   return [h('div', { class: 'consent-doc doc', tabindex: '0', role: 'region', 'aria-label': t('lgFullText', { title }) }, h('h4', null, title), legalText(body, 'h5')),
-    h('p', { class: 'consent-save' }, button(t('lgSaveText'), { class: 'btn btn-quiet', onclick: () => saveText(`proffer-${kind}-${version}.txt`, `${title}\n\n${body}`) }))];
+    h('p', { class: 'consent-save' }, button(t('lgSaveText'), { class: 'btn btn-quiet', onclick: () => saveText(`klick-${kind}-${version}.txt`, `${title}\n\n${body}`) }))];
 }
 /**
  * A consent for one action: the API gives the text with this person's own values and remembers what was shown.
@@ -147,7 +147,7 @@ export function renderFooter() {
   const o = strict() ? state.legal.operator ?? {} : null;
   const line = document.getElementById('foot-operator');
   line.hidden = !o;
-  line.textContent = o ? ['Proffer', t('lgOperator', { name: o.OPERATOR_LEGAL_NAME }), o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ') : '';
+  line.textContent = o ? ['Klick', t('lgOperator', { name: o.OPERATOR_LEGAL_NAME }), o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ') : '';
   const nav = document.getElementById('foot-docs');
   const docs = ['rules', 'privacy', 'restricted', 'reviews'].map((kind) => (state.texts ?? []).find((x) => x.kind === kind)).filter(Boolean);
   nav.setAttribute('aria-label', t('docsNav'));
@@ -155,10 +155,10 @@ export function renderFooter() {
   nav.replaceChildren(...docs.map((x) => h('a', { href: `#/docs/${x.kind}` }, x.kind === 'restricted' ? t('lgRestricted') : x.title)),
     h('a', { href: '#/privacy-request' }, t('lgAppeals')));
   const note = document.getElementById('cookie-note');
-  note.hidden = !strict() || safeGet('proffer-cookie-note') === '1';
+  note.hidden = !strict() || safeGet('klick-cookie-note') === '1';
   if (!note.hidden) {
     note.replaceChildren(h('div', { class: 'wrap' }, h('p', null, t('lgCookie'), ' ', h('a', { href: '#/docs/privacy' }, t('acceptPrivacyName'))),
-      button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('proffer-cookie-note', '1'); note.hidden = true; main().focus(); } })));
+      button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('klick-cookie-note', '1'); note.hidden = true; main().focus(); } })));
   }
 }
 export function heroPanel() {
@@ -287,7 +287,7 @@ function consentCard(x) {
       x.hasText ? button(t('lgDownload'), { class: 'btn btn-quiet', 'aria-label': `${t('lgDownload')}: ${x.title}`, onclick: async (event) => {
         try {
           const p = await api('GET', `/v1/auth/consents/${x.id}`);
-          saveText(`proffer-${p.kind}-${p.version}.txt`, `${p.text}\n\n${t('consentGiven')}: ${dateTimeText(p.givenAt)}\nSHA-256: ${p.sha256}`);
+          saveText(`klick-${p.kind}-${p.version}.txt`, `${p.text}\n\n${t('consentGiven')}: ${dateTimeText(p.givenAt)}\nSHA-256: ${p.sha256}`);
         } catch (error) { event.target.closest('.actions').before(problem(error)); }
       } }) : null,
       x.canWithdraw && !ended ? button(t('consentWithdraw'), { class: 'btn btn-secondary', 'aria-label': [t('consentWithdraw'), x.title, about].filter(Boolean).join(': '), onclick: async () => {

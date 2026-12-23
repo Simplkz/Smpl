@@ -1,11 +1,11 @@
-# D4: Proffer in production on one server in Kazakhstan. Prepared by development, started only by the founder
+# D4: Klick in production on one server in Kazakhstan. Prepared by development, started only by the founder
 # (a server, a domain and email are costs; the release is the founder's decision). How to run it: README.md here.
-# Outside world sees the gateway only (ports 80 and 443): the landing /, the Proffer interface /app, the API /v1 and the audit page.
-# The database is on an internal network with no published port. Secrets live in infra/proffer/.env, never in Git.
-name: proffer
+# Outside world sees the gateway only (ports 80 and 443): the landing /, the Klick interface /app, the API /v1 and the audit page.
+# The database is on an internal network with no published port. Secrets live in infra/klick/.env, never in Git.
+name: klick
 
 x-api-image: &api-image
-  image: proffer-api:local
+  image: klick-api:local
   build:
     context: ../..
     dockerfile: infra/pilot/Dockerfile
@@ -27,8 +27,8 @@ services:
     environment:
       POSTGRES_DB: smpl
       POSTGRES_USER: smpl_owner
-      POSTGRES_PASSWORD: ${PROFFER_DB_PASSWORD:?Set a random database owner password in .env}
-      PROFFER_APP_PASSWORD: ${PROFFER_APP_PASSWORD:?Set a random application password in .env}
+      POSTGRES_PASSWORD: ${KLICK_DB_PASSWORD:?Set a random database owner password in .env}
+      KLICK_APP_PASSWORD: ${KLICK_APP_PASSWORD:?Set a random application password in .env}
       # Passwords only as SCRAM; page checksums catch silent disk corruption early.
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256 --data-checksums
     command:
@@ -46,7 +46,7 @@ services:
       - max_connections=60
     volumes:
       - database:/var/lib/postgresql/data
-      - ./init-role.sh:/docker-entrypoint-initdb.d/10-proffer-role.sh:ro
+      - ./init-role.sh:/docker-entrypoint-initdb.d/10-klick-role.sh:ro
     healthcheck:
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, smpl_owner, -d, smpl]
       interval: 5s
@@ -58,7 +58,7 @@ services:
     <<: [*api-image, *logging]
     command: [node, dist/migrate.js]
     environment:
-      MIGRATION_DATABASE_URL: postgresql://smpl_owner:${PROFFER_DB_PASSWORD}@db:5432/smpl
+      MIGRATION_DATABASE_URL: postgresql://smpl_owner:${KLICK_DB_PASSWORD}@db:5432/smpl
     depends_on:
       db:
         condition: service_healthy
@@ -75,18 +75,18 @@ services:
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
-      APP_ORIGIN: ${PROFFER_ORIGIN:?Set the public origin, for example https://proffer.kz}
-      DATABASE_URL: postgresql://smpl_app:${PROFFER_APP_PASSWORD}@db:5432/smpl
+      APP_ORIGIN: ${KLICK_ORIGIN:?Set the public origin, for example https://klick.kz}
+      DATABASE_URL: postgresql://smpl_app:${KLICK_APP_PASSWORD}@db:5432/smpl
       # PROD-HOLD: the version of the legal release the founder has approved. Empty = the site takes in no data.
-      PRODUCTION_LEGAL_APPROVAL: ${PROFFER_LEGAL_APPROVAL:-}
+      PRODUCTION_LEGAL_APPROVAL: ${KLICK_LEGAL_APPROVAL:-}
       # One proxy in front (the gateway): the visitor address comes from its X-Forwarded-For.
       TRUST_PROXY: '1'
-      MODERATOR_MFA_KEY: ${PROFFER_MODERATOR_MFA_KEY:?Set 64 hex characters, openssl rand -hex 32}
-      AUTH_SMTP_URL: ${PROFFER_SMTP_URL:-}
-      AUTH_EMAIL_FROM: ${PROFFER_EMAIL_FROM:-}
+      MODERATOR_MFA_KEY: ${KLICK_MODERATOR_MFA_KEY:?Set 64 hex characters, openssl rand -hex 32}
+      AUTH_SMTP_URL: ${KLICK_SMTP_URL:-}
+      AUTH_EMAIL_FROM: ${KLICK_EMAIL_FROM:-}
       # Links in emails lead to the interface: confirmation, password reset and notifications.
-      AUTH_VERIFY_URL: ${PROFFER_ORIGIN}/app/
-      NOTIFY_APP_URL: ${PROFFER_ORIGIN}/app/
+      AUTH_VERIFY_URL: ${KLICK_ORIGIN}/app/
+      NOTIFY_APP_URL: ${KLICK_ORIGIN}/app/
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -102,13 +102,13 @@ services:
     restart: unless-stopped
     <<: *logging
     environment:
-      PROFFER_HOST: ${PROFFER_HOST:?Set the public host name, for example proffer.kz}
+      KLICK_HOST: ${KLICK_HOST:?Set the public host name, for example klick.kz}
       # "internal" = a local self-signed certificate for rehearsals; on the server: the operator email for Let's Encrypt.
-      PROFFER_TLS: ${PROFFER_TLS:-internal}
-      PROFFER_ROBOTS: ${PROFFER_ROBOTS:-noindex, nofollow}
+      KLICK_TLS: ${KLICK_TLS:-internal}
+      KLICK_ROBOTS: ${KLICK_ROBOTS:-noindex, nofollow}
     ports:
-      - "${PROFFER_HTTP_BIND:-127.0.0.1:8080}:80"
-      - "${PROFFER_HTTPS_BIND:-127.0.0.1:8443}:443"
+      - "${KLICK_HTTP_BIND:-127.0.0.1:8080}:80"
+      - "${KLICK_HTTPS_BIND:-127.0.0.1:8443}:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../apps/landing:/srv/landing:ro
@@ -128,13 +128,13 @@ services:
       PGHOST: db
       PGUSER: smpl_owner
       PGDATABASE: smpl
-      PGPASSWORD: ${PROFFER_DB_PASSWORD}
+      PGPASSWORD: ${KLICK_DB_PASSWORD}
       PGCONNECT_TIMEOUT: '5'
-      BACKUP_INTERVAL_SECONDS: ${PROFFER_BACKUP_INTERVAL_SECONDS:-21600}
+      BACKUP_INTERVAL_SECONDS: ${KLICK_BACKUP_INTERVAL_SECONDS:-21600}
     volumes:
       - ../pilot/backup.sh:/pilot/backup.sh:ro
-      - ./restore-check.sh:/proffer/restore-check.sh:ro
-      - ./restore.sh:/proffer/restore.sh:ro
+      - ./restore-check.sh:/klick/restore-check.sh:ro
+      - ./restore.sh:/klick/restore.sh:ro
       - backups:/backups
     depends_on:
       migrate:
@@ -146,16 +146,16 @@ services:
     image: postgres:17
     restart: unless-stopped
     <<: *logging
-    entrypoint: [sh, /proffer/deletions.sh]
+    entrypoint: [sh, /klick/deletions.sh]
     environment:
       PGHOST: db
       PGUSER: smpl_owner
       PGDATABASE: smpl
-      PGPASSWORD: ${PROFFER_DB_PASSWORD}
+      PGPASSWORD: ${KLICK_DB_PASSWORD}
       PGCONNECT_TIMEOUT: '5'
-      DELETIONS_INTERVAL_SECONDS: ${PROFFER_DELETIONS_INTERVAL_SECONDS:-300}
+      DELETIONS_INTERVAL_SECONDS: ${KLICK_DELETIONS_INTERVAL_SECONDS:-300}
     volumes:
-      - ./deletions.sh:/proffer/deletions.sh:ro
+      - ./deletions.sh:/klick/deletions.sh:ro
       - backups:/backups
     depends_on:
       migrate:
@@ -171,10 +171,10 @@ services:
     <<: *logging
     entrypoint: [sh, /pilot/offsite.sh]
     env_file:
-      - path: ${PROFFER_OFFSITE_ENV_FILE:-./secrets/offsite.env}
+      - path: ${KLICK_OFFSITE_ENV_FILE:-./secrets/offsite.env}
         required: false
     environment:
-      OFFSITE_INTERVAL_SECONDS: ${PROFFER_OFFSITE_INTERVAL_SECONDS:-600}
+      OFFSITE_INTERVAL_SECONDS: ${KLICK_OFFSITE_INTERVAL_SECONDS:-600}
     volumes:
       - ../pilot/offsite.sh:/pilot/offsite.sh:ro
       - backups:/backups
@@ -192,11 +192,11 @@ services:
     user: node
     command: [node, /pilot/monitor.mjs]
     environment:
-      PILOT_HOST: ${PROFFER_HOST}
-      PILOT_ALERT_WEBHOOK_URL: ${PROFFER_ALERT_WEBHOOK_URL:-}
-      PILOT_ALERT_TELEGRAM_TOKEN: ${PROFFER_ALERT_TELEGRAM_TOKEN:-}
-      PILOT_ALERT_TELEGRAM_CHAT_ID: ${PROFFER_ALERT_TELEGRAM_CHAT_ID:-}
-      PILOT_OFFSITE_CHECK: ${PROFFER_OFFSITE_CHECK:-false}
+      PILOT_HOST: ${KLICK_HOST}
+      PILOT_ALERT_WEBHOOK_URL: ${KLICK_ALERT_WEBHOOK_URL:-}
+      PILOT_ALERT_TELEGRAM_TOKEN: ${KLICK_ALERT_TELEGRAM_TOKEN:-}
+      PILOT_ALERT_TELEGRAM_CHAT_ID: ${KLICK_ALERT_TELEGRAM_CHAT_ID:-}
+      PILOT_OFFSITE_CHECK: ${KLICK_OFFSITE_CHECK:-false}
       PILOT_DELETIONS_CHECK: 'true'
     volumes:
       - ../pilot/monitor.mjs:/pilot/monitor.mjs:ro

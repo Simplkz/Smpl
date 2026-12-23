@@ -24,9 +24,9 @@ interface Claimed { id: string; email: string; locale: Locale }
 
 // TAP-051: every letter says the same. A title may hold a name or a secret, so nothing about the request is in it.
 const letters: Record<Locale, { subject: string; text: string; settings: string }> = {
-  ru: { subject: 'Обновление в Proffer', text: 'В Proffer есть обновление по вашей заявке. Войдите в личный кабинет: {link}', settings: 'Необязательные уведомления можно отключить в кабинете.' },
-  kk: { subject: 'Proffer жүйесіндегі жаңарту', text: 'Proffer жүйесінде өтініміңіз бойынша жаңарту бар. Жеке кабинетке кіріңіз: {link}', settings: 'Міндетті емес хабарландыруларды кабинетте өшіруге болады.' },
-  en: { subject: 'An update in Proffer', text: 'There is an update on your request in Proffer. Sign in to your account: {link}', settings: 'Optional notifications can be switched off in your account.' },
+  ru: { subject: 'Обновление в Klick', text: 'В Klick есть обновление по вашей заявке. Войдите в личный кабинет: {link}', settings: 'Необязательные уведомления можно отключить в кабинете.' },
+  kk: { subject: 'Klick жүйесіндегі жаңарту', text: 'Klick жүйесінде өтініміңіз бойынша жаңарту бар. Жеке кабинетке кіріңіз: {link}', settings: 'Міндетті емес хабарландыруларды кабинетте өшіруге болады.' },
+  en: { subject: 'An update in Klick', text: 'There is an update on your request in Klick. Sign in to your account: {link}', settings: 'Optional notifications can be switched off in your account.' },
 };
 
 export function composeEmail(notice: { locale: string }, appUrl: string) {
@@ -137,7 +137,7 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
         let note: string | null = null;
         try {
           const { subject, text } = composeEmail(notice, this.link);
-          await this.send!(notice.email, subject, text, `<${notice.id}@proffer.notifications>`);
+          await this.send!(notice.email, subject, text, `<${notice.id}@klick.notifications>`);
           sent = true;
         } catch (error) {
           failed += 1;

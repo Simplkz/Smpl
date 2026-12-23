@@ -2,7 +2,7 @@
 # Restores the newest copy into a temporary database next to the working one and prints only numbers: the applied
 # migrations and the row counts of the main tables. The working database is never touched; the temporary one is
 # dropped at the end. Run inside the backup service:
-#   docker compose exec -T backup sh /proffer/restore-check.sh
+#   docker compose exec -T backup sh /klick/restore-check.sh
 set -eu
 latest=$(ls -1t /backups/smpl-*.dump 2>/dev/null | head -n1)
 [ -n "$latest" ] || { echo 'restore_check_no_backup' >&2; exit 1; }

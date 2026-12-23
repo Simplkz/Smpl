@@ -1,6 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Proffer">
-  <!-- The Proffer mark (TAP-063), traced from the founder's picture: deep blue on a tile in the signal colour.
-       The whole logo is in components/Logo.tsx and docs/brand. -->
-  <rect width="40" height="40" rx="13" fill="#c9f55b"/>
-  <path transform="translate(-9.21 -2.77) scale(.0798)" fill="#1b2338" d="M205.3 295.5V217.3C204.5 202.5 208.5 196.5 214.7 190L280.8 129C288.9 123.2 287.1 121.7 324.5 122.4H431.3C443.1 124.3 439.1 124.7 446.7 128L510.4 187C520.7 200.3 527.4 206.6 526.7 225.4C525.9 230.5 524.3 240.7 514.2 248L442 310.7C438.1 314.8 434 317 424.4 317H327.4L469.5 189.3H323.7ZM205.4 448.6V317.3L279.7 251C286 248.2 286.1 246.7 296.3 247.3H376.8L297.5 319V360Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Klick">
+  <!-- The Klick logo (TAP-073): a K of two arms, one for each platform. -->
+  <rect width="40" height="40" rx="12" fill="#4668ec"/><path d="M13.6 11.4v17.2M20.6 18.6l6.6-6.8" fill="none" stroke="#ffffff" stroke-width="5.4" stroke-linecap="round"/><path d="m20.6 21.4 6.6 6.8" fill="none" stroke="#edc75b" stroke-width="5.4" stroke-linecap="round"/>
 </svg>

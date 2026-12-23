@@ -115,12 +115,12 @@ const unitSelect = (name, value) => select(name, state.ref.units.map((u) => [u.c
 /** The place the selection is for; the choice is kept on this device. */
 async function places() {
   const { items } = await api('GET', ws('locations'));
-  const saved = safeGet('proffer-ws-place');
+  const saved = safeGet('klick-ws-place');
   return { items, current: items.find((x) => x.id === saved) ?? items[0] };
 }
 function placeSelect({ items, current }, after) {
   const node = select('place', items.map((x) => [x.id, x.name]), current.id);
-  node.addEventListener('change', () => { safeSet('proffer-ws-place', node.value); after?.(node.value); });
+  node.addEventListener('change', () => { safeSet('klick-ws-place', node.value); after?.(node.value); });
   return field(t('wsPlaceFor'), node);
 }
 const needPlace = () => h('div', { class: 'panel' }, h('p', null, t('wsPlaceNeed')),

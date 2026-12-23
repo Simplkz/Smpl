@@ -72,7 +72,7 @@ const aktobe: Text = { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' };
 export const requests: DemoRequest[] = [
   {
     id: 'r101',
-    publicNo: 'PRF-2026-000101',
+    publicNo: 'KLK-2026-000101',
     title: { ru: 'Кабель и автоматические выключатели для цеха', kk: 'Цехқа арналған кабель мен автоматты ажыратқыштар', en: 'Cable and circuit breakers for the workshop' },
     category: 'cables',
     city: aktobe,
@@ -106,7 +106,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r102',
-    publicNo: 'PRF-2026-000102',
+    publicNo: 'KLK-2026-000102',
     title: { ru: 'Анкерные болты для монтажа стеллажей', kk: 'Сөрелерді орнатуға арналған анкерлік бұрандамалар', en: 'Anchor bolts for installing shelving' },
     category: 'anchors',
     city: aktobe,
@@ -130,7 +130,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r103',
-    publicNo: 'PRF-2026-000097',
+    publicNo: 'KLK-2026-000097',
     title: { ru: 'Перфоратор и буры для ремонта', kk: 'Жөндеуге арналған перфоратор мен бұрғылар', en: 'Rotary hammer and drill bits for renovation' },
     category: 'power_tools',
     city: aktobe,
@@ -154,7 +154,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r201',
-    publicNo: 'PRF-2026-000105',
+    publicNo: 'KLK-2026-000105',
     title: { ru: 'Светодиодные светильники для офиса', kk: 'Кеңсеге арналған жарықдиодты шамдар', en: 'LED light fittings for the office' },
     category: 'lighting',
     city: aktobe,
@@ -179,7 +179,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r202',
-    publicNo: 'PRF-2026-000106',
+    publicNo: 'KLK-2026-000106',
     title: { ru: 'Саморезы и дюбели для отделки', kk: 'Әрлеуге арналған өздігінен бұралатын шегелер мен дюбельдер', en: 'Screws and wall plugs for finishing work' },
     category: 'screws',
     city: aktobe,
@@ -203,7 +203,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r203',
-    publicNo: 'PRF-2026-000107',
+    publicNo: 'KLK-2026-000107',
     title: { ru: 'Зимняя спецодежда для бригады', kk: 'Бригадаға арналған қысқы арнайы киім', en: 'Winter workwear for a crew' },
     category: 'workwear',
     city: aktobe,
@@ -227,7 +227,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r204',
-    publicNo: 'PRF-2026-000108',
+    publicNo: 'KLK-2026-000108',
     title: { ru: 'Бумага А4 для офиса', kk: 'Кеңсеге арналған А4 қағазы', en: 'A4 paper for the office' },
     category: 'paper',
     city: aktobe,
@@ -251,7 +251,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r205',
-    publicNo: 'PRF-2026-000109',
+    publicNo: 'KLK-2026-000109',
     title: { ru: 'Арматура для фундамента', kk: 'Іргетасқа арналған арматура', en: 'Rebar for a foundation' },
     category: 'rebar',
     city: aktobe,
@@ -275,7 +275,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r206',
-    publicNo: 'PRF-2026-000110',
+    publicNo: 'KLK-2026-000110',
     title: { ru: 'Фильтры для седельных тягачей', kk: 'Ер-тоқымды тартқыштарға арналған сүзгілер', en: 'Filters for tractor units' },
     category: 'truck_parts',
     city: aktobe,
@@ -299,7 +299,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r207',
-    publicNo: 'PRF-2026-000111',
+    publicNo: 'KLK-2026-000111',
     title: { ru: 'Моющие средства для уборки офиса', kk: 'Кеңсені жинауға арналған жуғыш құралдар', en: 'Detergents for office cleaning' },
     category: 'detergents',
     city: aktobe,
@@ -323,7 +323,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r208',
-    publicNo: 'PRF-2026-000112',
+    publicNo: 'KLK-2026-000112',
     title: { ru: 'Ноутбуки для бухгалтерии', kk: 'Бухгалтерияға арналған ноутбуктер', en: 'Laptops for the accounts team' },
     category: 'computers',
     city: aktobe,
@@ -348,7 +348,7 @@ export const requests: DemoRequest[] = [
   // Service requests (TAP-025): the buyer orders work, a supplier carries it out.
   {
     id: 'r209',
-    publicNo: 'PRF-2026-000113',
+    publicNo: 'KLK-2026-000113',
     title: { ru: 'Регулярная уборка офиса 450 м²', kk: '450 м² кеңсені тұрақты жинау', en: 'Regular cleaning of a 450 m² office' },
     category: 'svc_office_cleaning',
     city: aktobe,
@@ -376,7 +376,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r210',
-    publicNo: 'PRF-2026-000114',
+    publicNo: 'KLK-2026-000114',
     title: { ru: 'Перевозка станка по области', kk: 'Станокты облыс бойынша тасымалдау', en: 'Moving a machine tool within the region' },
     category: 'svc_freight',
     city: aktobe,
@@ -404,7 +404,7 @@ export const requests: DemoRequest[] = [
   },
   {
     id: 'r211',
-    publicNo: 'PRF-2026-000115',
+    publicNo: 'KLK-2026-000115',
     title: { ru: 'Техобслуживание двух погрузчиков', kk: 'Екі тиегішке техникалық қызмет көрсету', en: 'Servicing two forklifts' },
     category: 'svc_vehicle_service',
     city: aktobe,

@@ -19,7 +19,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ lang: string }> }): Promise<Metadata> {
   const { lang } = await params;
   return {
-    title: lang === 'en' ? 'Proffer - mock-up' : 'Proffer - макет',
+    title: lang === 'en' ? 'Klick - mock-up' : 'Klick - макет',
     robots: { index: false, follow: false },
     icons: { icon: [{ url: '/icons/logo.svg', type: 'image/svg+xml' }, { url: '/icons/favicon-32.png', sizes: '32x32', type: 'image/png' }], apple: '/icons/apple-touch-icon.png' },
   };
@@ -29,7 +29,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   // One light theme (TAP-040).
-  themeColor: '#1b2338',
+  themeColor: '#ffffff',
   colorScheme: 'light',
 };
 

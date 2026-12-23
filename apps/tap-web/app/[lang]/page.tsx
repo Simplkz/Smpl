@@ -91,7 +91,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
 
       <section className="section reveal" aria-labelledby="values-title">
         <div className="section-head">
-          <p className="kicker">01 · Proffer</p>
+          <p className="kicker">01 · Klick</p>
           <h2 id="values-title">{t('valuesTitle')}</h2>
           <p>{t('valuesLead')}</p>
         </div>

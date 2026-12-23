@@ -8,6 +8,6 @@ dist/
 infra/pilot/secrets/
 infra/launch/secrets/
 infra/launch/private/
-infra/proffer/secrets/
+infra/klick/secrets/
 research/private/
 *.private.*
