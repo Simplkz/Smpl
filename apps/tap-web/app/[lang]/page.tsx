@@ -20,6 +20,11 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     [t('valSupplierTitle'), t('valSupplierText'), 'inbox'],
     [t('valCompareTitle'), t('valCompareText'), 'scale'],
   ];
+  const prices: ReadonlyArray<readonly [string, string, readonly string[]]> = [
+    [t('priceFree'), '0 ₸', [t('priceFreeText')]],
+    [t('priceMonth'), t('priceMonthSum'), [t('priceMonthText'), t('priceAny')]],
+    [t('priceYear'), t('priceYearSum'), [t('priceYearText'), t('priceAny')]],
+  ];
   // The title has two parts around the dash; the second one is in the action colour.
   const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
   // Home catalogue block: the sections with the most open requests first, catalogue order otherwise; counts only.
@@ -121,6 +126,23 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
           <p className="callout"><Icon name="shield" />{t('notPlatform')}</p>
         </section>
       </div>
+
+      <section className="section reveal" id="prices" aria-labelledby="price-title">
+        <div className="section-head">
+          <h2 id="price-title">{t('priceTitle')}</h2>
+          <p>{t('priceLead')}</p>
+        </div>
+        <ul className="value-grid price-grid">
+          {prices.map(([title, sum, lines]) => (
+            <li key={title}>
+              <h3>{title}</h3>
+              <p className="sum">{sum}</p>
+              {lines.map((line) => <p key={line}>{line}</p>)}
+            </li>
+          ))}
+        </ul>
+        <p className="note">{t('priceCard')}</p>
+      </section>
 
       <section className="section reveal" aria-labelledby="categories-title">
         <div className="section-head">

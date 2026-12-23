@@ -9,14 +9,17 @@ import { Icon } from '@/components/Icons.tsx';
 // On narrow screens the links fold into a panel behind a menu button; from 1180 px they sit in the header.
 // Sign-in lives in the account menu (components/AccountMenu.tsx), the language beside it (LangSwitch, TAP-040).
 export function Nav({ lang, labels }: {
-  lang: Lang; labels: { buyer: string; supplier: string; guides: string; open: string; close: string };
+  lang: Lang; labels: { buyer: string; supplier: string; prices: string; guides: string; open: string; close: string };
 }) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
   const id = useId();
   const [open, setOpen] = useState(false);
   // No Home link: the logo leads home (TAP-026). The catalogue sits under the logo (components/HeaderSearch.tsx, TAP-039).
-  const items = [['buyer', labels.buyer], ['supplier', labels.supplier], ['guides', labels.guides]] as const;
+  const items = [['buyer', labels.buyer], ['supplier', labels.supplier], ['prices', labels.prices], ['guides', labels.guides]] as const;
+
+  // The plans are a part of the home page, not a page of their own.
+  const target = (key: string) => (key === 'prices' ? href(lang) + '#prices' : href(lang, key === 'guides' ? key : `${key}/home`));
 
   useEffect(() => {
     if (!open) return;
@@ -39,7 +42,7 @@ export function Nav({ lang, labels }: {
       </button>
       <nav id={`${id}-nav`} className={'nav' + (open ? ' is-open' : '')} aria-label="Klick">
         {items.map(([key, label]) => (
-          <a key={key} href={href(lang, key === 'guides' ? key : `${key}/home`)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
+          <a key={key} href={target(key)} aria-current={section === key ? 'page' : undefined} onClick={() => setOpen(false)}>{label}</a>
         ))}
       </nav>
     </>

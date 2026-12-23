@@ -89,6 +89,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .header-find :focus-visible { outline-color: var(--brand); outline-offset: -3px; }
 .header-find .find-go:focus-visible { outline-color: var(--ink); }
 .find-go { min-height: 42px; }
+@media (min-width: 960px) and (max-width: 1099px) { .site-nav a { padding: 0 7px; font-size: .9rem; } }
 @media (max-width: 959px) {
   .menu-toggle { display: inline-flex; }
   .site-nav { display: none; order: 3; width: 100%; flex-direction: column; padding: 8px 0 4px; border-top: 1px solid var(--dark-line); }

@@ -12,6 +12,7 @@ export const T = {
   topBuyer: ['Покупателю', 'Сатып алушыға', 'For buyers'],
   topSupplier: ['Поставщику', 'Жеткізушіге', 'For suppliers'],
   topGuides: ['Гайды', 'Нұсқаулықтар', 'Guides'],
+  topPrices: ['Тарифы', 'Тарифтер', 'Pricing'],
   topCreate: ['Создать заявку', 'Өтінім жасау', 'Create a request'],
   barBuyer: ['Кабинет покупателя', 'Сатып алушы кабинеті', 'Buyer account'],
   barSupplier: ['Кабинет поставщика', 'Жеткізуші кабинеті', 'Supplier account'],
