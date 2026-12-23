@@ -270,6 +270,27 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 @media (min-width: 980px) { .index { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); } }
 @media (max-width: 400px) { .slip { gap: 0 10px; padding-right: 12px; } .slip::before, .slip::after { left: 55px; } }
 
+/* One grid (TAP-079): equal buttons in the opening, steps whose words begin at the same height. */
+.lang-toggle, .header-login, .menu-toggle, .site-nav a { border-radius: var(--pill); }
+.header-login { font-size: .88rem; }
+.hero-side .cta-row { display: grid; grid-template-columns: 1fr; max-width: 320px; }
+.board-note { margin-inline: 0; }
+.ask-row { gap: 8px; }
+@media (max-width: 359px) {
+  .slip-letter { grid-row: span 3; }
+  .slip-price { grid-column: 2; grid-row: auto; margin-top: 2px; }
+}
+@media (min-width: 760px) {
+  .strip { grid-template-rows: auto auto 1fr; }
+  .strip li { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+  .side ul { margin-bottom: 28px; }
+}
+@media (max-width: 767px) {
+  .hero-side .cta-row { max-width: none; }
+  .cta-row .btn, .side .btn { width: 100%; }
+  .footer-docs { display: grid; gap: 0; }
+}
+
 /* Phones as an application (TAP-078): the bottom bar of /app, closer blocks, guides in a row that scrolls sideways. */
 .tabbar { display: none; }
 @media (max-width: 767px) {

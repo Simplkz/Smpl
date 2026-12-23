@@ -900,6 +900,21 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 /* The plans on the home page (TAP-077) */
 .price-grid h3 { margin: 0 0 6px; font-size: 1.05rem; } .price-grid p { margin: 0 0 6px; } .price-grid .sum { margin-bottom: 14px; color: var(--ink); font-size: 1.45rem; font-weight: 700; }
 .price-grid + .note { margin-top: 16px; }
+/* One grid (TAP-079), as in /app: the same inner margin of every sheet, the same height and shape of every control. */
+.card, .list li, .offer, .stat { padding: 20px 22px; }
+.lang-toggle, .acc-toggle, .menu-toggle, .nav a, .header-find, .header-find input[type="search"] { border-radius: var(--pill); }
+.lang-toggle, .acc-toggle, .menu-toggle, .header-tools .header-cta { height: 44px; min-height: 44px; }
+.header-find-go { min-height: 42px; }
+.header-catalog { min-height: 48px; }
+.page-head { align-items: center; }
+.page-head > :first-child { min-width: 0; flex: 0 1 auto; }
+.btn-ghost { background: var(--surface); }
+.btn, .badge { line-height: 1.3; }
+.offer summary { display: flex; align-items: center; min-height: 44px; }
+.offer .actions { margin-top: 8px; }
+.list .badges { align-items: center; }
+.site-footer .row, .pick-row { align-items: center; }
+
 /* Phones as an application (TAP-078): sections at the bottom, the cabinet bar in one line. The same as in /app. */
 .tabbar { display: none; }
 @media (max-width: 767px) {
@@ -932,3 +947,11 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 }
 @media print { .tabbar { display: none !important; } }
 @media (max-width: 359px) { .cabinet-bar { grid-template-columns: repeat(4, 44px); justify-content: space-between; } .cabinet-who { grid-column: 1 / -1; } }
+@media (max-width: 767px) {
+  .card, .list li, .offer, .stat { padding: 16px; }
+  /* Buttons fill their row: two short ones side by side, a long one alone. */
+  main .actions > .btn, main .list .btn, .offer .btn, .page-head > .btn, .card > .btn { flex: 1 1 auto; min-width: calc(50% - 12px); padding-inline: 12px; }
+  .card > .btn { width: 100%; }
+  .page-head > .btn { width: 100%; }
+  .hero .actions > .btn { min-width: 100%; }
+}

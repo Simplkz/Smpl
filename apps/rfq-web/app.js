@@ -1261,7 +1261,7 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
   const present = [...new Set(items.map((r) => r.categoryCode))]
     .map((code) => [code, categoryName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
   const form = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
-    field(t('listSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '' }),
+    field(t('listSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('listSearchHint') }),
       { hint: t('listSearchHint') }),
     h('div', { class: 'grid2' },
       present.length > 1 || category ? field(t('category'), select('category', [['', t('allCategories')], ...present], category)) : null,
@@ -1297,7 +1297,7 @@ async function requestsPage() {
   if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
   const { items } = await api('GET', `${base()}/requests`);
   await loadReference();
-  const { node } = head(t('requestsTitle'), can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest')) : null);
+  const { node } = head(t('requestsTitle'), can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null);
   const root = page(t('requestsTitle'));
   root.querySelector('h1').replaceWith(node);
   node.querySelector('h1').focus();
@@ -1313,7 +1313,7 @@ async function requestsPage() {
       h('span', null, `${t('requestNo')} ${r.publicNo}`),
       h('span', null, categoryName(r.categoryCode)),
       h('span', null, `${t('items')}: ${r.itemCount}`),
-      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`))))));
+      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`))))));
 }
 
 function itemBlock(item, index, units) {
@@ -1645,10 +1645,11 @@ function itemsTable(items) {
 }
 function comparisonPanel(id, r, comparison, allocated, contact) {
   const offers = comparison.offers ?? [];
-  const section = h('section', { 'aria-labelledby': 'offers-h' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
+  const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
+  const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
-  section.append(h('p', { class: 'actions' }, button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) })));
+  top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
   const list = h('div', null);
   if (offers.length > 1) section.append(...compareTables(offers, lines, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
@@ -2027,7 +2028,7 @@ async function feedItemPage(id) {
       title.focus({ preventScroll: true });
       title.scrollIntoView();
     } });
-    root.append(h('div', { class: 'request-top' }, dueBadge(r.offersDueAt),
+    root.append(h('p', { class: 'badges' }, dueBadge(r.offersDueAt)), h('div', { class: 'request-top' },
       can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
   }
   if (offer) root.append(myOfferPanel(id, offer));
@@ -2318,7 +2319,7 @@ function publicCard(r) {
       h('span', null, categoryName(r.categoryCode)),
       h('span', null, cityName(r.cityCode)),
       h('span', null, `${t('items')}: ${r.itemCount}`),
-      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`)));
+      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)));
 }
 async function publicFeedPage() {
   const ref = await loadReference();
@@ -2836,7 +2837,7 @@ async function matchingPage() {
     root.append(h('article', { class: 'panel', 'aria-labelledby': `mr-${r.id}` },
       h('h2', { id: `mr-${r.id}` }, r.title),
       h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, r.company), h('span', null, categoryName(r.categoryCode)),
-        h('span', null, cityName(r.cityCode)), h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`),
+        h('span', null, cityName(r.cityCode)), h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`),
         h('span', null, `${t('matchInvitations')}: ${r.invitations}`)),
       h('div', { class: 'actions' }, load), holder));
   }

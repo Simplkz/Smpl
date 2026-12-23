@@ -514,12 +514,12 @@ try {
       validUntil: new Date(Date.now() + 25 * day).toISOString(), items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '9000' }, { lineNo: 2, availability: 'in_stock', unitPriceMinor: '800' }] })).status, 200);
     await signIn(buyer);
     await open(`#/requests/${own.id}`);
-    const order = () => evaluate("[[...document.querySelectorAll('#offers-h ~ .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
+    const order = () => evaluate("[[...document.querySelectorAll('[aria-labelledby=offers-h] > .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
     assert.deepEqual(await order(), ['12', '12']);
     await evaluate("[...document.querySelectorAll('#main .tabs button')].find((b) => b.textContent === 'Сначала дешевле').click(), true");
     assert.deepEqual(await order(), ['21', '21']);
     assert.equal(await evaluate("document.querySelectorAll('.price-grid .is-best').length"), 2, 'the lowest price of each line');
-    await press('#offers-h ~ .panel .link-btn');
+    await press('[aria-labelledby=offers-h] > .panel .link-btn');
     assert.equal(await evaluate('document.activeElement.id'), 'sup-2');
     // The buyer changes the published request; the category stays and the budget is not lost.
     await signIn(buyer);

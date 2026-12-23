@@ -220,7 +220,7 @@ export function feedCard(r, onSave, heading = 'h2') {
       h('span', null, categoryName(r.categoryCode)),
       h('span', null, cityName(r.cityCode)),
       r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
-      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`)),
+      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)),
     can('sell') ? h('div', { class: 'actions card-actions' },
       open && !r.answered ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
 }

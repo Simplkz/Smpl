@@ -12,6 +12,7 @@ export const T = {
   topBuyer: ['Покупателю', 'Сатып алушыға', 'For buyers'],
   topSupplier: ['Поставщику', 'Жеткізушіге', 'For suppliers'],
   topGuides: ['Гайды', 'Нұсқаулықтар', 'Guides'],
+  dueShort: ['Приём до', 'Қабылдау мерзімі', 'Open until'],
   tabsLabel: ['Основные разделы', 'Негізгі бөлімдер', 'Main sections'],
   tabMain: ['Главная', 'Басты бет', 'Home'],
   tabMarket: ['Закупки', 'Сатып алу', 'Requests'],
