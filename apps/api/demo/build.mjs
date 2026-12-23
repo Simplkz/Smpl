@@ -29,7 +29,7 @@ for (const [path, about] of Object.entries(packages)) {
   if (!path.startsWith('node_modules/') || about.dev || !existsSync(path)) continue;
   cpSync(path, join(site, 'apps/api', path), { recursive: true, filter: (from) => !relative(path, from).split(/[\\/]/).includes('node_modules') });
 }
-writeFileSync(join(site, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'apps/api/dist/demo/handler.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 30, regions: ['fra1'] }));
+writeFileSync(join(site, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'apps/api/dist/demo/handler.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 30, regions: ['iad1'] }));
 
 const landing = join(root, 'apps/landing');
 mkdirSync(join(out, 'static'), { recursive: true });
