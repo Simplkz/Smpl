@@ -65,7 +65,7 @@ erDiagram
 | Отключить | `DELETE …/services/:service` |
 | Новая компания | `POST /v1/companies` с `service`; без него, как прежде, RFQ |
 | Роли | `PUT …/members/:userId` и `POST …/invitations` с `services: {rfq, wholesale}` |
-| Уведомления | `/v1/rfq/notifications` и `/v1/wholesale/notifications`, у каждого свои настройки писем |
+| Уведомления | `/v1/rfq/notifications` и `/v1/wholesale/notifications`, у каждого свои настройки писем. О подключении и отключении сервиса сообщают оба списка (`service_notices`, TAP-070), без писем |
 
 Прежние адреса RFQ и Wholesale не изменились. Без флага `wholesale` не существует и здесь: 404.
 

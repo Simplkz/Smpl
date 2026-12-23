@@ -2005,10 +2005,12 @@ const noticeKinds = {
   request_rejected: 'nk_rejected', report_resolved: 'nk_report', request_revised: 'nk_revised',
   contact_confirm: 'nk_contact_confirm', contacts_opened: 'nk_contacts_opened', contact_revoked: 'nk_contact_revoked',
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered',
+  service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
 };
 const wholesaleNotice = (n) => state.ws && n.kind.startsWith('ws_');
 function noticeTarget(n) {
   if (wholesaleNotice(n)) return state.ws.wholesaleNoticeTarget(n);
+  if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
   return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
@@ -2023,11 +2025,13 @@ async function notificationsPage() {
   const list = h('ul', { class: 'cards' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   function item(n) {
-    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
+    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.service ? serviceName(n.service) : n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
     link.addEventListener('click', async (event) => {
       event.preventDefault();
       // The notification belongs to one of the person's companies: open the request as that company.
       if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('proffer-company', n.companyId); }
+      // What the company has connected has changed since this page was loaded.
+      if (n.service) await loadCompanies();
       if (!n.readAt) await api('POST', `${box}/${n.id}/read`).catch(() => null);
       // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
       const own = ['contacts_opened', 'contact_revoked'].includes(n.kind)
@@ -2039,7 +2043,8 @@ async function notificationsPage() {
         n.readAt ? null : h('span', { class: 'badge badge-brand' }, t('unread')),
         h('span', null, t(wholesaleNotice(n) ? `nk_${n.kind}` : noticeKinds[n.kind] ?? 'nk_matched')),
         h('span', null, dateTimeText(n.createdAt))),
-      h('h2', null, link));
+      h('h2', null, link),
+      n.service ? h('p', { class: 'hint' }, t(n.kind === 'service_connected' ? 'nk_service_onWhy' : 'nk_service_offWhy')) : null);
   }
   function add(items) {
     items.forEach((n) => list.append(item(n)));

@@ -46,7 +46,7 @@ async function main() {
       case 'retention --apply': {
         need(0);
         const apply = action === '--apply';
-        const { rows: [{ result }] } = await client.query("SELECT public.retention_run($1) || jsonb_build_object('wholesale', public.ws_prune($1)) AS result", [!apply]);
+        const { rows: [{ result }] } = await client.query("SELECT public.retention_run($1) || jsonb_build_object('wholesale', public.ws_prune($1), 'serviceNotices', public.service_notices_prune($1)) AS result", [!apply]);
         if (apply) await audit('retention_run');
         console.log(JSON.stringify(result, null, 2));
         break;

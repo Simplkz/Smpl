@@ -185,17 +185,23 @@ class NotificationsController {
       (await client.query(`SELECT public.${this.box.list}($1::timestamptz) AS result`, [before ?? null])).rows[0].result);
   }
 
+  // A notice about a service itself stands in both lists and is read in both at once (088).
+  private async mark(client: PoolClient, id: string | null) {
+    const { rows: [{ n }] } = await client.query<{ n: number }>('SELECT public.service_notices_read($1) AS n', [id]);
+    return n + await this.box.read(client, id);
+  }
+
   @Post('read')
   @HttpCode(200)
   readAll(@Req() request: AuthenticatedRequest) {
-    return this.as(request, async (client) => ({ marked: await this.box.read(client, null) }));
+    return this.as(request, async (client) => ({ marked: await this.mark(client, null) }));
   }
 
   @Post(':id/read')
   @HttpCode(200)
   read(@Req() request: AuthenticatedRequest, @Param('id', uuid) id: string) {
     return this.as(request, async (client) => {
-      if (!await this.box.read(client, id)) throw new NotFoundException('Notification not found');
+      if (!await this.mark(client, id)) throw new NotFoundException('Notification not found');
       return { id, read: true };
     });
   }

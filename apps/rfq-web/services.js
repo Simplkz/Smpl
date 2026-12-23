@@ -77,7 +77,7 @@ export function connectPage(service) {
   const back = others.length ? h('p', null, others.map((x) => h('a', { class: 'btn btn-secondary', href: serviceHome(x) }, t('svOpen', { service: serviceName(x) })))) : null;
   if (mine?.status === 'active') return page(name, h('div', { class: 'panel' }, h('p', null, t('svNoRole', { service: name }))), back);
   const about = h('p', null, t(`svAbout_${service}`));
-  if (!can('members')) return page(name, about, h('div', { class: 'panel' }, h('p', null, t('svAsk', { service: name }))), back);
+  if (!can('members')) return page(name, about, h('div', { class: 'panel' }, h('p', null, t(mine ? 'svAskOff' : 'svAsk', { service: name }))), back);
   const form = h('form', { novalidate: true },
     h('p', { class: 'hint' }, t(mine ? 'svAgainLead' : 'svConnectLead')),
     connection(service, { isBuyer: mine?.isBuyer ?? c.isBuyer, isSupplier: mine?.isSupplier ?? c.isSupplier }),
