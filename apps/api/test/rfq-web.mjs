@@ -20,7 +20,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -56,6 +56,32 @@ await check('the interface uses only defined texts and builds no markup from str
   assert.doesNotMatch(css, /gradient\(|@keyframes|animation|transition/, 'design v5: flat and still');
 });
 
+await check('TAP-076: a list from Excel is read, and what is unclear is left to the buyer', async () => {
+  const { parseItems, readQty, splitCells } = await import(pathToFileURL(join(root, 'paste.js')).href);
+  const units = [['pcs', 0, 'шт', 'дана'], ['m', 2, 'м', 'м'], ['kg', 3, 'кг', 'кг'], ['pack', 0, 'уп', 'қаптама'], ['job', 0, 'услуга', 'қызмет'], ['hour', 1, 'ч', 'сағ'], ['m2', 2, 'м²', 'м²']]
+    .map(([code, scale, ru, kk]) => ({ code, scale, name: { ru, kk, en: code } }));
+  const short = (text) => parseItems(text, units).items.map((x) => [x.name, x.qty, x.unit]);
+  const full = parseItems('Смета цеха\r\n№ п/п\tНаименование товара\tЕд. изм.\tКол-во\tЦена, тг\tГОСТ\r\n1\t2\t3\t4\t5\t6\r\n\tЭлектрика\t\t\t\t\r\n1\tКабель ВВГнг 3х2,5\tпог. м\t1\u00a0500,50\t520\t31996\r\n2\tАвтомат "С16"\tшт.\t40\t1850\t\r\n3\tЛента\tрулон\t10\t300\t\r\n4\tБолт\tкг\t1,500\t900\t\r\n\tИтого:\t\t\t99999\t\r\n', units);
+  assert.deepEqual(full.items.map((x) => [x.name, x.qty, x.unit, x.qtyNote, x.unitNote, x.specs]), [
+    ['Кабель ВВГнг 3х2,5', '1500.5', 'm', undefined, undefined, 'ГОСТ 31996'], ['Автомат "С16"', '40', 'pcs', undefined, undefined, undefined],
+    ['Лента', '10', '', undefined, 'рулон', undefined], ['Болт', '', 'kg', '1,500', undefined, undefined]]);
+  assert.deepEqual(full.ignored, ['Цена, тг'], 'a price is never taken');
+  assert.deepEqual(full.skipped, ['Смета цеха', '1 2 3 4 5 6', 'Электрика', 'Итого: 99999']);
+  // Without headings: with the number of the line, the unit before or after the quantity, a price beside.
+  assert.deepEqual(short('1\tКабель\tм\t500\n2\tРозетка\tшт\t20'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
+  assert.deepEqual(short('Кабель\t500\tм\t520\nРозетка\t20\tшт\t900'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
+  assert.deepEqual(short('Кабель\t500 м\nРозетка\t20 шт'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
+  assert.deepEqual(short('Кабель;500;м\nРозетка;20;шт'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
+  assert.deepEqual(short('Атауы\tСаны\tӨлшем бірлігі\nБояу\t12,5\tкг'), [['Бояу', '12.5', 'kg']]);
+  assert.deepEqual(short('Кабель\nРозетка'), [['Кабель', '', 'pcs'], ['Розетка', '', 'pcs']], 'names alone');
+  assert.deepEqual(short('Розетка\t2,5\tшт'), [['Розетка', '', 'pcs']], 'half a piece is not a quantity');
+  assert.deepEqual(splitCells('"Щит\nнастенный 3/4"""\t2'), [['Щит настенный 3/4"', '2']], 'a cell with a line break');
+  assert.deepEqual(['0', '-5', 'по запросу', '1.500', '0,125', '40,00', '007', '12 000'].map((x) => readQty(x)), [null, null, null, null, '0.125', '40', '7', '12000']);
+  const long = parseItems('Наименование\tКол-во\n' + 'Слово '.repeat(60) + '\t1', units).items[0];
+  assert.ok(long.name.length <= 200 && (long.name + ' ' + long.specs).replaceAll(';', '') === 'Слово '.repeat(60).trim(), 'a long name goes on in the specification');
+  assert.deepEqual(parseItems('   \n', units).items, []);
+});
+
 const output = [];
 const api = spawn(process.execPath, ['dist/main.js'], {
   env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '' },
@@ -85,7 +111,7 @@ try {
   });
 
   await check('only the listed files and fonts are served', async () => {
-    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['app.css', /^text\/css/], ['chevron.svg', /^image\/svg\+xml/]]) {
+    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['paste.js', /^text\/javascript/], ['app.css', /^text\/css/], ['chevron.svg', /^image\/svg\+xml/]]) {
       const response = await fetch(`${origin}/app/${name}`);
       assert.equal(response.status, 200, name);
       assert.match(response.headers.get('content-type'), type, name);

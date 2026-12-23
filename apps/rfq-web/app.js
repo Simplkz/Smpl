@@ -2,6 +2,7 @@
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
+import { parseItems } from './paste.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -1294,8 +1295,8 @@ function itemBlock(item, index, units) {
     h('legend', null, `${t('item')} ${index + 1}`),
     field(t('itemName'), input('name', 'text', item?.name, { required: true, maxlength: 200 })),
     h('div', { class: 'grid2' },
-      field(t('qty'), input('qty', 'text', item?.qty, { inputmode: 'decimal', required: true, maxlength: 20 })),
-      field(t('unit'), select('unit', units.map((u) => [u.code, named(u.name)]), item?.unit ?? units[0]?.code))),
+      field(t('qty'), input('qty', 'text', item?.qty, { inputmode: 'decimal', required: true, maxlength: 20 }), { hint: item?.qtyNote ? t('pasteWas', { text: item.qtyNote }) : null }),
+      field(t('unit'), select('unit', units.map((u) => [u.code, named(u.name)]), item?.unit ?? units[0]?.code, { placeholder: item?.unit === '' ? t('pasteChooseUnit') : null }), { hint: item?.unitNote ? t('pasteWas', { text: item.unitNote }) : null })),
     h('div', { class: 'grid2' },
       field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
       field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
@@ -1314,6 +1315,68 @@ function renumber(list) {
   });
 }
 
+// TAP-076: a list from Excel. The preview shows what was understood before anything enters the form; nothing is sent.
+const MAX_ITEMS = 50;
+const isBlankItem = (block) => ['name', 'qty', 'brand', 'model', 'specs'].every((name) => !block.querySelector(`[name="${name}"]`).value.trim());
+function pastePanel(list, units) {
+  const area = h('textarea', { name: 'pasted', rows: 6, spellcheck: 'false' });
+  const status = h('p', { role: 'status' });
+  const preview = h('div');
+  const addAll = button(t('pasteAdd', { n: 0 }), { class: 'btn', 'data-paste-add': '', hidden: true });
+  const panel = h('details', { class: 'panel paste' }, h('summary', null, t('pasteTitle')),
+    field(t('pasteLabel'), area, { hint: t('pasteHint') }), status, preview, h('div', { class: 'actions' }, addAll));
+  let ready = [];
+  const show = () => {
+    const parsed = parseItems(area.value, units);
+    const room = MAX_ITEMS - [...list.children].filter((block) => !isBlankItem(block)).length;
+    ready = parsed.items.slice(0, Math.max(0, room));
+    const doubts = ready.filter((item) => item.qty === '' || item.unit === '' || item.cut).length;
+    status.textContent = !area.value.trim() ? '' : ready.length ? t('pasteFound', { n: ready.length }) + (doubts ? ' ' + t('pasteDoubts', { n: doubts }) : '') : parsed.items.length ? '' : t('pasteNone');
+    addAll.hidden = !ready.length;
+    addAll.textContent = t('pasteAdd', { n: ready.length });
+    const doubt = (text) => h('span', { class: 'badge badge-warn' }, text ? t('pasteCheckText', { text }) : t('pasteCheck'));
+    preview.replaceChildren();
+    append(preview, [
+      parsed.items.length > ready.length ? h('p', { class: 'notice notice-warn' }, t('pasteLimit', { n: parsed.items.length - ready.length, max: MAX_ITEMS })) : null,
+      parsed.noUnit && ready.length ? h('p', { class: 'hint' }, t('pasteNoUnit')) : null,
+      parsed.ignored.length ? h('p', { class: 'hint' }, t('pasteIgnored') + ' ' + parsed.ignored.join(', ')) : null,
+      parsed.skipped.length ? h('p', { class: 'hint' }, t('pasteSkipped') + ' ' + parsed.skipped.slice(0, 10).join('; ') + (parsed.skipped.length > 10 ? '...' : '')) : null,
+      ready.length ? h('table', { class: 'stack' },
+        h('thead', null, h('tr', null, h('th', { scope: 'col' }, '№'), h('th', { scope: 'col' }, t('itemName')), h('th', { scope: 'col', class: 'num' }, t('qty')), h('th', { scope: 'col' }, t('unit')))),
+        h('tbody', null, ready.map((item, i) => h('tr', null,
+          h('td', { 'data-label': '№' }, i + 1),
+          h('td', { 'data-label': t('itemName') }, [item.name, item.brand, item.model].filter(Boolean).join(', '), item.specs ? h('div', { class: 'hint' }, item.specs) : null, item.cut ? h('div', null, doubt(t('pasteCut'))) : null),
+          h('td', { 'data-label': t('qty'), class: 'num' }, item.qty === '' ? doubt(item.qtyNote) : item.qty),
+          h('td', { 'data-label': t('unit') }, item.unit === '' ? doubt(item.unitNote) : named(units.find((x) => x.code === item.unit)?.name)))))) : null]);
+  };
+  area.addEventListener('input', show);
+  addAll.addEventListener('click', () => {
+    for (const block of [...list.children].filter(isBlankItem)) block.remove();
+    const start = list.children.length;
+    list.append(...ready.map((item, i) => itemBlock(item, start + i, units)));
+    renumber(list);
+    const added = [...list.children].slice(start);
+    const n = added.length;
+    area.value = '';
+    show();
+    status.textContent = t('pasteDone', { n });
+    // The first line that needs an answer, or the first one added.
+    const empty = added.flatMap((block) => [...block.querySelectorAll('[name="qty"], [name="unit"]')]).find((control) => !control.value);
+    (empty ?? added[0].querySelector('input')).focus();
+  });
+  // Cells pasted straight into the first name open the same preview instead of one long name.
+  list.addEventListener('paste', (event) => {
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (event.target.name !== 'name' || !/[\t\n]/.test(text.trim())) return;
+    event.preventDefault();
+    panel.open = true;
+    area.value = text;
+    show();
+    area.focus();
+  });
+  return panel;
+}
+
 // P1 (TAP-042): "repeat" opens a new request form filled from an earlier one. Nothing is stored until the buyer
 // saves; the dates start fresh because the old ones have passed.
 async function requestFormPage(id, fromId = null) {
@@ -1330,6 +1393,7 @@ async function requestFormPage(id, fromId = null) {
     groups.map((g) => h('optgroup', { label: named(g.name) },
       ref.categories.filter((x) => x.parentCode === g.code).map((leaf) => h('option', { value: leaf.code, selected: leaf.code === source?.categoryCode }, named(leaf.name))))));
   const list = h('div', null, (source?.items?.length ? source.items : [null]).map((item, i) => itemBlock(item, i, ref.units)));
+  const paste = pastePanel(list, ref.units);
   const add = button(t('addItem'), { class: 'btn btn-secondary' });
   const defaultDue = aktobeLocal(new Date(Date.now() + 3 * 86400_000).toISOString()).slice(0, 11) + '18:00';
   const form = h('form', { novalidate: true },
@@ -1347,14 +1411,14 @@ async function requestFormPage(id, fromId = null) {
         field(t('paymentTerms'), select('paymentTerms', [['any', t('ptAny')], ['prepay', t('ptPrepay')], ['postpay', t('ptPostpay')], ['on_delivery', t('ptOnDelivery')]], source?.paymentTerms ?? 'any'))),
       check(t('vatRequired'), h('input', { name: 'vatRequired', checked: source?.vatRequired })),
       check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: source?.partialAllowed ?? true }))),
-    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), list, h('div', { class: 'actions' }, add)),
+    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), paste, list, h('div', { class: 'actions' }, add)),
     h('div', { class: 'actions' },
       revising ? h('button', { type: 'submit', class: 'btn', value: 'revise' }, t('reviseSave'))
         : [h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft'))],
       h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
   renumber(list);
   add.addEventListener('click', () => {
-    if (list.children.length >= 50) return;
+    if (list.children.length >= MAX_ITEMS) return;
     const block = itemBlock(null, list.children.length, ref.units);
     list.append(block);
     renumber(list);
@@ -1373,11 +1437,13 @@ async function requestFormPage(id, fromId = null) {
     event.preventDefault();
     const action = event.submitter?.value ?? 'draft';
     const errors = required(form, ['title', 'categoryCode', 'neededBy', 'offersDueAt']);
+    const pasted = paste.querySelector('textarea');
+    if (pasted.value.trim()) { paste.open = true; errors.push({ control: pasted, message: t('pasteLeft'), label: t('pasteTitle') }); }
     const items = [...list.querySelectorAll('[data-item]')].map((block) => {
       const get = (name) => block.querySelector(`[name="${name}"]`);
-      for (const name of ['name', 'qty']) {
+      for (const name of ['name', 'qty', 'unit']) {
         const control = get(name);
-        if (!control.value.trim()) errors.push({ control, message: t('errRequired'), label: `${t('item')} ${[...list.children].indexOf(block) + 1}, ${t(name === 'name' ? 'itemName' : 'qty')}` });
+        if (!control.value.trim()) errors.push({ control, message: t('errRequired'), label: `${t('item')} ${[...list.children].indexOf(block) + 1}, ${t(name === 'name' ? 'itemName' : name)}` });
       }
       const item = { name: get('name').value.trim(), qty: get('qty').value.trim().replace(',', '.'), unit: get('unit').value, analogsAllowed: get('analogsAllowed').checked };
       for (const name of ['brand', 'model', 'specs']) if (get(name).value.trim()) item[name] = get(name).value.trim();

@@ -309,6 +309,37 @@ try {
     assert.equal(after.filter((r) => r.title === `Двойной клик ${runId}`).length, 1);
   });
 
+  await check('TAP-076: a list from Excel fills the lines, an unknown unit waits for an answer, nothing is lost or sent early', async () => {
+    await signIn(buyer);
+    await open('#/requests/new');
+    const before = (await call(buyer, 'GET', requests)).body.items.length;
+    // Cells pasted into the first name open the preview.
+    await evaluate(`(() => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'Наименование\\tЕд. изм.\\tКол-во\\tЦена\\nКабель ВВГнг 3х2,5\\tм\\t1 500,5\\t520\\nИзолента\\tрулон\\t10\\t300');
+      document.querySelector('[data-item] [name="name"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      return true;
+    })()`);
+    const seen = await evaluate("(() => { const p = document.querySelector('.paste'); return { open: p.open, text: p.textContent, rows: p.querySelectorAll('tbody tr').length }; })()");
+    assert.ok(seen.open && seen.rows === 2);
+    assert.match(seen.text, /Распознано позиций: 2\. Нужно проверить: 1\./);
+    assert.match(seen.text, /не переносим: Цена/);
+    const save = "(() => { const f = document.querySelector('#main form'); f.requestSubmit(f.querySelector('button[value=\"draft\"]')); return document.querySelector('.error-summary')?.textContent ?? ''; })()";
+    await evaluate(`(() => { const f = document.querySelector('#main form'); f.title.value = 'Из Excel ${runId}'; f.categoryCode.value = 'cables'; return true; })()`);
+    assert.match(await evaluate(save), /Добавьте вставленный список/, 'a list left in the field stops the form');
+    await evaluate("document.querySelector('[data-paste-add]').click(), true");
+    const lines = await evaluate("[...document.querySelectorAll('[data-item]')].map((b) => ['name', 'qty', 'unit'].map((n) => b.querySelector('[name=\"' + n + '\"]').value))");
+    assert.deepEqual(lines, [['Кабель ВВГнг 3х2,5', '1500.5', 'm'], ['Изолента', '10', '']], 'the empty first line is replaced');
+    assert.equal(await evaluate('document.activeElement.name'), 'unit', 'the focus is on what needs an answer');
+    assert.match(await evaluate(save), /Позиция 2, Единица/);
+    assert.equal((await call(buyer, 'GET', requests)).body.items.length, before, 'nothing is stored yet');
+    await evaluate("document.activeElement, document.querySelectorAll('[data-item] [name=\"unit\"]')[1].value = 'pcs', true");
+    await evaluate(save);
+    await waitFor("/^#\\/requests\\/[0-9a-f-]{36}$/.test(location.hash)", 'the draft opens');
+    const saved = (await call(buyer, 'GET', `${requests}/${await evaluate("location.hash.split('/').at(-1)")}`)).body;
+    assert.deepEqual(saved.items.map((x) => [x.name, x.qty, x.unit]), [['Кабель ВВГнг 3х2,5', '1500.5', 'm'], ['Изолента', '10', 'pcs']]);
+  });
+
   await check('repeating a request (P1) fills a new form from it, stores nothing until saved, and starts fresh dates', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
@@ -628,7 +659,7 @@ try {
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/home', {}], [buyer, '#/home', { lang: 'kk', width: 375 }], [supplier, '#/home', { lang: 'en' }], [buyerWatcher, '#/home', {}], [supplier, '#/saved', {}],
-    [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, `#/requests/${request.id}`, {}],
+    [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, '#/requests/new', { pasted: true }], [buyer, '#/requests/new', { pasted: true, lang: 'kk', width: 375 }], [buyer, `#/requests/${request.id}`, {}],
     [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }], [buyer, '#/requests?status=draft&sort=due', { lang: 'en' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
@@ -690,6 +721,8 @@ try {
     for (const [who, hash, options] of pages) {
       if (who !== signedAs) { await signIn(who); signedAs = who; }
       await open(hash, options);
+      // TAP-076: the preview of a list, with a unit and a quantity to check.
+      if (options.pasted) assert.equal(await evaluate("(() => { const p = document.querySelector('.paste'); p.open = true; const a = p.querySelector('textarea'); a.value = 'Кабель\\tм\\t500\\nЛента\\tрулон\\t1,500'; a.dispatchEvent(new Event('input')); return p.querySelectorAll('tbody tr').length; })()"), 2, 'the preview');
       problems.push(...await runAxe(`${hash} ${JSON.stringify(options)}`));
     }
     // The open account menu, the open language list and the open catalog.
