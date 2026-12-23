@@ -132,6 +132,20 @@ try {
   assert.ok(requests.every(Boolean));
   const monthsFromNow = (at) => Math.round((new Date(at) - Date.now()) / (day * 30.4));
 
+  await check('readiness requires the supplier plans migration', async () => {
+    const version = '090_supplier_plans.sql';
+    const { rows: [migration] } = await owner.query(
+      'DELETE FROM smpl_schema_migrations WHERE version = $1 RETURNING applied_at', [version],
+    );
+    assert.ok(migration, 'expected the plans migration');
+    try {
+      assert.equal((await fetch(origin + '/health/ready')).status, 503);
+    } finally {
+      await owner.query('INSERT INTO smpl_schema_migrations (version, applied_at) VALUES ($1, $2)', [version, migration.applied_at]);
+    }
+    assert.equal((await fetch(origin + '/health/ready')).status, 200);
+  });
+
   await check('switched off: nothing is limited, nothing is shown, no plan can be chosen', async () => {
     assert.deepEqual(await a.plan(), { enabled: false });
     assert.equal((await a.choose('month')).status, 404);
