@@ -128,6 +128,25 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
         {ranked.length === 0 ? <p>{t('offersNone')}</p> : (
           <>
             <p className="small muted">{t('compareNote')}</p>
+            {ranked.length > 1 && (
+              <div className="table-wrap" role="region" aria-label={t('sideBySide')} tabIndex={0}>
+                <table className="side-by-side">
+                  <thead><tr><th scope="col">{t('fItemName')}</th>{ranked.map((offer) => <th key={offer.id} scope="col" className="num">{offer.supplier[lang]}</th>)}</tr></thead>
+                  <tbody>
+                    {request.items.map((item) => {
+                      const prices = ranked.map((offer) => offer.version.lines.find((line) => line.itemId === item.id)?.unitPriceMinor);
+                      const low = prices.reduce((a, b) => (b === undefined || (a !== undefined && a <= b) ? a : b), undefined);
+                      return (
+                        <tr key={item.id}><th scope="row">{item.title[lang]}</th>
+                          {prices.map((price, i) => <td key={ranked[i]?.id} className={'num' + (price !== undefined && price === low ? ' is-best' : '')}>{price === undefined ? '-' : formatMoney(lang, price)}</td>)}</tr>
+                      );
+                    })}
+                    <tr><th scope="row">{t('colPayable')}</th>{ranked.map((offer) => <td key={offer.id} className={'num' + (offer.assessment.cheapest ? ' is-best' : '')}><b>{offer.assessment.payableMinor === null ? '-' : formatMoney(lang, offer.assessment.payableMinor)}</b></td>)}</tr>
+                    <tr><th scope="row">{t('leadTime')}</th>{ranked.map((offer) => <td key={offer.id} className="num">{offer.leadTimeDays} {t('days')}</td>)}</tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
             {full.map(renderOffer)}
             {partial.length > 0 && (
               <>

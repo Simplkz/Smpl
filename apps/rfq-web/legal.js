@@ -2,7 +2,7 @@
 // questions and the privacy queue. app.js and this file import each other: everything here is used only after both have
 // loaded, so nothing at the top level may call app.js.
 import {
-  api, ApiError, base, button, can, check, dateText, dateTimeText, errorText, field, go, h, input, main, moderatorOnly, modTabs, page,
+  api, ApiError, base, button, can, check, companyName, dateText, dateTimeText, errorText, field, go, h, input, main, moderatorOnly, modTabs, page,
   radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
 } from './app.js';
 
@@ -511,7 +511,7 @@ function talksCard(x, right) {
       event.target.disabled = true;
       try {
         const card = await api('POST', `${base()}/disclosures/${x.id}/view`);
-        out.replaceChildren(facts([t('company'), [`${t(card.company.businessType === 'IP' ? 'btIP' : 'btTOO')} ${card.company.legalName}`, card.company.verified ? [' ', badge(t('verified'), 'badge-ok')] : null]],
+        out.replaceChildren(facts([t('company'), [companyName(card.company), card.company.verified ? [' ', badge(t('verified'), 'badge-ok')] : null]],
           [t('personName'), card.contact.personName], [t('phone'), card.contact.phone], [t('email'), card.contact.email], [t('lgUntil'), dateTimeText(card.expiresAt)]));
       } catch (error) { out.replaceChildren(problem(error)); }
       event.target.disabled = false;

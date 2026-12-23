@@ -894,3 +894,6 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 .cta-band .btn-secondary:hover { background: #12302d; color: #ffffff; }
 .cta-band .btn-primary { background: #12302d; border-color: #12302d; color: #ffffff; }
 .cta-band .btn-primary:hover { background: #1d423e; border-color: #1d423e; }
+.menu-n { margin-left: auto; min-width: 1.7em; padding: 0 6px; border-radius: var(--pill); background: var(--fill); color: #fff; font-size: .78rem; font-weight: 600; text-align: center; }
+.side-by-side { margin: 0 0 16px; min-width: max-content; } .side-by-side th[scope="row"] { max-width: 260px; min-width: 150px; white-space: normal; text-align: left; }
+.is-best { color: var(--ok); font-weight: 600; }
