@@ -158,6 +158,10 @@ jobs:
         env:
           SMPL_RFQ_REVIEWS_TEST_PORT: '3029'
         run: npm run test:rfq-reviews
+      - name: Free, monthly and yearly plans of suppliers, TAP-077 (synthetic data; the test starts its own API)
+        env:
+          SMPL_PLANS_TEST_PORT: '3037'
+        run: npm run test:plans
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

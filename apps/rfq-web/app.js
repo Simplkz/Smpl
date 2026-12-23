@@ -3,6 +3,7 @@
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { FIELD_LABELS, LANGS, T } from './i18n.js';
 import { parseItems } from './paste.js';
+import { loadPlan, loadPlans, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -142,8 +143,9 @@ function errorText(error) {
   if (status === 404) return t('errNotFound');
   if (status === 409 && /left on the line/.test(body?.message ?? '')) return t('errAllocLeft');
   if (status === 409 && /supplier offered/.test(body?.message ?? '')) return t('errAllocOffered');
+  if (status === 409 && /already recorded/.test(body?.message ?? '')) return t('errPlanPaid');
   if (status === 409) return t('errState');
-  if (status === 429) return t('errRate');
+  if (status === 429) return t(body?.quota === 'plan' ? 'errPlan' : 'errRate');
   return t('errServer');
 }
 
@@ -335,6 +337,7 @@ async function loadCompanies() {
   state.companies = (await api('GET', '/v1/companies')).items ?? [];
   const saved = safeGet('klick-company');
   state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
+  await loadPlans();
 }
 async function loadReference() {
   if (state.ref) return state.ref;
@@ -522,6 +525,7 @@ const ICONS = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   chevron: 'm6 9 6 6 6-6',
   plus: 'M12 5v14M5 12h14',
+  tag: 'M4 4h8l8.5 8.5-8 8L4 12V4Zm4 4h.01',
   briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z',
   back: 'M19 12H5m6 6-6-6 6-6',
@@ -711,6 +715,8 @@ const routes = [
   [/^\/feed\/invited$/, () => feedPage('invited')],
   [/^\/feed\/([0-9a-f-]{36})$/, (m) => feedItemPage(m[1])],
   [/^\/offers$/, () => myOffersPage()],
+  [/^\/plan$/, () => planPage()],
+  [/^\/moderation\/plans$/, () => planQueuePage(), { anyUser: true }],
   [/^\/moderation$/, () => moderationPage(), { anyUser: true }],
   [/^\/moderation\/companies$/, () => companyQueuePage(), { anyUser: true }],
   [/^\/moderation\/matching$/, () => matchingPage(), { anyUser: true }],
@@ -1996,7 +2002,7 @@ async function feedItemPage(id) {
   if (r) {
     const jump = (key, target, main) => button(t(key), { class: main ? 'btn' : 'btn btn-secondary', onclick: () => {
       const title = document.getElementById(target);
-      if (!title) return;
+      if (!title) return go('#/plan'); // no answers left this month
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
       title.scrollIntoView();
@@ -2048,7 +2054,8 @@ async function feedItemPage(id) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
-  root.append(can('sell') ? offerForm(id, r, offer, contact) : h('p', { class: 'hint' }, t('roleCannot')));
+  const plan = can('sell') && !offer ? await loadPlan() : null;
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
@@ -2766,7 +2773,7 @@ async function companyReportsPage() {
 function modTabs(current) {
   return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
     [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['reviews', '#/moderation/reviews', 'modTabReviews'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
-      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['review-appeals', '#/moderation/review-appeals', 'lgModReviewAppeals'], ['privacy', '#/moderation/privacy', 'lgModPrivacy'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
+      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['review-appeals', '#/moderation/review-appeals', 'lgModReviewAppeals'], ['privacy', '#/moderation/privacy', 'lgModPrivacy'], ['plans', '#/moderation/plans', 'modTabPlans'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
       .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
 }
 async function moderatorOnly(load, title) {

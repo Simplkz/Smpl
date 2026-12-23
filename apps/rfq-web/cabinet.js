@@ -3,6 +3,7 @@
 import {
   announce, api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, signOut, state, t,
 } from './app.js';
+import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
 
 // ---------- Side menu ----------
@@ -13,7 +14,8 @@ function groups(c) {
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
-    ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star']]],
+    ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'],
+      c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']]],
     ['groupMarket', [['#/public', 'navPublic', 'globe']]],
   ]);
 }
@@ -210,7 +212,7 @@ export async function homePage() {
   const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
   const { buyer, supplier, setup } = data;
   const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
-  const [mine, feed, sent] = await Promise.all([buyer ? get('requests') : [], supplier ? get('feed?scope=matching') : [], supplier && can('sell') ? get('offers') : [], loadReference()]);
+  const [plan, mine, feed, sent] = await Promise.all([loadPlan(), buyer ? get('requests') : [], supplier ? get('feed?scope=matching') : [], supplier && can('sell') ? get('offers') : [], loadReference()]);
 
   // First steps: only what is really needed to work. The list goes away when they are done.
   const manages = ['owner', 'admin'].includes(c.role);
@@ -243,7 +245,7 @@ export async function homePage() {
   };
   const list = [
     inbox ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
-    ...jobs.map(row)].filter(Boolean);
+    ...jobs.map(row), planJob(plan)].filter(Boolean);
   const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
     list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')));
 
