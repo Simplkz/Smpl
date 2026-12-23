@@ -529,6 +529,47 @@ main > .cards > .card { padding-inline: 26px; }
 .top-find, .top-find input[type="search"] { border-radius: var(--pill); }
 .paste { margin-bottom: 16px; } .paste .badge { white-space: normal; } .paste [role="status"]:empty { display: none; }
 
+/* One grid (TAP-079): the same inner margin of every sheet, the same height of every control, names of fields in one line. */
+.card, main > .cards > .card { padding: 20px 22px; }
+.tile { padding: 18px 22px; }
+fieldset { padding: 16px 22px 20px; }
+fieldset > :last-child, .card > :last-child, .panel > form > :last-child, .panel:not([role="search"]) > div > :last-child, .panel:not([role="search"]) > :last-child, .plan > :last-child { margin-bottom: 0; }
+.acc-toggle, .lang-toggle, .top-links a, .reveal { border-radius: var(--pill); }
+.top-find .btn { min-height: 42px; padding-block: 7px; }
+.top-search .catalog-btn { min-height: 48px; }
+.btn-quiet { background: var(--surface); color: var(--ink); }
+.btn, .badge, .tile { line-height: 1.3; }
+.tabs { gap: 8px; }
+.save-btn, .tabs .btn, .request-top .btn { min-height: 46px; font-size: 1rem; }
+/* The hint stands under its field, so fields side by side begin and end together. */
+.field > .hint, .field > .error-text { order: 1; line-height: 1.45; }
+[role="search"] > .field > .hint { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); }
+form:not([role="search"]) .grid2:not(:has(> :not(.field))) > .field, form:not([role="search"]).grid2 > .field { grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+form:not([role="search"]) .grid2:not(:has(> :not(.field))) > .field > * + * { margin-top: 4px; }
+/* A tick and its words: rows of 44 px without holes between them. */
+.check { gap: 12px; padding: 9px 0; margin-bottom: 0; }
+.check + .field, .check + fieldset, .check + .actions { margin-top: 12px; }
+.cat-whole { padding: 0 12px; margin: 0 -12px 4px; }
+@media (min-width: 600px) { fieldset:has(> .check > input[type="radio"]):not(:has(> :not(.check, legend))) { display: flex; flex-wrap: wrap; gap: 0 32px; } }
+/* Heads, lists, tables */
+h3 { margin-top: 1.5em; }
+.card h3, .panel > :first-child:not(summary), .price-row h3, .offer-sum h3, article > h3:first-child, li > h3:first-child, div > h3:first-child { margin-top: 0; }
+.head-wide { margin: 32px 0 16px; } .head h2 { margin: 0; }
+.panel > ul:not([class]), .plan ul { list-style: disc; margin-block: 0 14px; padding-left: 20px; }
+.panel > ul:not([class]) > li + li, .plan li + li { margin-top: 4px; }
+.badges + .panel, .badges + .request-top { margin-top: 16px; }
+input::placeholder { text-overflow: ellipsis; }
+.cards + .actions, .cards + .btn, .cards + p, .meta + .actions, .meta + .btn { margin-top: 14px; }
+.meta { align-items: center; }
+.card > .meta:first-child { margin-bottom: 8px; }
+.card h3:has(.badge) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .card h3 .badge { margin: 0; }
+.link-btn { min-height: 0; line-height: 1.6; }
+th .link-btn, td .link-btn { white-space: nowrap; }
+th, td { padding: 10px 12px; }
+td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
+.plan .btn { width: 100%; }
+.plan > .badge, .plan .card-actions > .badge { min-height: 46px; width: 100%; justify-content: center; font-size: .95rem; }
+
 /* Phones as an application (TAP-078): the main sections at the bottom, one-line cabinet bar, one-line tabs, folded filters. */
 .tabbar, .back-link, .filter-more { display: none; }
 .offer-lines { margin: 14px 0; } .offer-lines > summary { min-height: 44px; display: flex; align-items: center; color: var(--brand); cursor: pointer; }
@@ -578,9 +619,21 @@ main > .cards > .card { padding-inline: 26px; }
   .head { margin-bottom: 14px; }
   .with-tabs .head a[href="#/requests/new"] { display: none; }
   .panel { padding: 16px; margin-bottom: 12px; }
-  .card { padding: 14px 16px; }
-  main > .cards > .card { padding-inline: 20px; }
-  fieldset { padding: 12px 14px 4px; }
+  .card, main > .cards > .card { padding: 16px; }
+  fieldset { padding: 12px 16px 16px; }
+  .panel fieldset, fieldset fieldset { padding-inline: 14px; }
+  /* Buttons fill their row: two short ones side by side, a long one alone. */
+  main .actions > .btn, main .actions > a.btn, .card-actions > .btn, .request-top > .btn, .todo > .btn, .head-wide > .btn, .request-top > .btn.save-btn { flex: 1 1 auto; min-width: calc(50% - 5px); padding-inline: 14px; }
+  /* Figures: one under another, the number and its words in a line. */
+  .tiles { grid-template-columns: 1fr; gap: 8px; }
+  .tile { grid-template-columns: 2.4rem 1fr; align-items: center; gap: 0 12px; padding: 12px 16px; }
+  .tile b { font-size: 1.5rem; }
+  .steps li + li::before { right: calc(50% + 18px); }
+  .track .steps li[aria-current="step"]::before { right: calc(50% + 18px); }
+  .foot-docs { display: grid; gap: 0; margin: 0 0 12px; }
+  .foot-pages { grid-template-columns: 1fr 1fr; }
+  .foot-docs a { padding: 7px 0; }
+  .head-wide { margin: 26px 0 12px; }
   .meta { gap: 2px 14px; }
   .meta > * { margin: 0; padding: 0; border: 0; }
   .tabs { flex-wrap: nowrap; margin: 0 -16px 10px; padding: 4px 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -598,14 +651,15 @@ main > .cards > .card { padding-inline: 26px; }
   dl.facts dt, dl.facts dd { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line); line-height: 1.4; }
   dl.facts dt { padding-right: 12px; }
   dl.facts dt:last-of-type, dl.facts dd:last-of-type { border-bottom: 0; }
-  .request-top .btn:not(.save-btn) { flex: 1 1 auto; }
-  form > .actions > .btn { flex: 1 1 auto; }
   .price-grid th[scope="row"] { position: sticky; left: 0; min-width: 112px; max-width: 132px; white-space: normal; background: var(--surface); }
   .price-grid th, .price-grid td { padding-inline: 6px; }
   .dialog { width: 100%; max-width: 100%; max-height: 88vh; margin: auto 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; }
   .foot { font-size: .85rem; } .foot p { margin: 12px 0; }
 }
 @media (max-width: 599px) {
+  table.stack tbody tr:first-child { padding-top: 0; } table.stack tbody tr:last-child { padding-bottom: 0; }
+  td.num + td:not(.num), th.num + th:not(.num) { padding-left: 0; }
+  table.stack td > .badge { grid-column: 2; justify-self: start; }
   table.items tr { display: flex; flex-wrap: wrap; gap: 0 8px; }
   table.items td { flex: 1 1 100%; }
   table.items td:nth-child(1) { flex: 0 0 auto; display: block; color: var(--muted); }
