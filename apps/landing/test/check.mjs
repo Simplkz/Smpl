@@ -32,7 +32,7 @@ for (const lang of ['ru', 'kk', 'en']) {
   for (const key of used) check(typeof texts[lang][key] === 'string' && texts[lang][key].trim(), `${lang}: missing text "${key}"`);
   for (const key of Object.keys(texts[lang])) check(used.has(key), `${lang}: unused text "${key}"`);
   // TAP-077: buyers pay nothing and there is no commission; only suppliers have plans.
-  check((lang === 'ru' ? /Комиссии со сделок нет/ : lang === 'kk' ? /комиссия жоқ/i : /no commission on deals/i).test(texts[lang]['footer.free'] + texts[lang]['price.lead']), `: no word about the commission`);
+  check((lang === 'ru' ? /Комиссии со сделок нет/ : lang === 'kk' ? /комиссия жоқ/i : /no commission on deals/i).test(texts[lang]['footer.terms'] + texts[lang]['price.lead']), `: no word about the commission`);
   for (const key of ['hero.eyebrow']) {
     check((lang === 'en' ? /beta/i : /бета/i).test(texts[lang][key]), `${lang} ${key}: must say the terms hold during the beta`);
   }

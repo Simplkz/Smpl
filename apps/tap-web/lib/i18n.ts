@@ -9,7 +9,8 @@ const ru = {
   langLabel: 'Язык',
   help: 'Получить помощь',
   helpNote: 'Связь с оператором появится после GATE 0.',
-  footer: 'Klick - сервис запросов цен для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи за товары и не оформляет договоры между участниками. Комиссии со сделок нет. Покупатели работают бесплатно, у поставщиков есть бесплатный и платные тарифы. Цены и условия предварительные.',
+  footer: 'Klick - сервис запросов цен для ИП и юридических лиц.',
+  footerTerms: 'Платформа не продаёт товары, не принимает платежи за товары и не оформляет договоры между участниками. Комиссии со сделок нет. Покупатели работают бесплатно, у поставщиков есть бесплатный и платные тарифы. Цены и условия предварительные.',
 
   homeTitle: 'Закупки для бизнеса - одна заявка вместо десятка звонков',
   homeLead: 'Покупатель публикует заявку, поставщики присылают предложения, покупатель сравнивает и сам выбирает, с кем обменяться контактами. Покупателям бесплатно, комиссии со сделок нет.',
@@ -451,7 +452,8 @@ const kk: Record<Key, string> = {
   langLabel: 'Тіл',
   help: 'Көмек алу',
   helpNote: 'Операторпен байланыс GATE 0-ден кейін пайда болады.',
-  footer: 'Klick - ЖК мен заңды тұлғаларға арналған баға сұрату сервисі. Платформа тауар сатпайды, тауар үшін төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Мәмілелерден комиссия жоқ. Сатып алушылар тегін жұмыс істейді, жеткізушілерде тегін және ақылы тарифтер бар. Бағалар мен шарттар алдын ала берілген.',
+  footer: 'Klick - ЖК мен заңды тұлғаларға арналған баға сұрату сервисі.',
+  footerTerms: 'Платформа тауар сатпайды, тауар үшін төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Мәмілелерден комиссия жоқ. Сатып алушылар тегін жұмыс істейді, жеткізушілерде тегін және ақылы тарифтер бар. Бағалар мен шарттар алдын ала берілген.',
 
   homeTitle: 'Бизнеске арналған сатып алу - ондаған қоңыраудың орнына бір өтінім',
   homeLead: 'Сатып алушы өтінім жариялайды, жеткізушілер ұсыныс жібереді, сатып алушы салыстырып, кіммен байланыс алмасатынын өзі таңдайды. Сатып алушыларға тегін, мәмілелерден комиссия алынбайды.',
@@ -892,7 +894,8 @@ const en: Record<Key, string> = {
   langLabel: 'Language',
   help: 'Get help',
   helpNote: 'Contact with the operator opens after GATE 0.',
-  footer: 'Klick is a price request service for sole proprietors and companies. The platform does not sell goods, take payments for goods or draw up contracts between participants. There is no commission on deals. Buyers use it for free; suppliers have a free plan and paid ones. Prices and terms are preliminary.',
+  footer: 'Klick is a price request service for sole proprietors and companies.',
+  footerTerms: 'The platform does not sell goods, take payments for goods or draw up contracts between participants. There is no commission on deals. Buyers use it for free; suppliers have a free plan and paid ones. Prices and terms are preliminary.',
 
   homeTitle: 'Business purchasing - one request instead of a dozen calls',
   homeLead: 'A buyer posts a request, suppliers send quotes, and the buyer compares them and decides who gets their contacts. Free for buyers, no commission on deals.',

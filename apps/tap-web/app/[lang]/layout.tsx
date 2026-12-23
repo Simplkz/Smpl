@@ -108,7 +108,10 @@ export default async function Layout({ children, params }: { children: ReactNode
             </nav>
             </div>
             <div className="footer-bottom">
-              <p>{t('footer')}</p>
+              <div>
+                <p>{t('footer')}</p>
+                <p className="footer-terms">{t('footerTerms')}</p>
+              </div>
               <p className="footer-region"><Icon name="pin" />{t('regionOnly')}</p>
               <p className="help">
                 <button type="button" className="btn btn-ghost btn-sm" disabled aria-describedby="help-note">{t('help')}</button>
