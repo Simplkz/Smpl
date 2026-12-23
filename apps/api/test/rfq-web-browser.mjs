@@ -446,6 +446,72 @@ try {
     await waitFor("(document.getElementById('status')?.textContent ?? '').includes('Файл сравнения сохранён')", 'the file is announced');
   });
 
+  await check('TAP-075: groups with numbers, offers side by side, the sum of an offer, a published request changed and the offer updated', async () => {
+    const press = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+    const own = (await call(buyer, 'POST', requests, { title: `Две цены ${runId}`, categoryCode: 'cables', neededBy: new Date(Date.now() + 40 * day).toISOString().slice(0, 10),
+      offersDueAt: new Date(Date.now() + 20 * day).toISOString(), vatRequired: true, deliveryMode: 'to_buyer', budgetMinor: '90000000', budgetVisible: false,
+      items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '10.5', unit: 'm' }, { name: 'Кабель ВВГнг-LS 3x4', qty: '20', unit: 'm' }] })).body;
+    assert.equal((await call(buyer, 'POST', `${requests}/${own.id}/publish`)).body.status, 'open');
+    // The supplier: a number beside the section, the way to the form, only what the buyer allows, a sum counted while typing.
+    await signIn(supplier);
+    await open(`#/feed/${own.id}`);
+    await waitFor(`document.querySelector('#nav a[href="#/feed"] .count')`, 'the number of requests without an answer');
+    await press('.request-top .btn');
+    assert.equal(await evaluate('document.activeElement.id'), 'offer-form-h');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('[name=deliveryMode]')].map((x) => x.value)"), ['delivery']);
+    assert.deepEqual(await evaluate("(({ checked, disabled }) => [checked, disabled])(document.querySelector('[name=vatIncluded]'))"), [true, true]);
+    await evaluate(`(() => {
+      const [first, second] = document.querySelectorAll('[data-line]');
+      const put = (box, name, value) => { const x = box.querySelector('[name="' + name + '"]'); x.value = value; x.dispatchEvent(new Event('input', { bubbles: true })); };
+      put(first, 'price', '100,55'); put(second, 'price', '7'); put(second, 'availability', 'unavailable');
+      put(document.querySelector('.offer-sum').form ?? document.querySelector('form:has(.offer-sum)'), 'deliveryCost', '500');
+      return true;
+    })()`);
+    // 100.55 x 10.5 = 1055.775, a whole tiyn is 1055.78.
+    assert.equal(await evaluate("document.querySelector('.offer-sum dd:last-child').textContent.replace(/\\s/g, ' ')"), '1 555,78 ₸');
+    assert.equal(await evaluate("document.querySelector('.offer-sum dd').textContent"), '1 из 2');
+    assert.equal(await evaluate("document.querySelectorAll('[data-line]')[1].querySelector('[name=price]').closest('.field').hidden"), true, 'no price for what is not there');
+    await evaluate("document.querySelector('form:has(.offer-sum)').requestSubmit(), true");
+    await waitFor("document.getElementById('my-offer-h')", 'the offer with the default term is taken');
+    const sent = (await call(supplier, 'GET', `/v1/companies/${supplierCompany}/offers`)).body.items.find((o) => o.requestId === own.id);
+    assert.equal(sent.totalMinor, '155578', 'the page and the server count the same');
+    // Two offers side by side: the order is the buyer's, the rows and the cards move together.
+    const second = await user('second');
+    const secondCompany = await company(second, 'Второй кабель', { isBuyer: false, isSupplier: true });
+    assert.equal((await call(second, 'PUT', `/v1/companies/${secondCompany}/supplier-profile`, { categories: ['cables'] })).status, 200);
+    assert.equal((await call(second, 'PUT', `/v1/companies/${secondCompany}/feed/${own.id}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: '0', leadDays: 1, vatIncluded: true,
+      validUntil: new Date(Date.now() + 25 * day).toISOString(), items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '9000' }, { lineNo: 2, availability: 'in_stock', unitPriceMinor: '800' }] })).status, 200);
+    await signIn(buyer);
+    await open(`#/requests/${own.id}`);
+    const order = () => evaluate("[[...document.querySelectorAll('#offers-h ~ .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
+    assert.deepEqual(await order(), ['12', '12']);
+    await evaluate("[...document.querySelectorAll('#main .tabs button')].find((b) => b.textContent === 'Сначала дешевле').click(), true");
+    assert.deepEqual(await order(), ['21', '21']);
+    assert.equal(await evaluate("document.querySelectorAll('.price-grid .is-best').length"), 2, 'the lowest price of each line');
+    await press('#offers-h ~ .panel .link-btn');
+    assert.equal(await evaluate('document.activeElement.id'), 'sup-2');
+    // The buyer changes the published request; the category stays and the budget is not lost.
+    await signIn(buyer);
+    await open(`#/requests/${own.id}`);
+    assert.ok(await evaluate("Boolean(document.getElementById('offers-h').compareDocumentPosition(document.querySelector('#main dl.facts dt')) & 4)"), 'the offers come first');
+    await open(`#/requests/${own.id}/edit`);
+    assert.equal(await evaluate("document.querySelector('[name=categoryCode]').disabled"), true);
+    await evaluate("(() => { const f = document.querySelector('#main form'); f.querySelector('[name=qty]').value = '12'; f.requestSubmit(); return true; })()");
+    await waitFor(`location.hash === '#/requests/${own.id}' && document.getElementById('offers-h')`, 'back on the request');
+    const revised = (await call(buyer, 'GET', `${requests}/${own.id}`)).body;
+    assert.equal(revised.items[0].qty, '12');
+    assert.equal(String(revised.budgetMinor), '90000000');
+    // The supplier is told where it matters: on the overview, in the list and on the request.
+    await signIn(supplier);
+    await open('#/home');
+    await waitFor(`document.querySelector('.todo a[href="#/feed/${own.id}"]')?.textContent.startsWith('Обновить')`, 'the overview asks to update the offer');
+    await open('#/offers?status=update');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)"), [`Две цены ${runId}`]);
+    await open(`#/feed/${own.id}`);
+    await waitFor("document.querySelector('#my-offer-h ~ .notice-warn')", 'why the offer waits');
+    await evaluate("document.querySelector('form:has(.offer-sum)').requestSubmit(), true");
+    await waitFor("document.getElementById('my-offer-h') && !document.querySelector('#my-offer-h ~ .notice-warn')", 'the offer answers the new revision');
+  });
   await check('passkeys in the browser: a virtual authenticator adds a key, signs in without a password, the security page shows it', async () => {
     await send('WebAuthn.enable', { enableUI: false });
     const { authenticatorId } = await send('WebAuthn.addVirtualAuthenticator', { options: {
@@ -566,7 +632,7 @@ try {
     [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }], [buyer, '#/requests?status=draft&sort=due', { lang: 'en' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
-    [supplier, '#/feed', {}], [supplier, '#/feed?q=x', { lang: 'kk' }], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/company', { lang: 'kk' }],
+    [supplier, '#/feed', {}], [supplier, '#/feed?q=x', { lang: 'kk' }], [supplier, `#/feed/${request.id}`, {}], [supplier, '#/offers', {}], [supplier, '#/offers?status=wait', { lang: 'kk' }], [supplier, '#/home', { lang: 'en' }], [supplier, '#/company', { lang: 'kk' }],
     [moderator, '#/moderation', {}], [moderator, '#/moderation/companies', {}], [moderator, '#/moderation/reports', {}],
     [moderator, '#/moderation/metrics', {}], [moderator, '#/moderator-factor', {}], [moderator, '#/moderation/matching', { lang: 'kk' }],
     [buyer, '#/team', {}], [buyer, '#/team', { lang: 'kk' }], [supplier, '#/team', { lang: 'en' }],

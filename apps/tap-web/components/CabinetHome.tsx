@@ -6,6 +6,8 @@ import { demoNow, isSoon } from '@/lib/due.ts';
 import { formatDate, href, translator, type Key } from '@/lib/i18n.ts';
 import { useSaved } from '@/lib/saved-state.ts';
 import { DueBadge } from '@/components/DueBadge.tsx';
+import { FeedCard } from '@/components/FeedCard.tsx';
+import { categoryName, StatusBadge } from '@/components/Badges.tsx';
 import { Icon } from '@/components/Icons.tsx';
 
 // The first page after sign-in (TAP-056, as in /app): what needs a decision, one action each, then the numbers.
@@ -25,6 +27,10 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
   const tiles: Array<[number, Key, string]> = role === 'buyer'
     ? [[mine.filter((request) => request.status === 'open').length, 'statOpen', 'buyer'], [mine.reduce((sum, request) => sum + offersFor(request.id).length, 0), 'statOffers', 'buyer']]
     : [[open.filter((request) => !sent.some((offer) => offer.requestId === request.id)).length, 'tlMatching', 'supplier'], [sent.length, 'tlSent', 'supplier/offers'], [saved.length, 'tlSaved', 'supplier/saved']];
+  // Work without a step for today is shown too (TAP-075): new requests to answer, my other requests in progress.
+  const named = new Set(todo.map(({ request }) => request.id));
+  const fresh = role === 'supplier' ? open.filter((request) => !named.has(request.id) && !sent.some((offer) => offer.requestId === request.id)).slice(0, 3) : [];
+  const going = role === 'buyer' ? mine.filter((request) => !named.has(request.id) && request.status !== 'closed').slice(0, 4) : [];
   return (
     <>
       <div className="page-head">
@@ -53,6 +59,26 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
           </ul>
         )}
       </section>
+      {fresh.length > 0 && (
+        <section aria-labelledby="fresh-h" className="home-block">
+          <h2 id="fresh-h">{t('freshTitle')}</h2>
+          <ul className="list">{fresh.map((request) => <FeedCard key={request.id} lang={lang} request={request} answered={false} />)}</ul>
+          <p><a href={href(lang, 'supplier')}>{t('freshAll')}</a></p>
+        </section>
+      )}
+      {going.length > 0 && (
+        <section aria-labelledby="going-h" className="home-block">
+          <h2 id="going-h">{t('goingTitle')}</h2>
+          <ul className="list">
+            {going.map((request) => (
+              <li key={request.id}>
+                <div className="row"><span className="muted small">{request.publicNo} · {categoryName(lang, request.category)}</span><StatusBadge lang={lang} status={request.status} /></div>
+                <h3><a href={href(lang, `buyer/requests/${request.id}`)}>{request.title[lang]}</a></h3>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section aria-labelledby="nums-h" className="home-block">
         <h2 id="nums-h">{t('homeNumbers')}</h2>
         <ul className="stats tiles">

@@ -10,7 +10,7 @@ import {
 } from './legal.js';
 
 export {
-  announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
+  announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, loadReference, main, moderatorOnly, modTabs, page, radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
   act, FIELD_LABELS, fromMinor, loadCompanies, money, named, T, toMinor, unitName,
 };
@@ -274,6 +274,10 @@ async function docPage(kind, version) {
 // ---------- Formatting ----------
 // Money and dates are formatted here, not with Intl locales: browsers often lack Kazakh month names and the tenge
 // pattern for kk. Amounts: "275 525,50 ₸" (ru, kk) and "275,525.50 ₸" (en). Dates in Aktobe time.
+const companyName = (c) => (/^(ТОО|ИП|ЖШС|ЖК|TOO|LLP|IP)[\s«"]/i.test(c.legalName ?? '') ? c.legalName
+  : [t(c.businessType === 'IP' ? 'btIP' : 'btTOO'), c.legalName].filter(Boolean).join(' '));
+// The letter in the round sign: of the name itself, not of its legal form.
+const companyLetter = (name) => (name.replace(/^(ТОО|ИП|ЖШС|ЖК|TOO|LLP|IP)(?=[\s«"])/i, '').match(/[\p{L}\d]/u)?.[0] ?? name.trim().charAt(0)).toUpperCase();
 function money(minor) {
   if (minor === null || minor === undefined) return '-';
   const value = BigInt(minor);
@@ -561,7 +565,7 @@ function setAccOpen(open, focusToggle) {
 function renderAccount() {
   const c = state.me ? company() : null;
   const name = c ? c.commercialName || c.legalName : '';
-  const letter = (name || state.me?.email || '?').trim().charAt(0).toUpperCase();
+  const letter = companyLetter(name || state.me?.email || '?');
   const toggle = h('button', {
     type: 'button', id: 'acc-toggle', class: state.me ? 'acc-toggle is-user' : 'acc-toggle', 'aria-expanded': String(accOpen),
     'aria-controls': 'acc-panel', 'aria-label': state.me ? t('accMenu') : `${t('navLogin')}, ${t('accMenu')}`, onclick: () => { if (langOpen) setLangOpen(false); setAccOpen(!accOpen); },
@@ -1187,7 +1191,7 @@ async function companyPage() {
   page(t('companyTitle'),
     h('div', { class: 'panel' },
       h('dl', { class: 'facts' },
-        h('dt', null, t('legalName')), h('dd', null, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
+        h('dt', null, t('legalName')), h('dd', null, companyName(c)),
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('city')), h('dd', null, cityName(c.cityCode)),
         h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; ')))),
@@ -1221,11 +1225,12 @@ function verificationPanel(v, owner) {
 // ---------- Buyer: requests ----------
 // P1 (TAP-042): filters for the buyer's requests and the supplier's feed. At most 200 rows come at once, so the
 // page filters them itself; the choice lives in the address, so Back and a reload keep it.
-function listFilters(path, items, { statuses } = {}) {
+/** Search and order of a list. groups: [code, name, test] - shown above the search with their numbers, empty ones left out. */
+function listFilters(path, items, { groups = [], plain = false } = {}) {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
   const category = params.get('category') ?? '';
-  const status = statuses?.includes(params.get('status')) ? params.get('status') : '';
+  const group = groups.find(([code]) => code === params.get('status'));
   const sort = params.get('sort') === 'due' ? 'due' : 'new';
   const present = [...new Set(items.map((r) => r.categoryCode))]
     .map((code) => [code, categoryName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
@@ -1233,9 +1238,9 @@ function listFilters(path, items, { statuses } = {}) {
     field(t('listSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '' }),
       { hint: t('listSearchHint') }),
     h('div', { class: 'grid2' },
-      field(t('category'), select('category', [['', t('allCategories')], ...present], category)),
-      statuses ? field(t('statusLabel'), select('status', [['', t('allStatuses')], ...statuses.map((s) => [s, t(`st_${s}`)])], status)) : null,
-      field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort))),
+      present.length > 1 || category ? field(t('category'), select('category', [['', t('allCategories')], ...present], category)) : null,
+      plain ? null : field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort))),
+    groups.length ? h('input', { type: 'hidden', name: 'status', value: group?.[0] ?? '' }) : null,
     h('div', { class: 'actions' },
       h('button', { type: 'submit', class: 'btn' }, t('applyFilter')),
       params.size ? h('a', { class: 'btn btn-quiet', href: `#${path}` }, t('resetFilter')) : null));
@@ -1244,14 +1249,21 @@ function listFilters(path, items, { statuses } = {}) {
     const query = new URLSearchParams();
     if (form.q.value.trim()) query.set('q', form.q.value.trim());
     for (const name of ['category', 'status']) if (form.elements[name]?.value) query.set(name, form.elements[name].value);
-    if (form.elements.sort.value === 'due') query.set('sort', 'due');
+    if (form.elements.sort?.value === 'due') query.set('sort', 'due');
     go(`#${path}${query.size ? `?${query}` : ''}`);
   });
   const shown = items.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
-    && (!category || r.categoryCode === category) && (!status || r.status === status));
+    && (!category || r.categoryCode === category) && (!group || group[2](r)));
   if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
+  const tab = (code, name, n) => {
+    const query = new URLSearchParams(params);
+    if (code) query.set('status', code); else query.delete('status');
+    return h('a', { class: 'btn btn-secondary', href: `#${path}${query.size ? `?${query}` : ''}`, 'aria-current': code === (group?.[0] ?? '') ? 'true' : null }, name, h('span', { class: 'tab-n' }, String(n)));
+  };
+  const used = groups.map(([code, name, test]) => [code, name, items.filter(test).length]).filter(([code, , n]) => n || code === group?.[0]);
+  const tabs = used.length > 1 || group ? h('nav', { class: 'tabs', 'aria-label': t('statusLabel') }, tab('', t('tabAll'), items.length), used.map((x) => tab(...x))) : null;
   const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t('publicFound', { n: shown.length }) : t('filterNothing'));
-  return { form, count, items: shown };
+  return { nodes: [tabs, form, count].filter(Boolean), items: shown };
 }
 
 async function requestsPage() {
@@ -1263,8 +1275,8 @@ async function requestsPage() {
   root.querySelector('h1').replaceWith(node);
   node.querySelector('h1').focus();
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')));
-  const filtered = listFilters('/requests', items, { statuses: ['draft', 'pending_moderation', 'open', 'expired', 'closed', 'cancelled'] });
-  root.append(filtered.form, filtered.count);
+  const filtered = listFilters('/requests', items, { groups: ['open', 'expired', 'pending_moderation', 'draft', 'closed', 'cancelled'].map((s) => [s, t(`st_${s}`), (r) => r.status === s]) });
+  root.append(...filtered.nodes);
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)),
@@ -1309,10 +1321,11 @@ async function requestFormPage(id, fromId = null) {
   if (!can('buy')) return page(t('newRequest'), h('p', { class: 'panel' }, t('roleCannot')));
   const ref = await loadReference();
   const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
-  if (current && current.status !== 'draft') return go(`#/requests/${id}`);
+  const revising = ['open', 'pending_moderation'].includes(current?.status);
+  if (current && current.status !== 'draft' && !revising) return go(`#/requests/${id}`);
   const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
   const groups = ref.categories.filter((x) => !x.parentCode);
-  const category = h('select', { name: 'categoryCode', required: true },
+  const category = h('select', { name: 'categoryCode', required: true, disabled: revising },
     h('option', { value: '' }, t('chooseCategory')),
     groups.map((g) => h('optgroup', { label: named(g.name) },
       ref.categories.filter((x) => x.parentCode === g.code).map((leaf) => h('option', { value: leaf.code, selected: leaf.code === source?.categoryCode }, named(leaf.name))))));
@@ -1322,7 +1335,7 @@ async function requestFormPage(id, fromId = null) {
   const form = h('form', { novalidate: true },
     h('fieldset', null, h('legend', null, t('secMain')),
       field(t('title'), input('title', 'text', source?.title, { required: true, maxlength: 200 }), { hint: t('titleHint') }),
-      field(t('category'), category),
+      field(t('category'), category, { hint: revising ? t('reviseCategory') : null }),
       field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, source?.description ?? ''), { optional: true })),
     h('fieldset', null, h('legend', null, t('secDates')),
       h('div', { class: 'grid2' },
@@ -1336,8 +1349,8 @@ async function requestFormPage(id, fromId = null) {
       check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: source?.partialAllowed ?? true }))),
     h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), list, h('div', { class: 'actions' }, add)),
     h('div', { class: 'actions' },
-      h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')),
-      h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft')),
+      revising ? h('button', { type: 'submit', class: 'btn', value: 'revise' }, t('reviseSave'))
+        : [h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft'))],
       h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
   renumber(list);
   add.addEventListener('click', () => {
@@ -1375,7 +1388,14 @@ async function requestFormPage(id, fromId = null) {
       offersDueAt: aktobeIso(form.offersDueAt.value), deliveryMode: form.deliveryMode.value, paymentTerms: form.paymentTerms.value,
       vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, items };
     if (form.description.value.trim()) body.description = form.description.value.trim();
+    // The form has no budget: one set earlier stays as it was.
+    if (current?.budgetMinor) Object.assign(body, { budgetMinor: String(current.budgetMinor), budgetVisible: Boolean(current.budgetVisible) });
     submitting(form, async () => {
+      if (revising) {
+        const revised = await api('POST', `${base()}/requests/${id}/revisions`, body);
+        setFlash(t(revised?.status === 'pending_moderation' ? 'revisedCheck' : 'revisedDone'));
+        return go(`#/requests/${id}`);
+      }
       const saved = id ? await api('PUT', `${base()}/requests/${id}`, body) : await api('POST', `${base()}/requests`, body);
       if (action === 'publish') {
         // The draft is saved already: a failed publish leaves the user on the draft, not on a new form.
@@ -1393,6 +1413,7 @@ async function requestFormPage(id, fromId = null) {
   });
   page(id ? t('editRequest') : t('newRequest'),
     fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
+    revising ? h('p', { class: 'notice notice-warn' }, t('reviseLead')) : null,
     form);
 }
 /** Field errors for item lines: the control is known directly. */
@@ -1438,6 +1459,9 @@ async function requestPage(id) {
       setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
     }) }));
   }
+  if (['open', 'pending_moderation'].includes(r.status) && !selection && !allocated && buys) {
+    actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
+  }
   if (r.status !== 'draft' && company().isBuyer && buys) {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/repeat` }, t('repeatRequest')));
   }
@@ -1449,6 +1473,7 @@ async function requestPage(id) {
   }
   const reach = ['draft', 'pending_moderation', 'open'].includes(r.status)
     ? await api('GET', `${base()}/requests/${id}/reach`).then((x) => x.suppliers).catch(() => null) : null;
+  const offers = h('div', null);
   const root = page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null),
     requestTrack(r, comparison?.offers?.length ?? 0, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
@@ -1460,6 +1485,8 @@ async function requestPage(id) {
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
+    offers,
+    h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
@@ -1471,20 +1498,21 @@ async function requestPage(id) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items));
-  if (selection?.offerId) root.append(selectionPanel(id, selection));
+  if (selection?.offerId) offers.append(selectionPanel(id, selection));
   else if (comparison) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
     const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
-    root.append(comparisonPanel(id, r, withIds, allocated, contact));
-    if (split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) root.append(allocationPanel(id, withIds, split, deciding && buys));
+    offers.append(comparisonPanel(id, r, withIds, allocated, contact));
+    if (split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) offers.append(allocationPanel(id, withIds, split, deciding && buys));
   }
   if (buys && (r.status === 'open' || r.status === 'expired')) {
     if (allocated) root.append(finishPanel(id));
     else if (!selection?.offerId) root.append(closePanel(id));
   }
   if (r.status !== 'draft') {
-    if (strict()) append(root, [await talksPanel(id, buys)]);
+    const talks = strict() ? await talksPanel(id, buys) : null;
+    if (talks) offers.prepend(talks);
     append(root, [await questionsPanel(id, 'buyer', false)]);
   }
   if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id);
@@ -1529,6 +1557,10 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
   section.append(h('p', { class: 'actions' }, button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) })));
+  const cards = new Map();
+  const list = h('div', null);
+  if (offers.length > 1) section.append(...compareTables(offers, lines, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
+  section.append(list);
   for (const o of offers) {
     const badges = [];
     if (o.supplierVerified) badges.push(h('span', { class: 'badge badge-ok' }, t('verified')));
@@ -1569,9 +1601,57 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
       }
     }
     if (o.id && can('act')) card.append(reportForm({ offerId: o.id }), reportForm({ supplierOfferId: o.id }));
-    section.append(card);
+    cards.set(o.supplierNo, card);
+    list.append(card);
   }
   return section;
+}
+/** All offers side by side: the terms, then the unit prices line by line. The buyer picks the order; nothing is advised. */
+function compareTables(offers, lines, reorder) {
+  const live = (o) => o.status !== 'expired' && !o.outdated;
+  const by = { no: () => 0, total: (x, y) => Number(BigInt(x.totalMinor) - BigInt(y.totalMinor)), lead: (x, y) => x.leadDays - y.leadDays };
+  const toCard = (o) => button(t('supplierN', { n: o.supplierNo }), { class: 'link-btn', onclick: () => {
+    const title = document.getElementById(`sup-${o.supplierNo}`);
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    title.scrollIntoView();
+  } });
+  const row = (o) => h('tr', null,
+    h('th', { scope: 'row', 'data-label': t('supplierCol') }, h('div', null, toCard(o), live(o) ? null : h('div', { class: 'hint' }, t(o.outdated ? 'outdated' : 'offerExpired')))),
+    h('td', { 'data-label': t('total'), class: 'num' }, h('div', { class: o.lowestTotal ? 'is-best' : null }, money(o.totalMinor), o.lowestTotal ? h('div', { class: 'hint' }, t('lowestTotal')) : null)),
+    h('td', { 'data-label': t('leadDays'), class: 'num' }, h('div', { class: o.fastest ? 'is-best' : null }, t('leadDaysShort', { n: o.leadDays }), o.fastest ? h('div', { class: 'hint' }, t('fastest')) : null)),
+    h('td', { 'data-label': t('deliveryCost'), class: 'num' }, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
+    h('td', { 'data-label': t('linesOffered'), class: 'num' }, o.offeredLines === null ? '-' : t('linesOf', { n: o.offeredLines, all: lines.size })),
+    h('td', { 'data-label': t('validUntil') }, dateText(o.validUntil)));
+  const terms = h('tbody');
+  const prices = h('table', { class: 'price-grid' });
+  const priceCell = (line, o) => {
+    const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
+    if (!mine || mine.availability === 'unavailable') return h('td', { class: 'num muted' }, t('av_unavailable'));
+    const notes = [mine.analog ? t('analog') : null, mine.short ? `${mine.qty} ${unitName(line.unit)}` : null].filter(Boolean).join(', ');
+    return h('td', { class: 'num' }, h('div', { class: mine.best ? 'is-best' : null }, money(mine.unitPriceMinor), mine.best ? h('span', { class: 'sr-only' }, ` (${t('bestPrice')})`) : null),
+      notes ? h('div', { class: 'hint' }, notes) : null);
+  };
+  const draw = (key) => {
+    const order = [...offers].sort((x, y) => live(y) - live(x) || by[key](x, y) || x.supplierNo - y.supplierNo);
+    terms.replaceChildren(...order.map(row));
+    prices.replaceChildren(h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('itemName')), order.map((o) => h('th', { scope: 'col', class: 'num' }, t('supplierN', { n: o.supplierNo }))))),
+      h('tbody', null, [...lines.values()].map((line) => h('tr', null, h('th', { scope: 'row' }, `${line.lineNo}. ${line.name}`, h('div', { class: 'hint' }, `${line.qty} ${unitName(line.unit)}`)), order.map((o) => priceCell(line, o))))));
+    if (order.length) reorder(order);
+  };
+  const sorts = [['no', 'orderReceived'], ['total', 'orderTotal'], ['lead', 'orderLead']].map(([key, text]) => button(t(text), { class: 'btn btn-secondary', 'aria-pressed': String(key === 'no'), onclick: (event) => {
+    for (const x of event.currentTarget.parentElement.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === event.currentTarget));
+    draw(key);
+    announce(t(text));
+  } }));
+  reorder = ((move) => (order) => { if (terms.isConnected) move(order); })(reorder);
+  draw('no');
+  return [h('div', { class: 'tabs', role: 'group', 'aria-label': t('sortBy') }, sorts),
+    h('div', { class: 'panel' }, h('table', { class: 'stack', 'aria-label': t('compareTerms') },
+      h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
+    h('h3', { id: 'prices-h' }, t('pricesByLine')),
+    h('div', { class: 'panel scroll-x', role: 'region', 'aria-labelledby': 'prices-h', tabindex: '0' }, prices),
+    h('h3', null, t('offersFull'))];
 }
 // The comparison as a CSV file for a spreadsheet: one row per offer and line, as the buyer sees it (suppliers stay
 // numbered, no names or contacts). Russian and Kazakh use ";" and a decimal comma, as their spreadsheets expect.
@@ -1657,7 +1737,7 @@ function selectionPanel(id, s) {
   return h('section', { class: 'panel', 'aria-labelledby': 'sel-h' },
     h('h2', { id: 'sel-h' }, t('selectionTitle')),
     h('dl', { class: 'facts' },
-      h('dt', null, t('company')), h('dd', null, [supplier.businessType === 'IP' ? t('btIP') : t('btTOO'), supplier.legalName].filter(Boolean).join(' '),
+      h('dt', null, t('company')), h('dd', null, companyName(supplier),
         supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null),
       h('dt', null, t('contactOf')), h('dd', null, contactText(supplier)),
       h('dt', null, t('total')), h('dd', null, money(s.totalMinor)),
@@ -1707,7 +1787,7 @@ function allocationPanel(id, comparison, data, open) {
   if (suppliers.length) {
     section.append(h('h3', null, t('allocSuppliers')), h('dl', { class: 'facts' }, suppliers.map(({ supplierNo, supplier = {} }) => {
       return [h('dt', null, t('supplierN', { n: supplierNo })),
-        h('dd', null, [supplier.businessType === 'IP' ? t('btIP') : t('btTOO'), supplier.legalName].filter(Boolean).join(' '),
+        h('dd', null, companyName(supplier),
           supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
           h('div', null, contactText(supplier)))];
     })));
@@ -1829,8 +1909,8 @@ async function feedPage(scope) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
     return;
   }
-  const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items);
-  root.append(filtered.form, filtered.count);
+  const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items, { groups: [['new', t('tabNew'), (r) => !r.answered], ['answered', t('answered'), (r) => r.answered]] });
+  root.append(...filtered.nodes);
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
@@ -1847,7 +1927,17 @@ async function feedItemPage(id) {
   // A closed request is no longer in the feed: its title comes from the supplier's offer list.
   const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
   const root = page(title ?? t('requestNo'));
-  if (r) root.append(h('div', { class: 'request-top' }, dueBadge(r.offersDueAt), saveButton({ ...r, id }) ?? ''));
+  if (r) {
+    const jump = (key, target, main) => button(t(key), { class: main ? 'btn' : 'btn btn-secondary', onclick: () => {
+      const title = document.getElementById(target);
+      if (!title) return;
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+      title.scrollIntoView();
+    } });
+    root.append(h('div', { class: 'request-top' }, dueBadge(r.offersDueAt),
+      can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
+  }
   if (offer) root.append(myOfferPanel(id, offer));
   if (offer?.outcome === 'selected') {
     const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
@@ -1855,7 +1945,7 @@ async function feedItemPage(id) {
     if (buyer) {
       root.append(h('section', { class: 'panel', 'aria-labelledby': 'buyer-h' }, h('h2', { id: 'buyer-h' }, t('buyerContact')),
         h('dl', { class: 'facts' },
-          h('dt', null, t('company')), h('dd', null, `${buyer.businessType === 'IP' ? t('btIP') : t('btTOO')} ${buyer.legalName}`),
+          h('dt', null, t('company')), h('dd', null, companyName(buyer)),
           h('dt', null, t('contactOf')), h('dd', null, contactText(buyer)))));
     }
     // C9: the buyer gave this supplier some lines only; it sees just its own lines.
@@ -1892,8 +1982,8 @@ async function feedItemPage(id) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
-  append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   root.append(can('sell') ? offerForm(id, r, offer, contact) : h('p', { class: 'hint' }, t('roleCannot')));
+  append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
@@ -1912,7 +2002,8 @@ function myOfferPanel(id, offer) {
       h('dt', null, t('total')), h('dd', null, money(offer.totalMinor)),
       h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: offer.leadDays })),
       h('dt', null, t('validUntil')), h('dd', null, dateTimeText(offer.validUntil)),
-      offer.outdated ? [h('dt', null, t('revision')), h('dd', null, t('outdated'))] : null),
+      null),
+    offer.outdated && offer.status === 'active' && !offer.outcome ? h('p', { class: 'notice notice-warn' }, t('outdatedMine')) : null,
     actions);
 }
 function offerForm(id, r, offer, contact) {
@@ -1924,26 +2015,67 @@ function offerForm(id, r, offer, contact) {
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
       h('div', { class: 'grid2' },
         field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], p?.availability ?? 'in_stock')),
-        field(t('priceTenge'), input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
+        field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
       r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', p?.qty ?? item.qty, { inputmode: 'decimal', maxlength: 20 })) : null,
       item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
-        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null);
+        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
+      h('p', { class: 'line-total', hidden: true }));
     return block;
   });
-  const validDefault = aktobeToday(10);
+  // An offer has to live at least until the offers close, so the buyer can compare.
+  const dueDay = aktobeLocal(r.offersDueAt).slice(0, 10);
+  const validDefault = [aktobeToday(10), aktobeLocal(new Date(new Date(r.offersDueAt).getTime() + 5 * 86400_000).toISOString()).slice(0, 10)].sort().at(-1);
+  // What the buyer fixed in the request is not offered as a choice: the server would refuse the other one.
+  const ways = [['delivery', t('odDelivery')], ['pickup', t('odPickup')]].filter(([way]) => !(r.deliveryMode === 'to_buyer' && way === 'pickup') && !(r.deliveryMode === 'pickup' && way === 'delivery'));
+  const way = ways.some(([x]) => x === offer?.deliveryMode) ? offer.deliveryMode : ways[0][0];
+  const sum = h('dl', { class: 'facts' });
   const form = h('form', { novalidate: true },
     h('p', { class: 'hint' }, t('offerLead')),
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
-      radios(t('offerDelivery'), 'deliveryMode', [['delivery', t('odDelivery')], ['pickup', t('odPickup')]], offer?.deliveryMode ?? 'delivery'),
+      radios(t('offerDelivery'), 'deliveryMode', ways, way),
       h('div', { class: 'grid2' },
         field(t('deliveryCostTenge'), input('deliveryCost', 'text', fromMinor(offer?.deliveryCostMinor ?? '0'), { inputmode: 'decimal', maxlength: 16 })),
         field(t('leadDays'), input('leadDays', 'number', offer?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
-      field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: aktobeToday(0), max: aktobeToday(90) })),
-      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: offer?.vatIncluded ?? true })),
+      field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: dueDay, max: aktobeToday(90) })),
+      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (offer?.vatIncluded ?? true), disabled: r.vatRequired })),
+      r.vatRequired ? h('p', { class: 'hint' }, t('vatMust')) : null,
       field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, offer?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
+    h('section', { class: 'offer-sum', 'aria-labelledby': 'offer-sum-h' }, h('h3', { id: 'offer-sum-h' }, t('offerSum')), sum),
     legal?.node,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, offer && offer.status === 'active' ? t('updateOffer') : t('sendOffer'))));
+  // The sum as the server will count it: price by quantity, rounded to a tiyn line by line.
+  const count = () => {
+    let goods = 0n;
+    let priced = 0;
+    for (const block of lines) {
+      const get = (name) => block.querySelector(`[name="${name}"]`);
+      const off = get('availability').value === 'unavailable';
+      for (const name of ['price', 'qty', 'analog', 'analogNote']) {
+        const holder = get(name)?.closest('.field, .check');
+        if (holder) holder.hidden = off || (name === 'analogNote' && !get('analog').checked);
+      }
+      const item = r.items.find((x) => x.lineNo === Number(block.dataset.line));
+      const price = toMinor(get('price').value);
+      const [whole, part = ''] = String(get('qty')?.value ?? item.qty).trim().replace(',', '.').split('.');
+      const ok = !off && price !== null && /^\d{1,12}$/.test(whole) && /^\d{0,3}$/.test(part);
+      const total = ok ? (BigInt(price) * BigInt(whole + part.padEnd(3, '0')) + 500n) / 1000n : 0n;
+      if (ok) { goods += total; priced += 1; }
+      const out = block.querySelector('.line-total');
+      out.hidden = !ok;
+      out.textContent = ok ? `${t('lineTotal')}: ${money(total)}` : '';
+    }
+    const pickup = form.elements.deliveryMode.value === 'pickup';
+    form.deliveryCost.closest('.field').hidden = pickup;
+    const delivery = pickup ? '0' : toMinor(form.deliveryCost.value || '0') ?? '0';
+    sum.replaceChildren(h('dt', null, t('linesPriced')), h('dd', null, t('linesOf', { n: priced, all: lines.length })),
+      h('dt', null, t('itemsTotal')), h('dd', null, money(goods)),
+      h('dt', null, t('deliveryCost')), h('dd', null, pickup ? t('odPickup') : money(delivery)),
+      h('dt', null, t('total')), h('dd', null, h('strong', null, money(goods + BigInt(delivery)))));
+  };
+  form.addEventListener('input', count);
+  form.addEventListener('change', count);
+  count();
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const errors = [];
@@ -1980,13 +2112,20 @@ async function myOffersPage() {
   const { items } = await api('GET', `${base()}/offers`);
   const root = page(t('offersListTitle'));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
-  root.append(h('ul', { class: 'cards' }, items.map((o) => h('li', { class: 'card' },
+  const live = (o) => o.status === 'active' && !o.outcome;
+  const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],
+    ['selected', t('oc_selected'), (o) => o.outcome === 'selected'], ['done', t('tabDone'), (o) => !live(o) && o.outcome !== 'selected']] });
+  root.append(...filtered.nodes);
+  root.append(h('ul', { class: 'cards' }, filtered.items.map((o) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title)),
-    h('p', { class: 'badges' }, h('span', { class: `badge ${o.outcome === 'selected' ? 'badge-ok' : ''}` }, o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`))),
+    h('p', { class: 'badges' }, h('span', { class: `badge ${o.outcome === 'selected' ? 'badge-ok' : ''}` }, o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`)),
+      live(o) && o.outdated ? h('span', { class: 'badge badge-warn' }, t('nk_revised')) : null),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${o.publicNo}`),
       h('span', null, `${t('total')}: ${money(o.totalMinor)}`),
-      h('span', null, `${t('validUntil')}: ${dateTimeText(o.validUntil)}`))))));
+      h('span', null, `${t('leadDays')}: ${o.leadDays}`),
+      h('span', null, `${t('validUntil')}: ${dateTimeText(o.validUntil)}`)),
+    live(o) && o.outdated && can('sell') ? h('div', { class: 'actions card-actions' }, h('a', { class: 'btn btn-secondary', href: `#/feed/${o.requestId}` }, t('td_outdatedGo'), h('span', { class: 'sr-only' }, `: ${o.publicNo}`))) : null))));
 }
 
 // ---------- Notifications (D3) ----------
@@ -2733,7 +2872,7 @@ async function companyQueuePage() {
   if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modCompaniesEmpty')));
   for (const c of data.items) {
     const card = h('article', { class: 'panel', 'aria-labelledby': `vc-${c.companyId}` },
-      h('h2', { id: `vc-${c.companyId}` }, `${c.businessType === 'IP' ? t('btIP') : t('btTOO')} ${c.legalName}`),
+      h('h2', { id: `vc-${c.companyId}` }, companyName(c)),
       h('dl', { class: 'facts' },
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('verifySubmittedAt')), h('dd', null, c.submittedAt ? dateTimeText(c.submittedAt) : '-'),

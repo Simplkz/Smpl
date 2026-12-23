@@ -211,6 +211,22 @@ code, .factor-key { font-family: var(--mono); }
 .tile b { color: var(--ink); font-size: 1.9rem; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tile:hover { border-color: var(--brand); color: var(--brand-hover); }
 .card .card-actions { margin: 12px 0 0; }
+/* TAP-075: numbers beside sections and groups, offers side by side, the sum of an offer. */
+.side a .count { margin-left: auto; }
+.tabs .tab-n { margin-left: 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tabs [aria-current="true"] { background: var(--dark); color: var(--on-dark); border-color: var(--dark); }
+.tabs [aria-current="true"] .tab-n { color: inherit; }
+.link-btn { min-height: 32px; padding: 0; border: 0; background: none; color: var(--brand); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
+.is-best { color: var(--ok); font-weight: 600; }
+.is-best .hint { color: inherit; font-weight: 400; }
+.scroll-x { overflow-x: auto; }
+.price-grid { min-width: max-content; }
+.price-grid th[scope="row"] { min-width: 150px; max-width: 320px; }
+.line-total { margin: 0 0 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.offer-sum { margin: 0 0 16px; padding: 16px 20px; background: var(--brand-soft); border: 1px solid var(--brand-soft-2); border-radius: var(--radius-lg); }
+.offer-sum h3 { margin: 0 0 8px; }
+.more { margin: 12px 0 20px; }
+dl.facts + table { margin-top: 14px; }
 .save-btn { min-height: 44px; padding: 6px 16px; font-size: .92rem; }
 .save-btn[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-hover); }
 .save-btn[aria-pressed="true"] .icon { fill: currentColor; }

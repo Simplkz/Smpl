@@ -28,8 +28,8 @@ export default async function BuyerRequest({ params }: { params: Promise<{ lang:
       </div>
       <RequestTrack lang={lang} status={request.status} offers={offersFor(request.id).length} />
       <div className="grid-2">
-        <div><RequestFacts lang={lang} request={request} forSupplier={false} /></div>
         <div id="offers"><OffersPanel lang={lang} requestId={request.id} /></div>
+        <div><RequestFacts lang={lang} request={request} forSupplier={false} /></div>
       </div>
     </>
   );

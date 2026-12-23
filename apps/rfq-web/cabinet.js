@@ -1,8 +1,9 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import {
-  announce, api, base, can, categoryName, cityName, company, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, signOut, state, t,
+  announce, api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, signOut, state, t,
 } from './app.js';
+import { opened } from './service.js';
 
 // ---------- Side menu ----------
 /** The sections of the member's company, by what the company does and what the role allows. */
@@ -44,7 +45,20 @@ export function renderSide(route) {
       return h('li', null, h('a', { href, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
     }))].filter(Boolean));
   }
+  if (opened(c)) showCounts(c);
   toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), icon('chevron', 'acc-chevron'));
+}
+/** What waits for the member stands beside the section; the number has words for a screen reader. */
+async function showCounts(c) {
+  const path = `${base()}/home`;
+  const data = await api('GET', path).catch(() => null);
+  if (!data || !state.me || company()?.id !== c.id) return;
+  const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
+  for (const [href, n, key] of [['#/requests', waits, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed']]) {
+    const link = document.querySelector(`#nav a[href="${href}"]`);
+    link?.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
+    if (n) link?.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, ` (${t(key, { n })})`));
+  }
 }
 /** The bar under the header, as in the mock-ups (TAP-048): the cabinet and the company, notifications, settings, sign-out. */
 function renderBar(c, route) {
@@ -56,7 +70,7 @@ function renderBar(c, route) {
   const title = t(c.isBuyer === c.isSupplier ? 'barBoth' : c.isBuyer ? 'barBuyer' : 'barSupplier');
   const link = (href, key, picture, id) => h('a', { class: 'btn btn-secondary', href, id, 'aria-current': route === href.slice(1) ? 'page' : null }, icon(picture), h('span', null, t(key)));
   bar.setAttribute('aria-label', title);
-  bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, name.trim().charAt(0).toUpperCase()),
+  bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
     h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
   h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
     link('#/company', 'barSettings', 'cog'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('back'), h('span', null, t('logout')))].filter(Boolean)));
@@ -153,10 +167,10 @@ export function keepButton({ on, path, about, sign, texts, onChange }) {
   return button;
 }
 /** One request in a supplier's list. */
-export function feedCard(r, onSave) {
+export function feedCard(r, onSave, heading = 'h2') {
   const open = !r.status || r.status === 'open';
   return h('li', { class: 'card' },
-    h('h2', null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
+    h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
     h('p', { class: 'badges' },
       open ? dueBadge(r.offersDueAt) : h('span', { class: 'badge' }, t(`st_${r.status}`)),
       r.invited ? h('span', { class: 'badge badge-brand' }, t('invited')) : null,
@@ -167,7 +181,8 @@ export function feedCard(r, onSave) {
       h('span', null, cityName(r.cityCode)),
       r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
       h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`)),
-    can('sell') ? h('div', { class: 'actions card-actions' }, saveButton(r, onSave)) : null);
+    can('sell') ? h('div', { class: 'actions card-actions' },
+      open && !r.answered ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
 }
 
 // ---------- Saved requests ----------
@@ -185,14 +200,17 @@ const TODO = {
   returned: ['requests', 'td_returned', 'td_returnedGo'], question: ['requests', 'td_question', 'td_questionGo'], decide: ['requests', 'td_decide', 'td_decideGo'],
   compare: ['requests', 'td_compare', 'td_compareGo'], no_offers: ['requests', 'td_no_offers', 'td_no_offersGo'],
   invited: ['feed', 'td_invited', 'td_invitedGo'], saved_due: ['feed', 'td_saved_due', 'td_invitedGo'], offer_ends: ['feed', 'td_offer_ends', 'td_offer_endsGo'],
+  outdated: ['feed', 'td_outdated', 'td_outdatedGo'],
 };
-const URGENT = ['returned', 'decide', 'offer_ends', 'no_offers'];
+const URGENT = ['returned', 'decide', 'outdated', 'offer_ends', 'no_offers'];
 
 export async function homePage() {
   const c = company();
   const data = await api('GET', `${base()}/home`);
   const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
   const { buyer, supplier, setup } = data;
+  const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
+  const [mine, feed, sent] = await Promise.all([buyer ? get('requests') : [], supplier ? get('feed?scope=matching') : [], supplier && can('sell') ? get('offers') : [], loadReference()]);
 
   // First steps: only what is really needed to work. The list goes away when they are done.
   const manages = ['owner', 'admin'].includes(c.role);
@@ -211,7 +229,10 @@ export async function homePage() {
         h('span', { class: 'hint' }, t(`${key}_why`)))))),
     setup.verification === 'draft' && c.role === 'owner' ? h('p', { class: 'hint' }, t('startVerify'), ' ', h('a', { href: '#/company' }, t('verifyTitle'))) : null) : null;
 
-  const jobs = [...data.todo].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
+  // The buyer changed a request after our answer: until it is updated the offer cannot be chosen.
+  const stale = sent.filter((o) => o.outdated && o.status === 'active' && !o.outcome && o.requestStatus === 'open')
+    .map((o) => ({ kind: 'outdated', requestId: o.requestId, publicNo: o.publicNo, title: o.title }));
+  const jobs = [...stale, ...data.todo.filter((x) => !stale.some((o) => o.requestId === x.requestId))].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
   const row = (n) => {
     const [where, text, verb] = TODO[n.kind];
     const href = n.kind === 'returned' ? `#/requests/${n.requestId}/edit` : `#/${where}/${n.requestId}`;
@@ -226,6 +247,14 @@ export async function homePage() {
   const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
     list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')));
 
+  // Work that needs no step today, but should not be looked for: my requests in progress and new requests to answer.
+  const named = new Set(jobs.map((x) => x.requestId));
+  const going = mine.filter((r) => ['open', 'pending_moderation', 'draft', 'expired'].includes(r.status) && !named.has(r.id)).slice(0, 4);
+  const fresh = feed.filter((r) => !r.answered && !named.has(r.id)).slice(0, 3);
+  const more = (id, title, cards, href, all) => (cards.length ? h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'cards' }, cards), h('p', { class: 'more' }, h('a', { href }, t(all)))) : null);
+  const goingCard = (r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
+    h('p', { class: 'badges' }, h('span', { class: `badge ${r.status === 'open' ? 'badge-ok' : 'badge-warn'}` }, t(`st_${r.status}`)), r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null),
+    h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('span', null, categoryName(r.categoryCode)), h('span', null, `${t('items')}: ${r.itemCount}`)));
   const tile = (n, key, href) => h('li', null, h('a', { class: 'tile', href }, h('b', null, String(n)), h('span', null, t(key))));
   const tiles = (id, title, items) => h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'tiles' }, items));
   page(t('navHome'),
@@ -233,6 +262,8 @@ export async function homePage() {
       buyer && can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null,
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
     start, todo,
+    more('fresh-h', 'freshTitle', fresh.map((r) => feedCard(r, null, 'h3')), '#/feed', 'freshAll'),
+    more('going-h', 'goingTitle', going.map(goingCard), '#/requests', 'goingAll'),
     buyer ? tiles('buy-h', 'groupBuy', [tile(buyer.open, 'tl_open', '#/requests?status=open'), tile(buyer.offers, 'tl_offers', '#/requests?sort=due'),
       buyer.moderation ? tile(buyer.moderation, 'tl_moderation', '#/requests?status=pending_moderation') : null,
       tile(buyer.draft, 'tl_draft', '#/requests?status=draft')].filter(Boolean)) : null,
