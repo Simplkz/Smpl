@@ -344,6 +344,10 @@ try {
     await says('Оптовые закупки и продажи - Продажи');
     await says('Подключён сервис «Запросы цен»');
     await shot('team');
+    const colleague = await user('colleague');
+    const { rows: [{ email }] } = await owner.query('SELECT email FROM users WHERE id = $1', [colleague.id]);
+    const invited = await ok(rival, 'POST', `/v1/companies/${rival.company}/invitations`, { email, role: 'member', services: { rfq: 'viewer', wholesale: 'viewer' } });
+    await ok(colleague, 'POST', '/v1/invitations/accept', { token: invited.token });
     await open('#/company');
     await says('Сервисы компании');
     await shot('company');
@@ -353,6 +357,17 @@ try {
     assert.equal(await evaluate("document.querySelectorAll('.service-switch').length"), 0);
     await open('#/wholesale/goods');
     await says('Товары');
+    // S3: a colleague is told, and the closed cabinet says what happened.
+    await signIn(colleague);
+    await open('#/wholesale/notifications');
+    await says('Сервис отключён');
+    await says('Кабинет сервиса закрыт, данные сохранены.');
+    await shot('service-notice');
+    await click('Запросы цен. Пример резерв');
+    await waitFor("location.hash === '#/company'", 'the company page');
+    await open('#/home');
+    await says('Компания отключила сервис «Запросы цен».');
+    await signIn(rival);
   });
 
   await check('the seller finds a request, downloads what was found and opens the summary (W12)', async () => {

@@ -151,6 +151,50 @@ try {
     assert.deepEqual([...new Set(events.filter((e) => e.service === 'wholesale').map((e) => e.action))].sort(), ['service_connected', 'service_disconnected', 'service_role']);
   });
 
+  await check('S3: the owner, administrators and those with a role learn that a service was connected or disconnected; not the one who did it, not strangers', async () => {
+    const join = async (label, access) => {
+      const who = await user(label);
+      const { rows: [{ email }] } = await owner.query('SELECT email FROM users WHERE id = $1', [who.id]);
+      const made = await ok(sup, 'POST', sup.rfq('invitations'), { email, ...access });
+      await ok(who, 'POST', '/v1/invitations/accept', { token: made.token });
+      return who;
+    };
+    const manager = await join('manager', { role: 'admin', services: { rfq: 'viewer' } });
+    const seller = await join('seller', { role: 'member', services: { wholesale: 'sales' } });
+    const about = async (who, box) => { const list = await ok(who, 'GET', `/v1/${box}/notifications`); return { unread: list.unread, items: list.items.filter((n) => n.service) }; };
+    const kinds = async (who, box = 'rfq') => (await about(who, box)).items.map((n) => [n.kind, n.service]);
+    for (const who of [sup, manager, seller, clerk]) assert.deepEqual(await kinds(who), [], 'nothing of what was before them');
+    await ok(sup, 'DELETE', `${sup.services}/wholesale`);
+    const off = ['service_disconnected', 'wholesale'];
+    for (const who of [manager, seller]) for (const box of ['rfq', 'wholesale']) assert.deepEqual(await kinds(who, box), [off]);
+    for (const who of [sup, clerk, shop, office]) assert.deepEqual(await kinds(who), []);
+    const [item] = (await about(manager, 'rfq')).items;
+    assert.deepEqual([item.companyId, item.title, item.readAt], [sup.company, sup.made.legalName ?? `Пример склад ${runId}`, null]);
+    // The administrator connects it again: now the owner is told, and the seller, whose role was kept.
+    await ok(manager, 'PUT', `${sup.services}/wholesale`, { ...yes, isBuyer: false, isSupplier: true });
+    const on = ['service_connected', 'wholesale'];
+    assert.deepEqual([await kinds(sup), await kinds(seller), await kinds(manager), await kinds(clerk)], [[on], [on, off], [off], []]);
+    // Read in one list means read in the other; somebody else's cannot be touched.
+    await refuse(404, null, office, 'POST', `/v1/rfq/notifications/${item.id}/read`);
+    const unread = async (who, box) => (await about(who, box)).unread;
+    const before = await unread(manager, 'wholesale');
+    await ok(manager, 'POST', `/v1/rfq/notifications/${item.id}/read`);
+    assert.equal(await unread(manager, 'wholesale'), before - 1);
+    assert.ok((await ok(seller, 'POST', '/v1/wholesale/notifications/read')).marked >= 2);
+    assert.deepEqual([await unread(seller, 'wholesale'), await unread(seller, 'rfq')], [0, 0]);
+    // Pages: what is older than the given moment.
+    const [last, first] = (await about(seller, 'rfq')).items;
+    assert.deepEqual((await ok(seller, 'GET', `/v1/rfq/notifications?before=${encodeURIComponent(last.createdAt)}`)).items.map((n) => n.id), [first.id]);
+    // Whoever leaves the company takes them along; the rest go after half a year.
+    const rows = async (who) => (await owner.query('SELECT 1 FROM service_notices WHERE recipient_id = $1', [who.id])).rowCount;
+    await ok(sup, 'DELETE', sup.rfq(`members/${seller.id}`));
+    assert.equal(await rows(seller), 0);
+    await owner.query("UPDATE service_notices SET created_at = now() - interval '7 months' WHERE recipient_id = $1", [manager.id]);
+    const prune = async (dry) => (await owner.query('SELECT service_notices_prune($1) AS n', [dry])).rows[0].n;
+    assert.deepEqual([await prune(true), await rows(manager), await prune(false), await rows(manager), await rows(sup)], [1, 1, 1, 0, 1]);
+    await ok(sup, 'DELETE', sup.rfq(`members/${manager.id}`));
+  });
+
   await check('S2: a service switched off after a copy was made is switched off again, once, and nobody is left waiting', async () => {
     const listed = async (kind, who) => (await owner.query('SELECT 1 FROM deletion_tombstones WHERE subject_kind = $1 AND subject_id = $2', [kind, who.company])).rowCount;
     const replay = async (kind, who) => (await owner.query('SELECT tombstone_replay($1, $2) AS again', [kind, who.company])).rows[0].again;
@@ -181,9 +225,9 @@ try {
   });
 
   await check('the application cannot read or write the tables of services by itself', async () => {
-    for (const sql of ['SELECT 1 FROM service_enrollments', 'SELECT 1 FROM service_roles', "UPDATE service_enrollments SET status = 'active'"]) await assert.rejects(app.query(sql), /permission denied/);
+    for (const sql of ['SELECT 1 FROM service_enrollments', 'SELECT 1 FROM service_notices', 'SELECT 1 FROM service_roles', "UPDATE service_enrollments SET status = 'active'"]) await assert.rejects(app.query(sql), /permission denied/);
     for (const call_ of ["service_set_role(gen_random_uuid(), 'rfq', 'admin')", 'invited_services(gen_random_uuid(), gen_random_uuid())', 'member_services(gen_random_uuid(), gen_random_uuid())',
-      "service_connected('rfq', gen_random_uuid())"]) await assert.rejects(app.query(`SELECT ${call_}`), /permission denied/);
+      "service_connected('rfq', gen_random_uuid())", "with_service_notices(NULL, '{}')"]) await assert.rejects(app.query(`SELECT ${call_}`), /permission denied/);
   });
 
   await check('nothing of a retail service exists: addresses, settings, tables, texts, plans in the code (test 12)', async () => {
