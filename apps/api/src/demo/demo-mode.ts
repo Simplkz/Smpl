@@ -17,7 +17,7 @@ export function demoSecret(purpose: string, key = process.env.DEMO_KEY ?? ''): B
 /** The settings of the demo, or an error if this place is not fit for it. */
 export function demoEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
   if (!env.DEMO_KEY) throw new Error('DEMO_KEY is not set for this environment');
-  if (env.DEMO_KEY.length < 12) throw new Error('DEMO_KEY is set but shorter than 12 characters');
+  if (env.DEMO_KEY.length < 12) throw new Error(`DEMO_KEY has ${env.DEMO_KEY.length} characters, at least 12 are needed`);
   // Signs of a real installation: a demo never stands beside real mail, SMS or an approval.
   for (const name of ['PRODUCTION_LEGAL_APPROVAL', 'AUTH_SMTP_URL', 'AUTH_MAIL_DIRECTORY', 'SMS_DIRECTORY']) if (env[name]) throw new Error(`${name} must not be set in the demo`);
   const database = env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
