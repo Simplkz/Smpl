@@ -1,8 +1,9 @@
-// The built demo from outside (TAP-071): node demo/check.mjs, with the same DEMO_KEY as the build. Starts demo/serve.mjs itself.
+// The built demo from outside (TAP-071): node demo/check.mjs, with the same DEMO_KEY as the build. Starts demo/serve.mjs itself,
+// without require() of ES modules, as Vercel does.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 const port = Number(process.env.DEMO_CHECK_PORT ?? 3070), origin = `http://127.0.0.1:${port}`;
-const server = spawn(process.execPath, ['demo/serve.mjs', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
+const server = spawn(process.execPath, ['--no-experimental-require-module', 'demo/serve.mjs', String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
 let failed = 0;
 const check = async (name, body) => { try { await body(); console.log('PASS ' + name); } catch (error) { failed += 1; console.log(`FAIL ${name}\n${error.stack}`); } };
 const ask = (path, { cookie = '', form, json, method, from = origin } = {}) => fetch(origin + path, { method: method ?? (form || json ? 'POST' : 'GET'), redirect: 'manual', signal: AbortSignal.timeout(20000),

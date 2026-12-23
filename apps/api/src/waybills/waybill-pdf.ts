@@ -1,4 +1,3 @@
-import PDFDocument from 'pdfkit';
 import { documentLocale, type DocumentLanguage } from '../document-language';
 
 export interface WaybillSnapshot {
@@ -43,6 +42,8 @@ export async function renderWaybill(snapshot: WaybillSnapshot, language: Documen
     dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Oral',
   });
   const issuedAt = new Date(snapshot.issuedAt);
+  // Loaded when a document is drawn: the library needs require() of ES modules, which some hosts switch off.
+  const { default: PDFDocument } = await import('pdfkit');
   const doc = new PDFDocument({
     size: 'A4', margin: 44, bufferPages: true, lang: language,
     info: { Title: title + ' ' + snapshot.number, Author: 'Smpl', CreationDate: issuedAt, ModDate: issuedAt },

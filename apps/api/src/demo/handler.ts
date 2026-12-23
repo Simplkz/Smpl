@@ -52,6 +52,6 @@ module.exports = async (request: IncomingMessage, response: ServerResponse) => {
   } catch (error) {
     site = undefined;
     console.error('The demo did not start:', error instanceof Error ? error.message : 'unknown');
-    response.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' }).end('Демо просыпается, обновите страницу через несколько секунд.');
+    response.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' }).end('Демо сейчас не отвечает. Обновите страницу через несколько секунд.');
   }
 };

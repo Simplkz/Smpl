@@ -1,4 +1,3 @@
-import PDFDocument from 'pdfkit';
 import type { BankDetails } from '../companies/company-bank-details';
 import { documentLocale, type DocumentLanguage } from '../document-language';
 
@@ -41,6 +40,8 @@ export async function renderInvoice(snapshot: InvoiceSnapshot, language: Documen
   const text = texts[language];
   const issueDateFormat = new Intl.DateTimeFormat(documentLocale(language), { dateStyle: 'long', timeZone: 'Asia/Oral' });
   const issueDate = new Date(snapshot.issuedAt);
+  // Loaded when a document is drawn: the library needs require() of ES modules, which some hosts switch off.
+  const { default: PDFDocument } = await import('pdfkit');
   const doc = new PDFDocument({
     size: 'A4', margin: 44, bufferPages: true, lang: language,
     info: { Title: text.title + ' ' + snapshot.number, Author: 'Smpl', CreationDate: issueDate, ModDate: issueDate },
