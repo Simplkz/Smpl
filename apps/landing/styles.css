@@ -18,6 +18,8 @@
   --brand: #0b6a5b; --brand-hover: #084d43; --on-brand: #ffffff; --brand-soft: #e1f2ec; --brand-soft-2: #aed9cb;
   --fill: #0b6a5b; --fill-hover: #084d43;
   --signal: #ff7d5e; --signal-hover: #f76c4b; --signal-soft: #ffeee8; --signal-line: #ffc9b8;
+  /* The orange under white text (4.5:1); the lighter coral stays in the logo and on dark. */
+  --orange: #d14722; --orange-hover: #b93c1a;
   --dark: #12302d; --dark-2: #1d423e; --dark-line: #42665f; --on-dark: #f2f6f3; --on-dark-muted: #b4cac4;
   --ok: #2f6a14; --ok-bg: #e9f5dd;
   --warn-ink: #6f4a06; --warn-bg: #fdf3da; --warn-line: #ecd59c;
@@ -121,12 +123,12 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .hero-side .lead { margin: 0; }
 .board { display: grid; gap: 26px; padding: 18px; border-radius: 32px; background: var(--dark); color: var(--on-dark); }
 .board :focus-visible { outline-color: var(--signal); }
-.sheet { padding: 24px; border-radius: 22px; background: var(--signal); color: var(--ink); }
+.sheet { padding: 24px; border-radius: 22px; background: var(--orange); color: #ffffff; }
 .sheet p { margin: 0; }
 .sheet .sheet-kind { font-weight: 600; }
 .sheet .sheet-item { margin: 6px 0 20px; font-size: clamp(1.7rem, 4vw, 2.3rem); line-height: 1.05; font-weight: 750; letter-spacing: -.035em; }
 .sheet dl { margin: 0; }
-.sheet dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 2px dotted var(--ink); }
+.sheet dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 2px dotted #ffffff; }
 .sheet dd { margin: 0; font-weight: 700; text-align: right; }
 .offers { min-width: 0; padding: 4px 6px 8px; }
 .ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
@@ -218,15 +220,16 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 
 /* The last call: a coral slip with its tear line between the call and what sign-up asks for */
 .start { padding: 24px 0 8px; }
-.start-panel { position: relative; display: grid; padding: 30px 24px; border-radius: 32px; background: var(--signal); color: var(--ink); }
-.start-panel :focus-visible { outline-color: var(--ink); }
+.start-panel { position: relative; display: grid; padding: 30px 24px; border-radius: 32px; background: var(--orange); color: #ffffff; }
+.start-panel h2, .start-panel h3 { color: #ffffff; }
+.start-panel :focus-visible { outline-color: #ffffff; }
 .start-copy { padding-bottom: 28px; }
 .start-copy p { margin: 0; }
 .btn-ink { background: var(--ink); border-color: var(--ink); color: #ffffff; }
 .btn-ink:hover { background: var(--dark-2); border-color: var(--dark-2); color: #ffffff; }
-.btn-line { background: transparent; border-color: var(--ink); color: var(--ink); }
-.btn-line:hover { background: var(--ink); border-color: var(--ink); color: #ffffff; }
-.start-steps { list-style: none; margin: 0; padding: 26px 0 0; display: grid; gap: 18px; border-top: 3px dotted var(--ink); }
+.btn-line { background: transparent; border-color: #ffffff; color: #ffffff; }
+.btn-line:hover { background: #ffffff; border-color: #ffffff; color: var(--ink); }
+.start-steps { list-style: none; margin: 0; padding: 26px 0 0; display: grid; gap: 18px; border-top: 3px dotted #ffffff; }
 .start-steps h3 { margin: 0 0 2px; }
 .start-steps p { margin: 0; }
 .help-section { padding: 40px 0 56px; }
@@ -267,7 +270,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .faq { grid-template-columns: 1fr 1fr; align-items: start; }
   .start-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 48px; }
   .start-copy { padding: 0 48px 0 0; }
-  .start-steps { padding: 0 0 0 48px; border-top: 0; border-left: 3px dotted var(--ink); }
+  .start-steps { padding: 0 0 0 48px; border-top: 0; border-left: 3px dotted #ffffff; }
 }
 @media (min-width: 980px) { .index { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); } }
 @media (max-width: 400px) { .slip { gap: 0 10px; padding-right: 12px; } .slip::before, .slip::after { left: 55px; } }

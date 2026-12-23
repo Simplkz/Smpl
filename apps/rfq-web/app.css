@@ -21,6 +21,8 @@
   /* What is filled: the main button, the current step. */
   --fill: #0b6a5b; --fill-hover: #084d43;
   --signal: #ff7d5e; --signal-hover: #f76c4b; --signal-soft: #ffeee8; --signal-line: #ffc9b8;
+  /* The orange under white text (4.5:1); the lighter coral stays in the logo and on dark. */
+  --orange: #d14722; --orange-hover: #b93c1a;
   /* Fir: footer, chosen tabs */
   --dark: #12302d; --dark-2: #1d423e; --dark-line: #42665f; --on-dark: #f2f6f3; --on-dark-muted: #b4cac4;
   --ok: #2f6a14; --ok-bg: #e9f5dd; --ok-line: #c3e0a9; --err: #b3302a; --err-bg: #fdeeed; --err-line: #efc2bf;
@@ -129,8 +131,8 @@ code, .factor-key { font-family: var(--mono); }
 /* Second row (TAP-039): the catalogue and the request search, one white pill with its button inside. */
 .top-search { display: flex; align-items: center; gap: 12px; padding-block: 12px 18px; }
 .catalog-btn { flex: none; min-width: 148px; min-height: 48px; justify-content: flex-start; }
-.top .catalog-btn { background: #ff7d5e; border-color: #ff7d5e; color: var(--ink); }
-.top .catalog-btn:hover, .top .catalog-btn[aria-expanded="true"] { background: var(--signal-hover); border-color: var(--signal-hover); color: var(--ink); }
+.top .catalog-btn { background: var(--orange); border-color: var(--orange); color: #ffffff; }
+.top .catalog-btn:hover, .top .catalog-btn[aria-expanded="true"] { background: var(--orange-hover); border-color: var(--orange-hover); color: #ffffff; }
 .top-find { flex: 1; min-width: 0; display: flex; padding: 2px; border: 1px solid var(--control); background: var(--surface); border-radius: var(--radius); }
 .top-find input[type="search"] { flex: 1; min-width: 0; min-height: 42px; padding-left: 18px; border: 0; border-radius: var(--radius); background: transparent; }
 .top-find input[type="search"]:focus-visible { outline-color: var(--brand); outline-offset: -3px; }
