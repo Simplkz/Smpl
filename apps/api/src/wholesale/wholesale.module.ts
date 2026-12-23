@@ -310,6 +310,13 @@ class WholesaleController {
     return this.service.one(auth, company, 'ws_catalog($1, $2)', [form, readPage(query.page as string)]);
   }
 
+  /** W14: the suppliers of a price request whose contacts are open and who sell here. */
+  @Get('from-request/:requestId')
+  @Header('Cache-Control', 'no-store')
+  requestSellers(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('requestId', uuid) request: string) {
+    return this.service.one(auth, company, 'ws_request_sellers($1)', [request]);
+  }
+
   @Get('catalog/:id')
   @Header('Cache-Control', 'no-store')
   item(@Req() { auth }: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {

@@ -90,7 +90,7 @@ try {
   });
 
   await check('only the listed files and fonts are served', async () => {
-    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['app.css', /^text\/css/]]) {
+    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['app.css', /^text\/css/], ['chevron.svg', /^image\/svg\+xml/]]) {
       const response = await fetch(`${origin}/app/${name}`);
       assert.equal(response.status, 200, name);
       assert.match(response.headers.get('content-type'), type, name);

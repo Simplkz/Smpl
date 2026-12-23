@@ -75,7 +75,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .lang-btn[aria-pressed="true"] .lang-code { color: var(--brand-hover); }
 
 /* Hero: the copy and one white comparison card (illustration, no real data) */
-.hero { padding: 44px 0 52px; }
+.hero { padding: 44px 0 8px; }
 .hero-grid { display: grid; gap: 36px; align-items: center; }
 .hero-grid > * { min-width: 0; }
 .eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 18px; padding: 5px 14px 5px 12px; font-size: .86rem; font-weight: 600; color: var(--brand-hover);
@@ -169,7 +169,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 @media (min-width: 760px) {
   .steps { grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .two-col { grid-template-columns: 1fr 1fr; gap: 18px; }
-  .hero { padding: 76px 0 72px; }
+  .hero { padding: 72px 0 12px; }
   .steps li, .card { padding: 28px; }
   .start-panel { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 48px; align-items: center; padding: 44px; }
 }
