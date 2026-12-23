@@ -12,7 +12,7 @@ export class Database implements OnApplicationShutdown {
 
     this.pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      connectionTimeoutMillis: 2000,
+      connectionTimeoutMillis: Number(process.env.DATABASE_CONNECT_TIMEOUT_MS || 2000),
       query_timeout: 2000,
       options: '-c statement_timeout=2000',
     });

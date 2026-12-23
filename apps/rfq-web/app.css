@@ -514,3 +514,10 @@ dl.facts + .actions { margin-top: 16px; }
 .check-row { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .pager { align-items: center; }
 fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0; }
+
+/* The closed demo (TAP-071). */
+.demo-note { margin: 0; padding: 8px 20px; background: var(--brand-soft); color: var(--ink); text-align: center; font-size: .92rem; }
+.demo-door { padding-top: 40px; padding-bottom: 60px; max-width: 900px; }
+.demo-langs a { margin-right: 14px; }
+.demo-roles { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.demo-roles .panel { margin: 0; }

@@ -21,7 +21,9 @@ const types: Record<string, string> = {
   ...(wholesaleEnabled() ? { 'wholesale.js': 'text/javascript; charset=utf-8', 'wholesale-i18n.js': 'text/javascript; charset=utf-8' } : {}),
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
-const page = readFileSync(join(root, 'index.html'), 'utf8');
+// TAP-071: on the closed demo every page says what it is and leads back to the choice of a role.
+const demoNote = '<p class="demo-note"><span data-t="demoNote">Демонстрация: данные вымышленные, настоящие не вводите.</span> <a href="/demo" data-t="demoRole">Сменить роль</a></p>';
+const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body>', () => (process.env.DEMO_MODE === 'on' ? '<body>\n  ' + demoNote : '<body>'));
 // Local interface work: RFQ_WEB_DEV=on re-reads the files on every request (never in production).
 const devReload = process.env.RFQ_WEB_DEV === 'on' && process.env.NODE_ENV !== 'production';
 const read = (name: string) => (devReload ? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));

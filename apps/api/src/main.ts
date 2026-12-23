@@ -159,10 +159,40 @@ function trustedProxyHops(value = process.env.TRUST_PROXY) {
   return Number(value);
 }
 
-async function bootstrap() {
-  let proxyHops: number | undefined;
+/** The API with its settings applied, not listening yet. `first` stands before every route. */
+export async function createApp(first?: (app: NestExpressApplication) => void) {
+  const refusal = moduleRefusal();
+  if (refusal) throw new Error(refusal);
+  const proxyHops = trustedProxyHops();
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: new ConsoleLogger({ json: true }),
+  });
   try {
-    proxyHops = trustedProxyHops();
+    // D5: do not announce the framework in every answer.
+    app.disable('x-powered-by');
+    if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
+    first?.(app);
+    if (legacyPaidRoutesEnabled()) {
+      Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
+    } else {
+      app.use(frozenPaidRoutes);
+    }
+    if (wholesaleEnabled()) {
+      // A price list is sent as the file itself; every other body keeps the usual limit.
+      app.useBodyParser('raw', { type: importTypes, limit: maxImportSize });
+      Logger.warn('Wholesale is enabled for synthetic data only', 'Bootstrap');
+    }
+    await app.get(Database).assertRuntimeRole();
+    return app;
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
+}
+
+async function bootstrap() {
+  try {
+    trustedProxyHops();
   } catch (error) {
     new ConsoleLogger({ json: true }).error((error as Error).message, 'Bootstrap');
     process.exitCode = 1;
@@ -187,31 +217,16 @@ async function bootstrap() {
     process.exitCode = 1;
     return;
   }
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    logger: new ConsoleLogger({ json: true }),
-  });
+  let app: NestExpressApplication | undefined;
   try {
-    // D5: do not announce the framework in every answer.
-    app.disable('x-powered-by');
-    if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
-    if (legacyPaidRoutes) {
-      Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
-    } else {
-      app.use(frozenPaidRoutes);
-    }
-    if (wholesaleEnabled()) {
-      // A price list is sent as the file itself; every other body keeps the usual limit.
-      app.useBodyParser('raw', { type: importTypes, limit: maxImportSize });
-      Logger.warn('Wholesale is enabled for synthetic data only', 'Bootstrap');
-    }
-    await app.get(Database).assertRuntimeRole();
+    app = await createApp();
     app.enableShutdownHooks();
     await app.listen(Number(process.env.PORT ?? 3001), process.env.HOST ?? '127.0.0.1');
   } catch {
     Logger.error('API startup failed: check the database role, connection, and listen address', 'Bootstrap');
-    await app.close();
+    await app?.close();
     process.exitCode = 1;
   }
 }
 
-void bootstrap();
+if (require.main === module) void bootstrap();
