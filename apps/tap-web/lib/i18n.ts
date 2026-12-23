@@ -12,7 +12,7 @@ const ru = {
   footer: 'Klick - сервис запросов цен для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи за товары и не оформляет договоры между участниками. Комиссии со сделок нет. Покупатели работают бесплатно, у поставщиков есть бесплатный и платные тарифы. Цены и условия предварительные.',
 
   homeTitle: 'Закупки для бизнеса - одна заявка вместо десятка звонков',
-  homeLead: 'Покупатель публикует заявку, поставщики присылают предложения, покупатель сравнивает и сам выбирает, с кем обменяться контактами. На время бета-тестирования - без комиссий и платных подписок для обеих сторон.',
+  homeLead: 'Покупатель публикует заявку, поставщики присылают предложения, покупатель сравнивает и сам выбирает, с кем обменяться контактами. Покупателям бесплатно, комиссии со сделок нет.',
   ctaBuyer: 'Создать заявку',
   ctaSupplier: 'Найти закупки',
   howTitle: 'Как это работает',
@@ -188,6 +188,7 @@ const ru = {
   partialHint: 'Предложение не на все позиции будет показано покупателю как частичное.',
 
   navGuides: 'Гайды',
+  tabMain: 'Главная',
   navPrices: 'Тарифы',
   priceTitle: 'Сколько стоит',
   priceLead: 'Покупателям - бесплатно. Комиссии со сделок нет. Тариф нужен поставщику, который отвечает часто.',
@@ -453,7 +454,7 @@ const kk: Record<Key, string> = {
   footer: 'Klick - ЖК мен заңды тұлғаларға арналған баға сұрату сервисі. Платформа тауар сатпайды, тауар үшін төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Мәмілелерден комиссия жоқ. Сатып алушылар тегін жұмыс істейді, жеткізушілерде тегін және ақылы тарифтер бар. Бағалар мен шарттар алдын ала берілген.',
 
   homeTitle: 'Бизнеске арналған сатып алу - ондаған қоңыраудың орнына бір өтінім',
-  homeLead: 'Сатып алушы өтінім жариялайды, жеткізушілер ұсыныс жібереді, сатып алушы салыстырып, кіммен байланыс алмасатынын өзі таңдайды. Бета-тестілеу кезінде екі тарапқа да комиссиясыз және ақылы жазылымсыз.',
+  homeLead: 'Сатып алушы өтінім жариялайды, жеткізушілер ұсыныс жібереді, сатып алушы салыстырып, кіммен байланыс алмасатынын өзі таңдайды. Сатып алушыларға тегін, мәмілелерден комиссия алынбайды.',
   ctaBuyer: 'Өтінім жасау',
   ctaSupplier: 'Сатып алуларды табу',
   howTitle: 'Бұл қалай жұмыс істейді',
@@ -629,6 +630,7 @@ const kk: Record<Key, string> = {
   partialHint: 'Барлық позицияға емес ұсыныс сатып алушыға ішінара ретінде көрсетіледі.',
 
   navGuides: 'Нұсқаулықтар',
+  tabMain: 'Басты бет',
   navPrices: 'Тарифтер',
   priceTitle: 'Бағасы қандай',
   priceLead: 'Сатып алушыларға - тегін. Мәмілелерден комиссия жоқ. Тариф жиі жауап беретін жеткізушіге керек.',
@@ -893,7 +895,7 @@ const en: Record<Key, string> = {
   footer: 'Klick is a price request service for sole proprietors and companies. The platform does not sell goods, take payments for goods or draw up contracts between participants. There is no commission on deals. Buyers use it for free; suppliers have a free plan and paid ones. Prices and terms are preliminary.',
 
   homeTitle: 'Business purchasing - one request instead of a dozen calls',
-  homeLead: 'A buyer posts a request, suppliers send quotes, and the buyer compares them and decides who gets their contacts. During the beta: no commissions and no paid subscriptions for either side.',
+  homeLead: 'A buyer posts a request, suppliers send quotes, and the buyer compares them and decides who gets their contacts. Free for buyers, no commission on deals.',
   ctaBuyer: 'Create a request',
   ctaSupplier: 'Find requests',
   howTitle: 'How it works',
@@ -1069,6 +1071,7 @@ const en: Record<Key, string> = {
   partialHint: 'A quote that does not cover all items is shown to the buyer as partial.',
 
   navGuides: 'Guides',
+  tabMain: 'Home',
   navPrices: 'Pricing',
   priceTitle: 'What it costs',
   priceLead: 'Free for buyers. No commission on deals. A plan is for suppliers who answer often.',

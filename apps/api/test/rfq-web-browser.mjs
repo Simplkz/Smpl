@@ -593,7 +593,32 @@ try {
     await evaluate("document.getElementById('nav-toggle').click(); true");
     assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().height > 200"), true, 'the menu opens');
     await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true");
-    assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.activeElement.id]"), [0, 'nav-toggle']);
+    assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.activeElement.id]"), [0, '']);
+    assert.equal(await evaluate("document.activeElement.matches('#tabbar [data-more]')"), true, 'back to the button of the bottom bar');
+    // TAP-078, a phone: the sections at the bottom, the menu as a sheet, the filter folded, the way back above the title.
+    const phone = (code) => evaluate(`JSON.stringify((() => { const box = (q) => document.querySelector(q).getBoundingClientRect(); ${code} })())`).then(JSON.parse);
+    for (const width of [320, 375]) {
+      await open('#/requests', { width });
+      await waitFor("document.querySelector('#main form.fold')", 'the list with a filter');
+      const got = await phone(`const bar = box('#tabbar'); return { bottom: Math.round(innerHeight - bar.bottom), links: [...document.querySelectorAll('#tabbar a')].map((a) => a.getAttribute('href')), current: document.querySelector('#tabbar [aria-current]').getAttribute('href'),
+        low: [...document.querySelectorAll('#tabbar > *, .cabinet-actions .btn')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length, oneRow: new Set([...document.querySelectorAll('.cabinet-actions .btn')].map((x) => x.getBoundingClientRect().top)).size,
+        names: [...document.querySelectorAll('.cabinet-actions .btn')].every((x) => x.textContent.trim()), folded: document.querySelector('.fold .actions').offsetParent === null, fits: document.documentElement.scrollWidth <= innerWidth };`);
+      assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/requests', '#/requests/new'], current: '#/requests', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
+    }
+    await evaluate("document.querySelector('.filter-more').click(); true");
+    assert.deepEqual(await phone("return [document.querySelector('.filter-more').getAttribute('aria-expanded'), document.querySelector('.fold .actions').offsetParent !== null];"), ['true', true]);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // a headless window has no focus of its own
+    await evaluate("document.querySelector('#main form.fold [name=q]').focus(); true");
+    assert.equal(await phone("return getComputedStyle(document.getElementById('tabbar')).display;"), 'none', 'typing: the bar gives its room to the keyboard');
+    await evaluate("document.activeElement.blur(); document.querySelector('#tabbar [data-more]').click(); true");
+    assert.deepEqual(await phone("return [document.getElementById('nav').contains(document.activeElement), document.querySelector('#tabbar [data-more]').getAttribute('aria-expanded'), Math.round(box('#nav').bottom) <= Math.round(box('#tabbar').top) + 1];"), [true, 'true', true], 'the sheet stands on the bar');
+    await evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true");
+    assert.equal(await phone("return box('#nav').height;"), 0, 'a touch outside closes the menu');
+    await open(`#/requests/${request.id}`, { width: 375 });
+    await waitFor("!document.getElementById('back-link').hidden", 'the way back');
+    assert.equal(await phone("return document.getElementById('back-link').getAttribute('href');"), '#/requests');
+    await open('#/requests');
+    assert.equal(await phone("return getComputedStyle(document.getElementById('tabbar')).display;"), 'none', 'a wide screen keeps the side menu');
     await signIn(supplier);
     await open(`#/feed/${request.id}`);
     await evaluate("document.querySelector('.save-btn').click(); true");
