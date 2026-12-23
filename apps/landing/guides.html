@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title data-i18n="guides.meta">Гайды - Klick</title>
   <meta name="description" data-i18n-attr="content:guides.lead" content="">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#f2f6f3">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
@@ -18,12 +18,11 @@
   <header class="site-header">
     <div class="wrap header-row">
       <a class="logo" href="/" data-page aria-label="Klick">
-        <svg class="logo-img" viewBox="0 0 144 40" aria-hidden="true" focusable="false"><rect width="40" height="40" rx="12" fill="#4668ec"/><path d="M13.6 11.4v17.2M20.6 18.6l6.6-6.8" fill="none" stroke="#ffffff" stroke-width="5.4" stroke-linecap="round"/><path d="m20.6 21.4 6.6 6.8" fill="none" stroke="#edc75b" stroke-width="5.4" stroke-linecap="round"/><path fill="currentColor" d="M52 6h6v11.4L67.7 6h7.5L63.8 19.3 75.9 34h-7.6L58 21.2V34h-6ZM79 6h6v28h-6ZM90 14h6v20h-6ZM93 4.4a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4ZM122 6h6v16.2l7.6-8.2h7.4l-9 9.6L143.6 34h-7.2l-6.5-7.9L128 28v6h-6Z"/><path d="M115.7 18.8a7.3 7.3 0 1 0 0 10.4" fill="none" stroke="currentColor" stroke-width="6"/></svg>
+        <svg class="logo-img" viewBox="0 0 144 40" aria-hidden="true" focusable="false"><path fill="#0b6a5b" d="M9 0h1a3.6 3.6 0 0 0 7.2 0H31a9 9 0 0 1 9 9v22a9 9 0 0 1-9 9H17.2a3.6 3.6 0 0 0-7.2 0H9a9 9 0 0 1-9-9V9a9 9 0 0 1 9-9Z"/><path d="M13.6 11.8v16.4" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/><path d="M28.4 11.8 21 20l7.4 8.2" fill="none" stroke="#ff7d5e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path fill="currentColor" d="M52 6h6v11.4L67.7 6h7.5L63.8 19.3 75.9 34h-7.6L58 21.2V34h-6ZM79 6h6v28h-6ZM90 14h6v20h-6ZM122 6h6v16.2l7.6-8.2h7.4l-9 9.6L143.6 34h-7.2l-6.5-7.9L128 28v6h-6Z"/><circle cx="93" cy="8.1" r="3.7" fill="#ff7d5e"/><path d="M115.7 18.8a7.3 7.3 0 1 0 0 10.4" fill="none" stroke="currentColor" stroke-width="6"/></svg>
       </a>
       <nav id="site-nav" class="site-nav" aria-label="Основное меню" data-i18n-attr="aria-label:nav.main">
-        <a href="/rfq#buy" data-page data-i18n="nav.buyer">Покупателю</a>
-        <a href="/rfq#sell" data-page data-i18n="nav.supplier">Поставщику</a>
-        <a href="/wholesale" data-page data-module="wholesale" hidden data-i18n="nav.wholesale">Дистрибьюторам</a>
+        <a href="/#buy" data-page data-i18n="nav.buyer">Покупателю</a>
+        <a href="/#sell" data-page data-i18n="nav.supplier">Поставщику</a>
         <a href="/#sections" data-page data-i18n="nav.catalog">Каталог</a>
         <a href="/guides" data-page data-i18n="nav.guides">Гайды</a>
       </nav>
@@ -58,7 +57,7 @@
         <section class="card"><h3 data-i18n="guide.h01">Аналоги - заранее</h3><p data-i18n="guide.b01">Если подойдёт аналог, отметьте это у позиции. Поставщик пометит аналог в предложении, и вы увидите это при сравнении.</p></section>
         <section class="card"><h3 data-i18n="guide.h02">Два срока</h3><p data-i18n="guide.b02">Срок приёма предложений - когда вы начнёте сравнивать. Срок поставки - когда товар нужен на месте. Первый должен быть раньше второго.</p></section>
         <section class="card"><h3 data-i18n="guide.h03">Доставка и НДС</h3><p data-i18n="guide.b03">Укажите, нужна ли доставка до вас или подойдёт самовывоз, и нужен ли счёт-фактура с НДС. Без этого итоговые суммы будут несопоставимы.</p></section>
-        <p><a class="btn btn-primary" href="/app/#/signup?service=rfq" data-app="signup?service=rfq" data-i18n="home.create">Создать заявку</a></p>
+        <p><a class="btn btn-primary" href="/app/#/signup" data-app="signup" data-i18n="home.create">Создать заявку</a></p>
       </article>
       <article id="g1" class="guide" aria-labelledby="g1-title">
         <p class="tag" data-i18n="nav.buyer">Покупателю</p>
@@ -67,7 +66,7 @@
         <section class="card"><h3 data-i18n="guide.h10">Смотрите на итог к оплате</h3><p data-i18n="guide.b10">Итог к оплате включает НДС у плательщиков НДС и доставку. Поставщик без НДС с платной доставкой может оказаться дороже поставщика с НДС и бесплатной доставкой.</p></section>
         <section class="card"><h3 data-i18n="guide.h11">Частичное - отдельно</h3><p data-i18n="guide.b11">Предложение не на все позиции дешевле по определению. Сравнивайте его с полными только по тем позициям, которые в нём есть.</p></section>
         <section class="card"><h3 data-i18n="guide.h12">«Требуется уточнение»</h3><p data-i18n="guide.b12">Так помечено предложение с неизвестной доставкой, другим количеством или самовывозом. Задайте поставщику вопрос прямо в предложении: имена и контакты при этом не раскрываются.</p></section>
-        <p><a class="btn btn-primary" href="/app/#/signup?service=rfq" data-app="signup?service=rfq" data-i18n="home.create">Создать заявку</a></p>
+        <p><a class="btn btn-primary" href="/app/#/signup" data-app="signup" data-i18n="home.create">Создать заявку</a></p>
       </article>
       <article id="g2" class="guide" aria-labelledby="g2-title">
         <p class="tag tag-warn" data-i18n="nav.supplier">Поставщику</p>
@@ -86,7 +85,7 @@
     <div class="wrap">
       <div class="footer-cols">
         <div><h2 data-i18n="foot.buyers">Покупателям</h2><ul>
-          <li><a href="/rfq#buy" data-page data-i18n="home.create">Создать заявку</a></li>
+          <li><a href="/#buy" data-page data-i18n="home.create">Создать заявку</a></li>
           <li><a href="/guides#g0" data-page data-i18n="guide.t0">Как составить заявку, на которую ответят</a></li>
           <li><a href="/guides#g1" data-page data-i18n="guide.t1">Как сравнивать предложения</a></li>
         </ul></div>
