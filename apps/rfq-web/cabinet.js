@@ -1,7 +1,7 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import {
-  announce, api, base, can, categoryName, cityName, company, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, state, t,
+  announce, api, base, can, categoryName, cityName, company, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, signOut, state, t,
 } from './app.js';
 import { serviceSwitch } from './services.js';
 
@@ -27,25 +27,41 @@ export function renderSide(route) {
   const c = state.me ? company() : null;
   document.body.classList.toggle('with-side', Boolean(c));
   side.hidden = !c;
+  renderBar(c, route);
   nav.replaceChildren();
   setSideOpen(false);
   if (!c) return;
   nav.setAttribute('aria-label', t('mainNav'));
-  const all = groups(c);
+  // Notifications stand in the cabinet bar.
+  const all = groups(c).map(([title, links]) => [title, links.filter(([, key]) => key !== 'navNotices')]);
   // The longest address that fits is the current one: "Invitations" lies inside "Requests for me".
   const current = all.flatMap(([, links]) => links.map(([href]) => href.slice(1)))
     .filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
   let name = t('navMenu');
-  nav.append(h('div', { class: 'side-company' }, h('b', null, c.commercialName || c.legalName), h('span', null, t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)), companySwitch(), serviceSwitch()));
   for (const [title, links] of all) {
     const id = title ? `side-${title}` : null;
     nav.append(...[title ? h('p', { class: 'side-title', id }, t(title)) : null, h('ul', { 'aria-labelledby': id }, links.map(([href, key, picture]) => {
       const here = href.slice(1) === current;
       if (here) name = t(key);
-      return h('li', null, h('a', { href, id: key === 'navNotices' ? 'nav-notices' : null, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
+      return h('li', null, h('a', { href, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
     }))].filter(Boolean));
   }
-  toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), h('span', { id: 'nav-toggle-count' }), icon('chevron', 'acc-chevron'));
+  toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), icon('chevron', 'acc-chevron'));
+}
+/** The bar under the header, as in the mock-ups (TAP-048): the cabinet and the company, notifications, settings, sign-out. */
+function renderBar(c, route) {
+  const bar = document.getElementById('cabinet-bar');
+  bar.hidden = !c;
+  bar.replaceChildren();
+  if (!c) return;
+  const name = c.commercialName || c.legalName;
+  const title = t(c.isBuyer === c.isSupplier ? 'barBoth' : c.isBuyer ? 'barBuyer' : 'barSupplier');
+  const link = (href, key, picture, id) => h('a', { class: 'btn btn-secondary', href, id, 'aria-current': route === href.slice(1) ? 'page' : null }, icon(picture), h('span', null, t(key)));
+  bar.setAttribute('aria-label', title);
+  bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, name.trim().charAt(0).toUpperCase()),
+    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
+  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), serviceSwitch(), link(state.service === 'wholesale' ? '#/wholesale/notifications' : '#/notifications', 'navNotices', 'bell', 'nav-notices'),
+    link('#/company', 'barSettings', 'cog'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('back'), h('span', null, t('logout')))].filter(Boolean)));
 }
 export function setSideOpen(open, focusToggle) {
   const toggle = document.getElementById('nav-toggle');
@@ -61,14 +77,13 @@ export function setupSide() {
   nav.addEventListener('click', (event) => { if (event.target.closest('a')) setSideOpen(false); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && isOpen()) setSideOpen(false, true); });
 }
-/** The unread number beside "Notifications" and, on a phone, on the closed menu. */
+/** The unread number beside "Notifications" in the cabinet bar. */
 export function showUnread(unread) {
   const mark = () => (unread > 0 ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(unread)), h('span', { class: 'sr-only' }, t('unreadCount', { n: unread }))] : []);
   const link = document.getElementById('nav-notices');
   if (!link) return;
   link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
   link.append(...mark());
-  document.getElementById('nav-toggle-count')?.replaceChildren(...mark());
 }
 
 // ---------- Small parts ----------

@@ -23,8 +23,13 @@
           <path fill="currentColor" fill-rule="evenodd" d="M568.7 175.6H651.2C694.6 176.4 721.1 202.7 721.7 238.9C720.4 276.3 695.2 306.2 650.2 305.6H616.4V365.3H568.7ZM616.4 212.4V268.3H646.8C665 268 677.2 255.7 676.2 237.8C675.7 223.8 663.3 212 648.2 212.3ZM732.4 224.3H771.3V241.9C782.6 225.2 799.6 217.3 822.2 223.5V260.9C796.2 252.3 775 265.2 775.3 296.3V365.3H732.6ZM820.3 292.3C820.2 251 853.4 218.2 895.9 217.6C941 219.4 973.9 250 972.7 296.2C970.6 337.9 937.4 369 895.9 368.9C853.5 369 820.2 336.3 820.2 294.8ZM863.5 292.5C863.2 271 877.5 255.2 899.1 255.3C916.5 258.2 929.4 271.2 929.9 294.3C928.3 315.8 913.7 331 897.5 330.7C877.3 331 863.2 314 863.2 291.5ZM989.7 365V256.3H972.3V224.3H989.7V210.8C990 173.4 1026.4 147.3 1072.3 169L1063.9 198.3C1045.1 193.1 1032.2 195.2 1032.6 215V224.3H1057.3V256.3H1032.6V365.4ZM1085.5 365.3V256.3H1068.8V224.3H1085.6V209.6C1085.4 173.1 1123.3 147.6 1168.9 168.4L1160 199.2C1140.8 190.5 1127.7 197.3 1127.9 213.6V224.3H1155.7V256.3H1127.9V365.3ZM1302.5 305.5H1202.3C1205 326.3 1220.4 334.7 1233.5 335.2C1248.7 334.9 1255.9 329.3 1264.9 316.7L1298.5 333.3C1285.2 357 1261.8 369 1233.9 369C1190.5 369 1158.9 338.7 1158 294.5C1158.9 246.9 1189.9 217.9 1235.2 218C1279 219.5 1307.5 253.8 1303.3 302ZM1209 276.4H1261.7C1257.9 257.7 1245.4 250.9 1230.6 250.8C1215.2 252 1204.2 263 1202.9 276.8ZM1317.9 224.3H1356.8V241.9C1364.9 222.2 1395 214.3 1408.6 222.9V259.7C1375.5 254.1 1359.5 264.7 1361.6 298.6V365.3H1317.7Z"/>
         </svg>
       </a>
+      <nav id="site-nav" class="site-nav" aria-label="Основное меню" data-i18n-attr="aria-label:nav.main">
+        <a href="/rfq#buy" data-page data-i18n="nav.buyer">Покупателю</a>
+        <a href="/rfq#sell" data-page data-i18n="nav.supplier">Поставщику</a>
+        <a href="/wholesale" data-page data-module="wholesale" hidden data-i18n="nav.wholesale">Опт</a>
+        <a href="/guides" data-page data-i18n="nav.guides">Гайды</a>
+      </nav>
       <div class="header-tools">
-      <a class="header-link" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
       <div class="lang-picker">
         <button type="button" class="lang-toggle" aria-expanded="false" aria-controls="lang-list" aria-label="РУС, Язык: Русский">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg>
@@ -37,25 +42,57 @@
           <li><button type="button" class="lang-btn" data-lang="en" lang="en"><span class="lang-name">English</span><span class="lang-code">ENG</span></button></li>
         </ul>
       </div>
+      <a class="header-login" href="/app/#/login" data-app="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"/></svg><span class="login-text" data-i18n="nav.login">Войти</span></a>
+      <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="site-nav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only" data-i18n="nav.menu">Меню</span></button>
+      </div>
+    </div>
+    <div class="wrap header-search">
+      <a class="btn btn-signal header-catalog" href="/#sections" data-page><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"/></svg><span class="wide-text" data-i18n="nav.catalog">Каталог</span></a>
+      <!-- A search of open requests: the words go to /app in the address after "#", so no server sees them. -->
+      <div class="header-find" role="search" aria-label="Найти закупку" data-i18n-attr="aria-label:find.label">
+        <input type="search" id="find" maxlength="100" autocomplete="off" aria-label="Найти закупку" placeholder="Например, кабель" data-i18n-attr="aria-label:find.label;placeholder:find.hint">
+        <button type="button" class="btn btn-primary find-go"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span class="wide-text" data-i18n="find.go">Найти</span></button>
       </div>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero" id="top">
-      <div class="wrap">
+    <section class="hero" id="top" aria-labelledby="home-title">
+      <div class="wrap hero-grid">
         <div class="hero-copy">
           <p class="hold" role="status" data-hold hidden data-i18n="hold.text">Площадка ещё не открыта для регистрации и заявок: владелец не завершил подготовку к запуску.</p>
-          <p class="eyebrow" data-i18n="hero.eyebrow">Пилот в Актобе · бета-тест</p>
-          <h1 data-i18n="home.title">Закупки и продажи для бизнеса</h1>
-          <p class="lead" data-module="wholesale" hidden data-i18n="home.lead">Нужен разовый запрос цен или постоянные поставки? Выберите сервис. Они работают отдельно, второй можно подключить позже.</p>
-          <p class="lead" data-single data-i18n="home.leadOne">Опишите, что нужно компании, получите предложения нескольких поставщиков и сравните условия.</p>
+          <p class="eyebrow" data-i18n="hero.eyebrow">Актюбинская область · бета-тест</p>
+          <h1 id="home-title"><span data-i18n="home.titleA">Закупки для бизнеса</span>&nbsp;- <span class="accent" data-i18n="home.titleB">одна заявка вместо десятка звонков</span></h1>
+          <p class="lead" data-i18n="home.intro">Покупатель публикует заявку, поставщики присылают предложения, покупатель сравнивает и сам выбирает, с кем вести переговоры. На время бета-тестирования - без комиссий и платных подписок для обеих сторон.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-lg" href="/app/#/signup?service=rfq" data-app="signup?service=rfq"><span data-i18n="home.create">Создать заявку</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a class="btn btn-secondary btn-lg" href="/app/#/public" data-app="public"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span data-i18n="home.find">Найти закупки</span></a>
+          </div>
+          <ul class="hero-stats" aria-label="Коротко о площадке" data-i18n-attr="aria-label:home.facts">
+            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"/></svg><b>30</b><span data-i18n="home.f1">разделов каталога</span></li>
+            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><b>0 %</b><span data-i18n="home.f2">комиссии на время бета-теста</span></li>
+            <li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg><b>3</b><span data-i18n="home.f3">языка интерфейса</span></li>
+          </ul>
+          <p class="note"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-11v6m0-9h.01"/></svg><span data-i18n="home.note">Открытые заявки можно посмотреть без регистрации: название покупателя и контакты в них скрыты.</span></p>
+        </div>
+        <!-- Illustration only: an invented example without company names; the heading and the lead tell the same story. -->
+        <div class="hv" aria-hidden="true">
+          <div class="hv-request"><span class="hv-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4"/></svg><span data-i18n="pic.request">Заявка · пример</span></span><b data-i18n="pic.item">Кабель силовой, 500 м</b><span class="hv-meta"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6L5.5 5Z"/></svg><span data-i18n="pic.due">Приём предложений 3 дня</span></span></div>
+          <svg class="hv-fan" viewBox="0 0 300 44" preserveAspectRatio="none"><path d="M150 0V18M50 44V26Q50 18 58 18H242Q250 18 250 26V44M150 18V44" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round"/></svg>
+          <ol class="hv-offers">
+            <li class="hv-offer"><span class="hv-who"><span class="hv-avatar">A</span><span data-i18n="pic.a">Поставщик A</span></span><b class="hv-price">412 000 ₸</b><span class="hv-days"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="pic.d3">3 дн.</span></span><span class="hv-tag" data-i18n="hero.stock">В наличии</span></li>
+            <li class="hv-offer is-best"><span class="hv-check"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg></span><span class="hv-who"><span class="hv-avatar">B</span><span data-i18n="pic.b">Поставщик B</span></span><b class="hv-price">398 500 ₸</b><span class="hv-days"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="pic.d5">5 дн.</span></span><span class="hv-tag" data-i18n="hero.best">Минимальная цена</span><span class="hv-pick" data-i18n="pic.pick">Выбрать</span></li>
+            <li class="hv-offer"><span class="hv-who"><span class="hv-avatar">C</span><span data-i18n="pic.c">Поставщик C</span></span><b class="hv-price">455 000 ₸</b><span class="hv-days"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="pic.d1">1 дн.</span></span><span class="hv-tag" data-i18n="hero.fast">Быстрее всего</span></li>
+          </ol>
+          <ul class="hv-foot"><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 5 19M7 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="hero.chipFree">Бета: 0 % комиссии</span></li><li><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v10H6V11Zm2 0V8a4 4 0 0 1 8 0v3m-4 4v2"/></svg><span data-i18n="hero.chipConsent">Контакты - по согласию</span></li></ul>
         </div>
       </div>
     </section>
 
-    <section class="paths services" aria-label="Выберите сервис" data-i18n-attr="aria-label:home.choose">
-      <div class="wrap two-col">
+    <section class="paths services" aria-labelledby="services-title" data-module="wholesale" hidden>
+      <div class="wrap">
+      <div class="section-head"><h2 id="services-title" data-i18n="home.choose">Выберите сервис</h2><p data-i18n="home.lead">Нужен разовый запрос цен или постоянные поставки? Выберите сервис. Они работают отдельно, второй можно подключить позже.</p></div>
+      <div class="two-col">
         <article class="card">
           <span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h4"/></svg></span>
           <h2 data-i18n="home.rfqTitle">Запросить цены для бизнеса</h2>
@@ -83,6 +120,88 @@
             <a class="btn btn-ghost" href="/wholesale" data-page data-i18n="home.more">Подробнее</a>
           </div>
         </article>
+      </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="why-title">
+      <div class="wrap">
+        <div class="section-head"><p class="kicker">01 · Proffer</p><h2 id="why-title" data-i18n="why.title">Почему Proffer</h2><p data-i18n="why.lead">Одна площадка для обеих сторон закупки - без посредников и платного размещения.</p></div>
+        <ul class="value-grid">
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg></span><h3 data-i18n="why.t1">Найдите поставщиков</h3><p data-i18n="why.p1">Одна заявка вместо обзвона: предложения присылают поставщики подходящих категорий.</p></li>
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4M5.5 5h13L21 13v6H3v-6L5.5 5Z"/></svg></span><h3 data-i18n="why.t2">Получайте заявки</h3><p data-i18n="why.p2">Отвечайте на потребности компаний вашей области без холодных звонков и платного размещения.</p></li>
+          <li><span class="step-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 20h14M6 8h12M6 8l-3 7a3 3 0 0 0 6 0L6 8Zm12 0-3 7a3 3 0 0 0 6 0l-3-7Z"/></svg></span><h3 data-i18n="why.t3">Сравнивайте честно</h3><p data-i18n="why.p3">Итог с НДС и доставкой; частичные и неполные предложения помечены.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block block-band" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head"><p class="kicker">02 · RFQ</p><h2 id="how-title" data-i18n="how.title">Как это работает</h2><p data-i18n="how.lead">Три шага от потребности до переговоров.</p></div>
+        <ol class="way">
+          <li><h3 data-i18n="how.s1t">Опишите потребность компании</h3><p data-i18n="how.s1">Что нужно, сколько и к какому сроку. В одной заявке может быть несколько позиций.</p></li>
+          <li><h3 data-i18n="how.s2t">Получите предложения от поставщиков</h3><p data-i18n="how.s2">После проверки заявку видят подходящие поставщики - без названия вашей компании и контактов.</p></li>
+          <li><h3 data-i18n="how.s3t">Сравните условия и откройте контакты</h3><p data-i18n="how.s3">Цена, наличие, сроки и доставка рядом. Контакты открываются только с согласия обеих сторон. О покупке договариваетесь напрямую.</p></li>
+        </ol>
+        <p class="callout"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Zm-3.5 9 2.5 2.5 4.5-5"/></svg><span data-i18n="how.direct">Оплата, доставка и документы - напрямую между компаниями, вне платформы.</span></p>
+      </div>
+    </section>
+
+    <section class="block" id="sections" aria-labelledby="cat-title">
+      <div class="wrap">
+        <div class="section-head"><p class="kicker">03 · Catalog</p><h2 id="cat-title" data-i18n="cat.title">Каталог категорий</h2><p data-i18n="cat.lead">Запрашивайте цены на товары и услуги для бизнеса: от кабеля и спецодежды до ремонта, перевозок и уборки.</p></div>
+        <ul class="home-sections">
+          <li><a href="/app/#/public?category=electrical" data-app="public?category=electrical"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z"/></svg></span><span class="hs-name" data-i18n="cat.electrical">Электротехника и освещение</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a href="/app/#/public?category=fasteners" data-app="public?category=fasteners"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10M9 3v4l-3 4h12l-3-4V3M12 11v10"/></svg></span><span class="hs-name" data-i18n="cat.fasteners">Крепёж и метизы</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a href="/app/#/public?category=metal" data-app="public?category=metal"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg></span><span class="hs-name" data-i18n="cat.metal">Металлопрокат</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a href="/app/#/public?category=auto" data-app="public?category=auto"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg></span><span class="hs-name" data-i18n="cat.auto">Автозапчасти и спецтехника</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a href="/app/#/public?category=safety" data-app="public?category=safety"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></svg></span><span class="hs-name" data-i18n="cat.safety">Спецодежда и СИЗ</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a href="/app/#/public?category=it" data-app="public?category=it"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3V4Zm6 16h6m-3-4v4"/></svg></span><span class="hs-name" data-i18n="cat.it">Компьютеры, оргтехника, связь</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a href="/app/#/public?category=office" data-app="public?category=office"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M5 8h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2Zm2 8h10"/></svg></span><span class="hs-name" data-i18n="cat.office">Канцтовары и бумага</span><span class="hs-meta" data-i18n="cat.open">Открытые заявки раздела</span></a></li>
+          <li><a class="hs-all" href="/app/#/public" data-app="public"><span class="cat-ico"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"/></svg></span><span class="hs-name" data-i18n="cat.all">Все разделы</span><span class="hs-meta" data-i18n="cat.allNote">Товары и услуги</span><svg class="icon hs-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="block" id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <div class="section-head"><h2 id="faq-title" data-i18n="faq.title">Вопросы и ответы</h2><p data-i18n="faq.lead">Коротко о том, как устроена площадка.</p></div>
+        <div class="faq">
+          <details><summary data-i18n="faq.qfree">Сколько это стоит?</summary><p data-i18n="faq.afree">На время бета-тестирования - ничего: нет комиссий со сделок и платных подписок ни для покупателей, ни для поставщиков.</p></details>
+          <details><summary data-i18n="faq.qwho">Кто может участвовать?</summary><p data-i18n="faq.awho">ИП и юридические лица Актюбинской области: те, кому нужны товары и услуги для работы, и те, кто их продаёт. Компанию регистрирует представитель с полномочиями.</p></details>
+          <details><summary data-i18n="faq.qrequest">Как работает заявка?</summary><p data-i18n="faq.arequest">Покупатель описывает позиции, количество, срок и условия доставки и указывает, до какого времени принимает предложения. Заявку видят поставщики подходящих категорий; название и контакты покупателя скрыты.</p></details>
+          <details><summary data-i18n="faq.qoffer">Как поставщик отвечает на заявку?</summary><p data-i18n="faq.aoffer">В форме предложения: цена по каждой позиции, НДС, доставка, срок поставки и срок действия. Можно предложить не все позиции или аналог - покупатель это увидит. Чужие предложения поставщику не видны.</p></details>
+          <details><summary data-i18n="faq.qcompare">Как сравниваются предложения?</summary><p data-i18n="faq.acompare">По итогу к оплате: цена с НДС плюс доставка. Метку «минимальная сопоставимая стоимость» получает только полное предложение на те же позиции и количества с известной доставкой. Частичные предложения показаны отдельно.</p></details>
+          <details><summary data-i18n="faq.qcontacts">Когда открываются контакты?</summary><p data-i18n="faq.acontacts">Только когда покупатель выбрал поставщика и обе стороны согласились открыть контакты. До этого телефоны и почта скрыты, а писать их в тексте заявки или предложения нельзя.</p></details>
+          <details><summary data-i18n="faq.qdeal">Площадка участвует в оплате и доставке?</summary><p data-i18n="faq.adeal">Нет. Договор, счёт, оплата, доставка и документы - напрямую между компаниями. Площадка помогает найти поставщика и сравнить условия.</p></details>
+          <details><summary data-i18n="faq.qcategories">Что можно запрашивать?</summary><p data-i18n="faq.acategories">Товары и услуги из открытых разделов каталога: от стройматериалов и спецодежды до ремонта и перевозок. Запрещённые и ещё не проверенные категории закрыты: продукты питания, лекарства, оружие, табак и другие.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="guides-title">
+      <div class="wrap">
+        <div class="section-row"><div><h2 id="guides-title" data-i18n="guides.title">Гайды для покупателей и поставщиков</h2><p data-i18n="guides.lead">Короткие практические советы по закупкам и ответам на заявки.</p></div><a class="link-arrow" href="/guides" data-page><span data-i18n="guides.all">Все гайды</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+        <ul class="value-grid guide-cards">
+          <li>
+            <p class="tag" data-i18n="nav.buyer">Покупателю</p>
+            <h3><a href="/guides#g0" data-page data-i18n="guide.t0">Как составить заявку, на которую ответят</a></h3>
+            <p data-i18n="guide.p0">Что указать в позициях, сроках и доставке, чтобы предложения можно было сравнить.</p>
+            <span class="more" aria-hidden="true"><span data-i18n="guides.read">Читать</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </li>
+          <li>
+            <p class="tag" data-i18n="nav.buyer">Покупателю</p>
+            <h3><a href="/guides#g1" data-page data-i18n="guide.t1">Как сравнивать предложения</a></h3>
+            <p data-i18n="guide.p1">Почему самая низкая цена в строке - не всегда самое выгодное предложение.</p>
+            <span class="more" aria-hidden="true"><span data-i18n="guides.read">Читать</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </li>
+          <li>
+            <p class="tag tag-warn" data-i18n="nav.supplier">Поставщику</p>
+            <h3><a href="/guides#g2" data-page data-i18n="guide.t2">Как поставщику отвечать на заявки</a></h3>
+            <p data-i18n="guide.p2">Что заполнить в предложении, чтобы его сравнили честно и не отложили.</p>
+            <span class="more" aria-hidden="true"><span data-i18n="guides.read">Читать</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -116,6 +235,23 @@
 
   <footer class="site-footer">
     <div class="wrap">
+      <div class="footer-cols">
+        <div><h2 data-i18n="foot.buyers">Покупателям</h2><ul>
+          <li><a href="/rfq#buy" data-page data-i18n="home.create">Создать заявку</a></li>
+          <li><a href="/guides#g0" data-page data-i18n="guide.t0">Как составить заявку, на которую ответят</a></li>
+          <li><a href="/guides#g1" data-page data-i18n="guide.t1">Как сравнивать предложения</a></li>
+        </ul></div>
+        <div><h2 data-i18n="foot.suppliers">Поставщикам</h2><ul>
+          <li><a href="/app/#/public" data-app="public" data-i18n="home.find">Найти закупки</a></li>
+          <li><a href="/guides#g2" data-page data-i18n="guide.t2">Как поставщику отвечать на заявки</a></li>
+        </ul></div>
+        <div><h2 data-i18n="foot.platform">Площадка</h2><ul>
+          <li><a href="/#sections" data-page data-i18n="cat.title">Каталог категорий</a></li>
+          <li><a href="/#faq" data-page data-i18n="faq.title">Вопросы и ответы</a></li>
+          <li><a href="/guides" data-page data-i18n="nav.guides">Гайды</a></li>
+        </ul></div>
+      </div>
+      <div class="footer-legal">
       <p data-i18n="footer.free">Proffer - бесплатный сервис для ИП и юридических лиц. Платформа не продаёт товары, не принимает платежи и не оформляет договоры между участниками. На время бета-тестирования нет комиссий и платных подписок. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию. Выбор предложения открывает возможность переговоров и не обязывает заключать сделку.</p>
       <p data-operator hidden></p>
       <nav class="footer-docs" data-docs hidden aria-label="Документы" data-i18n-attr="aria-label:docs.label">
@@ -123,6 +259,7 @@
         <a href="/app/#/docs/privacy" data-app="docs/privacy" data-i18n="docs.privacy">Политика обработки и защиты персональных данных</a>
         <a href="/app/#/docs/restricted" data-app="docs/restricted" data-i18n="docs.restricted">Запрещённые категории</a>
       </nav>
+      </div>
     </div>
   </footer>
 

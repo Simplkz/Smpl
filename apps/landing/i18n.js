@@ -2,79 +2,40 @@
 // it must be reviewed by a native speaker before any public use.
 window.TAP_I18N = {
   ru: {
-
     'home.metaTitle': 'Proffer - запросы цен и оптовые закупки для бизнеса',
-
     'home.metaDescription': 'Два отдельных сервиса для ИП и юридических лиц в Актюбинской области: запрос цен у поставщиков и оптовые закупки.',
-
-    'home.title': 'Закупки и продажи для бизнеса',
-
     'home.lead': 'Нужен разовый запрос цен или постоянные поставки? Выберите сервис. Они работают отдельно, второй можно подключить позже.',
-
-    'home.leadOne': 'Опишите, что нужно компании, получите предложения нескольких поставщиков и сравните условия.',
-
     'home.choose': 'Выберите сервис',
-
     'home.rfqTitle': 'Запросить цены для бизнеса',
-
     'home.r1': 'Одна заявка вместо звонков каждому поставщику',
-
     'home.r2': 'Предложения в одной таблице по позициям',
-
     'home.r3': 'Поставщики получают заявки по своим категориям',
-
     'home.wsTitle': 'Оптовые закупки и продажи',
-
     'home.w1': 'Товары поставщиков с ценами для вашей компании',
-
     'home.w2': 'Запрос на поставку для каждой торговой точки',
-
     'home.w3': 'Поставщику - прайс, клиенты и входящие запросы',
-
     'home.more': 'Подробнее',
-
     'nav.home': 'Все сервисы',
-
     'ws.metaTitle': 'Proffer Опт - оптовые закупки и продажи для бизнеса',
-
     'ws.metaDescription': 'Каталог поставщиков с ценами для вашей компании, подборка для точки и запрос на поставку. Без оплаты на площадке.',
-
     'ws.hold': 'Сервис ещё проверяется на вымышленных данных и для компаний не открыт.',
-
     'ws.title': 'Регулярные закупки у проверенных вами поставщиков',
-
     'ws.lead': 'Находите товары с ценами для вашей компании, собирайте подборку для точки и согласуйте условия поставки в одном окне.',
-
     'ws.ctaBuy': 'Закупать оптом',
-
     'ws.ctaSell': 'Продавать оптом',
-
     'ws.s1t': 'Поставщик загружает прайс',
-
     'ws.s1': 'Файл Excel или CSV. Ошибки видны по строкам, у каждого клиента могут быть свои цены.',
-
     'ws.s2t': 'Покупатель собирает подборку',
-
     'ws.s2': 'Видно минимум, кратность, день поставки и сколько не хватает до минимальной суммы.',
-
     'ws.s3t': 'Стороны согласуют условия',
-
     'ws.s3': 'Если поставщик меняет цену или количество, покупатель видит разницу и подтверждает её. Договор и оплата - напрямую.',
-
     'ws.buyTitle': 'Мне нужны регулярные закупки',
-
     'ws.b1': 'Свои цены, если поставщик их дал',
-
     'ws.b2': 'Несколько торговых точек в одной компании',
-
     'ws.b3': 'Повтор прошлого запроса по сегодняшним ценам',
-
     'ws.sellTitle': 'Я продаю оптом',
-
     'ws.v1': 'Цены клиента не видят другие покупатели',
-
     'ws.v2': 'Минимум, города и дни поставки задаёте вы',
-
     'ws.v3': 'Роли для сотрудников',
     'meta.title': 'Proffer - найдите поставщика для вашей компании',
     'meta.description': 'Разместите запрос цен, получите предварительные предложения и сравните условия. Для ИП и юридических лиц Актюбинской области.',
@@ -123,6 +84,110 @@ window.TAP_I18N = {
     'start.s3': 'Казахстанский номер и второй фактор входа нужны, чтобы опубликовать заявку или отправить предложение.',
     'help.text': 'Обращение о ваших персональных данных можно отправить и без аккаунта.',
     'help.link': 'Отправить обращение',
+    'nav.menu': 'Меню',
+    'nav.main': 'Основное меню',
+    'nav.buyer': 'Покупателю',
+    'nav.supplier': 'Поставщику',
+    'nav.wholesale': 'Опт',
+    'nav.guides': 'Гайды',
+    'nav.catalog': 'Каталог',
+    'find.label': 'Найти закупку',
+    'find.hint': 'Например, кабель',
+    'find.go': 'Найти',
+    'home.titleA': 'Закупки для бизнеса',
+    'home.titleB': 'одна заявка вместо десятка звонков',
+    'home.intro': 'Покупатель публикует заявку, поставщики присылают предложения, покупатель сравнивает и сам выбирает, с кем вести переговоры. На время бета-тестирования - без комиссий и платных подписок для обеих сторон.',
+    'home.create': 'Создать заявку',
+    'home.find': 'Найти закупки',
+    'home.facts': 'Коротко о площадке',
+    'home.f1': 'разделов каталога',
+    'home.f2': 'комиссии на время бета-теста',
+    'home.f3': 'языка интерфейса',
+    'home.note': 'Открытые заявки можно посмотреть без регистрации: название покупателя и контакты в них скрыты.',
+    'pic.request': 'Заявка · пример',
+    'pic.item': 'Кабель силовой, 500 м',
+    'pic.due': 'Приём предложений 3 дня',
+    'pic.a': 'Поставщик A',
+    'pic.b': 'Поставщик B',
+    'pic.c': 'Поставщик C',
+    'pic.d3': '3 дн.',
+    'pic.d5': '5 дн.',
+    'pic.d1': '1 дн.',
+    'pic.pick': 'Выбрать',
+    'why.title': 'Почему Proffer',
+    'why.lead': 'Одна площадка для обеих сторон закупки - без посредников и платного размещения.',
+    'why.t1': 'Найдите поставщиков',
+    'why.p1': 'Одна заявка вместо обзвона: предложения присылают поставщики подходящих категорий.',
+    'why.t2': 'Получайте заявки',
+    'why.p2': 'Отвечайте на потребности компаний вашей области без холодных звонков и платного размещения.',
+    'why.t3': 'Сравнивайте честно',
+    'why.p3': 'Итог с НДС и доставкой; частичные и неполные предложения помечены.',
+    'how.lead': 'Три шага от потребности до переговоров.',
+    'how.direct': 'Оплата, доставка и документы - напрямую между компаниями, вне платформы.',
+    'cat.title': 'Каталог категорий',
+    'cat.lead': 'Запрашивайте цены на товары и услуги для бизнеса: от кабеля и спецодежды до ремонта, перевозок и уборки.',
+    'cat.open': 'Открытые заявки раздела',
+    'cat.all': 'Все разделы',
+    'cat.allNote': 'Товары и услуги',
+    'cat.electrical': 'Электротехника и освещение',
+    'cat.fasteners': 'Крепёж и метизы',
+    'cat.metal': 'Металлопрокат',
+    'cat.auto': 'Автозапчасти и спецтехника',
+    'cat.safety': 'Спецодежда и СИЗ',
+    'cat.it': 'Компьютеры, оргтехника, связь',
+    'cat.office': 'Канцтовары и бумага',
+    'faq.title': 'Вопросы и ответы',
+    'faq.lead': 'Коротко о том, как устроена площадка.',
+    'guides.title': 'Гайды для покупателей и поставщиков',
+    'guides.lead': 'Короткие практические советы по закупкам и ответам на заявки.',
+    'guides.all': 'Все гайды',
+    'guides.read': 'Читать',
+    'guides.meta': 'Гайды - Proffer',
+    'foot.buyers': 'Покупателям',
+    'foot.suppliers': 'Поставщикам',
+    'foot.platform': 'Площадка',
+    'faq.qfree': 'Сколько это стоит?',
+    'faq.afree': 'На время бета-тестирования - ничего: нет комиссий со сделок и платных подписок ни для покупателей, ни для поставщиков.',
+    'faq.qwho': 'Кто может участвовать?',
+    'faq.awho': 'ИП и юридические лица Актюбинской области: те, кому нужны товары и услуги для работы, и те, кто их продаёт. Компанию регистрирует представитель с полномочиями.',
+    'faq.qrequest': 'Как работает заявка?',
+    'faq.arequest': 'Покупатель описывает позиции, количество, срок и условия доставки и указывает, до какого времени принимает предложения. Заявку видят поставщики подходящих категорий; название и контакты покупателя скрыты.',
+    'faq.qoffer': 'Как поставщик отвечает на заявку?',
+    'faq.aoffer': 'В форме предложения: цена по каждой позиции, НДС, доставка, срок поставки и срок действия. Можно предложить не все позиции или аналог - покупатель это увидит. Чужие предложения поставщику не видны.',
+    'faq.qcompare': 'Как сравниваются предложения?',
+    'faq.acompare': 'По итогу к оплате: цена с НДС плюс доставка. Метку «минимальная сопоставимая стоимость» получает только полное предложение на те же позиции и количества с известной доставкой. Частичные предложения показаны отдельно.',
+    'faq.qcontacts': 'Когда открываются контакты?',
+    'faq.acontacts': 'Только когда покупатель выбрал поставщика и обе стороны согласились открыть контакты. До этого телефоны и почта скрыты, а писать их в тексте заявки или предложения нельзя.',
+    'faq.qdeal': 'Площадка участвует в оплате и доставке?',
+    'faq.adeal': 'Нет. Договор, счёт, оплата, доставка и документы - напрямую между компаниями. Площадка помогает найти поставщика и сравнить условия.',
+    'faq.qcategories': 'Что можно запрашивать?',
+    'faq.acategories': 'Товары и услуги из открытых разделов каталога: от стройматериалов и спецодежды до ремонта и перевозок. Запрещённые и ещё не проверенные категории закрыты: продукты питания, лекарства, оружие, табак и другие.',
+    'guide.t0': 'Как составить заявку, на которую ответят',
+    'guide.p0': 'Что указать в позициях, сроках и доставке, чтобы предложения можно было сравнить.',
+    'guide.h00': 'Одна позиция - одна строка',
+    'guide.b00': 'Разбейте закупку на позиции: название, характеристики, количество и единица измерения. «Кабель ВВГнг-LS 3×2,5, 500 м» понятнее, чем «кабель на цех».',
+    'guide.h01': 'Аналоги - заранее',
+    'guide.b01': 'Если подойдёт аналог, отметьте это у позиции. Поставщик пометит аналог в предложении, и вы увидите это при сравнении.',
+    'guide.h02': 'Два срока',
+    'guide.b02': 'Срок приёма предложений - когда вы начнёте сравнивать. Срок поставки - когда товар нужен на месте. Первый должен быть раньше второго.',
+    'guide.h03': 'Доставка и НДС',
+    'guide.b03': 'Укажите, нужна ли доставка до вас или подойдёт самовывоз, и нужен ли счёт-фактура с НДС. Без этого итоговые суммы будут несопоставимы.',
+    'guide.t1': 'Как сравнивать предложения',
+    'guide.p1': 'Почему самая низкая цена в строке - не всегда самое выгодное предложение.',
+    'guide.h10': 'Смотрите на итог к оплате',
+    'guide.b10': 'Итог к оплате включает НДС у плательщиков НДС и доставку. Поставщик без НДС с платной доставкой может оказаться дороже поставщика с НДС и бесплатной доставкой.',
+    'guide.h11': 'Частичное - отдельно',
+    'guide.b11': 'Предложение не на все позиции дешевле по определению. Сравнивайте его с полными только по тем позициям, которые в нём есть.',
+    'guide.h12': '«Требуется уточнение»',
+    'guide.b12': 'Так помечено предложение с неизвестной доставкой, другим количеством или самовывозом. Задайте поставщику вопрос прямо в предложении: имена и контакты при этом не раскрываются.',
+    'guide.t2': 'Как поставщику отвечать на заявки',
+    'guide.p2': 'Что заполнить в предложении, чтобы его сравнили честно и не отложили.',
+    'guide.h20': 'Считайте доставку сразу',
+    'guide.b20': 'Предложение без стоимости доставки до покупателя не получает метку лучшей цены. Если доставка бесплатна - укажите 0.',
+    'guide.h21': 'Честно про аналоги и наличие',
+    'guide.b21': 'Отметьте аналог и укажите срок поставки, если товара нет на складе. Покупатель увидит это до выбора.',
+    'guide.h22': 'Новая версия вместо переписки',
+    'guide.b22': 'Условия изменились - отправьте новую версию предложения. Покупатель видит последнюю, прежние сохраняются.',
     'footer.operator': 'Оператор',
     'docs.label': 'Документы',
     'docs.rules': 'Правила площадки',
@@ -130,79 +195,40 @@ window.TAP_I18N = {
     'docs.restricted': 'Запрещённые категории',
   },
   kk: {
-
     'home.metaTitle': 'Proffer - бизнеске арналған баға сұраулары мен көтерме сатып алу',
-
     'home.metaDescription': 'Ақтөбе облысындағы ЖК мен заңды тұлғаларға арналған екі бөлек сервис: жеткізушілерден баға сұрау және көтерме сатып алу.',
-
-    'home.title': 'Бизнеске арналған сатып алу мен сату',
-
     'home.lead': 'Бір реттік баға сұрауы керек пе, әлде тұрақты жеткізілім бе? Сервисті таңдаңыз. Олар бөлек жұмыс істейді, екіншісін кейін қосуға болады.',
-
-    'home.leadOne': 'Компанияға не керегін жазып, бірнеше жеткізушіден ұсыныс алып, шарттарды салыстырыңыз.',
-
     'home.choose': 'Сервисті таңдаңыз',
-
     'home.rfqTitle': 'Бизнеске баға сұрау',
-
     'home.r1': 'Әр жеткізушіге қоңырау шалудың орнына бір өтінім',
-
     'home.r2': 'Ұсыныстар позициялар бойынша бір кестеде',
-
     'home.r3': 'Жеткізушілер өз санаттары бойынша өтінім алады',
-
     'home.wsTitle': 'Көтерме сатып алу және сату',
-
     'home.w1': 'Компанияңызға арналған бағасы бар жеткізуші тауарлары',
-
     'home.w2': 'Әр сауда нүктесіне жеткізу сұрауы',
-
     'home.w3': 'Жеткізушіге - прайс, клиенттер және кіріс сұраулар',
-
     'home.more': 'Толығырақ',
-
     'nav.home': 'Барлық сервистер',
-
     'ws.metaTitle': 'Proffer Көтерме - бизнеске арналған көтерме сатып алу мен сату',
-
     'ws.metaDescription': 'Компанияңызға арналған бағасы бар жеткізушілер каталогы, нүктеге іріктеме және жеткізу сұрауы. Алаңда төлем жоқ.',
-
     'ws.hold': 'Сервис әзірге ойдан шығарылған деректермен тексерілуде және компанияларға ашылмаған.',
-
     'ws.title': 'Өзіңіз таңдаған жеткізушілерден тұрақты сатып алу',
-
     'ws.lead': 'Компанияңызға арналған бағасы бар тауарларды тауып, нүктеге іріктеме жинап, жеткізу шарттарын бір терезеде келісіңіз.',
-
     'ws.ctaBuy': 'Көтерме сатып алу',
-
     'ws.ctaSell': 'Көтерме сату',
-
     'ws.s1t': 'Жеткізуші прайсты жүктейді',
-
     'ws.s1': 'Excel немесе CSV файлы. Қателер жолдар бойынша көрінеді, әр клиенттің өз бағасы болуы мүмкін.',
-
     'ws.s2t': 'Сатып алушы іріктеме жинайды',
-
     'ws.s2': 'Минимум, еселік, жеткізу күні және ең аз сомаға қанша жетпейтіні көрінеді.',
-
     'ws.s3t': 'Тараптар шарттарды келіседі',
-
     'ws.s3': 'Жеткізуші бағаны не санын өзгертсе, сатып алушы айырмасын көріп, растайды. Шарт пен төлем - тікелей.',
-
     'ws.buyTitle': 'Маған тұрақты сатып алу керек',
-
     'ws.b1': 'Жеткізуші берген болса, өз бағаларыңыз',
-
     'ws.b2': 'Бір компанияда бірнеше сауда нүктесі',
-
     'ws.b3': 'Өткен сұрауды бүгінгі бағамен қайталау',
-
     'ws.sellTitle': 'Мен көтерме сатамын',
-
     'ws.v1': 'Клиент бағасын басқа сатып алушылар көрмейді',
-
     'ws.v2': 'Минимумды, қалалар мен жеткізу күндерін өзіңіз белгілейсіз',
-
     'ws.v3': 'Қызметкерлерге арналған рөлдер',
     'meta.title': 'Proffer - компанияңызға жеткізуші табыңыз',
     'meta.description': 'Баға сұрауын орналастырыңыз, алдын ала ұсыныстар алыңыз және шарттарды салыстырыңыз. Ақтөбе облысындағы ЖК мен заңды тұлғаларға арналған.',
@@ -251,6 +277,110 @@ window.TAP_I18N = {
     'start.s3': 'Өтінім жариялау немесе ұсыныс жіберу үшін қазақстандық нөмір және кірудің екінші факторы қажет.',
     'help.text': 'Дербес деректеріңіз туралы өтінішті аккаунтсыз да жіберуге болады.',
     'help.link': 'Өтініш жіберу',
+    'nav.menu': 'Мәзір',
+    'nav.main': 'Негізгі мәзір',
+    'nav.buyer': 'Сатып алушыға',
+    'nav.supplier': 'Жеткізушіге',
+    'nav.wholesale': 'Көтерме',
+    'nav.guides': 'Нұсқаулықтар',
+    'nav.catalog': 'Каталог',
+    'find.label': 'Сатып алуды табу',
+    'find.hint': 'Мысалы, кабель',
+    'find.go': 'Табу',
+    'home.titleA': 'Бизнеске арналған сатып алу',
+    'home.titleB': 'ондаған қоңыраудың орнына бір өтінім',
+    'home.intro': 'Сатып алушы өтінім жариялайды, жеткізушілер ұсыныс жібереді, сатып алушы салыстырып, кіммен келіссөз жүргізетінін өзі таңдайды. Бета-тестілеу кезінде екі тарапқа да комиссиясыз және ақылы жазылымсыз.',
+    'home.create': 'Өтінім жасау',
+    'home.find': 'Сатып алуларды табу',
+    'home.facts': 'Алаң туралы қысқаша',
+    'home.f1': 'каталог бөлімі',
+    'home.f2': 'бета-тест кезіндегі комиссия',
+    'home.f3': 'интерфейс тілі',
+    'home.note': 'Ашық өтінімдерді тіркелмей көруге болады: сатып алушының атауы мен байланыстары жасырын.',
+    'pic.request': 'Өтінім · мысал',
+    'pic.item': 'Күштік кабель, 500 м',
+    'pic.due': 'Ұсыныс қабылдау 3 күн',
+    'pic.a': 'Жеткізуші A',
+    'pic.b': 'Жеткізуші B',
+    'pic.c': 'Жеткізуші C',
+    'pic.d3': '3 күн',
+    'pic.d5': '5 күн',
+    'pic.d1': '1 күн',
+    'pic.pick': 'Таңдау',
+    'why.title': 'Неге Proffer',
+    'why.lead': 'Сатып алудың екі тарапына арналған бір алаң - делдалсыз және ақылы орналастырусыз.',
+    'why.t1': 'Жеткізушілерді табыңыз',
+    'why.p1': 'Қоңырау шалудың орнына бір өтінім: ұсыныстарды тиісті санаттағы жеткізушілер жібереді.',
+    'why.t2': 'Өтінімдер алыңыз',
+    'why.p2': 'Облысыңыздағы компаниялардың қажеттіліктеріне суық қоңыраусыз және ақылы орналастырусыз жауап беріңіз.',
+    'why.t3': 'Әділ салыстырыңыз',
+    'why.p3': 'ҚҚС және жеткізу қосылған қорытынды; ішінара және толық емес ұсыныстар белгіленген.',
+    'how.lead': 'Қажеттіліктен келіссөзге дейін үш қадам.',
+    'how.direct': 'Төлем, жеткізу және құжаттар - компаниялар арасында тікелей, платформадан тыс.',
+    'cat.title': 'Санаттар каталогы',
+    'cat.lead': 'Бизнеске арналған тауарлар мен қызметтердің бағасын сұраңыз: кабель мен арнайы киімнен жөндеу, тасымалдау және жинауға дейін.',
+    'cat.open': 'Бөлімнің ашық өтінімдері',
+    'cat.all': 'Барлық бөлімдер',
+    'cat.allNote': 'Тауарлар мен қызметтер',
+    'cat.electrical': 'Электротехника және жарықтандыру',
+    'cat.fasteners': 'Бекіткіштер мен метиздер',
+    'cat.metal': 'Металл прокаты',
+    'cat.auto': 'Автобөлшектер және арнайы техника',
+    'cat.safety': 'Арнайы киім және жеке қорғаныс құралдары',
+    'cat.it': 'Компьютерлер, кеңсе техникасы, байланыс',
+    'cat.office': 'Кеңсе тауарлары және қағаз',
+    'faq.title': 'Сұрақтар мен жауаптар',
+    'faq.lead': 'Алаң қалай жұмыс істейтіні туралы қысқаша.',
+    'guides.title': 'Сатып алушылар мен жеткізушілерге арналған нұсқаулықтар',
+    'guides.lead': 'Сатып алу және өтінімдерге жауап беру бойынша қысқа практикалық кеңестер.',
+    'guides.all': 'Барлық нұсқаулықтар',
+    'guides.read': 'Оқу',
+    'guides.meta': 'Нұсқаулықтар - Proffer',
+    'foot.buyers': 'Сатып алушыларға',
+    'foot.suppliers': 'Жеткізушілерге',
+    'foot.platform': 'Алаң',
+    'faq.qfree': 'Бұл қанша тұрады?',
+    'faq.afree': 'Бета-тестілеу кезінде - ештеңе: сатып алушыларға да, жеткізушілерге де мәміледен комиссия және ақылы жазылым жоқ.',
+    'faq.qwho': 'Кім қатыса алады?',
+    'faq.awho': 'Ақтөбе облысының ЖК мен заңды тұлғалары: жұмысқа тауар мен қызмет қажет ететіндер және оларды сататындар. Компанияны өкілеттігі бар өкіл тіркейді.',
+    'faq.qrequest': 'Өтінім қалай жұмыс істейді?',
+    'faq.arequest': 'Сатып алушы позицияларды, санын, мерзімін және жеткізу шарттарын сипаттап, ұсыныстарды қашанға дейін қабылдайтынын көрсетеді. Өтінімді тиісті санаттағы жеткізушілер көреді; сатып алушының атауы мен байланыстары жасырын.',
+    'faq.qoffer': 'Жеткізуші өтінімге қалай жауап береді?',
+    'faq.aoffer': 'Ұсыныс формасында: әр позицияның бағасы, ҚҚС, жеткізу, жеткізу мерзімі және қолданылу мерзімі. Барлық позицияны емес немесе баламасын ұсынуға болады - сатып алушы мұны көреді. Басқалардың ұсыныстары жеткізушіге көрінбейді.',
+    'faq.qcompare': 'Ұсыныстар қалай салыстырылады?',
+    'faq.acompare': 'Төлеуге жататын қорытынды бойынша: ҚҚС қосылған баға және жеткізу. «Ең төмен салыстырмалы құн» белгісін тек сол позициялар мен саны бойынша, жеткізуі белгілі толық ұсыныс алады. Ішінара ұсыныстар бөлек көрсетіледі.',
+    'faq.qcontacts': 'Байланыстар қашан ашылады?',
+    'faq.acontacts': 'Тек сатып алушы жеткізушіні таңдап, екі тарап та байланысты ашуға келіскенде. Оған дейін телефон мен пошта жасырын, ал оларды өтінім немесе ұсыныс мәтініне жазуға болмайды.',
+    'faq.qdeal': 'Алаң төлем мен жеткізуге қатыса ма?',
+    'faq.adeal': 'Жоқ. Шарт, шот, төлем, жеткізу және құжаттар - компаниялар арасында тікелей. Алаң жеткізушіні табуға және шарттарды салыстыруға көмектеседі.',
+    'faq.qcategories': 'Нені сұрауға болады?',
+    'faq.acategories': 'Каталогтың ашық бөлімдеріндегі тауарлар мен қызметтер: құрылыс материалдары мен арнайы киімнен жөндеу мен тасымалдауға дейін. Тыйым салынған және әлі тексерілмеген санаттар жабық: азық-түлік, дәрі-дәрмек, қару, темекі және басқалары.',
+    'guide.t0': 'Жауап берілетін өтінімді қалай құрастыру керек',
+    'guide.p0': 'Ұсыныстарды салыстыруға болатындай позицияларда, мерзімдерде және жеткізуде нені көрсету керек.',
+    'guide.h00': 'Бір позиция - бір жол',
+    'guide.b00': 'Сатып алуды позицияларға бөліңіз: атауы, сипаттамалары, саны және өлшем бірлігі. «ВВГнг-LS 3×2,5 кабелі, 500 м» «цехқа кабель» дегеннен түсінікті.',
+    'guide.h01': 'Баламалар - алдын ала',
+    'guide.b01': 'Баламасы жарайтын болса, позицияда белгілеңіз. Жеткізуші ұсыныста баламаны белгілейді, сіз оны салыстыру кезінде көресіз.',
+    'guide.h02': 'Екі мерзім',
+    'guide.b02': 'Ұсыныстарды қабылдау мерзімі - салыстыруды қашан бастайсыз. Жеткізу мерзімі - тауар орнында қашан керек. Біріншісі екіншісінен ерте болуы тиіс.',
+    'guide.h03': 'Жеткізу және ҚҚС',
+    'guide.b03': 'Сізге дейін жеткізу керек пе, әлде өзіңіз алып кетесіз бе, және ҚҚС-пен шот-фактура керек пе - көрсетіңіз. Онсыз қорытынды сомаларды салыстыру мүмкін емес.',
+    'guide.t1': 'Ұсыныстарды қалай салыстыру керек',
+    'guide.p1': 'Неге жолдағы ең төмен баға әрқашан ең тиімді ұсыныс бола бермейді.',
+    'guide.h10': 'Төлеуге жататын қорытындыға қараңыз',
+    'guide.b10': 'Төлеуге жататын қорытындыға ҚҚС төлеушілердің ҚҚС-ы және жеткізу кіреді. Ақылы жеткізуі бар ҚҚС төлемейтін жеткізуші ҚҚС-пен және тегін жеткізумен ұсынатын жеткізушіден қымбат болуы мүмкін.',
+    'guide.h11': 'Ішінарасы - бөлек',
+    'guide.b11': 'Барлық позицияға емес ұсыныс әрине арзанырақ. Оны толық ұсыныстармен тек өзінде бар позициялар бойынша салыстырыңыз.',
+    'guide.h12': '«Нақтылау қажет»',
+    'guide.b12': 'Жеткізуі белгісіз, саны басқа немесе өзі алып кететін ұсыныс осылай белгіленеді. Жеткізушіге сұрақты тікелей ұсыныста қойыңыз: атаулар мен байланыстар ашылмайды.',
+    'guide.t2': 'Жеткізуші өтінімдерге қалай жауап беруі керек',
+    'guide.p2': 'Ұсынысты әділ салыстырып, кейінге қалдырмауы үшін нені толтыру керек.',
+    'guide.h20': 'Жеткізуді бірден есептеңіз',
+    'guide.b20': 'Сатып алушыға дейін жеткізу құны жоқ ұсыныс ең жақсы баға белгісін алмайды. Жеткізу тегін болса - 0 көрсетіңіз.',
+    'guide.h21': 'Баламалар мен қолда бар туралы шынайы',
+    'guide.b21': 'Баламаны белгілеп, тауар қоймада болмаса жеткізу мерзімін көрсетіңіз. Сатып алушы мұны таңдауға дейін көреді.',
+    'guide.h22': 'Хат алмасудың орнына жаңа нұсқа',
+    'guide.b22': 'Шарттар өзгерді - ұсыныстың жаңа нұсқасын жіберіңіз. Сатып алушы соңғысын көреді, бұрынғылары сақталады.',
     'footer.operator': 'Оператор',
     'docs.label': 'Құжаттар',
     'docs.rules': 'Алаң ережелері',
@@ -259,79 +389,40 @@ window.TAP_I18N = {
   },
   // English: for foreign suppliers and partners. Translated by AI; review before public use.
   en: {
-
     'home.metaTitle': 'Proffer - price requests and wholesale for business',
-
     'home.metaDescription': 'Two separate services for businesses in Aktobe Region: price requests to suppliers and wholesale buying.',
-
-    'home.title': 'Buying and selling for business',
-
     'home.lead': 'A one-time price request or regular supply? Choose a service. They work apart, and you can connect the other one later.',
-
-    'home.leadOne': 'Describe what your company needs, get offers from several suppliers and compare the terms.',
-
     'home.choose': 'Choose a service',
-
     'home.rfqTitle': 'Request prices for business',
-
     'home.r1': 'One request instead of calling every supplier',
-
     'home.r2': 'Offers in one table, item by item',
-
     'home.r3': 'Suppliers get requests in their categories',
-
     'home.wsTitle': 'Wholesale buying and selling',
-
     'home.w1': 'Suppliers\' goods with prices for your company',
-
     'home.w2': 'A supply request for each of your locations',
-
     'home.w3': 'For a supplier: a price list, clients and incoming requests',
-
     'home.more': 'Learn more',
-
     'nav.home': 'All services',
-
     'ws.metaTitle': 'Proffer Wholesale - buying and selling for business',
-
     'ws.metaDescription': 'A supplier catalogue with prices for your company, a selection for a location and a supply request. No payment on the platform.',
-
     'ws.hold': 'The service is still being checked on invented data and is not open to companies.',
-
     'ws.title': 'Regular supply from the suppliers you choose',
-
     'ws.lead': 'Find goods with prices for your company, put together a selection for a location and agree the supply terms in one place.',
-
     'ws.ctaBuy': 'Buy wholesale',
-
     'ws.ctaSell': 'Sell wholesale',
-
     'ws.s1t': 'The supplier uploads a price list',
-
     'ws.s1': 'An Excel or CSV file. Errors are shown by row, and each client may have its own prices.',
-
     'ws.s2t': 'The buyer puts together a selection',
-
     'ws.s2': 'The minimum, the pack step, the delivery day and what is missing to the minimum total are visible.',
-
     'ws.s3t': 'Both sides agree the terms',
-
     'ws.s3': 'If the supplier changes a price or a quantity, the buyer sees the difference and confirms it. The contract and payment are made directly.',
-
     'ws.buyTitle': 'I need regular supply',
-
     'ws.b1': 'Your own prices, if the supplier gave them',
-
     'ws.b2': 'Several locations in one company',
-
     'ws.b3': 'Repeat an earlier request at today\'s prices',
-
     'ws.sellTitle': 'I sell wholesale',
-
     'ws.v1': 'Other buyers do not see a client\'s prices',
-
     'ws.v2': 'You set the minimum, the towns and the delivery days',
-
     'ws.v3': 'Roles for colleagues',
     'meta.title': 'Proffer - find a supplier for your company',
     'meta.description': 'Post a request for quotation, get preliminary offers and compare terms. For sole proprietors and companies in Aktobe Region.',
@@ -380,6 +471,110 @@ window.TAP_I18N = {
     'start.s3': 'A Kazakhstan number and a second sign-in factor are needed to publish a request or send an offer.',
     'help.text': 'You can send a request about your personal data without an account.',
     'help.link': 'Send a request',
+    'nav.menu': 'Menu',
+    'nav.main': 'Main menu',
+    'nav.buyer': 'For buyers',
+    'nav.supplier': 'For suppliers',
+    'nav.wholesale': 'Wholesale',
+    'nav.guides': 'Guides',
+    'nav.catalog': 'Catalogue',
+    'find.label': 'Find a request',
+    'find.hint': 'For example, cable',
+    'find.go': 'Find',
+    'home.titleA': 'Business purchasing',
+    'home.titleB': 'one request instead of a dozen calls',
+    'home.intro': 'A buyer posts a request, suppliers send offers, and the buyer compares them and chooses whom to talk to. During the beta: no commissions and no paid subscriptions for either side.',
+    'home.create': 'Create a request',
+    'home.find': 'Find requests',
+    'home.facts': 'The platform in short',
+    'home.f1': 'catalogue sections',
+    'home.f2': 'commission during the beta',
+    'home.f3': 'interface languages',
+    'home.note': 'You can look at open requests without signing up: the buyer\'s name and contacts are hidden in them.',
+    'pic.request': 'Request · example',
+    'pic.item': 'Power cable, 500 m',
+    'pic.due': 'Offers open for 3 days',
+    'pic.a': 'Supplier A',
+    'pic.b': 'Supplier B',
+    'pic.c': 'Supplier C',
+    'pic.d3': '3 d',
+    'pic.d5': '5 d',
+    'pic.d1': '1 d',
+    'pic.pick': 'Select',
+    'why.title': 'Why Proffer',
+    'why.lead': 'One platform for both sides of a purchase - no intermediaries, no paid listings.',
+    'why.t1': 'Find suppliers',
+    'why.p1': 'One request instead of a round of calls: suppliers in the right categories send offers.',
+    'why.t2': 'Receive requests',
+    'why.p2': 'Answer the needs of companies in your region without cold calls or paid listings.',
+    'why.t3': 'Compare fairly',
+    'why.p3': 'The total with VAT and delivery; partial and incomplete offers are marked.',
+    'how.lead': 'Three steps from a need to talks.',
+    'how.direct': 'Payment, delivery and documents are handled directly between companies, outside the platform.',
+    'cat.title': 'Category catalogue',
+    'cat.lead': 'Ask for prices on goods and services for business, from cable and workwear to repairs, freight and cleaning.',
+    'cat.open': 'Open requests of the section',
+    'cat.all': 'All sections',
+    'cat.allNote': 'Goods and services',
+    'cat.electrical': 'Electrical and lighting',
+    'cat.fasteners': 'Fasteners and hardware',
+    'cat.metal': 'Rolled metal',
+    'cat.auto': 'Vehicle parts and machinery',
+    'cat.safety': 'Workwear and PPE',
+    'cat.it': 'Computers, office equipment and telecoms',
+    'cat.office': 'Stationery and paper',
+    'faq.title': 'Questions and answers',
+    'faq.lead': 'A short overview of how the platform works.',
+    'guides.title': 'Guides for buyers and suppliers',
+    'guides.lead': 'Short practical advice on purchasing and answering requests.',
+    'guides.all': 'All guides',
+    'guides.read': 'Read',
+    'guides.meta': 'Guides - Proffer',
+    'foot.buyers': 'For buyers',
+    'foot.suppliers': 'For suppliers',
+    'foot.platform': 'Platform',
+    'faq.qfree': 'How much does it cost?',
+    'faq.afree': 'During the beta, nothing: no commission on deals and no paid subscriptions, for buyers and suppliers alike.',
+    'faq.qwho': 'Who can take part?',
+    'faq.awho': 'Sole proprietors and companies of Aktobe Region: those who need goods and services for their work and those who sell them. An authorised representative registers the company.',
+    'faq.qrequest': 'How does a request work?',
+    'faq.arequest': 'The buyer describes the items, quantities, deadline and delivery terms and sets until when quotes are accepted. Suppliers in matching categories see the request; the buyer’s name and contacts stay hidden.',
+    'faq.qoffer': 'How does a supplier respond to a request?',
+    'faq.aoffer': 'In the quote form: a price for each item, VAT, delivery, lead time and validity. A supplier can quote only some items or an equivalent - the buyer will see this. Suppliers cannot see other quotes.',
+    'faq.qcompare': 'How are quotes compared?',
+    'faq.acompare': 'By the total payable: price with VAT plus delivery. Only a complete quote for the same items and quantities with a known delivery cost can be marked “lowest comparable cost”. Partial quotes are shown separately.',
+    'faq.qcontacts': 'When are contacts shared?',
+    'faq.acontacts': 'Only when the buyer has chosen a supplier and both sides have agreed to open the contacts. Until then phones and e-mail stay hidden, and they may not be written in a request or an offer.',
+    'faq.qdeal': 'Does the platform take part in payment and delivery?',
+    'faq.adeal': 'No. Contract, invoice, payment, delivery and documents are handled directly between companies. The platform helps find a supplier and compare terms.',
+    'faq.qcategories': 'What can be requested?',
+    'faq.acategories': 'Goods and services from the open sections of the catalogue, from building materials and workwear to repairs and freight. Prohibited and not yet reviewed categories are closed: food, medicines, weapons, tobacco and others.',
+    'guide.t0': 'How to write a request that gets answers',
+    'guide.p0': 'What to state about items, deadlines and delivery so that quotes can be compared.',
+    'guide.h00': 'One item per line',
+    'guide.b00': 'Split the purchase into items: name, specifications, quantity and unit. “Cable VVGng-LS 3×2.5, 500 m” is clearer than “cable for the workshop”.',
+    'guide.h01': 'Decide on equivalents up front',
+    'guide.b01': 'If an equivalent will do, mark it on the item. The supplier will flag the equivalent in the quote, and you will see it when comparing.',
+    'guide.h02': 'Two deadlines',
+    'guide.b02': 'The quote deadline is when you start comparing. The delivery date is when the goods are needed on site. The first must come before the second.',
+    'guide.h03': 'Delivery and VAT',
+    'guide.b03': 'State whether you need delivery to you or pickup is fine, and whether you need a VAT invoice. Without this the totals cannot be compared.',
+    'guide.t1': 'How to compare quotes',
+    'guide.p1': 'Why the lowest price on a line is not always the best quote.',
+    'guide.h10': 'Look at the total payable',
+    'guide.b10': 'The total payable includes VAT for VAT payers and delivery. A supplier without VAT but with paid delivery can cost more than a supplier with VAT and free delivery.',
+    'guide.h11': 'Treat partial quotes separately',
+    'guide.b11': 'A quote that leaves out items is cheaper by definition. Compare it with complete quotes only on the items it covers.',
+    'guide.h12': '“Needs clarification”',
+    'guide.b12': 'This marks an offer with an unknown delivery cost, a different quantity or pickup. Ask the supplier a question right in the offer: names and contacts are not revealed.',
+    'guide.t2': 'How suppliers should answer requests',
+    'guide.p2': 'What to fill in so that your quote is compared fairly and not set aside.',
+    'guide.h20': 'Price delivery straight away',
+    'guide.b20': 'A quote without a delivery cost to the buyer cannot get the best-price mark. If delivery is free, enter 0.',
+    'guide.h21': 'Be honest about equivalents and stock',
+    'guide.b21': 'Mark equivalents and state the lead time if the goods are not in stock. The buyer will see this before choosing.',
+    'guide.h22': 'A new version instead of back-and-forth',
+    'guide.b22': 'Terms changed? Send a new version of the quote. The buyer sees the latest one; earlier ones are kept.',
     'footer.operator': 'Operator',
     'docs.label': 'Documents',
     'docs.rules': 'Platform rules',

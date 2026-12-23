@@ -363,6 +363,8 @@ function renderNav(route) {
   renderAccount();
   renderSide(route); // Sign-in and sign-up are in the account menu (TAP-037), the sections in the side menu (TAP-055).
   // The search and the catalogue of the header are those of price requests.
+  const create = document.getElementById('top-create');
+  create.hidden = !(state.me && state.service === 'rfq' && company()?.isBuyer && can('buy')); // for a company that buys, as in the mock-ups
   document.querySelector('.top-search').hidden = Boolean(state.me && state.service === 'wholesale');
   if (state.me && opened(state.service)) refreshUnread();
 }
@@ -525,6 +527,7 @@ const ICONS = {
   briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z',
   back: 'M19 12H5m6 6-6-6 6-6',
+  cog: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0-12v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.2 2.2m8.4 8.4 2.2 2.2M5.6 18.4l2.2-2.2m8.4-8.4 2.2-2.2',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
   shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
   lock: 'M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3',
@@ -617,6 +620,15 @@ function renderLangPicker() {
 }
 // The request search in the header (TAP-039, before in the account menu, TAP-037): words go to the public feed,
 // which looks for them in titles and line names. The field shows the words of the feed that is open.
+function findHash(words) {
+  // Guests do not see titles (TAP-051), so words cannot search them: a number opens its request, a word its category.
+  if (strict() && words) {
+    const number = /^om-\d{4}-\d{6}$/i.exec(words);
+    const found = (state.ref?.categories ?? []).find((c) => named(c.name).toLocaleLowerCase().includes(words.toLocaleLowerCase()));
+    return number ? `#/public/${words.toUpperCase()}` : found ? `#/public?category=${found.code}` : '#/public';
+  }
+  return words ? `#/public?q=${encodeURIComponent(words)}` : '#/public';
+}
 function setupFind() {
   const form = document.getElementById('top-find');
   const input = document.getElementById('top-find-q');
@@ -624,13 +636,7 @@ function setupFind() {
     event.preventDefault();
     const words = input.value.trim();
     closeCatalog();
-    // Guests do not see titles (TAP-051), so words cannot search them: a number opens its request, a word its category.
-    if (strict() && words) {
-      const number = /^om-\d{4}-\d{6}$/i.exec(words);
-      const found = (state.ref?.categories ?? []).find((c) => named(c.name).toLocaleLowerCase().includes(words.toLocaleLowerCase()));
-      return go(number ? `#/public/${words.toUpperCase()}` : found ? `#/public?category=${found.code}` : '#/public');
-    }
-    go(words ? `#/public?q=${encodeURIComponent(words)}` : '#/public');
+    go(findHash(words));
   });
 }
 function syncFind() {
@@ -649,7 +655,7 @@ function setLang(code) {
   renderLangPicker();
   route();
 }
-async function signOut() {
+export async function signOut() {
   try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
   state.me = null;
   state.companies = [];
@@ -2105,6 +2111,8 @@ function publicCard(r) {
 async function publicFeedPage() {
   const ref = await loadReference();
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  // Words typed in the search of the front page (TAP-072).
+  if (params.get('find')) return location.replace(findHash(params.get('find').trim().slice(0, 100)));
   const groups = ref.categories.filter((x) => !x.parentCode);
   const filter = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
     strict() ? null : field(t('publicSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('catalogSearchHint') }),
@@ -3094,6 +3102,11 @@ function showRecovery(codes) {
 function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
+  for (const node of document.querySelectorAll('[data-label]')) node.setAttribute('aria-label', t(node.dataset.label));
+  for (const a of document.querySelectorAll('.top-links a, .foot-pages a')) {
+    const [path, part] = a.getAttribute('href').split('#');
+    a.setAttribute('href', path.split('?')[0] + (state.lang === 'ru' ? '' : `?lang=${state.lang}`) + (part ? `#${part}` : ''));
+  }
   document.getElementById('top-find-q').placeholder = t('catalogSearchHint');
   loadTexts();
 }

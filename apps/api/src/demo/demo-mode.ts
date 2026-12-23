@@ -1,5 +1,7 @@
 import { createCipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // TAP-071: a closed show of the whole site on invented data, outside Kazakhstan (Vercel). It is not production and does not
 // touch PROD-HOLD: nobody can sign up, only the prepared invented people can be entered, and only by those who know DEMO_KEY.
@@ -65,12 +67,15 @@ const texts: Record<Language, Record<string, string>> = {
     buyer: 'Buyer', buyerText: 'Requests, comparing offers, wholesale purchases', supplier: 'Supplier', supplierText: 'Suitable requests, offers and the wholesale catalogue', distributor: 'Distributor', distributorText: 'Price list, prices for clients and incoming requests', moderator: 'Moderator', moderatorText: 'Checking requests and complaints', site: 'The front page of the site' },
 };
 
+// Read from the file: rfq-web.ts must not load before the settings of the demo are in place.
+const logo = /<svg class="logo-img"[\s\S]*?<\/svg>/.exec(readFileSync(join(__dirname, '../../../rfq-web/index.html'), 'utf8'))?.[0] ?? '';
+
 function demoPage(lang: Language, opened: boolean, problem?: string) {
   const t = texts[lang];
   const body = opened
     ? `<h2>${t.who}</h2><ul class="demo-roles">${demoRoles.map((role) => `<li class="panel"><form method="post" action="/demo/enter"><h3>${t[role]}</h3><p>${t[role + 'Text']}</p><input type="hidden" name="role" value="${role}"><button class="btn" type="submit" aria-label="${t.enter}: ${t[role]}">${t.enter}</button></form></li>`).join('')}</ul><p><a href="/">${t.site}</a></p>`
     : `<form class="panel" method="post" action="/demo/key?lang=${lang}">${problem ? `<p class="field-error" role="alert">${t[problem]}</p>` : ''}<div class="field"><label for="key">${t.key}</label><input id="key" name="key" type="password" autocomplete="off" required></div><div class="actions"><button class="btn" type="submit">${t.open}</button></div></form>`;
-  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${t.title}</title><link rel="stylesheet" href="/app/app.css"></head><body><main class="wrap demo-door"><h1>${t.title}</h1><p class="demo-langs">${languages.map((l) => `<a href="/demo?lang=${l}" lang="${l}"${l === lang ? ' aria-current="page"' : ''}>${{ ru: 'Русский', kk: 'Қазақша', en: 'English' }[l]}</a>`).join(' ')}</p><p>${t.note}</p>${body}</main></body></html>`;
+  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${t.title}</title><link rel="stylesheet" href="/app/app.css"></head><body><header class="top"><div class="wrap top-row"><a class="logo" href="/" aria-label="Proffer">${logo}</a></div></header><main class="wrap demo-door"><h1>${t.title}</h1><p class="demo-langs">${languages.map((l) => `<a href="/demo?lang=${l}" lang="${l}"${l === lang ? ' aria-current="page"' : ''}>${{ ru: 'Русский', kk: 'Қазақша', en: 'English' }[l]}</a>`).join(' ')}</p><p>${t.note}</p>${body}</main></body></html>`;
 }
 
 /** What could bring real people or real contacts into the demo, or break it for the next visitor. */
