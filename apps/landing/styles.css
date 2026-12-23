@@ -198,6 +198,13 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .price .sum { margin: 0 0 12px; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }
 .price ul { list-style: none; margin: 0; padding: 0; }
 .price li { padding: 10px 0; border-top: 2px dotted var(--control); }
+.price .btn { width: 100%; margin-top: 10px; }
+.price details { margin-top: 6px; }
+.price summary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; color: var(--brand); font-weight: 600; list-style: none; cursor: pointer; }
+.price summary::-webkit-details-marker { display: none; }
+.price summary::after { content: "+"; font-size: 1.2em; line-height: 1; }
+.price details[open] summary::after { content: "-"; }
+.price details p { margin: 6px 0 12px; }
 .faq { display: grid; gap: 10px; }
 .faq details { padding: 0 20px; border-radius: var(--radius-lg); background: var(--surface); }
 .faq summary { position: relative; padding: 16px 40px 16px 0; font-weight: 600; list-style: none; cursor: pointer; }
@@ -285,6 +292,10 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .slip-letter { grid-row: span 3; }
   .slip-price { grid-column: 2; grid-row: auto; margin-top: 2px; }
 }
+@media (min-width: 768px) {
+  /* Name, price, points, button and details stand on the same lines in every plan. */
+  .price { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+}
 @media (min-width: 760px) {
   .strip { grid-template-rows: auto auto 1fr; }
   .strip li { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
@@ -312,7 +323,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .block { padding-block: 26px; }
   .sides, .prices { gap: 10px; }
   .price { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; }
-  .price ul { grid-column: 1 / -1; }
+  .price > :not(h3, .sum) { grid-column: 1 / -1; }
   .guide-cards { display: flex; gap: 12px; margin-inline: -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 16px; }
   .guide-cards::-webkit-scrollbar { display: none; }
   .guide-cards > li { flex: 0 0 82%; scroll-snap-align: start; }

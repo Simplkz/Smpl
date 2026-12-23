@@ -903,6 +903,10 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
 /* The plans on the home page (TAP-077) */
 .price-grid h3 { margin: 0 0 6px; font-size: 1.05rem; } .price-grid p { margin: 0 0 6px; } .price-grid .sum { margin-bottom: 14px; color: var(--ink); font-size: 1.45rem; font-weight: 700; }
 .price-grid + .note { margin-top: 16px; }
+.price-grid > li { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+.price-grid .btn { margin-top: 10px; } .price-grid details { margin-top: 6px; }
+.price-grid summary { display: flex; align-items: center; min-height: 44px; color: var(--brand); font-weight: 600; cursor: pointer; }
+.price-grid details ul { margin: 0; padding-left: 20px; } .price-grid details li { margin-bottom: 6px; }
 /* One grid (TAP-079), as in /app: the same inner margin of every sheet, the same height and shape of every control. */
 .card, .list li, .offer, .stat { padding: 20px 22px; }
 .lang-toggle, .acc-toggle, .menu-toggle, .nav a, .header-find, .header-find input[type="search"] { border-radius: var(--pill); }
