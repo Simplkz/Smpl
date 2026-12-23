@@ -88,7 +88,8 @@ function page(title, ...content) {
   const beside = first instanceof HTMLElement && first.classList.contains('actions') && first.childElementCount > 0;
   append(root, beside ? [h('div', { class: 'head' }, heading, first), ...rest] : [heading, ...content]);
   document.title = `${title} - Klick`;
-  heading.focus();
+  heading.focus({ preventScroll: true });
+  scrollTo(0, 0); // a new page starts at its top
   return root;
 }
 function head(title, action) {
@@ -542,6 +543,8 @@ const ICONS = {
   star: 'm12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8L12 4Z',
   menu: 'M4 7h16M4 12h16M4 17h16',
   check: 'm5 12 5 5 9-10',
+  exit: 'M14 4h5v16h-5M4 12h11m-4-4 4 4-4 4',
+  sliders: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4',
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
   users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0m1-9a3 3 0 1 0 0-6m2 15a5 5 0 0 0-3-4.6',
 };
@@ -593,7 +596,7 @@ function renderAccount() {
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
   const out = state.me ? h('ul', { class: 'acc-list' }, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), h('li', null,
-    h('button', { type: 'button', onclick: () => signOut() }, icon('back'), t('logout')))) : null;
+    h('button', { type: 'button', onclick: () => signOut() }, icon('exit'), t('logout')))) : null;
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
     top, links, out);
   accountBox().replaceChildren(toggle, panel);
@@ -762,12 +765,28 @@ async function route() {
     try {
       // The cabinet does not open while the requests are not connected, or where the person has no role.
       if (inCabinet(path) && company() && !opened()) connectPage(); else await render(match);
+      showCurrentTab();
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
     }
     return;
   }
   page(t('notFoundTitle'), h('p', null, t('notFoundText')), h('p', null, h('a', { href: '#/' }, t('toHome'))));
+}
+
+/** Phones (TAP-078): rows of tabs scroll sideways, so the chosen one is brought into view. */
+const onPhone = () => matchMedia('(max-width: 767px)').matches;
+function showCurrentTab() {
+  for (const tab of document.querySelectorAll('#main .tabs [aria-current]')) tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft - 16;
+}
+/** On a phone a filter shows its search field; the rest opens under a button that counts what is chosen. */
+function foldFilter(form, chosen) {
+  const more = h('button', { type: 'button', class: 'btn btn-secondary filter-more', 'aria-expanded': 'false', onclick: () => {
+    more.setAttribute('aria-expanded', String(form.classList.toggle('is-open')));
+  } }, icon('sliders'), h('span', null, t('filters')), chosen ? h('span', { class: 'count' }, String(chosen)) : null);
+  form.classList.add('fold');
+  form.querySelector('.grid2').before(more);
+  return form;
 }
 
 // ---------- Auth pages ----------
@@ -1259,6 +1278,7 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
     if (form.elements.sort?.value === 'due') query.set('sort', 'due');
     go(`#${path}${query.size ? `?${query}` : ''}`);
   });
+  foldFilter(form, (category ? 1 : 0) + (sort === 'due' ? 1 : 0));
   const shown = items.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
     && (!category || r.categoryCode === category) && (!group || group[2](r)));
   if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
@@ -1614,7 +1634,7 @@ function itemsTable(items) {
       h('thead', null, h('tr', null, h('th', { scope: 'col' }, '№'), h('th', { scope: 'col', class: 'num' }, t('qty')))),
       h('tbody', null, items.map((x) => h('tr', null, h('th', { scope: 'row', 'data-label': '№' }, x.lineNo), h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`)))));
   }
-  return h('table', { class: 'stack panel' },
+  return h('table', { class: 'stack panel items' },
     h('thead', null, h('tr', null, h('th', { scope: 'col' }, '№'), h('th', { scope: 'col' }, t('itemName')), h('th', { scope: 'col', class: 'num' }, t('qty')), h('th', { scope: 'col' }, t('analogsAllowed')))),
     h('tbody', null, items.map((x) => h('tr', null,
       h('td', { 'data-label': '№' }, x.lineNo),
@@ -1663,9 +1683,9 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
         h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })),
         h('dt', null, t('validUntil')), h('dd', null, dateTimeText(o.validUntil)),
         o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null),
-      rows.length ? h('table', { class: 'stack' },
+      rows.length ? h('details', { class: 'offer-lines', open: !onPhone() }, h('summary', null, `${t('secItems')} (${rows.length})`), h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
-        h('tbody', null, rows)) : null);
+        h('tbody', null, rows))) : null);
     if (r.status === 'open' || r.status === 'expired') {
       if (o.status !== 'expired' && !o.outdated && o.id && !allocated && can('buy')) {
         card.append(strict() ? talksControl(r, o, [...lines.values()].filter((line) =>
@@ -2326,6 +2346,7 @@ async function publicFeedPage() {
     if (filter.city.value) query.set('city', filter.city.value);
     go(`#/public${query.size ? `?${query}` : ''}`);
   });
+  foldFilter(filter, ['category', 'city'].filter((key) => params.get(key)).length);
   const query = new URLSearchParams();
   for (const key of ['q', 'category', 'city']) if (params.get(key)) query.set(key, params.get(key));
   const list = h('ul', { class: 'cards' });

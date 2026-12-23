@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title data-i18n="guides.meta">Гайды - Klick</title>
@@ -82,6 +82,13 @@
     <p class="hold wrap" role="status" data-hold hidden data-i18n="hold.text">Площадка ещё не открыта для регистрации и заявок: владелец не завершил подготовку к запуску.</p>
   </main>
 
+  <!-- The same bottom bar as in /app on a phone (TAP-078). -->
+  <nav class="tabbar" aria-label="Основные разделы" data-i18n-attr="aria-label:nav.tabs">
+    <a href="/" data-page><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span data-i18n="nav.home">Главная</span></a>
+    <a href="/app/#/public" data-app="public"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span data-i18n="nav.market">Закупки</span></a>
+    <a href="/#prices" data-page><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h8l8.5 8.5-8 8L4 12V4Zm4 4h.01"/></svg><span data-i18n="nav.prices">Тарифы</span></a>
+    <a href="/app/#/login" data-app="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"/></svg><span data-i18n="nav.login">Войти</span></a>
+  </nav>
   <footer class="site-footer">
     <div class="wrap">
       <div class="footer-cols">

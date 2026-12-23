@@ -158,7 +158,7 @@ export function renderFooter() {
   note.hidden = !strict() || safeGet('klick-cookie-note') === '1';
   if (!note.hidden) {
     note.replaceChildren(h('div', { class: 'wrap' }, h('p', null, t('lgCookie'), ' ', h('a', { href: '#/docs/privacy' }, t('acceptPrivacyName'))),
-      button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('klick-cookie-note', '1'); note.hidden = true; main().focus(); } })));
+      button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('klick-cookie-note', '1'); note.hidden = true; main().focus({ preventScroll: true }); } })));
   }
 }
 export function heroPanel() {
