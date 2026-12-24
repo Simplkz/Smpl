@@ -1793,11 +1793,14 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
+  const needsUpdate = (o) => r.status === 'open' && o.outdated && o.status === 'active';
+  const waiting = offers.filter(needsUpdate).length;
+  if (waiting) section.append(h('p', { class: 'notice notice-warn', 'data-offers-awaiting': waiting }, t('offersAwaitingRevision', { n: waiting })));
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
   top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
   const list = h('div', null);
-  if (offers.length > 1) section.append(...compareTables(offers, lines, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
+  if (offers.length > 1) section.append(...compareTables(offers, lines, needsUpdate, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
   section.append(list);
   for (const o of offers) {
     const badges = [];
@@ -1806,7 +1809,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
     if (o.lowestTotal) badges.push(h('span', { class: 'badge badge-brand' }, t('lowestTotal')));
     if (o.fastest) badges.push(h('span', { class: 'badge badge-brand' }, t('fastest')));
     if (o.complete === false) badges.push(h('span', { class: 'badge badge-warn' }, t('incomplete')));
-    if (o.outdated) badges.push(h('span', { class: 'badge badge-warn' }, t('outdated')));
+    if (o.outdated) badges.push(h('span', { class: 'badge badge-warn' }, t(needsUpdate(o) ? 'offerUpdateRequired' : 'outdated')));
     if (o.status === 'expired') badges.push(h('span', { class: 'badge' }, t('offerExpired')));
     const rows = [];
     for (const [lineNo, line] of lines) {
@@ -1846,7 +1849,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   return section;
 }
 /** All offers side by side: the terms, then the unit prices line by line. The buyer picks the order; nothing is advised. */
-function compareTables(offers, lines, reorder) {
+function compareTables(offers, lines, needsUpdate, reorder) {
   const live = (o) => o.status !== 'expired' && !o.outdated;
   const by = { no: () => 0, total: (x, y) => Number(BigInt(x.totalMinor) - BigInt(y.totalMinor)), lead: (x, y) => x.leadDays - y.leadDays };
   const toCard = (o) => button(t('supplierN', { n: o.supplierNo }), { class: 'link-btn', onclick: () => {
@@ -1856,7 +1859,7 @@ function compareTables(offers, lines, reorder) {
     title.scrollIntoView();
   } });
   const row = (o) => h('tr', null,
-    h('th', { scope: 'row', 'data-label': t('supplierCol') }, h('div', null, toCard(o), live(o) ? null : h('div', { class: 'hint' }, t(o.outdated ? 'outdated' : 'offerExpired')))),
+    h('th', { scope: 'row', 'data-label': t('supplierCol') }, h('div', null, toCard(o), live(o) ? null : h('div', { class: 'hint' }, t(needsUpdate(o) ? 'offerUpdateRequired' : o.outdated ? 'outdated' : 'offerExpired')))),
     h('td', { 'data-label': t('total'), class: 'num' }, h('div', { class: o.lowestTotal ? 'is-best' : null }, money(o.totalMinor), o.lowestTotal ? h('div', { class: 'hint' }, t('lowestTotal')) : null)),
     h('td', { 'data-label': t('leadDays'), class: 'num' }, h('div', { class: o.fastest ? 'is-best' : null }, t('leadDaysShort', { n: o.leadDays }), o.fastest ? h('div', { class: 'hint' }, t('fastest')) : null)),
     h('td', { 'data-label': t('deliveryCost'), class: 'num' }, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
@@ -1865,6 +1868,7 @@ function compareTables(offers, lines, reorder) {
   const terms = h('tbody');
   const prices = h('table', { class: 'price-grid' });
   const priceCell = (line, o) => {
+    if (o.outdated) return h('td', { class: 'num muted' }, '-', h('span', { class: 'sr-only' }, t('outdated')));
     const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
     if (!mine || mine.availability === 'unavailable') return h('td', { class: 'num muted' }, t('av_unavailable'));
     const notes = [t(`av_${mine.availability}`), mine.analog ? t('analog') : null, mine.short ? `${mine.qty} ${unitName(line.unit)}` : null].filter(Boolean).join(', ');
@@ -2249,14 +2253,22 @@ function myOfferPanel(id, offer) {
 function offerForm(id, r, offer, contact) {
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
+  const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
+  const changes = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
   const lines = (r.items ?? []).map((item) => {
-    const p = prior.get(item.lineNo);
-    const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo },
+    const change = changes.get(item.lineNo);
+    const p = change?.kind === 'changed' || change?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
+    const qty = change?.kind === 'quantity' && p?.qty &&
+      (Number(p.qty) === Number(change.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
+    const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
+      change ? h('p', { class: 'hint' }, change.kind === 'quantity'
+        ? t('revisionQuantity', { before: change.beforeQty, after: change.afterQty })
+        : t(change.kind === 'added' ? 'revisionAdded' : 'revisionChanged')) : null,
       h('div', { class: 'grid2' },
         field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], p?.availability ?? 'in_stock')),
         field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
-      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', p?.qty ?? item.qty, { inputmode: 'decimal', maxlength: 20 })) : null,
+      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
       item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
         field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
       h('p', { class: 'line-total', hidden: true }));
@@ -2269,8 +2281,12 @@ function offerForm(id, r, offer, contact) {
   const ways = [['delivery', t('odDelivery')], ['pickup', t('odPickup')]].filter(([way]) => !(r.deliveryMode === 'to_buyer' && way === 'pickup') && !(r.deliveryMode === 'pickup' && way === 'delivery'));
   const way = ways.some(([x]) => x === offer?.deliveryMode) ? offer.deliveryMode : ways[0][0];
   const sum = h('dl', { class: 'facts' });
+  const removed = [...changes.values()].filter((x) => x.kind === 'removed');
   const form = h('form', { novalidate: true },
     h('p', { class: 'hint' }, t('offerLead')),
+    removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
+      h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
+    revision && !changes.size ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
