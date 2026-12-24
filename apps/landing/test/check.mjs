@@ -105,7 +105,12 @@ const own = tokens(css);
 const app = tokens(read('..', 'rfq-web', 'app.css'));
 check(Object.keys(own).length > 20, 'styles.css: palette not found');
 for (const [name, value] of Object.entries(own)) check(app[name] === value, `styles.css: ${name} is ${value}, /app has ${app[name]}`);
-const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+// TAP-088: the one thing that moves is the city dots, and only for people who did not ask for less motion.
+const motion = /\/\* map: motion \*\/\n([\s\S]*?)\/\* map: end \*\//.exec(css)?.[1] ?? '';
+check(/^@media \(prefers-reduced-motion: no-preference\) \{ \.map circle \{ transition: [^{}]+\} \}\n$/.test(motion), 'styles.css: motion belongs to the map only');
+check([...(/<svg class="map"[\s\S]*?<\/svg>/.exec(pages.index)?.[0] ?? '').matchAll(/<circle /g)].length === [...read('..', 'tap-web', 'lib', 'cities.ts').matchAll(/region: (?:null|'\w+') \}/g)].length, 'the map must show every city of the list');
+check(/class="map-stop" aria-pressed="false"/.test(pages.index) && /prefers-reduced-motion: reduce/.test(appJs), 'the blinking needs a stop button and respect for less motion');
+const rules = css.replace(motion, '').replace(/\/\*[\s\S]*?\*\//g, '');
 check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
 check(!/data-theme|tap-theme/.test(html + css + appJs), 'one light theme (TAP-040)');
 const fontFiles = [...rules.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);

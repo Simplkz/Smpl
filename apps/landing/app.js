@@ -110,6 +110,27 @@
     });
   });
 
+  // The map behind the opening (TAP-088): the cities light up one after another. It rests while it is out of sight,
+  // stops by its button and never starts for people who asked their device for less motion.
+  var map = document.querySelector('.map');
+  var stop = document.querySelector('.map-stop');
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (map && !calm.matches) {
+    var cities = map.querySelectorAll('circle');
+    var turn = 0;
+    var seen = true;
+    new IntersectionObserver(function (entries) { seen = entries[entries.length - 1].isIntersecting; }).observe(map);
+    stop.hidden = false;
+    stop.addEventListener('click', function () { stop.setAttribute('aria-pressed', String(stop.getAttribute('aria-pressed') !== 'true')); });
+    window.setInterval(function () {
+      if (document.hidden || !seen || calm.matches || stop.getAttribute('aria-pressed') === 'true') return;
+      // 37 steps along the list of 90: every city has its turn, and the next one is far from the last.
+      var city = cities[(turn++ * 37) % cities.length];
+      city.classList.add('is-lit');
+      window.setTimeout(function () { city.classList.remove('is-lit'); }, 1800);
+    }, 600);
+  }
+
   // The search box keeps nothing: /app finds the request or the category by these words.
   var find = document.getElementById('find');
   function search() {
