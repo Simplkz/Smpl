@@ -99,12 +99,17 @@ check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /dat
 const excluded = /(оплат(ить|а онлайн)|корзин|checkout|cart\b)/i;
 check(!excluded.test(html), 'index.html: excluded scope wording found');
 
-// 5. Design v9 (TAP-074): the palette of /app, flat colour, no motion, fonts from this folder with their licence
-const tokens = (source) => Object.fromEntries([...source.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
-const own = tokens(css);
-const app = tokens(read('..', 'rfq-web', 'app.css'));
-check(Object.keys(own).length > 20, 'styles.css: palette not found');
-for (const [name, value] of Object.entries(own)) check(app[name] === value, `styles.css: ${name} is ${value}, /app has ${app[name]}`);
+// 5. Design v10 (TAP-090): its own palette with enough contrast, flat colour, no motion, fonts from this folder with their licence
+const own = Object.fromEntries([...css.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1].slice(2), m[2]]));
+const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [light(own[a] ?? '#808080'), light(own[b] ?? '#808080')].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+for (const [a, b, least] of [['ink', 'bg', 7], ['ink-2', 'bg', 4.5], ['ink-2', 'surface-3', 4.5], ['ink-2', 'fill', 4.5], ['muted', 'bg', 4.5], ['muted', 'surface-3', 4.5], ['brand', 'brand-soft', 4.5],
+  ['on-fill', 'fill', 4.5], ['on-fill', 'fill-hover', 4.5], ['on-dark', 'dark', 4.5], ['on-dark-muted', 'dark', 4.5], ['warn-ink', 'warn-bg', 4.5], ['control', 'bg', 3], ['control', 'surface-3', 3]]) {
+  check(contrast(a, b) >= least, `styles.css: ${a} on ${b} is ${contrast(a, b).toFixed(2)}, needs ${least}`);
+}
+const usedColours = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
+check(usedColours.every((name) => css.includes(`${name}:`)), `styles.css: undefined ${usedColours.filter((name) => !css.includes(`${name}:`)).join(', ')}`);
+check(Math.max(...[...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]))) <= 500, 'styles.css: light weights, 500 at most (TAP-090)');
 // TAP-088: the one thing that moves is the city dots, and only for people who did not ask for less motion.
 const motion = /\/\* map: motion \*\/\n([\s\S]*?)\/\* map: end \*\//.exec(css)?.[1] ?? '';
 check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].startsWith('.map')), 'styles.css: motion belongs to the map only');
