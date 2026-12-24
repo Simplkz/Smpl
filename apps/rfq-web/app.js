@@ -758,6 +758,7 @@ const routes = [
   [/^\/docs\/([a-z_]+)(?:\/([a-z0-9.-]{1,40}))?$/, (m) => docPage(m[1], m[2]), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
+let afterLogin = null; // the page a guest asked for; it opens after the sign-in
 async function route() {
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
@@ -767,17 +768,18 @@ async function route() {
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   closeCatalog();
   renderNav(path);
+  if (path !== '/login') afterLogin = null;
   if (path === '/') return go(home());
   for (const [pattern, render, options = {}] of routes) {
     const match = pattern.exec(path);
     if (!match) continue;
-    if (options.guest && state.me) return go(home());
+    if (options.guest && state.me) return go(afterLogin ?? home());
     if (path === '/plan' && pickedPlan() && !(state.me && company())) {
       pendingPlan = pickedPlan() === 'free' ? null : pickedPlan();
       if (!state.me) return go('#/signup');
     }
     if (!options.open) {
-      if (!options.guest && !state.me) return go('#/login');
+      if (!options.guest && !state.me) { afterLogin = `#${hash}`; return go('#/login'); }
       if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
     }
     try {
@@ -826,7 +828,7 @@ function loginPage() {
         throw error;
       }
       await loadSession();
-      go(home());
+      go(afterLogin ?? home());
     });
   });
   entryPage(t('loginTitle'), h('div', { class: 'panel login-card' }, form,
@@ -906,7 +908,7 @@ function passkeyLoginBox() {
           userHandle: r.userHandle ? toB64(r.userHandle) : null },
       });
       await loadSession();
-      go(home());
+      go(afterLogin ?? home());
     } catch (error) {
       message.replaceChildren(h('p', { class: 'notice notice-warn' }, passkeyError(error)));
       run.disabled = false;
@@ -1162,7 +1164,7 @@ function resetConfirmPage(token) {
       }
       history.replaceState(null, '', '#/');
       await loadSession();
-      go(home());
+      go(afterLogin ?? home());
     });
   });
   page(t('resetTitle'), h('div', { class: 'panel' }, form));
@@ -3423,7 +3425,7 @@ function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
   for (const node of document.querySelectorAll('[data-label]')) node.setAttribute('aria-label', t(node.dataset.label));
-  for (const a of document.querySelectorAll('.top-links a[href^="/"], .foot-pages a[href^="/"]')) {
+  for (const a of document.querySelectorAll('.top .logo, .top-links a[href^="/"], .foot-pages a[href^="/"]')) {
     const [path, part] = a.getAttribute('href').split('#');
     a.setAttribute('href', path.split('?')[0] + (state.lang === 'ru' ? '' : `?lang=${state.lang}`) + (part ? `#${part}` : ''));
   }

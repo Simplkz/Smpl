@@ -87,7 +87,7 @@ check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|к
 const order = (id) => pages.index.indexOf(`data-offer="${id}"`);
 check([...pages.index.matchAll(/data-by="(price|speed|stock)" aria-pressed="(true|false)"/g)].map((m) => m[2]).join() === 'true,false,false' && order('b') > 0 && order('b') < order('a') && order('a') < order('c') && /board\.note/.test(pages.index),
   'the example on the front page opens ordered by price and says that it is invented (TAP-074)');
-check(count('signup') >= 4 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
+check(count('signup') >= 2 && count('requests') >= 1 && count('requests/new') >= 3 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 // TAP-080: every plan can be chosen and has its description; the choice opens the plan page of /app.
 for (const plan of ['free', 'month', 'year']) check(links.filter(([, p]) => p === `plan?period=${plan}`).length === 1, `plan ${plan}: one link to choose it`);
 check([...pages.index.matchAll(/data-i18n="price\.more"/g)].length === 3, 'each plan has its description');
