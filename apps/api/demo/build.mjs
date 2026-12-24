@@ -23,7 +23,7 @@ const out = resolve(process.env.DEMO_OUTPUT || '.vercel/output');
 rmSync(out, { recursive: true, force: true });
 const site = join(out, 'functions/api.func');
 mkdirSync(site, { recursive: true });
-for (const path of ['apps/api/dist', 'apps/api/package.json', 'apps/web', 'apps/rfq-web', 'apps/tap-web/public/fonts']) cpSync(join(root, path), join(site, path), { recursive: true });
+for (const path of ['apps/api/dist', 'apps/api/migrations', 'apps/api/package.json', 'apps/web', 'apps/rfq-web', 'apps/tap-web/public/fonts']) cpSync(join(root, path), join(site, path), { recursive: true });
 // Only what the server needs at run time.
 const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 for (const [path, about] of Object.entries(packages)) {
