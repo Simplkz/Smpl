@@ -9,9 +9,9 @@ export const faq: Faq[] = [
     id: 'free',
     q: { ru: 'Сколько это стоит?', kk: 'Бұл қанша тұрады?', en: 'How much does it cost?' },
     a: {
-      ru: 'На время бета-тестирования - ничего: нет комиссий со сделок и платных подписок ни для покупателей, ни для поставщиков.',
-      kk: 'Бета-тестілеу кезінде - ештеңе: сатып алушыларға да, жеткізушілерге де мәміледен комиссия және ақылы жазылым жоқ.',
-      en: 'During the beta, nothing: no commission on deals and no paid subscriptions, for buyers and suppliers alike.',
+      ru: 'Покупателям - ничего. Поставщик бесплатно отвечает на 5 новых заявок в месяц, без ограничений - по подписке: 9 900 ₸ в месяц или 99 000 ₸ в год. Комиссии со сделок нет.',
+      kk: 'Сатып алушыларға - тегін. Жеткізуші айына 5 жаңа өтінімге тегін жауап береді, шектеусіз - жазылыммен: айына 9 900 ₸ немесе жылына 99 000 ₸. Мәміледен комиссия жоқ.',
+      en: 'Nothing for buyers. A supplier answers 5 new requests a month for free, and without a limit on a plan: 9,900 ₸ a month or 99,000 ₸ a year. There is no commission on deals.',
     },
   },
   {

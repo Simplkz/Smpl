@@ -899,14 +899,14 @@ function loginPage() {
     h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup')), passkeyLoginBox()),
   trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
 }
-/** Sign-in and sign-up (TAP-082): the content on the right, the ticket about the site on the left of a wide window. */
+/** Sign-in and sign-up (TAP-082): the content on the right, the panel about the site on the left of a wide window. */
 function entryPage(title, ...content) {
   const root = page(title, ...content);
   document.body.classList.add('is-login');
   root.replaceChildren(h('div', { class: 'login-side' }, h('div', { class: 'login-box' }, ...root.childNodes)), loginPromo());
   root.querySelector('h1').focus({ preventScroll: true });
 }
-/** The ticket: three slides on what the site does. Turned by the person only. */
+/** The panel: three slides on what the site does, the wordmark cut large behind them (TAP-093). Turned by the person only. */
 let promoSlide = 0;
 function loginPromo() {
   const slip = (...content) => h('div', { class: 'art-slip' }, ...content);
@@ -932,7 +932,9 @@ function loginPromo() {
   };
   const turn = (step, label) => h('button', { type: 'button', class: step > 0 ? 'login-turn is-next' : 'login-turn', 'aria-label': t(label), onclick: () => show(promoSlide + step) }, icon('back'));
   show(promoSlide);
-  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, picture, h('div', { class: 'login-cut' }),
+  const mark = document.querySelector('.logo-img').cloneNode(true);
+  mark.setAttribute('class', 'login-mark');
+  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, mark, picture,
     h('div', { class: 'login-words', 'aria-live': 'polite' }, title, text, place),
     h('div', { class: 'login-turns' }, turn(-1, 'loginPrev'), dots, turn(1, 'loginNext')));
 }
