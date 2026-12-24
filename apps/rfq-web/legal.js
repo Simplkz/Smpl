@@ -172,7 +172,7 @@ export function heroPanel() {
   return h('section', { class: 'panel', 'aria-labelledby': 'hero-h' }, h('h2', { id: 'hero-h' }, t('lgHeroTitle')), h('p', null, t('lgHeroLead')),
     state.legal?.hold ? h('p', { class: 'notice notice-warn' }, t('lgHold')) : null,
     h('h3', null, t('lgHeroHow')), h('ol', null, ['lgHeroA', 'lgHeroB', 'lgHeroC', 'lgHeroD'].map((key) => h('li', null, t(key)))),
-    h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/signup' }, t('lgHeroAsk')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('lgHeroAnswer'))),
+    h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, t('lgHeroAsk')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('lgHeroAnswer'))),
     h('p', { class: 'hint' }, t('lgHeroNote')), h('p', { class: 'hint' }, t('lgHeroTerms')));
 }
 

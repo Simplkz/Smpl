@@ -271,6 +271,25 @@ try {
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll at 320 px');
   });
 
+  await check('TAP-085: the logo leads to the front page; "For buyers" asks a guest to sign in, then opens the page asked for', async () => {
+    await signIn(null);
+    await open('#/public', { lang: 'kk' });
+    assert.equal(await evaluate("document.querySelector('.top .logo').getAttribute('href')"), '/?lang=kk');
+    await open('#/public');
+    assert.equal(await evaluate("document.querySelector('.top .logo').getAttribute('href')"), '/');
+    await evaluate("document.querySelector('.top-links [data-t=topBuyer]').click(); true");
+    await waitFor("location.hash === '#/login' && document.querySelector('.login-card a[href=\"#/signup\"]')", 'the sign-in with the sign-up under it');
+    await open('#/requests/new');
+    await waitFor("location.hash === '#/login' && document.querySelector('.login-card form')", 'the sign-in');
+    // The password check itself is covered by the API suites: here its answer is given, and the session is real.
+    await signIn(buyer);
+    await evaluate(`(() => { const real = window.fetch; window.fetch = (url, options) => (url === '/v1/auth/sessions' ? Promise.resolve(new Response('{}')) : real(url, options));
+      const f = document.querySelector('.login-card form'); f.email.value = 'buyer@example.test'; f.password.value = 'synthetic'; f.requestSubmit(); return true; })()`);
+    await waitFor("location.hash === '#/requests/new' && document.querySelector('#main [data-item]')", 'the page asked for');
+    await open('#/login');
+    await waitFor("location.hash !== '#/login'", 'a signed-in person does not stay at the sign-in');
+  });
+
   await check('the typeface of the interface loads in the browser: Latin, Cyrillic and Kazakh letters', async () => {
     await signIn(null);
     await open('#/public');
