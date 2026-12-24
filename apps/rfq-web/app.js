@@ -2157,7 +2157,7 @@ async function feedPage(scope) {
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
-async function feedItemPage(id) {
+async function feedItemPage(id, previousRequest = null) {
   await loadReference();
   const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
@@ -2226,7 +2226,7 @@ async function feedItemPage(id) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
-  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact) : h('p', { class: 'hint' }, t('roleCannot'))]);
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, previousRequest) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
@@ -2250,16 +2250,32 @@ function myOfferPanel(id, offer) {
     offer.outdated && offer.status === 'active' && !offer.outcome ? h('p', { class: 'notice notice-warn' }, t('outdatedMine')) : null,
     actions);
 }
-function offerForm(id, r, offer, contact) {
+function offerRevisionChanges(before, after) {
+  const remaining = new Map(before.map((item) => [item.lineNo, item]));
+  const changes = [];
+  for (const item of after) {
+    const prior = remaining.get(item.lineNo);
+    remaining.delete(item.lineNo);
+    if (!prior) changes.push({ ...item, kind: 'added' });
+    else if (['name', 'unit', 'brand', 'model', 'specs', 'analogsAllowed'].some((key) => item[key] !== prior[key])) {
+      changes.push({ ...item, kind: 'changed' });
+    } else if (item.qty !== prior.qty) changes.push({ ...item, kind: 'quantity', beforeQty: prior.qty, afterQty: item.qty });
+  }
+  return changes.concat([...remaining.values()].map((item) => ({ ...item, kind: 'removed' })));
+}
+function offerForm(id, r, offer, contact, previousRequest) {
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
-  const changes = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
+  const savedChanges = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
+  const reopened = previousRequest && previousRequest.revision < r.revision;
+  const changes = reopened ? new Map(offerRevisionChanges(previousRequest.items, r.items).map((x) => [x.lineNo, x])) : savedChanges;
   const lines = (r.items ?? []).map((item) => {
     const change = changes.get(item.lineNo);
-    const p = change?.kind === 'changed' || change?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
-    const qty = change?.kind === 'quantity' && p?.qty &&
-      (Number(p.qty) === Number(change.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
+    const savedChange = savedChanges.get(item.lineNo);
+    const p = savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
+    const qty = savedChange?.kind === 'quantity' && p?.qty &&
+      (Number(p.qty) === Number(savedChange.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
     const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
       change ? h('p', { class: 'hint' }, change.kind === 'quantity'
@@ -2283,10 +2299,11 @@ function offerForm(id, r, offer, contact) {
   const sum = h('dl', { class: 'facts' });
   const removed = [...changes.values()].filter((x) => x.kind === 'removed');
   const form = h('form', { novalidate: true },
+    reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
     h('p', { class: 'hint' }, t('offerLead')),
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
-    revision && !changes.size ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
+    (revision || reopened) && !changes.size ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
@@ -2332,8 +2349,10 @@ function offerForm(id, r, offer, contact) {
   form.addEventListener('input', count);
   form.addEventListener('change', count);
   count();
+  let stale = false;
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (stale) return;
     const errors = [];
     const items = lines.map((block) => {
       const lineNo = Number(block.dataset.line);
@@ -2354,11 +2373,40 @@ function offerForm(id, r, offer, contact) {
     if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
     if (legal) errors.push(...legal.errors(form));
     if (errors.length) return showItemErrors(form, errors);
-    const body = { ...legal?.body(), deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
+    const body = { ...legal?.body(), requestRevision: r.revision, deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
       vatIncluded: form.vatIncluded.checked, validUntil: `${form.validUntil.value}T23:59:00+05:00`, items };
     if (form.comment.value.trim()) body.comment = form.comment.value.trim();
     const send = () => api('PUT', `${base()}/feed/${id}/offer`, body);
-    submitting(form, async () => { await (legal ? legal.send(send) : send()); setFlash(t('offerSent')); route(); });
+    submitting(form, async () => {
+      try {
+        await (legal ? legal.send(send) : send());
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.body.message !== 'REQUEST_REVISION_CHANGED') throw error;
+        stale = true;
+        form.querySelector('button[type=submit]').remove();
+        const reload = button(t('offerRevisionReload'), { onclick: async () => {
+          reload.disabled = true;
+          try {
+            await feedItemPage(id, r);
+            const title = document.getElementById('offer-form-h');
+            if (title) {
+              title.tabIndex = -1;
+              title.focus();
+            }
+          } catch (error) {
+            notice.append(problem(error));
+            reload.disabled = false;
+          }
+        } });
+        const notice = h('div', { class: 'notice notice-warn', 'data-offer-revision-conflict': '' },
+          h('p', { role: 'alert' }, t('offerRevisionConflict')), h('div', { class: 'actions' }, reload));
+        form.prepend(notice);
+        reload.focus();
+        return;
+      }
+      setFlash(t('offerSent'));
+      route();
+    });
   });
   return h('section', { 'aria-labelledby': 'offer-form-h' }, h('h2', { id: 'offer-form-h' }, offer ? t('updateOffer') : t('sendOffer')), h('div', { class: 'panel' }, form));
 }

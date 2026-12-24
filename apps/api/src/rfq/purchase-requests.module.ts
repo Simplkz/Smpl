@@ -180,10 +180,17 @@ export class PurchaseRequestsService {
     let form: string | undefined;
     let formId: string | null = null;
     let preliminary = false;
+    let expectedRevision: number | null = null;
     if (action === 'submit') {
       if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an offer object');
       const allowed = ['deliveryMode', 'deliveryCostMinor', 'leadDays', 'vatIncluded', 'validUntil', 'comment', 'items'];
-      const { formId: shown, preliminary: confirmed, ...offer } = input as Record<string, unknown>;
+      const { formId: shown, preliminary: confirmed, requestRevision, ...offer } = input as Record<string, unknown>;
+      if (requestRevision !== undefined) {
+        if (typeof requestRevision !== 'number' || !Number.isInteger(requestRevision) || requestRevision < 1 || requestRevision > 2147483647) {
+          throw new BadRequestException({ message: 'Invalid field', field: 'requestRevision', statusCode: 400 });
+        }
+        expectedRevision = requestRevision;
+      }
       if (shown !== undefined && shown !== null && (typeof shown !== 'string' || !uuidPattern.test(shown))) {
         throw new BadRequestException({ message: 'Invalid field', field: 'formId', statusCode: 400 });
       }
@@ -200,9 +207,9 @@ export class PurchaseRequestsService {
         if (strict && !preliminary) throw new BadRequestException({ message: 'Invalid field', field: 'preliminary', statusCode: 400 });
         if (formId) await client.query('SELECT public.offer_consent_reserve($1)', [formId]);
       }
-      const sql = action === 'submit' ? 'SELECT public.rfq_submit_offer($1, $2::jsonb) AS offer'
+      const sql = action === 'submit' ? 'SELECT public.rfq_submit_offer($1, $2::jsonb, $3) AS offer'
         : action === 'withdraw' ? 'SELECT public.rfq_withdraw_offer($1) AS offer' : 'SELECT public.rfq_supplier_offer($1) AS offer';
-      const { rows: [{ offer }] } = await client.query(sql, action === 'submit' ? [request, form] : [request]);
+      const { rows: [{ offer }] } = await client.query(sql, action === 'submit' ? [request, form, expectedRevision] : [request]);
       if (formId) await client.query('SELECT public.offer_consent_give($1, $2, $3)', [formId, request, auth.sessionId]);
       return offer;
     });

@@ -118,9 +118,10 @@ try {
   const request = (await call(buyer, 'POST', `${requests}/${made.body.id}/publish`)).body.id;
   const empty = await call(buyer, 'POST', requests, requestForm({ title: 'Заявка без предложений' }));
   const emptyId = (await call(buyer, 'POST', `${requests}/${empty.body.id}/publish`)).body.id;
+  let requestRevision = 1;
   const send = async (name, form) => {
     const { who, id } = suppliers[name];
-    const response = await call(who, 'PUT', `/v1/companies/${id}/feed/${request}/offer`, form);
+    const response = await call(who, 'PUT', `/v1/companies/${id}/feed/${request}/offer`, { ...form, requestRevision });
     assert.equal(response.status, 200, `${name}: ${JSON.stringify(response.body)}`);
     return response.body;
   };
@@ -129,6 +130,7 @@ try {
   await send('E', offer(priced(100), priced(100)));
   const revised = await call(buyer, 'POST', `${requests}/${request}/revisions`, requestForm({ description: 'Уточнили марку кабеля' }));
   assert.equal(revised.status, 200, JSON.stringify(revised.body));
+  requestRevision = 2;
   await send('E', offer(priced(100), priced(100)));
   assert.equal((await call(suppliers.E.who, 'POST', `/v1/companies/${suppliers.E.id}/feed/${request}/offer/withdraw`)).status, 200);
   await send('A', offer(priced(1000), priced(500), { deliveryCostMinor: '10000' }));

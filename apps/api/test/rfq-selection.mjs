@@ -124,8 +124,8 @@ try {
   const request = await open();
   const other = await open({ title: 'Кабель, который не понадобился' });
   const offerPath = (s, r = request) => `/v1/companies/${s.id}/feed/${r}/offer`;
-  const send = async (s, price, r = request) => {
-    const response = await call(s.who, 'PUT', offerPath(s, r), offerForm(price));
+  const send = async (s, price, r = request, requestRevision = 1) => {
+    const response = await call(s.who, 'PUT', offerPath(s, r), { ...offerForm(price), requestRevision });
     assert.equal(response.status, 200, JSON.stringify(response.body));
     return response.body.id;
   };
@@ -178,8 +178,8 @@ try {
     const revised = await call(buyer, 'POST', `${requests}/${request}/revisions`, requestForm({ description: 'Нужна бухта целиком' }));
     assert.equal(revised.status, 200);
     assert.equal((await select(offerA1)).status, 409, 'an offer for an earlier request version');
-    await send(a, 950);
-    await send(b, 900);
+    await send(a, 950, request, 2);
+    await send(b, 900, request, 2);
     await owner.query("UPDATE offers SET valid_until = now() - interval '1 minute' WHERE id = $1", [offerB]);
     assert.equal((await select(offerB)).status, 409, 'an expired offer');
   });
