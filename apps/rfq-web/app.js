@@ -2173,6 +2173,7 @@ async function feedItemPage(id, previousDraft = null) {
   const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
   if (!sameDraftPage()) return;
   const root = page(title ?? t('requestNo'));
+  const heading = root.querySelector('h1');
   if (r) {
     const jump = (key, target, main) => button(t(key), { class: main ? 'btn' : 'btn btn-secondary', onclick: () => {
       const title = document.getElementById(target);
@@ -2229,7 +2230,7 @@ async function feedItemPage(id, previousDraft = null) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
-  if (previousDraft && (!root.isConnected || previousDraft.companyId !== state.companyId)) return;
+  if (previousDraft && (!heading.isConnected || previousDraft.companyId !== state.companyId)) return;
   append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, previousDraft) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
