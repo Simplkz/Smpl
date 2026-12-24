@@ -682,8 +682,10 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   dl.facts dt, dl.facts dd { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line); line-height: 1.4; }
   dl.facts dt { padding-right: 12px; }
   dl.facts dt:last-of-type, dl.facts dd:last-of-type { border-bottom: 0; }
-  .price-grid th[scope="row"] { position: sticky; left: 0; min-width: 112px; max-width: 132px; white-space: normal; background: var(--surface); }
+  .tabs.comparison-sort { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; overflow: visible; }
+  .price-grid th:first-child { position: sticky; left: 0; min-width: 112px; max-width: 132px; white-space: normal; overflow-wrap: anywhere; background: var(--surface); }
   .price-grid th, .price-grid td { padding-inline: 6px; }
+  .offer-lines th, .offer-lines td, .item-block > legend { overflow-wrap: anywhere; }
   .dialog { width: 100%; max-width: 100%; max-height: 88vh; margin: auto 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; }
   .foot { font-size: .85rem; } .foot p { margin: 12px 0; }
 }
@@ -691,10 +693,11 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   table.stack tbody tr:first-child { padding-top: 0; } table.stack tbody tr:last-child { padding-bottom: 0; }
   td.num + td:not(.num), th.num + th:not(.num) { padding-left: 0; }
   table.stack td > .badge { grid-column: 2; justify-self: start; }
+  .offer-lines table.stack td, .offer-lines table.stack th[scope="row"] { grid-template-columns: 45% minmax(0, 1fr); }
   table.items tr { display: flex; flex-wrap: wrap; gap: 0 8px; }
   table.items td { flex: 1 1 100%; }
   table.items td:nth-child(1) { flex: 0 0 auto; display: block; color: var(--muted); }
-  table.items td:nth-child(2) { flex: 1 1 0; display: block; font-weight: 600; }
+  table.items td:nth-child(2) { flex: 1 1 0; min-width: 0; display: block; font-weight: 600; overflow-wrap: anywhere; }
   table.items td:nth-child(2) .hint { font-weight: 400; }
   table.items td:nth-child(-n+2)::before { content: none; }
 }

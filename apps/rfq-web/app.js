@@ -1814,7 +1814,8 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
       if (!mine) continue;
       rows.push(h('tr', null,
         h('th', { scope: 'row', 'data-label': t('itemName') }, `${lineNo}. ${line.name}`),
-        h('td', { 'data-label': t('availability') }, t(`av_${mine.availability}`), mine.analog ? ` (${t('analog')}${mine.analogNote ? `: ${mine.analogNote}` : ''})` : ''),
+        h('td', { 'data-label': t('availability') }, h('div', null, t(`av_${mine.availability}`),
+          mine.analog ? h('div', { class: 'hint' }, mine.analogNote ? `${t('analog')}: ${mine.analogNote}` : t('analog')) : null)),
         h('td', { 'data-label': t('qty'), class: 'num' }, mine.qty ? `${mine.qty} ${unitName(line.unit)}` : '-'),
         h('td', { 'data-label': t('unitPrice'), class: 'num' }, money(mine.unitPriceMinor)),
         h('td', { 'data-label': t('lineTotal'), class: 'num' }, money(mine.lineTotalMinor))));
@@ -1866,7 +1867,7 @@ function compareTables(offers, lines, reorder) {
   const priceCell = (line, o) => {
     const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
     if (!mine || mine.availability === 'unavailable') return h('td', { class: 'num muted' }, t('av_unavailable'));
-    const notes = [mine.analog ? t('analog') : null, mine.short ? `${mine.qty} ${unitName(line.unit)}` : null].filter(Boolean).join(', ');
+    const notes = [t(`av_${mine.availability}`), mine.analog ? t('analog') : null, mine.short ? `${mine.qty} ${unitName(line.unit)}` : null].filter(Boolean).join(', ');
     return h('td', { class: 'num' }, h('div', { class: mine.best ? 'is-best' : null }, money(mine.unitPriceMinor), mine.best ? h('span', { class: 'sr-only' }, ` (${t('bestPrice')})`) : null),
       notes ? h('div', { class: 'hint' }, notes) : null);
   };
@@ -1884,7 +1885,7 @@ function compareTables(offers, lines, reorder) {
   } }));
   reorder = ((move) => (order) => { if (terms.isConnected) move(order); })(reorder);
   draw('no');
-  return [h('div', { class: 'tabs', role: 'group', 'aria-label': t('sortBy') }, sorts),
+  return [h('div', { class: 'tabs comparison-sort', role: 'group', 'aria-label': t('sortBy') }, sorts),
     h('div', { class: 'panel' }, h('table', { class: 'stack', 'aria-label': t('compareTerms') },
       h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
     h('h3', { id: 'prices-h' }, t('pricesByLine')),
