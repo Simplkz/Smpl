@@ -271,6 +271,34 @@ try {
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll at 320 px');
   });
 
+  await check('TAP-087: the choice of a city unfolds regions, finds by name and works in a form and in the filter', async () => {
+    await signIn(buyer);
+    await open('#/company/new');
+    await waitFor("document.querySelector('.city-pick')", 'the choice of a city');
+    assert.equal(await evaluate("document.querySelector('.city-pick > summary').textContent"), 'Актобе, Актюбинская область');
+    await evaluate("document.querySelector('.city-pick > summary').click(); true");
+    assert.deepEqual(await evaluate(`(() => { const l = document.querySelector('.city-list'); return [[...l.children].slice(0, 5).map((x) => (x.querySelector('summary') ?? x).textContent),
+      l.querySelectorAll('.city-region').length, l.querySelectorAll('.city-region[open]').length, l.querySelectorAll('input').length]; })()`),
+      [['Актюбинская область', 'Астана', 'Алматы', 'Шымкент', 'Область Абай'], 17, 1, 90]);
+    const find = (word) => evaluate(`(() => { const s = document.querySelector('.city-drop input[type=search]'); s.value = ${JSON.stringify(word)}; s.dispatchEvent(new Event('input'));
+      return [...document.querySelectorAll('.city-list .check')].filter((x) => x.checkVisibility()).map((x) => x.textContent); })()`);
+    assert.deepEqual(await find('усть каменогорск'), ['Усть-Каменогорск']);
+    assert.deepEqual(await find('мангистауская'), ['Актау', 'Жанаозен', 'Форт-Шевченко']);
+    assert.deepEqual(await find('нет такого'), []);
+    assert.deepEqual(await find('семей'), ['Семей']);
+    await evaluate("document.querySelector('.city-list input[value=semey]').click(); true");
+    assert.deepEqual(await evaluate("[document.querySelector('.city-pick').closest('form').cityCode.value, document.querySelector('.city-pick > summary').textContent]"), ['semey', 'Семей, Область Абай']);
+    await open('#/public');
+    await waitFor("document.querySelector('.city-pick')", 'the filter');
+    assert.deepEqual(await evaluate("[document.querySelector('.city-pick').closest('form').elements.city.value, document.querySelector('.city-pick > summary').textContent]"), ['', 'Весь Казахстан']);
+    await open('#/public?city=abai_region');
+    await waitFor("document.querySelector('.city-pick')", 'the filter');
+    assert.equal(await evaluate("document.querySelector('.city-pick > summary').textContent"), 'Область Абай');
+    assert.equal(await evaluate("document.querySelectorAll('.slip').length"), 0);
+    await open('#/public?city=aktobe_region');
+    await waitFor("document.querySelector('.slip')", 'the requests of the region');
+  });
+
   await check('TAP-085: the logo leads to the front page; "For buyers" asks a guest to sign in, then opens the page asked for', async () => {
     await signIn(null);
     await open('#/public', { lang: 'kk' });

@@ -10,7 +10,7 @@ import { dictionaries, formatDate, formatMoney, formatQty } from '../lib/i18n.ts
 import { checkPhoto, containsContacts } from '../lib/validate.ts';
 import { categoryPages, faq, guides } from '../lib/content.ts';
 import { catalog, catalogItemCount, catalogOf, findCatalogItem, findSection, isService } from '../lib/catalog.ts';
-import { cities, defaultCity } from '../lib/cities.ts';
+import { cities, citiesOf, defaultCity, regions } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,18 +77,20 @@ for (const entry of catalog.flatMap((section) => [section, ...section.items])) {
 }
 for (const request of requests) assert.ok(findCatalogItem(request.category), `${request.id}: category ${request.category} is in the catalogue`);
 
-// Where the service works (TAP-026): only Aktobe Region. The city choice lists Aktobe alone, and one note in three
-// languages says the service works only in Aktobe Region; no other text names a city.
+// Where the service works (TAP-087): all of Kazakhstan. The city choice lists regions and cities, and one note in three
+// languages says so; no other text names a city.
 for (const lang of LANGS) {
   for (const [key, text] of Object.entries(dictionaries[lang])) {
     if (key === 'regionOnly') continue;
     assert.doesNotMatch(text, /Актоб|Ақтөбе|Aktobe|Актюбинск/, `${lang}.${key}: only the region note names the place`);
   }
 }
-assert.match(dictionaries.ru.regionOnly, /только на территории Актюбинской области/);
-assert.match(dictionaries.kk.regionOnly, /тек Ақтөбе облысының аумағында/);
-assert.match(dictionaries.en.regionOnly, /only in Aktobe Region/);
-assert.deepEqual(cities.map((city) => city.code), ['aktobe'], 'only Aktobe in the city choice');
+assert.match(dictionaries.ru.regionOnly, /по всему Казахстану/);
+assert.match(dictionaries.kk.regionOnly, /бүкіл Қазақстан/);
+assert.match(dictionaries.en.regionOnly, /across Kazakhstan/);
+assert.deepEqual([regions.length, cities.length, regions[0].code], [17, 90, 'aktobe_region']);
+assert.deepEqual(citiesOf(null).map((city) => city.code), ['astana', 'almaty', 'shymkent']);
+assert.ok(regions.every((region) => citiesOf(region.code).length > 1));
 assert.equal(defaultCity.code, 'aktobe');
 
 // Ordinary hyphens (TAP-026): no long dash or en dash in any text the site shows.

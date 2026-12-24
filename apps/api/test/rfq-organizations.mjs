@@ -84,10 +84,16 @@ try {
     assert.deepEqual(units.map((u) => ({ code: u.code, scale: u.scale, sort: u.sort, name: { ru: u.name_ru, kk: u.name_kk, en: u.name_en } })), reference.units);
   });
 
-  await check('reference routes are public: only Aktobe, every category, every unit', async () => {
+  await check('reference routes are public: all of Kazakhstan, every category, every unit', async () => {
     const cities = await call(null, 'GET', '/v1/cities');
     assert.equal(cities.status, 200);
-    assert.deepEqual(cities.body.items, [{ code: 'aktobe', name: { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' } }]);
+    // TAP-087: Aktobe Region first, then the three cities outside regions, then the other regions.
+    assert.deepEqual(cities.body.items[0], { code: 'aktobe', regionCode: 'aktobe_region', name: { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' } });
+    assert.deepEqual([cities.body.items.length, cities.body.regions.length, cities.body.regions[0].code], [90, 17, 'aktobe_region']);
+    assert.deepEqual(cities.body.items.filter((c) => !c.regionCode).map((c) => c.code), ['astana', 'almaty', 'shymkent']);
+    for (const region of cities.body.regions) assert.ok(cities.body.items.some((c) => c.regionCode === region.code), region.code);
+    const mock = await import('../../tap-web/lib/cities.ts');
+    assert.deepEqual(cities.body.items.map((c) => [c.code, c.name, c.regionCode]), mock.cities.map((c) => [c.code, c.name, c.region]), 'the mock-ups keep the same list');
     assert.match(cities.headers.get('cache-control'), /public/);
     const categories = await call(null, 'GET', '/v1/rfq/categories');
     assert.equal(categories.status, 200);
@@ -122,13 +128,16 @@ try {
 
   await check('only served cities and at least one role are accepted', async () => {
     for (const body of [
-      { legalName: 'X', businessType: 'TOO', cityCode: 'almaty' },
+      { legalName: 'X', businessType: 'TOO', cityCode: 'aktobe_region' },
       { legalName: 'X', businessType: 'TOO', isBuyer: false, isSupplier: false },
       { legalName: 'X', businessType: 'TOO', isSupplier: 'yes' },
     ]) {
       assert.equal((await call(buyer, 'POST', '/v1/companies', body)).status, 400, JSON.stringify(body));
     }
-    assert.equal((await call(buyer, 'PATCH', `/v1/companies/${buyerCompany}`, { cityCode: 'astana' })).status, 400);
+    assert.equal((await call(buyer, 'PATCH', `/v1/companies/${buyerCompany}`, { cityCode: 'moscow' })).status, 400);
+    const moved = await call(buyer, 'PATCH', `/v1/companies/${buyerCompany}`, { cityCode: 'astana' });
+    assert.deepEqual([moved.status, moved.body.cityCode], [200, 'astana']);
+    assert.equal((await call(buyer, 'PATCH', `/v1/companies/${buyerCompany}`, { cityCode: 'aktobe' })).body.cityCode, 'aktobe');
     assert.equal((await call(supplier, 'PATCH', `/v1/companies/${supplierCompany}`, { isSupplier: false })).status, 400,
       'a company that is only a supplier cannot drop its only role');
     const { rows: [row] } = await owner.query('SELECT city_code, is_supplier FROM companies WHERE id = $1', [supplierCompany]);

@@ -17,7 +17,7 @@ const contactPattern = /\+?\d[\d\s()-]{8,}\d|[^\s@]+@[^\s@]+\.[^\s@]+|https?:\/\
 
 interface SupplierProfileInput {
   description: string;
-  serviceArea: 'city' | 'region';
+  serviceArea: 'city' | 'region' | 'country';
   delivery: boolean;
   categories: string[];
 }
@@ -39,8 +39,8 @@ export function readSupplierProfile(input: unknown): SupplierProfileInput {
     throw new BadRequestException({ message: 'No contacts in the description', field: 'description', statusCode: 400 });
   }
   const serviceArea = data.serviceArea ?? 'city';
-  if (serviceArea !== 'city' && serviceArea !== 'region') {
-    throw new BadRequestException({ message: 'serviceArea must be city or region', field: 'serviceArea', statusCode: 400 });
+  if (serviceArea !== 'city' && serviceArea !== 'region' && serviceArea !== 'country') {
+    throw new BadRequestException({ message: 'serviceArea must be city, region or country', field: 'serviceArea', statusCode: 400 });
   }
   const delivery = data.delivery ?? false;
   if (typeof delivery !== 'boolean') {

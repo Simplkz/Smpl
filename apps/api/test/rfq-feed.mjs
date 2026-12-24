@@ -147,6 +147,19 @@ try {
     assert.ok((await feed(supplierA, companyA)).body.items.some((item) => item.id === own.body.id));
   });
 
+  await check('TAP-087: a supplier sees requests of its city, its region or the whole country, as it chose', async () => {
+    const path = `/v1/companies/${companyA}/supplier-profile`;
+    const sees = async (cityCode, serviceArea) => {
+      assert.equal((await call(supplierA, 'PATCH', `/v1/companies/${companyA}`, { cityCode })).status, 200);
+      assert.equal((await call(supplierA, 'PUT', path, { categories: ['electrical'], serviceArea })).status, 200);
+      return (await feed(supplierA, companyA)).body.items.some((r) => r.id === open.id);
+    };
+    // The request is in Aktobe.
+    assert.deepEqual([await sees('alga', 'city'), await sees('alga', 'region'), await sees('alga', 'country')], [false, true, true]);
+    assert.deepEqual([await sees('astana', 'region'), await sees('almaty', 'region'), await sees('semey', 'region'), await sees('astana', 'country')], [false, false, false, true]);
+    assert.equal(await sees('aktobe', 'region'), true);
+  });
+
   await check('the supplier view has no buyer company, no buyer ids and no hidden budget', async () => {
     const list = (await feed(supplierA, companyA)).body.items.find((item) => item.id === open.id);
     const detail = await call(supplierA, 'GET', `/v1/companies/${companyA}/feed/${open.id}`);

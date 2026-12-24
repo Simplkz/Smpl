@@ -180,6 +180,64 @@ function select(name, options, value, { required, placeholder } = {}) {
     placeholder ? h('option', { value: '' }, placeholder) : null,
     options.map(([code, label]) => h('option', { value: code, selected: code === value }, label)));
 }
+/**
+ * Where (TAP-087): a field that opens a list. Aktobe Region first, then the cities of republican significance, then the
+ * other regions; a region unfolds to its cities. The choice is a radio of the form, so form.<name>.value works as usual.
+ * With `any` the whole country and a whole region can be chosen too (a filter).
+ */
+function cityPicker(name, value, { any = false, hint } = {}) {
+  const { regions, cities } = state.ref;
+  const id = `f${++uid}`;
+  const plain = (text) => text.toLowerCase().replaceAll('ё', 'е').replaceAll('-', ' ').trim();
+  const option = (code, label, names) => {
+    const node = check(label, h('input', { name, value: code, checked: code === value }));
+    node.querySelector('input').type = 'radio';
+    node.querySelector('input').setAttribute('value', code); // h() leaves an empty value out, and the browser would read "on"
+    node.dataset.words = plain(names);
+    return node;
+  };
+  const all = (x) => Object.values(x.name).join(' ');
+  const inside = (code) => cities.filter((c) => (c.regionCode ?? null) === code);
+  const group = (r) => h('details', { class: 'city-region', open: value === r.code || regionOf(value) === r.code }, h('summary', null, named(r.name)),
+    any ? option(r.code, t('wholeRegion'), all(r)) : null, inside(r.code).map((c) => option(c.code, named(c.name), `${all(c)} ${all(r)}`)));
+  const none = h('p', { class: 'hint', role: 'status' });
+  const list = h('div', { class: 'city-list', role: 'radiogroup', 'aria-label': t('city') },
+    any ? option('', t('allCities'), '') : null, regions.slice(0, 1).map(group), inside(null).map((c) => option(c.code, named(c.name), all(c))), regions.slice(1).map(group));
+  const search = h('input', { type: 'search', maxlength: '60', autocomplete: 'off', placeholder: t('citySearch'), 'aria-label': t('citySearch') });
+  const chosen = h('b', { id: `${id}-value` });
+  const summary = h('summary', { id, 'aria-labelledby': `${id}-label ${id}-value`, 'aria-describedby': hint ? `${id}-hint` : null }, chosen);
+  const picker = h('details', { class: 'city-pick' }, summary, h('div', { class: 'city-drop' }, search, none, list));
+  const show = () => { const code = list.querySelector('input:checked')?.value ?? ''; chosen.textContent = code ? placeName(code) : t('allCities'); };
+  const close = () => { picker.open = false; summary.focus(); };
+  const starts = [...list.querySelectorAll('details')].map((node) => [node, node.open]);
+  search.addEventListener('input', () => {
+    const word = plain(search.value);
+    let found = 0;
+    for (const node of list.querySelectorAll('.check')) {
+      node.hidden = Boolean(word) && !` ${node.dataset.words}`.includes(` ${word}`);
+      if (!node.hidden) found += 1;
+    }
+    for (const [node, open] of starts) {
+      node.hidden = !node.querySelector('.check:not([hidden])');
+      node.open = word ? !node.hidden : open;
+    }
+    none.textContent = found ? '' : t('cityNone');
+  });
+  // Enter in the search must not send the form; a choice by mouse or finger closes the list, the arrow keys do not.
+  search.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+  picker.addEventListener('keydown', (event) => { if (event.key === 'Escape' && picker.open) { event.stopPropagation(); close(); } });
+  list.addEventListener('change', show);
+  list.addEventListener('click', (event) => { if (event.detail > 0 && event.target.closest('.check')) setTimeout(() => { show(); close(); }); });
+  picker.addEventListener('focusout', (event) => { if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false; });
+  const outside = (event) => {
+    if (!picker.isConnected) document.removeEventListener('pointerdown', outside);
+    else if (!picker.contains(event.target)) picker.open = false;
+  };
+  picker.addEventListener('toggle', () => { document.removeEventListener('pointerdown', outside); if (picker.open) document.addEventListener('pointerdown', outside); });
+  show();
+  return h('div', { class: 'field', 'data-field': name }, h('span', { class: 'label', id: `${id}-label` }, t('city')),
+    hint ? h('span', { class: 'hint', id: `${id}-hint` }, hint) : null, picker);
+}
 function input(name, type = 'text', value = '', extra = {}) {
   return h('input', { name, type, value: value ?? '', ...extra });
 }
@@ -324,6 +382,12 @@ const statusBadge = (status) => h('span', { class: `badge ${status === 'open' ? 
 const unitName = (code) => named(state.ref?.units.find((u) => u.code === code)?.name) || code;
 const categoryName = (code) => named(state.ref?.categories.find((c) => c.code === code)?.name) || code;
 const cityName = (code) => named(state.ref?.cities.find((c) => c.code === code)?.name) || code;
+const regionOf = (code) => state.ref?.cities.find((c) => c.code === code)?.regionCode ?? null;
+/** "Alga, Aktobe Region"; a city of republican significance and a whole region stand alone. */
+const placeName = (code) => {
+  const region = state.ref?.regions.find((r) => r.code === (regionOf(code) ?? code));
+  return region?.code === code ? named(region.name) : [cityName(code), region && named(region.name)].filter(Boolean).join(', ');
+};
 
 // ---------- Session, company, reference data ----------
 async function loadSession() {
@@ -343,7 +407,7 @@ async function loadCompanies() {
 async function loadReference() {
   if (state.ref) return state.ref;
   const [cities, categories, units] = await Promise.all([api('GET', '/v1/cities'), api('GET', '/v1/rfq/categories'), api('GET', '/v1/units')]);
-  state.ref = { cities: cities.items, categories: categories.items, units: units.items };
+  state.ref = { cities: cities.items, regions: cities.regions ?? [], categories: categories.items, units: units.items };
   return state.ref;
 }
 /** The company with what it does in the price requests and the person's role there. */
@@ -1177,7 +1241,7 @@ async function companyNewPage() {
     field(t('legalName'), input('legalName', 'text', '', { autocomplete: 'organization', required: true, maxlength: 200 }), { hint: t('legalNameHint') }),
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
-    field(t('city'), select('cityCode', ref.cities.map((c) => [c.code, named(c.name)]), ref.cities[0]?.code, { required: true })),
+    cityPicker('cityCode', ref.cities[0]?.code, { hint: t('cityHint') }),
     connection({ isBuyer: true, isSupplier: Boolean(pendingPlan) }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
@@ -1197,6 +1261,22 @@ async function companyNewPage() {
     });
   });
   page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), trialNote(), form);
+}
+
+/** Another city of the company: requests made before stay where they were. */
+function cityChange(c) {
+  const form = h('form', { novalidate: true }, cityPicker('cityCode', c.cityCode, { hint: t('cityChangeHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitting(form, async () => {
+      await api('PATCH', `/v1/companies/${c.id}`, { cityCode: form.cityCode.value });
+      await loadCompanies();
+      setFlash(t('saved'));
+      route();
+    });
+  });
+  return h('details', { class: 'city-change' }, h('summary', null, t('cityChange')), form);
 }
 
 async function companyPage() {
@@ -1259,7 +1339,7 @@ async function companyPage() {
             h('div', { class: 'cat-whole' }, check(t('wholeSection'), all)),
             leaves.map((leaf, i) => check(named(leaf.name), boxes[i])));
         })),
-      radios(t('serviceArea'), 'serviceArea', [['city', t('areaCity')], ['region', t('areaRegion')]], profile?.serviceArea ?? 'city'),
+      radios(t('serviceArea'), 'serviceArea', [['city', t('areaCity')], ['region', t('areaRegion')], ['country', t('areaCountry')]], profile?.serviceArea ?? 'city'),
       check(t('delivery'), h('input', { name: 'delivery', checked: profile?.delivery, disabled: !seller })),
       field(t('description'), h('textarea', { name: 'description', maxlength: 1000, disabled: !seller }, profile?.description ?? ''), { hint: t('descriptionHint'), optional: true }),
       seller ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : h('p', { class: 'hint' }, t('profileRoles')));
@@ -1283,8 +1363,9 @@ async function companyPage() {
       h('dl', { class: 'facts' },
         h('dt', null, t('legalName')), h('dd', null, companyName(c)),
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
-        h('dt', null, t('city')), h('dd', null, cityName(c.cityCode)),
-        h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; ')))),
+        h('dt', null, t('city')), h('dd', null, placeName(c.cityCode)),
+        h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
+      owner ? cityChange(c) : null),
     verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), personal ?? h('div', { class: 'panel' }, contactForm),
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
@@ -2437,7 +2518,7 @@ async function publicFeedPage() {
           h('option', { value: g.code, selected: category === g.code }, `${named(g.name)}: ${t('allCategories').toLowerCase()}`),
           ref.categories.filter((x) => x.parentCode === g.code)
             .map((leaf) => h('option', { value: leaf.code, selected: category === leaf.code }, named(leaf.name))))))),
-      field(t('city'), select('city', [['', t('allCities')], ...ref.cities.map((c) => [c.code, named(c.name)])], city)),
+      cityPicker('city', city, { any: true }),
       field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort))),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('applyFilter')),
       address({}) === '#/public' ? null : h('a', { class: 'btn btn-quiet', href: '#/public' }, t('resetFilter'))));
@@ -2454,7 +2535,7 @@ async function publicFeedPage() {
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   const draw = () => {
     const inCategory = (r) => !category || r.categoryCode === category || groupOf(r.categoryCode) === category;
-    const inCity = (r) => !city || r.cityCode === city;
+    const inCity = (r) => !city || r.cityCode === city || regionOf(r.cityCode) === city;
     const inView = (r) => !view || FEED_VIEWS[view](r);
     const near = items.filter((r) => inCategory(r) && inCity(r));
     figures.replaceChildren(...[['', 'pfAll'], ['new', 'pfNew'], ['soon', 'pfSoon']].map(([code, key]) => h('li', null,
@@ -2976,7 +3057,7 @@ function matchCard(r, s) {
   return h('li', { class: 'card' },
     h('h3', null, s.legalName),
     h('p', { class: 'meta' }, h('strong', null, t('matchScore', { n: s.score })), h('span', null, t(`vs_${s.verification}`)),
-      h('span', null, s.serviceArea === 'region' ? t('matchRegion') : t('matchCity')), s.delivery ? h('span', null, t('matchDelivery')) : null,
+      h('span', null, t({ region: 'matchRegion', country: 'matchCountry' }[s.serviceArea] ?? 'matchCity')), s.delivery ? h('span', null, t('matchDelivery')) : null,
       s.rating?.count ? h('span', null, ratingText(s.rating)) : null),
     h('details', null, h('summary', null, t('matchWhy')),
       h('dl', { class: 'facts' }, MATCH_PARTS.map((part) => [h('dt', null, t(`matchPart_${part}`)), h('dd', null, `${Math.round(Number(s.parts[part]) * 100)}%`)]))),
