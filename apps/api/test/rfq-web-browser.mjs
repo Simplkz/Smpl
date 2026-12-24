@@ -613,21 +613,62 @@ try {
     assert.ok(await evaluate("Boolean(document.getElementById('offers-h').compareDocumentPosition(document.querySelector('#main dl.facts dt')) & 4)"), 'the offers come first');
     await open(`#/requests/${own.id}/edit`);
     assert.equal(await evaluate("document.querySelector('[name=categoryCode]').disabled"), true);
-    await evaluate("(() => { const f = document.querySelector('#main form'); f.querySelector('[name=qty]').value = '12'; f.requestSubmit(); return true; })()");
+    await evaluate(`(() => {
+      const f = document.querySelector('#main form');
+      const [first, second] = f.querySelectorAll('[data-item]');
+      first.querySelector('[name=qty]').value = '12';
+      second.querySelector('[name=name]').value += ' XL';
+      f.requestSubmit();
+      return true;
+    })()`);
     await waitFor(`location.hash === '#/requests/${own.id}' && document.getElementById('offers-h')`, 'back on the request');
     const revised = (await call(buyer, 'GET', `${requests}/${own.id}`)).body;
     assert.equal(revised.items[0].qty, '12');
     assert.equal(String(revised.budgetMinor), '90000000');
+    for (const [lang, badge] of [['ru', 'Требуется обновление'], ['kk', 'Жаңарту қажет']]) {
+      await open(`#/requests/${own.id}`, { lang, width: 360 });
+      await waitFor("document.querySelector('[data-offers-awaiting=\"2\"]')", 'both offers need updating');
+      const badges = await evaluate("[...document.querySelectorAll('article[aria-labelledby^=sup-] .badge-warn')].map((x) => x.textContent)");
+      assert.equal(badges.filter((x) => x === badge).length, 2);
+      assert.equal(await evaluate("Boolean(document.querySelector('.select-form, button[data-talks]'))"), false);
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    }
+    await signIn(second);
+    await open(`#/feed/${own.id}`, { width: 360 });
+    assert.equal(await evaluate("document.querySelector('[data-revision-change=changed] [name=price]').value"), '', 'a price for a changed item is cleared');
     // The supplier is told where it matters: on the overview, in the list and on the request.
     await signIn(supplier);
     await open('#/home');
     await waitFor(`document.querySelector('.todo a[href="#/feed/${own.id}"]')?.textContent.startsWith('Обновить')`, 'the overview asks to update the offer');
     await open('#/offers?status=update');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)"), [`Две цены ${runId}`]);
-    await open(`#/feed/${own.id}`);
-    await waitFor("document.querySelector('#my-offer-h ~ .notice-warn')", 'why the offer waits');
-    await evaluate("document.querySelector('form:has(.offer-sum)').requestSubmit(), true");
+    for (const [lang, qtyLabel, changedLabel] of [
+      ['ru', 'Количество изменилось', 'Позиция изменилась'],
+      ['kk', 'Саны өзгерді', 'Позиция өзгерді'],
+    ]) {
+      await open(`#/feed/${own.id}`, { lang, width: 360 });
+      await waitFor("document.querySelector('#my-offer-h ~ .notice-warn')", 'why the offer waits');
+      const shown = await evaluate(`(() => {
+        const first = document.querySelector('[data-revision-change=quantity]');
+        const second = document.querySelector('[data-revision-change=changed]');
+        return [first.textContent, second.textContent, first.querySelector('[name=qty]').value,
+          second.querySelector('[name=price]').value, document.documentElement.scrollWidth <= innerWidth];
+      })()`);
+      assert.ok(shown[0].includes(qtyLabel) && shown[0].includes('10.5 → 12'));
+      assert.ok(shown[1].includes(changedLabel));
+      assert.deepEqual(shown.slice(2), ['12', '', true]);
+    }
+    await evaluate(`(() => {
+      const f = document.querySelector('form:has(.offer-sum)');
+      f.querySelector('[data-revision-change=changed] [name=availability]').value = 'unavailable';
+      f.requestSubmit();
+      return true;
+    })()`);
     await waitFor("document.getElementById('my-offer-h') && !document.querySelector('#my-offer-h ~ .notice-warn')", 'the offer answers the new revision');
+    await signIn(buyer);
+    await open(`#/requests/${own.id}`, { width: 360 });
+    await waitFor("document.querySelector('[data-offers-awaiting=\"1\"]')", 'only the other offer needs updating');
+    assert.equal(await evaluate("document.querySelectorAll('.select-form').length"), 1);
   });
   await check('passkeys in the browser: a virtual authenticator adds a key, signs in without a password, the security page shows it', async () => {
     await send('WebAuthn.enable', { enableUI: false });

@@ -1793,6 +1793,8 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
+  const waiting = offers.filter((o) => o.outdated && o.status === 'active').length;
+  if (waiting) section.append(h('p', { class: 'notice notice-warn', 'data-offers-awaiting': waiting }, t('offersAwaitingRevision', { n: waiting })));
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
   top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
@@ -2249,14 +2251,22 @@ function myOfferPanel(id, offer) {
 function offerForm(id, r, offer, contact) {
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
+  const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
+  const changes = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
   const lines = (r.items ?? []).map((item) => {
-    const p = prior.get(item.lineNo);
-    const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo },
+    const change = changes.get(item.lineNo);
+    const p = change?.kind === 'changed' || change?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
+    const qty = change?.kind === 'quantity' && p?.qty &&
+      (Number(p.qty) === Number(change.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
+    const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
+      change ? h('p', { class: 'hint' }, change.kind === 'quantity'
+        ? t('revisionQuantity', { before: change.beforeQty, after: change.afterQty })
+        : t(change.kind === 'added' ? 'revisionAdded' : 'revisionChanged')) : null,
       h('div', { class: 'grid2' },
         field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], p?.availability ?? 'in_stock')),
         field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
-      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', p?.qty ?? item.qty, { inputmode: 'decimal', maxlength: 20 })) : null,
+      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
       item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
         field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
       h('p', { class: 'line-total', hidden: true }));
@@ -2269,8 +2279,12 @@ function offerForm(id, r, offer, contact) {
   const ways = [['delivery', t('odDelivery')], ['pickup', t('odPickup')]].filter(([way]) => !(r.deliveryMode === 'to_buyer' && way === 'pickup') && !(r.deliveryMode === 'pickup' && way === 'delivery'));
   const way = ways.some(([x]) => x === offer?.deliveryMode) ? offer.deliveryMode : ways[0][0];
   const sum = h('dl', { class: 'facts' });
+  const removed = [...changes.values()].filter((x) => x.kind === 'removed');
   const form = h('form', { novalidate: true },
     h('p', { class: 'hint' }, t('offerLead')),
+    removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
+      h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
+    revision && !changes.size ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
