@@ -1,0 +1,66 @@
+name: Closed site
+
+# What Vercel builds and publishes from main (TAP-071): the same build, a database owner without superuser rights as on Neon,
+# and the site asked from outside. The key and the data are invented.
+on:
+  push:
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'apps/rfq-web/**'
+      - 'apps/landing/**'
+      - 'apps/tap-web/public/fonts/**'
+      - '.github/workflows/demo.yml'
+  pull_request:
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'apps/rfq-web/**'
+      - 'apps/landing/**'
+      - 'apps/tap-web/public/fonts/**'
+      - '.github/workflows/demo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DEMO_KEY: ci-invented-key-only
+      DEMO_ORIGIN: http://127.0.0.1:3070
+      DATABASE_URL: postgresql://neondb_owner:local@127.0.0.1:5432/neondb
+      DATABASE_URL_UNPOOLED: postgresql://neondb_owner:local@127.0.0.1:5432/neondb
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: A database owner without superuser rights
+        run: >-
+          docker exec ${{ job.services.postgres.id }} psql -v ON_ERROR_STOP=1 -U postgres
+          -c "CREATE ROLE neondb_owner LOGIN PASSWORD 'local' CREATEROLE CREATEDB BYPASSRLS"
+          -c "CREATE DATABASE neondb OWNER neondb_owner"
+      - name: The first build makes the data
+        run: node demo/build.mjs
+      - name: The next build keeps the data
+        run: node demo/build.mjs | tee "$RUNNER_TEMP/second.log" && grep -q 'The data is kept' "$RUNNER_TEMP/second.log"
+      - name: The built site from outside, with and without the key
+        run: node demo/check.mjs

@@ -1,6 +1,6 @@
 // Builds the closed demo for Vercel (TAP-071): the database with invented data, then one function and the front page as files
 // (Build Output API). Run by vercel.json; locally: see docs/DEMO_VERCEL.md.
-import { execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
@@ -45,3 +45,14 @@ writeFileSync(join(out, 'config.json'), JSON.stringify({ version: 3, routes: [
   { src: '^/.*$', dest: '/api' },
 ] }, null, 2));
 console.log('The demo is built');
+
+// A build that does not start is not published: the version before it stays on the site.
+const probe = spawn(process.execPath, ['--no-experimental-require-module', 'demo/serve.mjs', '3079'], { stdio: ['ignore', 'pipe', 'inherit'] });
+try {
+  await new Promise((done, fail) => { probe.stdout.once('data', done); probe.once('exit', () => fail(new Error('The built site stopped at once'))); });
+  for (const path of ['/', '/demo', '/app/app.css']) {
+    const { status } = await fetch('http://127.0.0.1:3079' + path, { signal: AbortSignal.timeout(30000) });
+    if (status !== 200) throw new Error(`The built site answers ${status} to ${path}`);
+  }
+  console.log('The built site answers');
+} finally { probe.kill(); }
