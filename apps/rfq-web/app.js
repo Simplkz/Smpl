@@ -546,6 +546,14 @@ const ICONS = {
   exit: 'M14 4h5v16h-5M4 12h11m-4-4 4 4-4 4',
   sliders: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4',
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
+  go: 'M5 12h14m-6-6 6 6-6 6',
+  layers: 'M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
+  bolt: 'M13 3 4 14h7l-1 7 9-11h-7l1-7Z',
+  pin: 'M7 3h10M9 3v4l-3 4h12l-3-4V3M12 11v10',
+  truck: 'M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
+  screen: 'M3 4h18v12H3V4Zm6 16h6m-3-4v4',
+  printer: 'M7 8V3h10v5M5 8h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2Zm2 8h10',
+  drop: 'M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3Z',
   users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0m1-9a3 3 0 1 0 0-6m2 15a5 5 0 0 0-3-4.6',
 };
 function icon(name, extra) {
@@ -2365,68 +2373,121 @@ async function notificationsPage() {
 
 // ---------- Public feed (D2) ----------
 // Open to visitors without an account. The API returns a minimal projection: no buyer, contact or budget.
+// TAP-084: the first page of a supplier. Requests come newest first, 100 at a time; the page itself counts and filters
+// them by section, city and time, and the choice lives in the address.
+const FEED_SOON = 3 * 86400_000;
+const FEED_VIEWS = {
+  new: (r) => Date.now() - new Date(r.publishedAt) < FEED_SOON,
+  soon: (r) => new Date(r.offersDueAt) - Date.now() < FEED_SOON,
+};
+const GROUP_ICONS = {
+  electrical: 'bolt', automation: 'bolt', fasteners: 'pin', metal: 'layers', building: 'layers', auto: 'truck', svc_logistics: 'truck', safety: 'shield', security: 'shield',
+  svc_security: 'shield', it: 'screen', svc_it: 'screen', office: 'printer', printing: 'printer', cleaning: 'drop', chemicals: 'drop', paint: 'drop', plumbing: 'drop', fuel: 'drop', oilgas: 'drop',
+};
+const groupOf = (code) => state.ref.categories.find((c) => c.code === code)?.parentCode ?? code;
+const groupIcon = (code) => icon(GROUP_ICONS[code] ?? (code.startsWith('svc_') ? 'briefcase' : 'tag'));
 function publicCard(r) {
-  return h('li', { class: 'card' },
-    h('h2', null, h('a', { class: 'stretch', href: `#/public/${r.publicNo}` }, r.title ?? categoryName(r.categoryCode))),
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${r.publicNo}`),
-      h('span', null, categoryName(r.categoryCode)),
-      h('span', null, cityName(r.cityCode)),
-      h('span', null, `${t('items')}: ${r.itemCount}`),
-      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)));
+  const fact = (name, value) => h('div', null, h('dt', null, name), h('dd', null, value));
+  const seller = company()?.isSupplier && can('sell');
+  return h('li', { class: 'card slip' },
+    h('div', { class: 'slip-head' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, groupIcon(groupOf(r.categoryCode))),
+      h('div', null, h('h2', null, h('a', { class: 'stretch', href: `#/public/${r.publicNo}` }, r.title ?? categoryName(r.categoryCode))),
+        h('p', { class: 'muted' }, categoryName(r.title ? r.categoryCode : groupOf(r.categoryCode))))),
+    h('p', { class: 'badges' }, dueBadge(r.offersDueAt), FEED_VIEWS.new(r) ? h('span', { class: 'badge badge-brand' }, t('pfFresh')) : null),
+    h('dl', { class: 'slip-facts' }, fact(t('city'), cityName(r.cityCode)), fact(t('items'), String(r.itemCount)), fact(t('neededBy'), dateText(r.neededBy)), fact(t('dueShort'), dateTimeText(r.offersDueAt))),
+    h('div', { class: 'slip-foot' }, h('span', { class: 'muted' }, r.publicNo),
+      seller ? h('div', { class: 'actions card-actions' }, h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)))
+        : h('span', { class: 'slip-more', 'aria-hidden': 'true' }, t('pfMore'), icon('go'))));
 }
 async function publicFeedPage() {
-  const ref = await loadReference();
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
+  const ref = await loadReference();
   // Words typed in the search of the front page (TAP-072).
   if (params.get('find')) return location.replace(findHash(params.get('find').trim().slice(0, 100)));
+  const q = strict() ? '' : (params.get('q') ?? '').trim();
+  const category = params.get('category') ?? '';
+  const city = params.get('city') ?? '';
+  const view = Object.hasOwn(FEED_VIEWS, params.get('show') ?? '') ? params.get('show') : '';
+  const sort = params.get('sort') === 'due' ? 'due' : 'new';
   const groups = ref.categories.filter((x) => !x.parentCode);
+  const address = (changes) => {
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries({ q, category, city, show: view, sort: sort === 'due' ? sort : '', ...changes })) if (value) next.set(key, value);
+    return `#/public${next.size ? `?${next}` : ''}`;
+  };
+  const load = async (before) => {
+    const query = new URLSearchParams();
+    if (q) query.set('q', q);
+    if (before) query.set('before', before);
+    const { items } = await api('GET', `/v1/public/requests${query.size ? `?${query}` : ''}`);
+    return items;
+  };
+  const items = await load();
+  let last = items.length;
+
   const filter = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
-    strict() ? null : field(t('publicSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('catalogSearchHint') }),
+    strict() ? null : field(t('publicSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: q, placeholder: t('catalogSearchHint') }),
       { hint: t('publicSearchHint') }),
     h('div', { class: 'grid2' },
       field(t('category'), h('select', { name: 'category' },
         h('option', { value: '' }, t('allCategories')),
         groups.map((g) => h('optgroup', { label: named(g.name) },
-          h('option', { value: g.code, selected: params.get('category') === g.code }, `${named(g.name)}: ${t('allCategories').toLowerCase()}`),
+          h('option', { value: g.code, selected: category === g.code }, `${named(g.name)}: ${t('allCategories').toLowerCase()}`),
           ref.categories.filter((x) => x.parentCode === g.code)
-            .map((leaf) => h('option', { value: leaf.code, selected: params.get('category') === leaf.code }, named(leaf.name))))))),
-      field(t('city'), select('city', [['', t('allCities')], ...ref.cities.map((c) => [c.code, named(c.name)])], params.get('city') ?? ''))),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('applyFilter'))));
+            .map((leaf) => h('option', { value: leaf.code, selected: category === leaf.code }, named(leaf.name))))))),
+      field(t('city'), select('city', [['', t('allCities')], ...ref.cities.map((c) => [c.code, named(c.name)])], city)),
+      field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort))),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('applyFilter')),
+      address({}) === '#/public' ? null : h('a', { class: 'btn btn-quiet', href: '#/public' }, t('resetFilter'))));
   filter.addEventListener('submit', (event) => {
     event.preventDefault();
-    const query = new URLSearchParams();
-    if (filter.q?.value.trim()) query.set('q', filter.q.value.trim());
-    if (filter.category.value) query.set('category', filter.category.value);
-    if (filter.city.value) query.set('city', filter.city.value);
-    go(`#/public${query.size ? `?${query}` : ''}`);
+    go(address({ q: filter.elements.q?.value.trim() ?? '', category: filter.elements.category.value, city: filter.elements.city.value, sort: filter.elements.sort.value === 'due' ? 'due' : '' }));
   });
-  foldFilter(filter, ['category', 'city'].filter((key) => params.get(key)).length);
-  const query = new URLSearchParams();
-  for (const key of ['q', 'category', 'city']) if (params.get(key)) query.set(key, params.get(key));
-  const list = h('ul', { class: 'cards' });
+  foldFilter(filter, [category, city, sort === 'due'].filter(Boolean).length);
+
+  const figures = h('ul', { class: 'tiles feed-tiles' });
+  const sections = h('nav', { class: 'tabs', 'aria-label': t('pfSections') });
   const count = h('p', { class: 'muted', role: 'status' });
+  const list = h('ul', { class: 'cards slips' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
-  let shown = 0;
-  async function load(before) {
-    const q = new URLSearchParams(query);
-    if (before) q.set('before', before);
-    const { items } = await api('GET', `/v1/public/requests${q.size ? `?${q}` : ''}`);
-    items.forEach((r) => list.append(publicCard(r)));
-    shown += items.length;
-    count.textContent = shown ? t('publicFound', { n: shown }) : t('publicEmpty');
-    more.hidden = items.length < 100;
-    more.dataset.before = items.at(-1)?.publishedAt ?? '';
-    return items;
-  }
+  const draw = () => {
+    const inCategory = (r) => !category || r.categoryCode === category || groupOf(r.categoryCode) === category;
+    const inCity = (r) => !city || r.cityCode === city;
+    const inView = (r) => !view || FEED_VIEWS[view](r);
+    const near = items.filter((r) => inCategory(r) && inCity(r));
+    figures.replaceChildren(...[['', 'pfAll'], ['new', 'pfNew'], ['soon', 'pfSoon']].map(([code, key]) => h('li', null,
+      h('a', { class: 'tile', href: address({ show: code }), 'aria-current': code === view ? 'true' : null }, h('b', null, String(code ? near.filter(FEED_VIEWS[code]).length : near.length)), h('span', null, t(key))))));
+    const open = items.filter((r) => inCity(r) && inView(r));
+    const chosen = category ? groupOf(category) : '';
+    const present = groups.map((g) => [g, open.filter((r) => groupOf(r.categoryCode) === g.code).length]).filter(([g, n]) => n || g.code === chosen);
+    const tab = (code, mark, name, n) => h('a', { class: 'btn btn-secondary', href: address({ category: code }), 'aria-current': code === chosen ? 'true' : null }, mark, name, h('span', { class: 'tab-n' }, String(n)));
+    sections.hidden = present.length < 2 && !chosen;
+    sections.replaceChildren(tab('', null, t('tabAll'), open.length), ...present.map(([g, n]) => tab(g.code, groupIcon(g.code), named(g.name), n)));
+    const shown = near.filter(inView);
+    if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
+    list.replaceChildren(...shown.map(publicCard));
+    count.textContent = shown.length ? t('publicFound', { n: shown.length }) : t('publicEmpty');
+    more.hidden = last < 100;
+  };
   more.addEventListener('click', async () => {
-    const first = list.children.length;
+    const seen = new Set([...list.querySelectorAll('a.stretch')].map((a) => a.hash));
     more.disabled = true;
-    try { await load(more.dataset.before); } finally { more.disabled = false; }
-    list.children[first]?.querySelector('a')?.focus();
+    try {
+      const next = await load(items.at(-1).publishedAt);
+      last = next.length;
+      items.push(...next);
+      draw();
+    } finally { more.disabled = false; }
+    [...list.querySelectorAll('a.stretch')].find((a) => !seen.has(a.hash))?.focus();
   });
-  page(t('publicTitle'), heroPanel(), h('p', null, t('publicLead')), strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null, filter, count, list, h('div', { class: 'actions' }, more));
-  await load(null);
+  draw();
+  const c = company();
+  const invite = !state.me
+    ? h('section', { class: 'feed-invite', 'aria-labelledby': 'feed-invite-h' }, h('div', null, h('h2', { id: 'feed-invite-h' }, t('pfGuestTitle')), h('p', null, t('pfGuest'))),
+      h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/signup' }, t('toSignup')), h('a', { class: 'btn btn-secondary', href: '#/login' }, t('loginSubmit'))))
+    : c?.isSupplier ? h('p', null, h('a', { href: '#/feed' }, t('pfMine'))) : null;
+  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), invite, figures, sections, filter, count, list, h('div', { class: 'actions' }, more),
+    strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null, heroPanel());
 }
 async function publicRequestPage(publicNo) {
   await loadReference();
@@ -2449,6 +2510,7 @@ async function publicRequestPage(publicNo) {
   }
   page(r.title ?? categoryName(r.categoryCode),
     h('p', null, h('a', { href: '#/public' }, t('toPublic'))),
+    h('p', { class: 'badges' }, dueBadge(r.offersDueAt)),
     h('p', { class: 'notice' }, t('lgFeedNote')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
@@ -3361,7 +3423,7 @@ function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
   for (const node of document.querySelectorAll('[data-label]')) node.setAttribute('aria-label', t(node.dataset.label));
-  for (const a of document.querySelectorAll('.top-links a, .foot-pages a')) {
+  for (const a of document.querySelectorAll('.top-links a[href^="/"], .foot-pages a[href^="/"]')) {
     const [path, part] = a.getAttribute('href').split('#');
     a.setAttribute('href', path.split('?')[0] + (state.lang === 'ru' ? '' : `?lang=${state.lang}`) + (part ? `#${part}` : ''));
   }
