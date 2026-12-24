@@ -377,6 +377,9 @@ dialog::backdrop { background: var(--backdrop); }
 
 /* Sections */
 .section { margin-top: 72px; }
+/* «Тарифы» of the header: the heading stops 50 px below it, on a phone 26. */
+#prices { scroll-margin-top: 36px; }
+@media (max-width: 767px) { #prices { scroll-margin-top: 12px; } }
 .section-head { max-width: 46em; margin-bottom: 28px; }
 .section-head p { color: var(--muted); margin: 0; font-size: 1.04rem; }
 .section-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 26px; }
