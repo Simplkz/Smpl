@@ -1793,13 +1793,14 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
   if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
-  const waiting = offers.filter((o) => o.outdated && o.status === 'active').length;
+  const needsUpdate = (o) => r.status === 'open' && o.outdated && o.status === 'active';
+  const waiting = offers.filter(needsUpdate).length;
   if (waiting) section.append(h('p', { class: 'notice notice-warn', 'data-offers-awaiting': waiting }, t('offersAwaitingRevision', { n: waiting })));
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
   top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
   const list = h('div', null);
-  if (offers.length > 1) section.append(...compareTables(offers, lines, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
+  if (offers.length > 1) section.append(...compareTables(offers, lines, needsUpdate, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
   section.append(list);
   for (const o of offers) {
     const badges = [];
@@ -1808,7 +1809,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
     if (o.lowestTotal) badges.push(h('span', { class: 'badge badge-brand' }, t('lowestTotal')));
     if (o.fastest) badges.push(h('span', { class: 'badge badge-brand' }, t('fastest')));
     if (o.complete === false) badges.push(h('span', { class: 'badge badge-warn' }, t('incomplete')));
-    if (o.outdated) badges.push(h('span', { class: 'badge badge-warn' }, t('outdated')));
+    if (o.outdated) badges.push(h('span', { class: 'badge badge-warn' }, t(needsUpdate(o) ? 'offerUpdateRequired' : 'outdated')));
     if (o.status === 'expired') badges.push(h('span', { class: 'badge' }, t('offerExpired')));
     const rows = [];
     for (const [lineNo, line] of lines) {
@@ -1848,7 +1849,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   return section;
 }
 /** All offers side by side: the terms, then the unit prices line by line. The buyer picks the order; nothing is advised. */
-function compareTables(offers, lines, reorder) {
+function compareTables(offers, lines, needsUpdate, reorder) {
   const live = (o) => o.status !== 'expired' && !o.outdated;
   const by = { no: () => 0, total: (x, y) => Number(BigInt(x.totalMinor) - BigInt(y.totalMinor)), lead: (x, y) => x.leadDays - y.leadDays };
   const toCard = (o) => button(t('supplierN', { n: o.supplierNo }), { class: 'link-btn', onclick: () => {
@@ -1858,7 +1859,7 @@ function compareTables(offers, lines, reorder) {
     title.scrollIntoView();
   } });
   const row = (o) => h('tr', null,
-    h('th', { scope: 'row', 'data-label': t('supplierCol') }, h('div', null, toCard(o), live(o) ? null : h('div', { class: 'hint' }, t(o.outdated ? 'outdated' : 'offerExpired')))),
+    h('th', { scope: 'row', 'data-label': t('supplierCol') }, h('div', null, toCard(o), live(o) ? null : h('div', { class: 'hint' }, t(needsUpdate(o) ? 'offerUpdateRequired' : o.outdated ? 'outdated' : 'offerExpired')))),
     h('td', { 'data-label': t('total'), class: 'num' }, h('div', { class: o.lowestTotal ? 'is-best' : null }, money(o.totalMinor), o.lowestTotal ? h('div', { class: 'hint' }, t('lowestTotal')) : null)),
     h('td', { 'data-label': t('leadDays'), class: 'num' }, h('div', { class: o.fastest ? 'is-best' : null }, t('leadDaysShort', { n: o.leadDays }), o.fastest ? h('div', { class: 'hint' }, t('fastest')) : null)),
     h('td', { 'data-label': t('deliveryCost'), class: 'num' }, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
@@ -1867,6 +1868,7 @@ function compareTables(offers, lines, reorder) {
   const terms = h('tbody');
   const prices = h('table', { class: 'price-grid' });
   const priceCell = (line, o) => {
+    if (o.outdated) return h('td', { class: 'num muted' }, '-', h('span', { class: 'sr-only' }, t('outdated')));
     const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
     if (!mine || mine.availability === 'unavailable') return h('td', { class: 'num muted' }, t('av_unavailable'));
     const notes = [t(`av_${mine.availability}`), mine.analog ? t('analog') : null, mine.short ? `${mine.qty} ${unitName(line.unit)}` : null].filter(Boolean).join(', ');

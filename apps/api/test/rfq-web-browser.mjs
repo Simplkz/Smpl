@@ -630,6 +630,7 @@ try {
       await waitFor("document.querySelector('[data-offers-awaiting=\"2\"]')", 'both offers need updating');
       const badges = await evaluate("[...document.querySelectorAll('article[aria-labelledby^=sup-] .badge-warn')].map((x) => x.textContent)");
       assert.equal(badges.filter((x) => x === badge).length, 2);
+      assert.equal(await evaluate("document.querySelector('.price-grid td').firstChild.textContent"), '-', 'old prices do not describe the new lines');
       assert.equal(await evaluate("Boolean(document.querySelector('.select-form, button[data-talks]'))"), false);
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
     }
