@@ -1082,6 +1082,7 @@ export const T = {
   lgFullText: ['Полный текст: {title}', 'Толық мәтін: {title}', 'Full text: {title}'],
   lgSaveText: ['Сохранить текст', 'Мәтінді сақтау', 'Save the text'],
   lgOnlyRu: ['Текст документа есть на русском и казахском.', 'Құжат мәтіні қазақ және орыс тілдерінде бар.', 'The document is available in Russian and Kazakh.'],
+  footContact: ['По вопросам работы сайта пишите:', 'Сайт жұмысы туралы сұрақтарыңызды жазыңыз:', 'Questions about the site:'],
   lgOperator: ['Оператор: {name}', 'Оператор: {name}', 'Operator: {name}'],
   lgAppeals: ['Обращения и жалобы', 'Өтініштер мен шағымдар', 'Requests and complaints'],
   lgRestricted: ['Запрещённые категории', 'Тыйым салынған санаттар', 'Prohibited categories'],

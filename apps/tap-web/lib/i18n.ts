@@ -9,6 +9,7 @@ const ru = {
   langLabel: 'Язык',
   help: 'Получить помощь',
   helpNote: 'Связь с оператором появится после GATE 0.',
+  footContact: 'По вопросам работы сайта пишите:',
   footer: 'Klick - сервис запросов цен для ИП и юридических лиц.',
   footerTerms: 'Платформа не продаёт товары, не принимает платежи за товары и не оформляет договоры между участниками. Комиссии со сделок нет. Покупатели работают бесплатно, у поставщиков есть бесплатный и платные тарифы. Цены и условия предварительные.',
 
@@ -465,6 +466,7 @@ const kk: Record<Key, string> = {
   langLabel: 'Тіл',
   help: 'Көмек алу',
   helpNote: 'Операторпен байланыс GATE 0-ден кейін пайда болады.',
+  footContact: 'Сайт жұмысы туралы сұрақтарыңызды жазыңыз:',
   footer: 'Klick - ЖК мен заңды тұлғаларға арналған баға сұрату сервисі.',
   footerTerms: 'Платформа тауар сатпайды, тауар үшін төлем қабылдамайды және қатысушылар арасында шарт рәсімдемейді. Мәмілелерден комиссия жоқ. Сатып алушылар тегін жұмыс істейді, жеткізушілерде тегін және ақылы тарифтер бар. Бағалар мен шарттар алдын ала берілген.',
 
@@ -920,6 +922,7 @@ const en: Record<Key, string> = {
   langLabel: 'Language',
   help: 'Get help',
   helpNote: 'Contact with the operator opens after GATE 0.',
+  footContact: 'Questions about the site:',
   footer: 'Klick is a price request service for sole proprietors and companies.',
   footerTerms: 'The platform does not sell goods, take payments for goods or draw up contracts between participants. There is no commission on deals. Buyers use it for free; suppliers have a free plan and paid ones. Prices and terms are preliminary.',
 

@@ -111,6 +111,7 @@ export default async function Layout({ children, params }: { children: ReactNode
               <div>
                 <p>{t('footer')}</p>
                 <p className="footer-terms">{t('footerTerms')}</p>
+                <p>© 2026, Simpl Labs. {t('footContact')} <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p>
               </div>
               <p className="footer-region"><Icon name="pin" />{t('regionOnly')}</p>
               <p className="help">
