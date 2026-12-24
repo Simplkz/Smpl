@@ -15,7 +15,7 @@
   --bg: #ffffff; --surface: #ffffff; --surface-3: #f4f5f1;
   --line: #d9dcd6; --control: #7d837f; --line-hover: #0d0f0e;
   --brand: #12302d; --brand-hover: #0d0f0e; --brand-soft: #f3f8dc; --brand-soft-2: #cfd8a6;
-  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e; --mark: #c9e4ff;
+  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e;
   --coral: #ff7d5e;
   --dark: #0d0f0e; --dark-2: #272b29; --dark-line: #4a504d; --on-dark: #ffffff; --on-dark-muted: #bfc4c1;
   --warn-ink: #6f4a06; --warn-bg: #fdf3da; --warn-line: #ecd59c;
@@ -379,21 +379,18 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .index > *, .header-find input { min-width: 0; }
 @media (max-width: 767px) { .article { padding-top: 26px; } }
 
-/* Headings of pages and sections stand on a light blue block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-096).
-   The chapters of the guides keep the lime one.
+/* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-097).
+   The chapters of the guides stay plain.
    Titles of single cards stay plain, so that the sections are what one sees first. */
 .section-head h2,
 .section-row h2,
 .index h2,
 .help-section h2,
-.article h1,
-.guide-head h2 { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
+.article h1 { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
 .section-head h2::before,
 .section-row h2::before,
 .index h2::before,
 .help-section h2::before,
-.article h1::before,
-.guide-head h2::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--mark); }
-.section-head h2, .section-row h2, .index h2, .help-section h2, .guide-head h2 { margin-bottom: 14px; }
-.guide-head h2::before { background: var(--fill); }
+.article h1::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--fill); }
+.section-head h2, .section-row h2, .index h2, .help-section h2 { margin-bottom: 14px; }
 .section-row > div:first-child { flex: 1 1 auto; min-width: 0; max-width: none; }

@@ -19,7 +19,7 @@
   --line: #d9dcd6; --control: #7d837f; --line-hover: #0d0f0e;
   /* Links, focus and the dark panels are deep green; the main action is lime with dark text. */
   --brand: #12302d; --brand-hover: #0d0f0e; --brand-soft: #f3f8dc; --brand-soft-2: #cfd8a6;
-  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e; --mark: #c9e4ff;
+  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e;
   --dark: #0d0f0e; --dark-2: #272b29; --dark-line: #4a504d; --on-dark: #ffffff; --on-dark-muted: #bfc4c1;
   --ok: #2f6a14; --ok-bg: #e9f5dd; --ok-line: #c3e0a9; --err: #b3302a; --err-bg: #fdeeed; --err-line: #efc2bf;
   --warn-ink: #6f4a06; --warn-bg: #fdf3da; --warn-line: #ecd59c;
@@ -977,13 +977,12 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
   .hero .actions > .btn { min-width: 100%; }
 }
 
-/* Headings of pages and sections stand on a light blue block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-096).
-   The chapters of the guides keep the lime one.
+/* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-097).
+   Sign-in and the chapters of the guides stay plain.
    Titles of single cards stay plain, so that the sections are what one sees first. */
-main h1:not(.hero-copy *),
-main h2:not(.sr-only, .card-link *, .list *, .cta-band *, .auth-aside *, .slip *, .home-panel *) { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
-main h1:not(.hero-copy *)::before,
-main h2:not(.sr-only, .card-link *, .list *, .cta-band *, .auth-aside *, .slip *, .home-panel *)::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--mark); }
+main h1:not(.hero-copy *, .auth-card *, .article:not(.article-wide) *),
+main h2:not(.sr-only, .card-link *, .list *, .cta-band *, .auth-aside *, .slip *, .home-panel *, .article:not(.article-wide) *) { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
+main h1:not(.hero-copy *, .auth-card *, .article:not(.article-wide) *)::before,
+main h2:not(.sr-only, .card-link *, .list *, .cta-band *, .auth-aside *, .slip *, .home-panel *, .article:not(.article-wide) *)::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--fill); }
 .section-row > div:first-child { flex: 1 1 auto; min-width: 0; max-width: none; }
-main h1:not(.hero-copy *) { font-size: clamp(1.6rem, 4.4vw, 2.5rem); }
-main .article h1::before, main .article section h2::before { background: var(--fill); }
+main h1:not(.hero-copy *, .auth-card *) { font-size: clamp(1.6rem, 4.4vw, 2.5rem); }
