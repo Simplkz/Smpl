@@ -1,6 +1,6 @@
 # Draws the app icons of the Klick mock-up app (PWA) into public/icons with System.Drawing (Windows).
 # The icons are committed; run this again only to change them:  powershell -File scripts/make-icons.ps1
-# Same mark as in public/icons/logo.svg (TAP-074): a green slip (#0b6a5b) with two notches and a K, in a box of 40 x 40.
+# Same mark as in public/icons/logo.svg (TAP-074): a deep green slip (#12302d) with two notches and a coral K, in a box of 40 x 40.
 Add-Type -AssemblyName System.Drawing
 $out = Join-Path $PSScriptRoot '..\public\icons'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -10,7 +10,7 @@ function New-Icon([int]$size, [string]$file, [bool]$fullBleed) {
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = 'AntiAlias'
   $g.Clear([System.Drawing.Color]::Transparent)
-  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(11, 106, 91))
+  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(18, 48, 45))
   if ($fullBleed) {
     # Maskable and Apple icons: the platform cuts the shape, so the background fills the square and the mark is smaller.
     $g.FillRectangle($brush, 0, 0, $size, $size)
@@ -26,10 +26,9 @@ function New-Icon([int]$size, [string]$file, [bool]$fullBleed) {
     $k = $size / 40
   }
   $g.TranslateTransform([single]($size / 2 - 20 * $k), [single]($size / 2 - 20 * $k)); $g.ScaleTransform([single]$k, [single]$k)
-  $white = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), 5
   $coral = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 125, 94)), 5
-  foreach ($pen in $white, $coral) { $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round' }
-  $g.DrawLine($white, [single]13.6, [single]11.8, [single]13.6, [single]28.2)
+  foreach ($pen in @($coral)) { $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round' }
+  $g.DrawLine($coral, [single]13.6, [single]11.8, [single]13.6, [single]28.2)
   $g.DrawLines($coral, [System.Drawing.PointF[]]@([System.Drawing.PointF]::new(28.4, 11.8), [System.Drawing.PointF]::new(21, 20), [System.Drawing.PointF]::new(28.4, 28.2)))
   $bmp.Save((Join-Path $out $file), [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose()

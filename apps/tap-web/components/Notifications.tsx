@@ -136,7 +136,7 @@ export function NotificationSettings({ lang, role }: { lang: Lang; role: Role })
       <p className="small">{t('ntfPrivacy')}</p>
       <figure className="push-demo" aria-label={t('ntfPreview')}>
         <div className="push-card">
-          <span className="push-app" aria-hidden="true">P</span>
+          <span className="push-app" aria-hidden="true">K</span>
           <span className="push-text">
             <span className="push-top"><b>Klick</b><span>{t('ntfNow')}</span></span>
             <b>{preview.title}</b>

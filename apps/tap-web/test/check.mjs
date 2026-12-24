@@ -372,7 +372,13 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
     [/backdrop-filter/, 'glass blur'], [/background-clip:\s*text/, 'gradient text'], [/scroll-behavior:\s*smooth/, 'smooth scrolling']]) {
     assert.doesNotMatch(css, pattern, `design v7: no ${what}`);
   }
-  // The mock-ups keep design v9; /app and the front page went to v10 (TAP-091), so their palettes are not compared.
+  // The same colours as the site (TAP-092): what the mock-ups share with /app has the same value; nothing is heavier than 500.
+const tokens = (text) => new Map([...(text.match(/:root\s*\{[^}]*\}/)?.[0] ?? '').matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const siteTokens = tokens(readFileSync(join(root, '..', 'rfq-web', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+const shared = [...tokens(css)].filter(([name]) => siteTokens.has(name) && !['--font', '--shadow-lg'].includes(name));
+assert.ok(shared.length > 20, 'the mock-ups and /app share their palette');
+for (const [name, value] of shared) assert.equal(value, siteTokens.get(name), `${name}: the same in the mock-ups and in /app`);
+assert.doesNotMatch(css.replace(/@font-face\s*\{[^}]*\}/g, ''), /font-weight:\s*(?:[6-9]\d\d|5[1-9]\d|bold)/, 'no weight above 500');
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
   // One light theme (TAP-040): no dark styles, no theme script or choice. The language sits in the header beside
