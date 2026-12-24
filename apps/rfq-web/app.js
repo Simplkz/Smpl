@@ -78,6 +78,7 @@ function setFlash(text, kind = 'ok') { flash = { text, kind }; }
 function page(title, ...content) {
   const heading = h('h1', { tabindex: '-1' }, title);
   const root = main();
+  document.body.classList.remove('is-login');
   root.replaceChildren();
   if (flash) {
     root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
@@ -753,7 +754,6 @@ async function route() {
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
   const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
-  document.body.classList.toggle('is-login', !state.me && hash.split('?')[0] === '/login');
   if (params.get('token')) return confirmPage(params.get('token'));
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
@@ -821,13 +821,18 @@ function loginPage() {
       go(home());
     });
   });
-  const root = page(t('loginTitle'), h('div', { class: 'panel login-card' }, form,
+  entryPage(t('loginTitle'), h('div', { class: 'panel login-card' }, form,
     h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup')), passkeyLoginBox()),
   trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
+}
+/** Sign-in and sign-up (TAP-082): the content on the right, the ticket about the site on the left of a wide window. */
+function entryPage(title, ...content) {
+  const root = page(title, ...content);
+  document.body.classList.add('is-login');
   root.replaceChildren(h('div', { class: 'login-side' }, h('div', { class: 'login-box' }, ...root.childNodes)), loginPromo());
   root.querySelector('h1').focus({ preventScroll: true });
 }
-/** Beside the sign-in on a wide window (TAP-082): three slides on what the site does. Turned by the person only. */
+/** The ticket: three slides on what the site does. Turned by the person only. */
 let promoSlide = 0;
 function loginPromo() {
   const slip = (...content) => h('div', { class: 'art-slip' }, ...content);
@@ -1099,11 +1104,11 @@ async function signupPage() {
         }
         throw error;
       }
-      if (trial) return page(t('signupTitle'), signupSteps(1), trialLink(result?.testVerificationPath, 'trialSignup', 'trialConfirm', 'trialTaken'));
-      page(t('signupTitle'), signupSteps(1), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
+      if (trial) return entryPage(t('signupTitle'), signupSteps(1), trialLink(result?.testVerificationPath, 'trialSignup', 'trialConfirm', 'trialTaken'));
+      entryPage(t('signupTitle'), signupSteps(1), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
     });
   });
-  page(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), trialNote(), pendingPlan ? h('p', { class: 'notice' }, t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
+  entryPage(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), trialNote(), pendingPlan ? h('p', { class: 'notice' }, t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel login-card' }, form), h('p', { class: 'login-ready' }, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
 }
 async function confirmPage(token) {
   page(t('confirmTitle'), h('p', null, t('loading')));
