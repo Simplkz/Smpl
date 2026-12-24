@@ -976,3 +976,12 @@ details[open] > summary::before { transform: translateY(-3px) rotate(45deg); }
   .page-head > .btn { width: 100%; }
   .hero .actions > .btn { min-width: 100%; }
 }
+
+/* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095).
+   Titles of single cards stay plain, so that the sections are what one sees first. */
+main h1:not(.hero-copy *),
+main h2:not(.sr-only, .card-link *, .list *, .cta-band *, .auth-aside *, .slip *, .home-panel *) { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
+main h1:not(.hero-copy *)::before,
+main h2:not(.sr-only, .card-link *, .list *, .cta-band *, .auth-aside *, .slip *, .home-panel *)::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--fill); }
+.section-row > div:first-child { flex: 1 1 auto; min-width: 0; max-width: none; }
+main h1:not(.hero-copy *) { font-size: clamp(1.6rem, 4.4vw, 2.5rem); }

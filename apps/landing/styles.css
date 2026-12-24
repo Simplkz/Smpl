@@ -378,3 +378,20 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* The search of the catalogue gives way on the narrowest phones instead of widening the page. */
 .index > *, .header-find input { min-width: 0; }
 @media (max-width: 767px) { .article { padding-top: 26px; } }
+
+/* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095).
+   Titles of single cards stay plain, so that the sections are what one sees first. */
+.section-head h2,
+.section-row h2,
+.index h2,
+.help-section h2,
+.article h1,
+.guide-head h2 { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
+.section-head h2::before,
+.section-row h2::before,
+.index h2::before,
+.help-section h2::before,
+.article h1::before,
+.guide-head h2::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--fill); }
+.section-head h2, .section-row h2, .index h2, .help-section h2, .guide-head h2 { margin-bottom: 14px; }
+.section-row > div:first-child { flex: 1 1 auto; min-width: 0; max-width: none; }
