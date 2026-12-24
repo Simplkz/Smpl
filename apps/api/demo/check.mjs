@@ -30,7 +30,7 @@ try {
     visitor = cookieOf(opened);
     assert.match(opened.headers.get('location'), /^\/app\//);
     const site = await (await ask('/app/', { cookie: visitor })).text();
-    assert.match(site, /<body data-trial>/); assert.doesNotMatch(site, /demo-note|Демонстрация/);
+    assert.match(site, /<body data-trial[ >]/); assert.doesNotMatch(site, /demo-note|Демонстрация/);
   });
   const who = {};
   await check('every role enters, the moderator with a second factor, twice in a row too', async () => {

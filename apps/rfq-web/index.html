@@ -8,9 +8,18 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Klick</title>
   <link rel="stylesheet" href="/app/app.css">
+  <!-- Everything the first page needs is asked for at once, not file after file (TAP-098). -->
+  <link rel="modulepreload" href="/app/i18n.js">
+  <link rel="modulepreload" href="/app/paste.js">
+  <link rel="modulepreload" href="/app/plans.js">
+  <link rel="modulepreload" href="/app/service.js">
+  <link rel="modulepreload" href="/app/cabinet.js">
+  <link rel="modulepreload" href="/app/legal.js">
+  <link rel="preload" as="fetch" href="/v1/public/legal" crossorigin>
+  <link rel="preload" as="fetch" href="/v1/auth/me" crossorigin>
   <script type="module" src="/app/app.js"></script>
 </head>
-<body>
+<body class="is-starting">
   <a class="skip" href="#main" data-t="skip">Перейти к содержимому</a>
   <header class="top">
     <div class="wrap top-row">
