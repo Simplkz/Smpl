@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const read = (...name) => readFileSync(join(root, ...name), 'utf8');
+const read = (...name) => readFileSync(join(root, ...name), 'utf8').replace(/\r\n/g, '\n');
 const pages = Object.fromEntries(['index', 'guides'].map((name) => [name, read(`${name}.html`)]));
 const html = Object.values(pages).join('\n');
 const appJs = read('app.js');
