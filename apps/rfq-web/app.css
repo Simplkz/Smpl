@@ -19,7 +19,7 @@
   /* Links, focus and the chosen */
   --brand: #12302d; --brand-hover: #0d0f0e; --brand-soft: #f3f8dc; --brand-soft-2: #cfd8a6;
   /* What is filled: the main button, the current step, numbers. The words on it are dark. */
-  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e;
+  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e; --mark: #c9e4ff;
   --coral: #ff7d5e;
   --dark: #0d0f0e; --dark-2: #272b29; --dark-line: #4a504d; --on-dark: #ffffff; --on-dark-muted: #bfc4c1;
   --ok: #2f6a14; --ok-bg: #e9f5dd; --ok-line: #c3e0a9; --err: #b3302a; --err-bg: #fdeeed; --err-line: #efc2bf;
@@ -61,7 +61,7 @@ code, .factor-key { font-family: var(--mono); }
 /* The logo (TAP-074): a slip with a K and the word. */
 .logo { display: inline-flex; align-items: center; min-height: 40px; color: var(--ink); text-decoration: none; }
 .logo:hover { color: var(--ink); }
-.logo-img { display: block; width: 139px; height: 48px; flex: none; }
+.logo-img { display: block; width: 116px; height: 40px; flex: none; }
 .top-tools { display: flex; align-items: center; gap: 8px; }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Account menu (TAP-037) and language (TAP-040): outlined controls on graphite, light panels below them. */
@@ -115,7 +115,7 @@ code, .factor-key { font-family: var(--mono); }
 }
 /* Narrow phones: the logo and the account button keep one row. */
 @media (max-width: 400px) {
-  .logo-img { width: 116px; height: 40px; }
+  .logo-img { width: 98px; height: 34px; }
   .top-row { column-gap: 8px; }
   .acc-chevron { display: none; }
   .acc-toggle, .acc-toggle.is-user { padding: 0 6px; }
@@ -805,11 +805,11 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 /* A window too low for the whole panel: it scrolls with the page. */
 @media (min-width: 768px) and (max-height: 613px) { .login-promo, .is-login .top .logo { position: absolute; } }
 
-/* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095).
+/* Headings of pages and sections stand on a light blue block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-096).
    Titles of single cards stay plain, so that the sections are what one sees first. */
 main h1,
 main h2:not(.sr-only, .card *, article *, .slip *, .feed-invite *, .error-summary *, .login-words *, .dialog *) { position: relative; isolation: isolate; width: fit-content; max-width: calc(100% - .5em); text-wrap: wrap; }
 main h1::before,
-main h2:not(.sr-only, .card *, article *, .slip *, .feed-invite *, .error-summary *, .login-words *, .dialog *)::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--fill); }
+main h2:not(.sr-only, .card *, article *, .slip *, .feed-invite *, .error-summary *, .login-words *, .dialog *)::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--mark); }
 main h1 { margin-bottom: .7em; }
 .head h1 { margin: 0; }
