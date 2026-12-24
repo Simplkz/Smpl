@@ -65,8 +65,9 @@
     document.querySelectorAll('[data-hold]').forEach(function (el) { el.hidden = !(legal && legal.hold); });
     document.querySelector('[data-docs]').hidden = !o;
     var line = document.querySelector('[data-operator]');
-    line.hidden = !o;
-    line.textContent = o
+    // Invented details are not shown here; the real ones of an approved release are (TAP-083).
+    line.hidden = !o || legal.sample;
+    line.textContent = !line.hidden
       ? ['Klick', t('footer.operator') + ': ' + o.OPERATOR_LEGAL_NAME, o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ')
       : '';
   }

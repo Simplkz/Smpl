@@ -146,8 +146,9 @@ const lineList = (lines) => (lines ?? []).join(', ');
 export function renderFooter() {
   const o = strict() ? state.legal.operator ?? {} : null;
   const line = document.getElementById('foot-operator');
-  line.hidden = !o;
-  line.textContent = o ? ['Klick', t('lgOperator', { name: o.OPERATOR_LEGAL_NAME }), o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ') : '';
+  // Invented details are not shown here; the real ones of an approved release stand in the footer by law (TAP-083).
+  line.hidden = !o || Boolean(state.legal.sample);
+  line.textContent = !line.hidden ? ['Klick', t('lgOperator', { name: o.OPERATOR_LEGAL_NAME }), o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ') : '';
   const nav = document.getElementById('foot-docs');
   const docs = ['rules', 'privacy', 'restricted', 'reviews'].map((kind) => (state.texts ?? []).find((x) => x.kind === kind)).filter(Boolean);
   nav.setAttribute('aria-label', t('docsNav'));

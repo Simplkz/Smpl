@@ -872,7 +872,10 @@ try {
     await says('Найдите поставщика для вашей компании');
     await says('Это приглашение представить предварительные условия, а не обязательство купить.');
     assert.equal(await evaluate("document.querySelectorAll('#foot-docs a').length"), 5, 'rules, privacy, prohibited, reviews, requests');
-    assert.match(await evaluate("document.getElementById('foot-operator').textContent"), /^Klick · Оператор: /);
+    // TAP-083: the footer names the owner and the contact; the operator's details stand there only when they are real.
+    assert.equal(await evaluate("document.getElementById('foot-contact').textContent"), '© 2026, Simpl Labs. По вопросам работы сайта пишите: simplkz@yahoo.com');
+    assert.equal(await evaluate("document.getElementById('foot-operator').hidden"), true, 'invented details are not shown');
+    assert.match(await evaluate("(async () => { const { state } = await import('/app/app.js'); const { renderFooter } = await import('/app/legal.js'); const e = document.getElementById('foot-operator'); state.legal.sample = false; renderFooter(); const text = e.hidden ? '' : e.textContent; state.legal.sample = true; renderFooter(); return text; })()"), /^Klick · Оператор: /);
     await waitFor("document.querySelectorAll('#main .cards h2').length > 0", 'the public list');
     const cards = await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)");
     assert.ok(cards.length && !cards.some((x) => x.includes(runId)), 'a guest sees the category, not the title');
