@@ -295,6 +295,9 @@ try {
     await waitFor("document.querySelector('.city-pick')", 'the filter');
     assert.equal(await evaluate("document.querySelector('.city-pick > summary').textContent"), 'Область Абай');
     assert.equal(await evaluate("document.querySelectorAll('.slip').length"), 0);
+    await open('#/public?city=fort_shevchenko', { width: 900 });
+    await waitFor("document.querySelector('.city-pick')", 'the filter');
+    assert.ok(await evaluate("document.querySelector('.city-pick').getBoundingClientRect().right <= document.querySelector('select[name=sort]').getBoundingClientRect().left"), 'a long name stays inside its field');
     await open('#/public?city=aktobe_region');
     await waitFor("document.querySelector('.slip')", 'the requests of the region');
   });

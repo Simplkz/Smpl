@@ -704,7 +704,8 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 /* Sign-in and sign-up (TAP-082): the form in one card; from 768 px a green ticket with three slides stands beside it and stays
    in place while a long form is scrolled. */
 /* The choice of a city (TAP-087): looks like a select, opens a list with a search and regions that unfold. */
-.city-pick { position: relative; }
+.field:has(> .city-pick) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.city-pick { position: relative; min-width: 0; }
 .city-pick > summary { min-height: 48px; padding: 10px 40px 10px 16px; display: flex; align-items: center; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .city-pick > summary::before { position: absolute; right: 18px; margin: 0; transform: translateY(-2px) rotate(45deg); }
 .city-pick[open] > summary::before { transform: translateY(2px) rotate(225deg); }
