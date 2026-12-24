@@ -236,6 +236,39 @@ try {
     assert.deepEqual(phone, { catalogText: false, goText: false, catalogName: 'Каталог', goName: 'Найти', fits: true });
   });
 
+  await check('TAP-084: "For suppliers" opens the open requests; figures, sections, order and the answer of a supplier', async () => {
+    await signIn(null);
+    await open('#/reset');
+    assert.equal(await evaluate("document.querySelector('.top-links [data-t=topSupplier]').getAttribute('href')"), '#/public');
+    await evaluate("document.querySelector('.top-links [data-t=topSupplier]').click(); true");
+    await waitFor("location.hash === '#/public' && document.querySelectorAll('#main .slip').length > 0", 'open requests');
+    const first = await evaluate(`({ tiles: [...document.querySelectorAll('.feed-tiles b')].map((x) => Number(x.textContent)), cards: document.querySelectorAll('.slip').length,
+      invite: !!document.querySelector('.feed-invite'), answers: document.querySelectorAll('.slip a[href^="#/feed/"]').length })`);
+    assert.equal(first.tiles.length, 3);
+    assert.equal(first.tiles[0], first.cards, 'the figure is the number of cards');
+    assert.ok(first.invite && first.answers === 0, 'a guest is invited to sign up');
+    // Every figure opens exactly as many requests as it says.
+    for (const [i, view] of [[1, 'new'], [2, 'soon']]) {
+      await evaluate(`document.querySelectorAll('.feed-tiles a')[${i}].click(); true`);
+      await waitFor(`location.hash === '#/public?show=${view}' && document.querySelectorAll('.feed-tiles a')[${i}]?.getAttribute('aria-current') === 'true'`, view);
+      assert.equal(await evaluate("document.querySelectorAll('.slip').length"), first.tiles[i], view);
+      await open('#/public');
+    }
+    const section = await evaluate("(() => { const a = document.querySelectorAll('#main .tabs a')[1]; return { href: a.getAttribute('href'), n: Number(a.querySelector('.tab-n').textContent) }; })()");
+    await open(section.href);
+    assert.equal(await evaluate("document.querySelectorAll('.slip').length"), section.n, 'the number of a section');
+    // The order is kept in the address together with the section.
+    await evaluate("(() => { const f = document.querySelector('#main form'); f.elements.sort.value = 'due'; f.requestSubmit(); return true; })()");
+    await waitFor("location.hash.includes('sort=due') && location.hash.includes('category=')", 'the order');
+    await open('#/public?city=zzz');
+    assert.ok(await evaluate("document.querySelectorAll('.slip').length === 0 && !!document.querySelector('#main form a[href=\"#/public\"]')"), 'nothing found: a way back');
+    await signIn(supplier);
+    await open('#/public');
+    assert.ok(await evaluate("document.querySelectorAll('.slip a[href^=\"#/feed/\"]').length === document.querySelectorAll('.slip').length && !document.querySelector('.feed-invite')"), 'a supplier answers from the card');
+    await open('#/public', { width: 320 });
+    assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll at 320 px');
+  });
+
   await check('the typeface of the interface loads in the browser: Latin, Cyrillic and Kazakh letters', async () => {
     await signIn(null);
     await open('#/public');
