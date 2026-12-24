@@ -1,7 +1,7 @@
 /* Klick landing, design v9 "Ticket" (TAP-074): the palette, typeface and shapes of apps/rfq-web/app.css.
    The idea: an offer is a tear-off slip. Notches and perforation mark offers, steps and the header; the front page opens with
    a working example that the visitor puts in order. White hill, fir and tulip: chalk, dark green and one coral accent.
-   One light theme, flat colour only, nothing moves. Files come from this folder only (CSP: no inline styles).
+   One light theme, flat colour only; nothing moves except the cities on the map (TAP-088). Files come from this folder only (CSP: no inline styles).
    Text contrast >= 4.5:1, control borders >= 3:1. test/check.mjs compares the palette with /app. */
 @font-face { font-family: "Klick Inter"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("fonts/inter-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -117,7 +117,36 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 
 /* Opening: the words above, the working example below */
 .hero { padding: 40px 0 24px; }
-.hero-row { display: grid; gap: 20px 56px; margin-bottom: 36px; }
+.hero-row { position: relative; display: grid; gap: 20px 56px; margin-bottom: 36px; }
+/* The map lies behind the words: pale dots, so the text above keeps its contrast. */
+.hero { position: relative; isolation: isolate; overflow: hidden; }
+.map { position: absolute; z-index: -1; top: 20px; left: 50%; width: min(1040px, 100% - 24px); height: auto; transform: translateX(-50%); }
+.map-land { fill: none; stroke: #d3e6de; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 15; }
+.map-cities { fill: #7fbcad; stroke: #ff7d5e; stroke-width: 0; stroke-opacity: .3; }
+.map .is-lit { fill: #ff7d5e; stroke-width: 14; }
+.map-stop { position: absolute; top: -12px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--control); border-radius: 50%; background: var(--surface); color: var(--muted); cursor: pointer; }
+.map-stop:hover { border-color: var(--brand); color: var(--brand); }
+.map-stop .icon { width: 18px; height: 18px; }
+.map-stop[aria-pressed="false"] .is-play, .map-stop[aria-pressed="true"] .is-pause { display: none; }
+.hero .btn-secondary { background: var(--surface); }
+.hero .btn-secondary:hover { background: var(--brand-soft); }
+/* Small text over the map stands on a veil of the page's own colour. */
+.hero .place, .hero-side .lead { width: fit-content; border-radius: 12px; background: rgb(242 246 243 / .84); box-shadow: 0 0 0 6px rgb(242 246 243 / .84); }
+/* On a phone the map opens the page and the heading begins over its lower part; the dots are larger to stay visible. */
+@media (max-width: 759px) {
+  .hero { padding-top: clamp(120px, 38vw, 230px); }
+  .map { top: 10px; }
+  .map-stop { top: calc(26px - clamp(120px, 38vw, 230px)); }
+}
+@media (max-width: 559px) {
+  .map-land { stroke-width: 7.5; }
+  .map-cities { stroke: #ff7d5e; }
+  .map circle { r: 9px; }
+  .map .is-lit { r: 12px; stroke-width: 26; }
+}
+/* map: motion */
+@media (prefers-reduced-motion: no-preference) { .map circle { transition: fill .6s, stroke-width .6s; } }
+/* map: end */
 .place { margin: 0 0 14px; font-weight: 600; color: var(--brand); }
 .hero h1 { max-width: 11em; margin: 0; font-size: clamp(2.3rem, 7vw, 4.9rem); line-height: 1; font-weight: 750; letter-spacing: -.045em; }
 .hero-side .lead { margin: 0; }
@@ -281,7 +310,8 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 
 @media (min-width: 760px) {
   .hero { padding: 64px 0 32px; }
-  .hero-row { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr); align-items: end; }
+  .hero-row { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr); min-height: 470px; }
+  .hero-side { align-self: end; }
   .board { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px; padding: 28px; }
   .sheet { display: flex; flex-direction: column; padding: 30px; }
   .sheet dl { margin-top: auto; }
