@@ -1,6 +1,6 @@
 # Draws the app icons of the Klick mock-up app (PWA) into public/icons with System.Drawing (Windows).
 # The icons are committed; run this again only to change them:  powershell -File scripts/make-icons.ps1
-# Same mark as in public/icons/logo.svg (TAP-074): a deep green slip (#12302d) with two notches and a coral K, in a box of 40 x 40.
+# Same mark as in public/icons/logo.svg (TAP-093): the K of the wordmark, near-black on lime (#dff532), in a box of 40 x 40.
 Add-Type -AssemblyName System.Drawing
 $out = Join-Path $PSScriptRoot '..\public\icons'
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -10,26 +10,26 @@ function New-Icon([int]$size, [string]$file, [bool]$fullBleed) {
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = 'AntiAlias'
   $g.Clear([System.Drawing.Color]::Transparent)
-  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(18, 48, 45))
+  $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(223, 245, 50))
   if ($fullBleed) {
     # Maskable and Apple icons: the platform cuts the shape, so the background fills the square and the mark is smaller.
     $g.FillRectangle($brush, 0, 0, $size, $size)
     $k = $size / 40 * 0.8
   } else {
-    $u = $size / 40; $d = [single](18 * $u); $n = [single](7.2 * $u); $x = [single](10 * $u)
+    $d = [single](20 * $size / 40)
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    # Corner, notch above, two corners, notch below, corner.
-    $path.AddArc(0, 0, $d, $d, 180, 90); $path.AddArc($x, -$n / 2, $n, $n, 180, -180)
-    $path.AddArc($size - $d, 0, $d, $d, 270, 90); $path.AddArc($size - $d, $size - $d, $d, $d, 0, 90)
-    $path.AddArc($x, $size - $n / 2, $n, $n, 0, -180); $path.AddArc(0, $size - $d, $d, $d, 90, 90); $path.CloseFigure()
+    $path.AddArc(0, 0, $d, $d, 180, 90); $path.AddArc($size - $d, 0, $d, $d, 270, 90)
+    $path.AddArc($size - $d, $size - $d, $d, $d, 0, 90); $path.AddArc(0, $size - $d, $d, $d, 90, 90); $path.CloseFigure()
     $g.FillPath($brush, $path)
     $k = $size / 40
   }
   $g.TranslateTransform([single]($size / 2 - 20 * $k), [single]($size / 2 - 20 * $k)); $g.ScaleTransform([single]$k, [single]$k)
-  $coral = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 125, 94)), 5
-  foreach ($pen in @($coral)) { $pen.StartCap = 'Round'; $pen.EndCap = 'Round'; $pen.LineJoin = 'Round' }
-  $g.DrawLine($coral, [single]13.6, [single]11.8, [single]13.6, [single]28.2)
-  $g.DrawLines($coral, [System.Drawing.PointF[]]@([System.Drawing.PointF]::new(28.4, 11.8), [System.Drawing.PointF]::new(21, 20), [System.Drawing.PointF]::new(28.4, 28.2)))
+  $g.TranslateTransform([single]8.4, [single]4.8); $g.ScaleTransform([single]0.8, [single]0.8)
+  $ink = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(13, 15, 14))
+  foreach ($part in @(@(0,2, 7.8,2, 7.8,23.25, 0,23.25), @(15.96,12, 25.96,12, 18.31,23.25, 8.31,23.25), @(3,24.75, 10.8,24.75, 10.8,36, 3,36), @(11.31,24.75, 21.31,24.75, 28.96,36, 18.96,36))) {
+    $points = [System.Drawing.PointF[]]@(for ($i = 0; $i -lt 8; $i += 2) { [System.Drawing.PointF]::new($part[$i], $part[$i + 1]) })
+    $g.FillPolygon($ink, $points)
+  }
   $bmp.Save((Join-Path $out $file), [System.Drawing.Imaging.ImageFormat]::Png)
   $g.Dispose(); $bmp.Dispose()
 }

@@ -71,7 +71,7 @@ a:hover { color: var(--brand-hover); }
 .header-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; min-height: 66px; padding-block: 8px; }
 /* The logo (TAP-074): a slip with a K and the word. */
 .logo { display: inline-flex; align-items: center; min-height: 40px; text-decoration: none; margin-right: auto; }
-.logo-img { display: block; flex: none; width: 166px; height: 46px; }
+.logo-img { display: block; flex: none; width: 139px; height: 48px; }
 /* Mobile: links fold into a panel under the header, opened by the menu button. */
 .nav { display: none; order: 4; width: 100%; flex-direction: column; gap: 2px; padding: 8px 0 12px; border-top: 1px solid var(--line); margin-top: 4px; }
 .nav.is-open { display: flex; }
@@ -89,7 +89,7 @@ a:hover { color: var(--brand-hover); }
 @media (max-width: 430px) {
   .header-row { column-gap: 8px; }
   .header-tools { gap: 6px; }
-  .logo-img { width: 133px; height: 37px; }
+  .logo-img { width: 116px; height: 40px; }
 }
 @media (max-width: 500px) { .menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .menu-toggle { padding: 0 11px; } }
 .header-tools { order: 2; display: flex; align-items: center; gap: 10px; }
@@ -674,7 +674,7 @@ a.photo-thumb:hover { border-color: var(--brand); }
 .feed-reset { justify-self: start; }
 /* Narrowest phones (up to 360 px): a smaller logo and no chevron at the account menu, so the logo and buttons keep one row. */
 @media (max-width: 360px) {
-  .logo-img { width: 108px; height: 30px; }
+  .logo-img { width: 98px; height: 34px; }
   .header-tools .acc-chevron, .header-tools .lang-chevron { display: none; }
 }
 

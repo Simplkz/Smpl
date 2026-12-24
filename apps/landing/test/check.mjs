@@ -38,9 +38,6 @@ for (const lang of ['ru', 'kk', 'en']) {
   for (const key of Object.keys(texts[lang])) check(used.has(key), `${lang}: unused text "${key}"`);
   // TAP-077: buyers pay nothing and there is no commission; only suppliers have plans.
   check((lang === 'ru' ? /Комиссии со сделок нет/ : lang === 'kk' ? /комиссия жоқ/i : /no commission on deals/i).test(texts[lang]['footer.terms'] + texts[lang]['price.lead']), `: no word about the commission`);
-  for (const key of ['hero.eyebrow']) {
-    check((lang === 'en' ? /beta/i : /бета/i).test(texts[lang][key]), `${lang} ${key}: must say the terms hold during the beta`);
-  }
 }
 const cyrillicInEn = Object.keys(texts.en).filter((k) => /[Ѐ-ӿ]/.test(texts.en[k]));
 check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn.join(', ')}`);
@@ -84,9 +81,9 @@ for (const [name, source] of Object.entries(pages)) {
   check([...source.matchAll(/<h1\b/g)].length === 1, `${name}.html: one main heading`);
 }
 check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|көтерме/i.test(html + i18nJs + appJs), 'price requests only: no platform for distributors, no retail (TAP-074)');
-const order = (id) => pages.index.indexOf(`data-offer="${id}"`);
-check([...pages.index.matchAll(/data-by="(price|speed|stock)" aria-pressed="(true|false)"/g)].map((m) => m[2]).join() === 'true,false,false' && order('b') > 0 && order('b') < order('a') && order('a') < order('c') && /board\.note/.test(pages.index),
-  'the example on the front page opens ordered by price and says that it is invented (TAP-074)');
+check([...pages.index.matchAll(/<li class="flow-step flow-at(\d)"><svg class="flow-pic"/g)].map((m) => m[1]).join('') === '12345', 'the banner shows the five steps in their order (TAP-093)');
+check(!/бета-тест|class="map|data-by=/i.test(html + i18nJs), 'no map, no beta line and no sorting example on the front page (TAP-093)');
+for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-img" viewBox="0 1 104 36"/.test(source) && !/<rect/.test(/<svg class="logo-img"[\s\S]*?<\/svg>/.exec(source)[0]), `${name}.html: the logo is the word alone (TAP-093)`);
 check(count('signup') >= 2 && count('requests') >= 1 && count('requests/new') >= 3 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 // TAP-080: every plan can be chosen and has its description; the choice opens the plan page of /app.
 for (const plan of ['free', 'month', 'year']) check(links.filter(([, p]) => p === `plan?period=${plan}`).length === 1, `plan ${plan}: one link to choose it`);
@@ -116,13 +113,10 @@ const theirs = Object.fromEntries([...appCss.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a
 const shared = [...css.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].filter((m) => theirs[m[1]]);
 check(shared.length > 20, `styles.css: ${shared.length} colours shared with /app`);
 for (const [, name, value] of shared) check(theirs[name] === value, `styles.css: ${name} is ${value}, /app has ${theirs[name]}`);
-// TAP-088: the one thing that moves is the city dots, and only for people who did not ask for less motion.
-const motion = /\/\* map: motion \*\/\n([\s\S]*?)\/\* map: end \*\//.exec(css)?.[1] ?? '';
-check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].startsWith('.map')), 'styles.css: motion belongs to the map only');
-const cityList = read('..', 'tap-web', 'lib', 'cities.ts');
-check([...(/<svg class="map"[\s\S]*?<\/svg>/.exec(pages.index)?.[0] ?? '').matchAll(/<circle /g)].length === [...cityList.matchAll(/region: null \}/g)].length + [...cityList.matchAll(/code: '\w+_region', name/g)].length,
-  'the map shows the cities of republican significance and one centre for every region');
-check(/class="map-stop" aria-pressed="false"/.test(pages.index) && /prefers-reduced-motion: reduce/.test(appJs), 'the blinking needs a stop button and respect for less motion');
+// TAP-093: the one thing that moves is the banner with the way of a request, and only for people who did not ask for less motion.
+const motion = /\/\* flow: motion \*\/\n([\s\S]*?)\/\* flow: end \*\//.exec(css)?.[1] ?? '';
+check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].split(',').every((x) => /^\.flow|^\.is-(moving|still|away) /.test(x.trim()))), 'styles.css: motion belongs to the banner only');
+check(/class="flow-stop" aria-pressed="false"/.test(pages.index) && /prefers-reduced-motion: reduce/.test(appJs), 'the banner needs a stop button and respect for less motion');
 const rules = css.replace(motion, '').replace(/\/\*[\s\S]*?\*\//g, '');
 check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
 check(!/data-theme|tap-theme/.test(html + css + appJs), 'one light theme (TAP-040)');

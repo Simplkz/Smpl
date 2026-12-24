@@ -96,52 +96,24 @@
     btn.addEventListener('click', function () { applyLang(btn.getAttribute('data-lang')); setLangOpen(false, true); });
   });
 
-  // The example on the front page: three invented offers in the order of what matters to the visitor.
-  var slips = document.querySelector('.slips');
-  var orders = { price: ['b', 'a', 'c'], speed: ['c', 'a', 'b'], stock: ['a', 'c', 'b'] };
-  document.querySelectorAll('[data-by]').forEach(function (button) {
-    button.addEventListener('click', function () {
-      var by = button.getAttribute('data-by');
-      document.querySelectorAll('[data-by]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
-      orders[by].forEach(function (id) { slips.appendChild(slips.querySelector('[data-offer="' + id + '"]')); });
-      var why = document.querySelector('.why');
-      why.setAttribute('data-i18n', { price: 'board.whyPrice', speed: 'board.whySpeed', stock: 'board.whyStock' }[by]);
-      why.textContent = t(why.getAttribute('data-i18n'));
-    });
-  });
-
-  // The map behind the opening (TAP-088): it drifts from left to right, a second copy follows it, and the cities light up
-  // one after another. It rests while it is out of sight,
-  // stops by its button and never starts for people who asked their device for less motion.
-  var map = document.querySelector('.map');
-  var stop = document.querySelector('.map-stop');
-  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (map && !calm.matches) {
-    var track = map.parentNode;
-    var next = map.cloneNode(true);
-    next.classList.add('map-next');
-    track.appendChild(next);
-    track.classList.add('is-moving');
-    var cities = map.querySelectorAll('circle');
-    var twins = next.querySelectorAll('circle');
-    var turn = 0;
-    var seen = true;
-    new IntersectionObserver(function (entries) { seen = entries[entries.length - 1].isIntersecting; }).observe(track);
+  // The banner with the way of a request (TAP-093): the first step stands again at the end, so on a phone the row goes on
+  // without a jump. It rests while it is out of sight, stops by its button
+  // and never starts for people who asked their device for less motion.
+  var flow = document.querySelector('.flow');
+  if (flow && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var stop = flow.querySelector('.flow-stop');
+    var again = flow.querySelector('.flow-step').cloneNode(true);
+    again.classList.add('flow-again');
+    again.setAttribute('aria-hidden', 'true');
+    flow.querySelector('.flow-line').appendChild(again);
+    flow.classList.add('is-moving');
+    new IntersectionObserver(function (entries) { flow.classList.toggle('is-away', !entries[entries.length - 1].isIntersecting); }).observe(flow);
     stop.hidden = false;
-    stop.addEventListener('click', function () { 
+    stop.addEventListener('click', function () {
       var still = stop.getAttribute('aria-pressed') !== 'true';
       stop.setAttribute('aria-pressed', String(still));
-      track.classList.toggle('is-still', still);
+      flow.classList.toggle('is-still', still);
     });
-    window.setInterval(function () {
-      if (document.hidden || !seen || calm.matches || stop.getAttribute('aria-pressed') === 'true') return;
-      // 7 steps along the list of 20: every city has its turn, and the order looks random.
-      var at = (turn++ * 7) % cities.length;
-      [cities[at], twins[at]].forEach(function (city) {
-        city.classList.add('is-lit');
-        window.setTimeout(function () { city.classList.remove('is-lit'); }, 1800);
-      });
-    }, 600);
   }
 
   // The search box keeps nothing: /app finds the request or the category by these words.
