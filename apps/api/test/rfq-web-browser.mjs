@@ -854,7 +854,7 @@ try {
     await has('.dock-advice', 'Название короткое');
     await type('#main [name="title"]', 'Кабель силовой для склада');
     await waitFor("!document.querySelector('.dock-advice').textContent.includes('Название короткое')", 'the advice follows the form');
-    for (const [question, answer] of [['Как открыть контакты поставщика?', 'Как открыть контакты'], ['берёте ли вы комиссию', 'Как проходит оплата'], ['how to compare offers', 'Как сравнить предложения'], ['ыва', 'Я не нашёл ответа']]) {
+    for (const [question, answer] of [['Как открыть контакты поставщика?', 'Как открыть контакты'], ['берёте ли вы комиссию', 'Как проходят оплата и доставка'], ['how to compare offers', 'Как сравнить предложения'], ['Сколько процентов берёте со сделки?', 'Как проходят оплата и доставка'], ['обязан ли я купить, если выбрал', 'Обязывает ли выбор'], ['заявка', 'Возможно, вам подойдёт'], ['ыва', 'Я не нашёл ответа']]) {
       await type('#dock-ask', question);
       await press('.dock-ask .dock-send');
       await has('.dock-reply', answer);
