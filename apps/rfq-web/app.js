@@ -753,6 +753,7 @@ async function route() {
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
   const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
+  document.body.classList.toggle('is-login', !state.me && hash.split('?')[0] === '/login');
   if (params.get('token')) return confirmPage(params.get('token'));
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
@@ -803,6 +804,7 @@ function loginPage() {
   const form = h('form', { novalidate: true },
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
     withReveal(field(t('password'), input('password', 'password', '', { autocomplete: 'current-password', required: true }))),
+    h('p', { class: 'login-forgot' }, h('a', { href: '#/reset' }, t('forgot'))),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('loginSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -819,10 +821,41 @@ function loginPage() {
       go(home());
     });
   });
-  page(t('loginTitle'), h('div', { class: 'panel' }, form), passkeyLoginBox(),
-    h('p', null, `${t('noAccount')} `, h('a', { href: '#/signup' }, t('toSignup'))),
-    h('p', null, h('a', { href: '#/reset' }, t('forgot'))),
-    trial ? h('p', null, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
+  const root = page(t('loginTitle'), h('div', { class: 'panel login-card' }, form,
+    h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup')), passkeyLoginBox()),
+  trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
+  root.replaceChildren(h('div', { class: 'login-side' }, h('div', { class: 'login-box' }, ...root.childNodes)), loginPromo());
+  root.querySelector('h1').focus({ preventScroll: true });
+}
+/** Beside the sign-in on a wide window (TAP-082): three slides on what the site does. Turned by the person only. */
+let promoSlide = 0;
+function loginPromo() {
+  const slip = (...content) => h('div', { class: 'art-slip' }, ...content);
+  const offer = (letter, price, days) => h('div', { class: 'art-slip art-offer' }, h('span', { class: 'art-mark' }, letter), h('span', null, t('laSupplier')), h('b', null, price), h('small', null, t('laDays', { n: days })));
+  const row = (letter, price, days, best) => h('div', { class: best ? 'art-row is-best' : 'art-row' }, h('span', { class: 'art-mark' }, letter), h('b', null, price), h('small', null, t('laDays', { n: days })), best ? icon('check') : null);
+  const party = (name, text) => h('div', { class: 'art-party' }, h('span', { class: 'art-round' }, icon(name)), h('b', null, t(text)));
+  const art = [
+    () => [slip(h('small', null, t('laRequest')), h('b', null, t('laItem'))), offer('A', '48 000 ₸', 3), offer('B', '51 500 ₸', 1), offer('C', '46 900 ₸', 7)],
+    () => [slip(h('small', null, t('laItem')), row('A', '48 000 ₸', 3), row('B', '51 500 ₸', 1), row('C', '46 900 ₸', 7, true))],
+    () => [h('div', { class: 'art-pair' }, party('briefcase', 'laBuyer'), h('span', { class: 'art-thread' }), party('tag', 'laSupplier')), slip(h('small', null, t('laAgreed')), h('b', null, t('laOpen')))],
+  ];
+  const picture = h('div', { class: 'login-art', 'aria-hidden': 'true' });
+  const title = h('h2', null), text = h('p', null), place = h('span', { class: 'sr-only' });
+  const dots = h('span', { class: 'login-dots', 'aria-hidden': 'true' }, art.map(() => h('span')));
+  const show = (at) => {
+    promoSlide = (at + art.length) % art.length;
+    picture.className = `login-art art-${promoSlide + 1}`;
+    picture.replaceChildren(...art[promoSlide]());
+    title.textContent = t(`loginSlide${promoSlide + 1}`);
+    text.textContent = t(`loginSlide${promoSlide + 1}Text`);
+    place.textContent = t('loginSlideOf', { n: promoSlide + 1, all: art.length });
+    [...dots.children].forEach((dot, i) => dot.classList.toggle('is-on', i === promoSlide));
+  };
+  const turn = (step, label) => h('button', { type: 'button', class: step > 0 ? 'login-turn is-next' : 'login-turn', 'aria-label': t(label), onclick: () => show(promoSlide + step) }, icon('back'));
+  show(promoSlide);
+  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, picture, h('div', { class: 'login-cut' }),
+    h('div', { class: 'login-words', 'aria-live': 'polite' }, title, text, place),
+    h('div', { class: 'login-turns' }, turn(-1, 'loginPrev'), dots, turn(1, 'loginNext')));
 }
 // ---------- Passkeys (M2, ADR-0003) ----------
 // The key stays on the device; the server keeps only the public key. The browser shows its own dialog
@@ -867,9 +900,7 @@ function passkeyLoginBox() {
     }
   } });
   run.replaceChildren(icon('lock'), t('passkeyLogin'));
-  return h('section', { class: 'panel passkey-login', 'aria-labelledby': 'passkey-login-h' },
-    h('h2', { id: 'passkey-login-h' }, t('passkeyLoginTitle')),
-    h('p', null, t('passkeyLoginLead')), message, h('div', { class: 'actions' }, run));
+  return h('div', { class: 'passkey-login' }, run, message);
 }
 
 const SESSION_METHODS = { password: 'methodPassword', passkey: 'methodPasskey', email_link: 'methodEmailLink', password_reset: 'methodReset' };

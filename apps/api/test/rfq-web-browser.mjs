@@ -207,7 +207,7 @@ try {
 
   await check('the request search in the header: words open the public feed, the field keeps them, a phone keeps the names', async () => {
     await signIn(null);
-    await open('#/requests');
+    await open('#/signup'); // the sign-in has no search in its header (TAP-082)
     // The catalogue button sits under the logo, the search beside it.
     const layout = await evaluate(`(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
@@ -630,6 +630,16 @@ try {
     assert.equal(await evaluate("document.getElementById('side').hidden"), true, 'a guest has no cabinet menu');
     await evaluate("document.querySelector('.reveal').click(); true");
     assert.equal(await evaluate("document.querySelector('[name=password]').type"), 'text');
+    // TAP-082: the slides beside the form are turned by the person and leave with the page.
+    const slide = () => evaluate("document.querySelector('.login-promo h2').textContent");
+    const seen = [await slide()];
+    for (let i = 0; i < 2; i++) { await evaluate("document.querySelector('.login-turn.is-next').click(); true"); seen.push(await slide()); }
+    assert.equal(new Set(seen).size, 3);
+    await evaluate("document.querySelector('.login-turn.is-next').click(); true");
+    assert.equal(await slide(), seen[0], 'the last slide leads to the first');
+    assert.equal(await evaluate("document.body.classList.contains('is-login')"), true);
+    await open('#/signup');
+    assert.equal(await evaluate("document.body.classList.contains('is-login') || Boolean(document.querySelector('.login-promo'))"), false);
   });
 
   await check('the team page (M4): members with roles, an invitation link, the BIN form for the owner', async () => {

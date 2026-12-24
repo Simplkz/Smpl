@@ -675,3 +675,77 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 }
 @media (max-width: 359px) { .tabbar > * { font-size: .66rem; } }
 @media print { .tabbar, .back-link { display: none !important; } }
+
+/* The sign-in (TAP-082): the form in one card; from 768 px a green ticket with three slides stands beside it. */
+.login-box { width: 100%; max-width: 440px; margin: 0 auto; }
+.login-card .btn { width: 100%; min-height: 48px; justify-content: center; }
+.login-card .actions { margin: 0; }
+.login-card > form { margin-bottom: 12px; }
+.login-card .passkey-login { margin-top: 12px; }
+.login-card .passkey-msg .notice { margin: 12px 0 0; }
+.login-forgot { margin: -4px 0 14px; }
+.login-ready { text-align: center; }
+.login-promo { display: none; }
+@media (min-width: 768px) {
+  body.is-login { position: relative; }
+  .is-login .top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; border: 0; background: none; }
+  .is-login .top .wrap { max-width: none; padding: 24px 28px 0 40px; }
+  .is-login .top .top-tools { margin-left: auto; }
+  .is-login .top .logo, .is-login .top .logo:hover { color: #ffffff; }
+  .is-login .top .logo:focus-visible { outline-color: #ffffff; }
+  .is-login .logo-img > path:nth-of-type(1) { fill: #ffffff; }
+  .is-login .logo-img > path:nth-of-type(2) { stroke: var(--brand); }
+  .is-login .top-links, .is-login .top-create, .is-login .acc, .is-login .top .top-search { display: none; }
+  .is-login .shell { max-width: none; margin: 0; padding: 0; flex: 1; display: flex; }
+  .is-login .shell > main { flex: 1; padding: 0; display: flex; }
+  .login-side { flex: 1; margin-left: 50%; padding: 88px 28px 20px; display: grid; align-items: center; }
+  .login-card { padding: 28px; }
+  .is-login .cookie-note { margin-left: 50%; }
+  .is-login .foot { margin: 0 0 0 50%; background: none; color: var(--muted); font-size: .8rem; text-align: center; }
+  .is-login .foot a { color: var(--ink-2); }
+  .is-login .foot p { margin: 8px 0; }
+  .is-login .foot-pages, .is-login .foot p[data-t="footerFree"] { display: none; }
+  .is-login .foot-docs { justify-content: center; margin: 0 0 4px; }
+  .is-login .foot-docs a { padding: 4px 0; }
+
+  .login-promo { position: absolute; left: 12px; top: 12px; width: calc(50% - 12px); height: calc(100vh - 24px); min-height: 590px; padding: 84px 28px 24px; display: flex; flex-direction: column; border-radius: 32px; background: var(--brand); color: #ffffff; text-align: center; }
+  .login-art { flex: 1; min-height: 0; width: 100%; max-width: 400px; margin: 0 auto; display: grid; align-content: center; justify-items: center; gap: 12px; color: var(--ink); font-size: .95rem; line-height: 1.35; }
+  .login-art small { color: var(--muted); font-size: .8rem; }
+  .art-slip { position: relative; width: min(100%, 320px); padding: 18px 26px; display: grid; gap: 4px; border-radius: 18px; background: var(--surface); text-align: left; }
+  .art-slip::before, .art-slip::after { content: ""; position: absolute; top: calc(50% - 9px); width: 18px; height: 18px; border-radius: 50%; background: var(--brand); }
+  .art-slip::before { left: -9px; }
+  .art-slip::after { right: -9px; }
+  .art-1 > .art-slip:first-child { margin-bottom: 14px; padding-block: 22px; background: var(--signal-soft); }
+  .art-1 > .art-slip:first-child b { font-size: 1.1rem; }
+  .art-offer, .art-row { display: flex; align-items: center; gap: 10px; }
+  .art-offer { padding-block: 11px; }
+  .art-offer b, .art-row b { margin-left: auto; white-space: nowrap; }
+  .art-offer small { white-space: nowrap; }
+  .art-mark { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-hover); font-size: .85rem; font-weight: 700; }
+  .art-2 .art-slip { padding-block: 24px; gap: 10px; }
+  .art-row { padding: 12px 14px; border-radius: 14px; background: var(--bg); }
+  .art-row b, .art-row.is-best b { margin-left: 0; margin-right: auto; color: var(--ink); }
+  .art-row.is-best { background: var(--signal-soft); box-shadow: 0 0 0 2px var(--signal); }
+  .art-row.is-best .icon { color: var(--orange); }
+  .art-pair { width: min(100%, 320px); margin-bottom: 10px; display: flex; align-items: flex-start; color: #ffffff; }
+  .art-party { flex: none; width: 104px; display: grid; justify-items: center; gap: 10px; }
+  .art-round { width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--brand); }
+  .art-round .icon { width: 36px; height: 36px; }
+  .art-thread { flex: 1; margin-top: 40px; border-top: 4px dotted var(--signal); }
+  .art-3 .art-slip { text-align: center; }
+  .login-cut { position: relative; margin: 20px -28px; border-top: 4px dotted #5aa594; }
+  .login-cut::before, .login-cut::after { content: ""; position: absolute; top: -16px; width: 28px; height: 28px; border-radius: 50%; background: var(--bg); }
+  .login-cut::before { left: -14px; }
+  .login-cut::after { right: -14px; }
+  .login-words { min-height: 8.6em; }
+  .login-words h2 { margin: 0 0 .5em; font-size: 1.5rem; }
+  .login-words p { max-width: 400px; margin: 0 auto; color: var(--brand-soft); }
+  .login-turns { display: flex; align-items: center; justify-content: center; gap: 24px; }
+  .login-turn { width: 46px; height: 46px; padding: 0; border: 1px solid var(--brand-soft-2); border-radius: 50%; display: grid; place-items: center; background: transparent; color: #ffffff; cursor: pointer; }
+  .login-turn:hover { background: var(--brand-hover); }
+  .login-turn:focus-visible { outline-color: #ffffff; }
+  .login-turn.is-next .icon { transform: rotate(180deg); }
+  .login-dots { display: flex; gap: 8px; }
+  .login-dots span { width: 9px; height: 9px; border-radius: 9px; background: var(--brand-soft-2); }
+  .login-dots .is-on { width: 26px; background: var(--signal); }
+}
