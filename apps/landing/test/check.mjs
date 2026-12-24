@@ -43,6 +43,7 @@ const cyrillicInEn = Object.keys(texts.en).filter((k) => /[Ѐ-ӿ]/.test(texts.en
 check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn.join(', ')}`);
 check(!/[–—]/.test(html + i18nJs), 'texts use a plain hyphen, not a dash (TAP-026)');
 check(!/App Store|Google Play|iPhone/.test(html + i18nJs), 'the landing must not promise a mobile app (TAP-026)');
+for (const [name, source] of Object.entries(pages)) check(/<nav id="site-nav"[\s\S]*?<a href="\/#sections" data-page data-i18n="nav\.catalog">[\s\S]*?<\/nav>/.test(source) && /id="sections"/.test(pages.index), `${name}.html: the header leads to the catalogue of the front page (TAP-094)`);
 check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
