@@ -203,15 +203,16 @@ function codeForm({ channel, purpose, label, value = '', done }) {
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const text = asks ? form.elements[name].value.trim() : undefined;
+      let sent;
       try {
-        await api('POST', '/v1/auth/codes', { channel, purpose, locale: state.lang, ...(asks ? { value: channel === 'phone' ? phoneText(text) : text } : {}) });
+        sent = await api('POST', '/v1/auth/codes', { channel, purpose, locale: state.lang, ...(asks ? { value: channel === 'phone' ? phoneText(text) : text } : {}) });
       } catch (error) {
         if (asks && error instanceof ApiError && error.status === 400) return showErrors(form, [{ name, message: t('errField') }]);
         throw error;
       }
       form.querySelector('.error-summary')?.remove();
       const code = input('code', 'text', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', required: true });
-      const confirm_ = h('form', { novalidate: true }, h('p', { class: 'notice notice-ok' }, t('lgCodeSent')), field(t('lgCode'), code, { hint: t('lgCodeHint') }), submit(t('lgCodeSubmit')));
+      const confirm_ = h('form', { novalidate: true }, h('p', { class: 'notice notice-ok' }, sent?.testCode ? t('trialCode', { code: sent.testCode }) : t('lgCodeSent')), field(t('lgCode'), code, { hint: t('lgCodeHint') }), submit(t('lgCodeSubmit')));
       confirm_.addEventListener('submit', (ev) => {
         ev.preventDefault();
         if (!/^\d{6}$/.test(code.value.trim())) return showErrors(confirm_, [{ name: 'code', message: t('lgErrCode') }]);

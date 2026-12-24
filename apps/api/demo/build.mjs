@@ -5,16 +5,18 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 import { prepareDatabase } from './database.mjs';
-import { seed } from './seed.mjs';
+import { refresh, seed } from './seed.mjs';
 
 execSync('npm run build', { stdio: 'inherit' });
 const require = createRequire(import.meta.url);
 const { demoEnvironment, demoSecret } = require('../dist/demo/demo-mode.js');
 const settings = demoEnvironment(process.env);
 const ownerUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
-console.log(`Migrations: ${await prepareDatabase(ownerUrl, demoSecret('database').toString('hex'))}`);
-await seed(ownerUrl, settings.DATABASE_URL);
-console.log('Invented data is ready');
+const reset = (process.env.DEMO_RESET ?? '').slice(0, 60);
+const { kept, added } = await prepareDatabase(ownerUrl, demoSecret('database').toString('hex'), reset);
+console.log(`Migrations added: ${added}`);
+if (kept) await refresh(ownerUrl); else await seed(ownerUrl, settings.DATABASE_URL, reset);
+console.log(kept ? 'The data is kept' : 'Invented data is ready');
 
 const root = resolve('../..');
 const out = resolve(process.env.DEMO_OUTPUT || '.vercel/output');

@@ -165,7 +165,7 @@ class PersonController {
     const target = await this.legal.one(request, '', 'public.channel_code_start($1, $2, $3, $4, $5)',
       [channel, purpose, readText(body.value, 'value', true), request.auth.sessionId, this.codes.hash(request.auth.userId, code)]);
     await this.codes.send(channel, target, code, body.locale);
-    return { sent: true, expiresInSeconds: 300 };
+    return { sent: true, expiresInSeconds: 300, ...(this.codes.shown ? { testCode: code } : {}) };
   }
 
   @Post('codes/confirm')

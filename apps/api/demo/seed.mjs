@@ -2,26 +2,54 @@
 // companies, moderation, offers. Nothing here is about a real person or company.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
+import { markReady } from './database.mjs';
 
 const require = createRequire(import.meta.url);
 const day = 86400_000;
 const date = (days) => new Date(Date.now() + 5 * 3600_000 + days * day).toISOString().slice(0, 10);
 const moment = (days) => new Date(Date.now() + days * day).toISOString();
 
-export async function seed(ownerUrl, appUrl, port = 3071) {
+/** The version of the legal texts follows their content: changed texts are published anew and agreed to again. */
+const legalHash = () => {
+  const hash = createHash('sha256');
+  for (const lang of ['kk', 'ru']) for (const name of readdirSync(join('legal', lang)).sort()) hash.update(name).update(readFileSync(join('legal', lang, name), 'utf8').replace(/\r\n/g, '\n'));
+  return hash.digest('hex').slice(0, 8);
+};
+const publish = (ownerUrl, version) => execFileSync(process.execPath, ['dist/legal/legal-cli.js', 'publish', version, '--sample'],
+  { env: { ...process.env, NODE_ENV: 'demo-seed', MIGRATION_DATABASE_URL: ownerUrl }, stdio: ['ignore', 'ignore', 'inherit'] });
+
+/** A later build keeps what people have done here. Only the ready part is looked after: texts, the moderator's key, deadlines. */
+export async function refresh(ownerUrl) {
+  const { demoEmail, demoFactor } = require('../dist/demo/demo-mode.js');
+  const owner = new pg.Client({ connectionString: ownerUrl });
+  await owner.connect();
+  try {
+    const { rows: releases } = await owner.query('SELECT version, retired_at IS NULL AS current FROM legal_releases');
+    const hash = legalHash();
+    if (!releases.some((x) => x.current && x.version.startsWith(`demo-${hash}-`))) publish(ownerUrl, `demo-${hash}-${releases.length + 1}`);
+    // The factor is sealed with DEMO_KEY, which may have been changed.
+    const { rows: [chief] } = await owner.query('SELECT id FROM users WHERE email = $1', [demoEmail('moderator')]);
+    if (chief) await owner.query('UPDATE moderator_factors SET secret = $2 WHERE user_id = $1', [chief.id, demoFactor(chief.id)]);
+    await owner.query(`UPDATE purchase_requests SET offers_due_at = now() + interval '10 days', needed_by = greatest(needed_by, current_date + 25)
+      WHERE status = 'open' AND offers_due_at < now() + interval '3 days' AND created_by IN (SELECT id FROM users WHERE email = ANY($1))`, [[demoEmail('buyer'), demoEmail('plant')]]);
+  } finally { await owner.end(); }
+}
+
+export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
   const { demoEmail, demoFactor, demoSecret } = require('../dist/demo/demo-mode.js');
   const folder = await mkdtemp(join(tmpdir(), 'proffer-demo-'));
   const sms = join(folder, 'sms');
   await mkdir(sms); await mkdir(join(folder, 'mail'));
-  const version = 'demo-1';
+  const version = `demo-${legalHash()}-1`;
   const env = { ...process.env, NODE_ENV: 'demo-seed', MIGRATION_DATABASE_URL: ownerUrl, DATABASE_URL: appUrl, DATABASE_CONNECT_TIMEOUT_MS: '8000', PORT: String(port), HOST: '127.0.0.1',
     APP_ORIGIN: `http://127.0.0.1:${port}`, NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', AUTH_MAIL_DIRECTORY: join(folder, 'mail'), SMS_DIRECTORY: sms, MODERATOR_MFA_KEY: demoSecret('mfa').toString('hex') };
-  execFileSync(process.execPath, ['dist/legal/legal-cli.js', 'publish', version, '--sample'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
+  publish(ownerUrl, version);
   const owner = new pg.Client({ connectionString: ownerUrl });
   await owner.connect();
   const api = spawn(process.execPath, ['dist/main.js'], { env, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -115,6 +143,7 @@ export async function seed(ownerUrl, appUrl, port = 3071) {
     // The sessions made here are not needed any more.
     await owner.query('DELETE FROM sessions');
     await owner.query('DELETE FROM auth_rate_limits');
+    await markReady(owner, reset);
   } finally {
     api.kill();
     await owner.end();

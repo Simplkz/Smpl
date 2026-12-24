@@ -17,7 +17,9 @@ const sms = {
 @Injectable()
 export class CodeSender {
   private readonly logger = new Logger(CodeSender.name);
-  private readonly key = randomBytes(32);
+  /** The closed site on Vercel (TAP-081): invented phones, so the code is shown instead of sent. Never in production. */
+  readonly shown = process.env.NODE_ENV === 'demo' && process.env.DEMO_MODE === 'on';
+  private readonly key = this.shown && process.env.DEMO_CODE_KEY ? Buffer.from(process.env.DEMO_CODE_KEY, 'hex') : randomBytes(32);
   private readonly directory = process.env.SMS_DIRECTORY;
 
   constructor(private readonly mail: VerificationMail) {
