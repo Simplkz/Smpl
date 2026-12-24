@@ -28,7 +28,9 @@ try {
     const opened = await ask('/demo/key', { form: { key: process.env.DEMO_KEY } });
     assert.equal(opened.status, 303); assert.match(opened.headers.get('set-cookie'), /HttpOnly/);
     visitor = cookieOf(opened);
-    assert.match(await (await ask('/app/', { cookie: visitor })).text(), /demo-note/);
+    assert.match(opened.headers.get('location'), /^\/app\//);
+    const site = await (await ask('/app/', { cookie: visitor })).text();
+    assert.match(site, /<body data-trial>/); assert.doesNotMatch(site, /demo-note|Демонстрация/);
   });
   const who = {};
   await check('every role enters, the moderator with a second factor, twice in a row too', async () => {
@@ -43,16 +45,36 @@ try {
   const company = async (role) => { const x = await data(role, '/v1/companies'); return (x.items ?? x)[0].id; };
   await check('each has something to look at', async () => {
     const buyer = await company('buyer'), supplier = await company('supplier');
-    assert.equal((await data('buyer', `/v1/companies/${buyer}/requests`)).items.length, 3);
+    assert.ok((await data('buyer', `/v1/companies/${buyer}/requests`)).items.length >= 3);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/feed`)).items.length >= 2);
     assert.ok((await data('moderator', '/v1/moderation/requests')).items.length >= 1);
   });
-  await check('nobody real gets in: no sign-up, no codes, no invitations, no privacy requests, no passkeys', async () => {
+  await check('without the key nobody signs up, asks for a code or files a request', async () => {
     const buyer = await company('buyer');
-    for (const path of ['/v1/auth/register', '/v1/auth/register/', '/v1/auth/password-reset', '/v1/auth/codes', '/v1/public/privacy-requests', '/v1/auth/account/delete', `/v1/companies/${buyer}/invitations`]) {
-      const answer = await ask(path, { cookie: who.buyer, json: { email: 'someone@example.test' } });
-      assert.deepEqual([answer.status, (await answer.json()).message], [403, 'DEMO_CLOSED'], path);
+    for (const path of ['/v1/auth/register', '/v1/auth/password-reset', '/v1/auth/codes', '/v1/auth/sessions', '/v1/public/privacy-requests', `/v1/companies/${buyer}/invitations`]) {
+      const answer = await ask(path, { json: { email: 'someone@example.test' } });
+      assert.deepEqual([answer.status, (await answer.json()).message], [401, 'DEMO_KEY'], path);
     }
+  });
+  await check('with the key it works as usual: sign-up, the link, a phone code, a company, a request, sign-in by password', async () => {
+    const run = Date.now().toString(36), email = `check-${run}@example.test`, password = `check password ${run}`;
+    const json = async (path, cookie, body, method) => { const r = await ask(path, { cookie, json: body, method }); const text = await r.text(); assert.ok(r.ok, `${path} ${r.status} ${text}`); return { r, body: text ? JSON.parse(text) : null }; };
+    const legal = await (await ask('/v1/public/legal')).json();
+    const signed = await json('/v1/auth/register', visitor, { email, password, locale: 'ru', fullName: 'Проверкин Тест Тестович', consents: { rules: legal.version, signup: legal.version, lang: 'ru' } });
+    const token = new URLSearchParams(signed.body.testVerificationPath.split('#')[1]).get('token');
+    const confirmed = await json('/v1/auth/confirm-email', visitor, { token });
+    const me = visitor + '; ' + cookieOf(confirmed.r);
+    const { body: sent } = await json('/v1/auth/codes', me, { channel: 'phone', purpose: 'verify', value: '+7705' + String(Date.now()).slice(-7) });
+    assert.match(sent.testCode, /^\d{6}$/);
+    await json('/v1/auth/codes/confirm', me, { channel: 'phone', purpose: 'verify', code: sent.testCode });
+    const { body: made } = await json('/v1/companies', me, { legalName: `ТОО «Проверка ${run}»`, businessType: 'TOO', service: 'rfq', authority: true, rules: true, isBuyer: true, isSupplier: false });
+    const later = (days) => new Date(Date.now() + days * 86400_000).toISOString();
+    await json(`/v1/companies/${made.id}/requests`, me, { title: `Проверка ${run}`, categoryCode: 'cables', neededBy: later(20).slice(0, 10), offersDueAt: later(9), items: [{ name: 'Кабель', qty: '10', unit: 'm' }] });
+    const again = await json('/v1/auth/sessions', visitor, { email, password });
+    assert.equal((await (await ask(`/v1/companies/${made.id}/requests`, { cookie: visitor + '; ' + cookieOf(again.r) })).json()).items.length, 1, 'the request is there after a new sign-in');
+    const reset = await json('/v1/auth/password-reset', visitor, { email });
+    assert.match(reset.body.testResetPath, /reset=/);
+    if (process.env.DEMO_KEEP) console.log('KEPT ' + email);
   });
   await check('a change is saved: the buyer publishes the draft', async () => {
     const buyer = await company('buyer');

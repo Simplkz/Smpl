@@ -486,12 +486,14 @@ main > .field { max-width: 440px; }
 main > .save-btn { margin-bottom: 16px; }
 dl.facts + .actions { margin-top: 16px; }
 
-/* The closed demo (TAP-071). */
-.demo-note { margin: 0; padding: 8px 20px; background: var(--brand-soft); color: var(--ink); text-align: center; font-size: .92rem; }
+/* The door of the closed site (TAP-071, TAP-081). */
 .demo-door { padding-top: 40px; padding-bottom: 60px; max-width: 900px; }
 .demo-langs a { margin-right: 14px; }
 .demo-roles { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .demo-roles .panel { margin: 0; }
+.demo-roles form { height: 100%; display: flex; flex-direction: column; align-items: flex-start; }
+.demo-roles h3 { margin-top: 0; }
+.demo-roles .btn { margin-top: auto; }
 
 /* The header links and the cabinet bar of the mock-ups (TAP-072) */
 .top-links { display: none; gap: 2px; margin-left: auto; }
@@ -600,7 +602,6 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   .nav a { min-height: 48px; font-size: 1rem; }
   .back-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 4px 0 -12px; font-weight: 600; text-decoration: none; }
   /* Header and cabinet bar */
-  .demo-note { padding: 5px 12px; font-size: .78rem; line-height: 1.4; }
   .top-row { min-height: 58px; }
   .top-search { padding-block: 2px 12px; }
   .inner .top-search { display: none; }

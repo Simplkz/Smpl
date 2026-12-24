@@ -138,8 +138,7 @@ function errorText(error) {
   if (status === 400 && body.field === 'body') return body.reason === 'contacts' ? t('reviewNoContacts') : t('reviewBodyHint');
   if (status === 400) return t('errField');
   if (status === 401) return t('errSession');
-  if (status === 403 && body?.message === 'DEMO_CLOSED') return t('errDemo');
-  if (status === 403 && body?.reauth) return t('errReauth');
+    if (status === 403 && body?.reauth) return t('errReauth');
   if (status === 403) return /blocked/i.test(body.message ?? '') ? t('errBlocked') : t('errForbidden');
   if (status === 404) return t('errNotFound');
   if (status === 409 && /left on the line/.test(body?.message ?? '')) return t('errAllocLeft');
@@ -822,7 +821,8 @@ function loginPage() {
   });
   page(t('loginTitle'), h('div', { class: 'panel' }, form), passkeyLoginBox(),
     h('p', null, `${t('noAccount')} `, h('a', { href: '#/signup' }, t('toSignup'))),
-    h('p', null, h('a', { href: '#/reset' }, t('forgot'))));
+    h('p', null, h('a', { href: '#/reset' }, t('forgot'))),
+    trial ? h('p', null, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
 }
 // ---------- Passkeys (M2, ADR-0003) ----------
 // The key stays on the device; the server keeps only the public key. The browser shows its own dialog
@@ -1031,6 +1031,12 @@ function testLinkNode(path) {
   const hash = path.slice(path.indexOf('#'));
   return h('p', null, h('a', { href: hash }, t('testLink')));
 }
+/** The closed site (TAP-081): invented data only; the link stands where a letter would be spoken of. */
+const trial = document.body.hasAttribute('data-trial');
+const trialNote = () => (trial ? h('p', { class: 'notice' }, t('trialData')) : null);
+const trialLink = (path, text, button_, missing) => (path
+  ? [h('div', { class: 'notice notice-ok', role: 'status' }, t(text)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: path.slice(path.indexOf('#')) }, t(button_)))]
+  : [h('div', { class: 'notice notice-warn', role: 'status' }, t(missing)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup')))]);
 const signupSteps = (at) => steps(t('suSteps'), [t('suAccount'), t('suEmail'), t('suCompany')], at);
 async function signupPage() {
   await loadLegal();
@@ -1062,10 +1068,11 @@ async function signupPage() {
         }
         throw error;
       }
+      if (trial) return page(t('signupTitle'), signupSteps(1), trialLink(result?.testVerificationPath, 'trialSignup', 'trialConfirm', 'trialTaken'));
       page(t('signupTitle'), signupSteps(1), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
     });
   });
-  page(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), pendingPlan ? h('p', { class: 'notice' }, t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
+  page(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), trialNote(), pendingPlan ? h('p', { class: 'notice' }, t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel' }, form), h('p', null, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
 }
 async function confirmPage(token) {
   page(t('confirmTitle'), h('p', null, t('loading')));
@@ -1088,6 +1095,7 @@ function resetPage() {
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const result = await api('POST', '/v1/auth/password-reset', { email: form.email.value.trim(), locale: state.lang });
+      if (trial) return page(t('resetTitle'), trialLink(result?.testResetPath, 'trialReset', 'trialPassword', 'trialNobody'));
       page(t('resetTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('resetSent')), testLinkNode(result?.testResetPath));
     });
   });
@@ -1142,7 +1150,7 @@ async function companyNewPage() {
       go(pendingPlan ? home() : '#/home');
     });
   });
-  page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), form);
+  page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), trialNote(), form);
 }
 
 async function companyPage() {
