@@ -2157,7 +2157,8 @@ async function feedPage(scope) {
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
-async function feedItemPage(id, previousRequest = null) {
+/** `draft`: { request, items, terms } typed for an earlier revision that the server refused (TAP-089). */
+async function feedItemPage(id, draft = null) {
   await loadReference();
   const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
@@ -2226,7 +2227,7 @@ async function feedItemPage(id, previousRequest = null) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
-  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, previousRequest) : h('p', { class: 'hint' }, t('roleCannot'))]);
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
@@ -2250,31 +2251,61 @@ function myOfferPanel(id, offer) {
     offer.outdated && offer.status === 'active' && !offer.outcome ? h('p', { class: 'notice notice-warn' }, t('outdatedMine')) : null,
     actions);
 }
+/**
+ * What changed between two revisions, and `same`: the new number of every untouched line with its old number. A line is
+ * untouched when its description, unit and quantity are; a line that only moved to another number still is.
+ */
 function offerRevisionChanges(before, after) {
-  const remaining = new Map(before.map((item) => [item.lineNo, item]));
+  const alike = (a, b) => ['name', 'unit', 'brand', 'model', 'specs', 'analogsAllowed'].every((key) => a[key] === b[key]);
+  const old = new Map(before.map((item) => [item.lineNo, item]));
+  const same = new Map();
+  const keep = (item, prior) => {
+    if (!prior || !alike(item, prior) || item.qty !== prior.qty) return;
+    same.set(item.lineNo, prior.lineNo);
+    old.delete(prior.lineNo);
+  };
+  for (const item of after) keep(item, old.get(item.lineNo));
+  for (const item of after) if (!same.has(item.lineNo)) keep(item, [...old.values()].find((x) => alike(item, x) && item.qty === x.qty));
   const changes = [];
   for (const item of after) {
-    const prior = remaining.get(item.lineNo);
-    remaining.delete(item.lineNo);
+    if (same.has(item.lineNo)) continue;
+    const prior = old.get(item.lineNo);
+    old.delete(item.lineNo);
     if (!prior) changes.push({ ...item, kind: 'added' });
-    else if (['name', 'unit', 'brand', 'model', 'specs', 'analogsAllowed'].some((key) => item[key] !== prior[key])) {
-      changes.push({ ...item, kind: 'changed' });
-    } else if (item.qty !== prior.qty) changes.push({ ...item, kind: 'quantity', beforeQty: prior.qty, afterQty: item.qty });
+    else if (!alike(item, prior)) changes.push({ ...item, kind: 'changed' });
+    else changes.push({ ...item, kind: 'quantity', beforeQty: prior.qty, afterQty: item.qty });
   }
-  return changes.concat([...remaining.values()].map((item) => ({ ...item, kind: 'removed' })));
+  return { same, changes: changes.concat([...old.values()].map((item) => ({ ...item, kind: 'removed' }))) };
 }
-function offerForm(id, r, offer, contact, previousRequest) {
+function offerForm(id, r, offer, contact, draft) {
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
   const savedChanges = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
-  const reopened = previousRequest && previousRequest.revision < r.revision;
-  const changes = reopened ? new Map(offerRevisionChanges(previousRequest.items, r.items).map((x) => [x.lineNo, x])) : savedChanges;
+  const reopened = draft && draft.request.revision < r.revision;
+  const compared = reopened ? offerRevisionChanges(draft.request.items, r.items) : null;
+  // By line number; a removed line may share its number with a new one, so it is kept apart.
+  const changes = compared ? new Map(compared.changes.filter((x) => x.kind !== 'removed').map((x) => [x.lineNo, x])) : savedChanges;
+  const typed = new Map((draft?.items ?? []).map((x) => [x.lineNo, x]));
+  // The form starts from what was typed for the earlier revision, or else from the offer already sent.
+  const start = reopened ? draft.terms : offer ? { deliveryMode: offer.deliveryMode, deliveryCost: fromMinor(offer.deliveryCostMinor), leadDays: offer.leadDays,
+    validUntil: aktobeLocal(offer.validUntil).slice(0, 10), vatIncluded: offer.vatIncluded, comment: offer.comment } : null;
+  // Fields that lose their value because the buyer changed what they were about: empty, marked and listed above the form.
+  const refill = [];
+  const again = (label, control, group) => {
+    const node = field(label, control, { hint: t('refillField') });
+    node.classList.add('refill');
+    refill.push({ control, label, group, hint: node.querySelector('.hint') });
+    return node;
+  };
   const lines = (r.items ?? []).map((item) => {
     const change = changes.get(item.lineNo);
     const savedChange = savedChanges.get(item.lineNo);
-    const p = savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
-    const qty = savedChange?.kind === 'quantity' && p?.qty &&
+    const kept = compared ? typed.get(compared.same.get(item.lineNo)) : null;
+    const p = compared ? kept : savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
+    const group = `${item.lineNo}. ${item.name}`;
+    const put = (label, control) => (compared && !kept ? again(label, control, group) : field(label, control));
+    const qty = compared ? kept?.qty : savedChange?.kind === 'quantity' && p?.qty &&
       (Number(p.qty) === Number(savedChange.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
     const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
@@ -2282,9 +2313,10 @@ function offerForm(id, r, offer, contact, previousRequest) {
         ? t('revisionQuantity', { before: change.beforeQty, after: change.afterQty })
         : t(change.kind === 'added' ? 'revisionAdded' : 'revisionChanged')) : null,
       h('div', { class: 'grid2' },
-        field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], p?.availability ?? 'in_stock')),
-        field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
-      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
+        put(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]],
+          p?.availability ?? (compared ? '' : 'in_stock'), { placeholder: compared && !kept ? t('refillChoose') : null })),
+        put(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', kept ? kept.price : fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
+      r.partialAllowed ? put(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
       item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
         field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
       h('p', { class: 'line-total', hidden: true }));
@@ -2295,25 +2327,32 @@ function offerForm(id, r, offer, contact, previousRequest) {
   const validDefault = [aktobeToday(10), aktobeLocal(new Date(new Date(r.offersDueAt).getTime() + 5 * 86400_000).toISOString()).slice(0, 10)].sort().at(-1);
   // What the buyer fixed in the request is not offered as a choice: the server would refuse the other one.
   const ways = [['delivery', t('odDelivery')], ['pickup', t('odPickup')]].filter(([way]) => !(r.deliveryMode === 'to_buyer' && way === 'pickup') && !(r.deliveryMode === 'pickup' && way === 'delivery'));
-  const way = ways.some(([x]) => x === offer?.deliveryMode) ? offer.deliveryMode : ways[0][0];
+  const way = ways.some(([x]) => x === start?.deliveryMode) ? start.deliveryMode : ways[0][0];
   const sum = h('dl', { class: 'facts' });
-  const removed = [...changes.values()].filter((x) => x.kind === 'removed');
+  const removed = compared ? compared.changes.filter((x) => x.kind === 'removed') : [...changes.values()].filter((x) => x.kind === 'removed');
+  // Delivery and the lead time were counted for the earlier goods, place and date.
+  const goods = compared?.changes.length > 0;
+  const redo = (stale, label, control) => (reopened && stale ? again(label, Object.assign(control, { value: '' }), t('secTerms')) : field(label, control));
+  const list = h('ul');
+  const todo = h('div', { class: 'notice notice-warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
+    todo,
     h('p', { class: 'hint' }, t('offerLead')),
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
-    (revision || reopened) && !changes.size ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
+    (revision || reopened) && !changes.size && !removed.length ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
       h('div', { class: 'grid2' },
-        field(t('deliveryCostTenge'), input('deliveryCost', 'text', fromMinor(offer?.deliveryCostMinor ?? '0'), { inputmode: 'decimal', maxlength: 16 })),
-        field(t('leadDays'), input('leadDays', 'number', offer?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
-      field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: dueDay, max: aktobeToday(90) })),
-      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (offer?.vatIncluded ?? true), disabled: r.vatRequired })),
+        redo(goods || !start?.deliveryCost || draft?.request.deliveryMode !== r.deliveryMode, t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
+        redo(goods || draft?.request.deliveryMode !== r.deliveryMode || draft?.request.neededBy !== r.neededBy, t('leadDays'),
+          input('leadDays', 'number', start?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
+      redo(start?.validUntil < dueDay, t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
+      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (start?.vatIncluded ?? true), disabled: r.vatRequired })),
       r.vatRequired ? h('p', { class: 'hint' }, t('vatMust')) : null,
-      field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, offer?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
+      field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, start?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
     h('section', { class: 'offer-sum', 'aria-labelledby': 'offer-sum-h' }, h('h3', { id: 'offer-sum-h' }, t('offerSum')), sum),
     legal?.node,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, offer && offer.status === 'active' ? t('updateOffer') : t('sendOffer'))));
@@ -2349,6 +2388,24 @@ function offerForm(id, r, offer, contact, previousRequest) {
   form.addEventListener('input', count);
   form.addEventListener('change', count);
   count();
+  // The list shows what is still empty; a field not needed any more (no goods, pickup) leaves it too.
+  const missing = () => refill.filter(({ control }) => !control.value.trim() && !control.closest('.field').hidden);
+  const showMissing = () => {
+    const left = missing();
+    for (const { control, hint } of refill) {
+      const empty = left.some((x) => x.control === control);
+      control.closest('.field').classList.toggle('refill', empty);
+      // Hidden without moving the fields below; a screen reader no longer hears it either.
+      hint.style.visibility = empty ? '' : 'hidden';
+      const others = (control.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== hint.id);
+      control.setAttribute('aria-describedby', [...others, ...(empty ? [hint.id] : [])].join(' '));
+    }
+    const link = ({ control, label }, i) => [i ? ', ' : '', h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, label)];
+    list.replaceChildren(...[...new Set(left.map((x) => x.group))].map((group) => h('li', null, `${group}: `, left.filter((x) => x.group === group).map(link))));
+    todo.hidden = !left.length;
+  };
+  form.addEventListener('change', showMissing);
+  showMissing();
   let stale = false;
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2371,6 +2428,8 @@ function offerForm(id, r, offer, contact, previousRequest) {
     const deliveryCost = form.deliveryMode.value === 'pickup' ? '0' : toMinor(form.deliveryCost.value || '0');
     if (deliveryCost === null) errors.push({ control: form.deliveryCost, message: t('errField'), label: t('deliveryCostTenge') });
     if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
+    // An empty lead time would be sent as 0 days and an empty delivery cost as free delivery.
+    for (const { control, label, group } of missing()) if (!errors.some((x) => x.control === control)) errors.push({ control, message: t('errRequired'), label: `${group}, ${label}` });
     if (legal) errors.push(...legal.errors(form));
     if (errors.length) return showItemErrors(form, errors);
     const body = { ...legal?.body(), requestRevision: r.revision, deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
@@ -2386,15 +2445,23 @@ function offerForm(id, r, offer, contact, previousRequest) {
         form.querySelector('button[type=submit]').remove();
         const reload = button(t('offerRevisionReload'), { onclick: async () => {
           reload.disabled = true;
+          reload.parentElement.parentElement.querySelector('.error-text')?.remove();
+          const typedNow = lines.map((block) => {
+            const at = (name) => block.querySelector(`[name="${name}"]`);
+            return { lineNo: Number(block.dataset.line), availability: at('availability').value, price: at('price').value, qty: at('qty')?.value,
+              analog: at('analog')?.checked, analogNote: at('analogNote')?.value };
+          });
+          const terms = { deliveryMode: form.elements.deliveryMode.value, deliveryCost: form.deliveryCost.value, leadDays: form.leadDays.value,
+            validUntil: form.validUntil.value, vatIncluded: form.vatIncluded.checked, comment: form.comment.value };
           try {
-            await feedItemPage(id, r);
+            await feedItemPage(id, { request: r, items: typedNow, terms });
             const title = document.getElementById('offer-form-h');
             if (title) {
               title.tabIndex = -1;
               title.focus();
             }
           } catch (error) {
-            notice.append(problem(error));
+            notice.append(h('p', { class: 'error-text', role: 'alert' }, errorText(error)));
             reload.disabled = false;
           }
         } });
