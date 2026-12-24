@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -671,53 +671,6 @@ try {
     await waitFor("document.querySelector('[data-offers-awaiting=\"1\"]')", 'only the other offer needs updating');
     assert.equal(await evaluate("document.querySelectorAll('.select-form').length"), 1);
   });
-  await check('stale submissions in two mobile supplier tabs require reviewing the latest revision', async () => {
-    const form = {
-      title: `Проверка редакций ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
-      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель силовой', qty: '10', unit: 'm' }],
-    };
-    const created = await call(buyer, 'POST', requests, form);
-    assert.equal(created.status, 201, JSON.stringify(created.body));
-    const id = created.body.id;
-    assert.equal((await call(buyer, 'POST', `${requests}/${id}/publish`)).body.status, 'open');
-    const other = await chrome.newTab();
-    const tabs = [
-      { lang: 'ru', channel: send, warning: 'Предложение не отправлено', reload: 'Открыть актуальную редакцию', qty: 'Количество изменилось' },
-      { lang: 'kk', channel: other.send, warning: 'Ұсыныс жіберілген жоқ', reload: 'Соңғы редакцияны ашу', qty: 'Саны өзгерді' },
-    ];
-    try {
-      await signIn(supplier);
-      for (const tab of tabs) {
-        await open(`#/feed/${id}`, { ...tab, width: 360 });
-        await evaluate("document.querySelector('form:has(.offer-sum) [name=price]').value = '500'; true", tab.channel);
-      }
-      const revised = await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items: [{ ...form.items[0], qty: '12' }] });
-      assert.equal(revised.status, 200, JSON.stringify(revised.body));
-      for (const tab of tabs) {
-        await evaluate("document.querySelector('form:has(.offer-sum)').requestSubmit(), true", tab.channel);
-        await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'stale offer conflict', 10000, tab.channel);
-        assert.ok((await evaluate("document.querySelector('[data-offer-revision-conflict]').textContent", tab.channel)).includes(tab.warning));
-        assert.equal(await evaluate("document.activeElement.textContent", tab.channel), tab.reload);
-        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true);
-        await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(), true", tab.channel);
-        await waitFor("document.querySelector('[data-revision-change=quantity]')", 'revision difference', 10000, tab.channel);
-        const changes = await evaluate("document.querySelector('[data-revision-change=quantity]').textContent", tab.channel);
-        assert.ok(changes.includes(tab.qty) && changes.includes('10 → 12'));
-        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true);
-      }
-      const ownOffer = `/v1/companies/${supplierCompany}/feed/${id}/offer`;
-      assert.equal((await call(supplier, 'GET', ownOffer)).status, 404, 'neither stale form created an offer');
-      await evaluate(`(() => {
-        const f = document.querySelector('form:has(.offer-sum)');
-        f.querySelector('[name=price]').value = '500'; f.requestSubmit(); return true;
-      })()`);
-      await waitFor("document.getElementById('my-offer-h')", 'fresh offer is accepted');
-      const accepted = (await call(supplier, 'GET', ownOffer)).body;
-      assert.deepEqual([accepted.version, accepted.requestRevision, accepted.items[0].qty], [1, 2, '12']);
-    } finally {
-      await other.close();
-    }
-  });
   await check('passkeys in the browser: a virtual authenticator adds a key, signs in without a password, the security page shows it', async () => {
     await send('WebAuthn.enable', { enableUI: false });
     const { authenticatorId } = await send('WebAuthn.addVirtualAuthenticator', { options: {
@@ -930,15 +883,158 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#nav a[href=\"#/plan\"]'))"), false);
   });
 
-  const runAxe = async (where) => {
+  const runAxe = async (where, channel = send) => {
     const result = await evaluate(`(async () => {
       if (!window.axe) { ${axeSource}; }
       const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
       return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ': ' + n.failureSummary.split('\\n').slice(0, 2).join(' ')) }));
-    })()`);
+    })()`, channel);
     return result.map((v) => `${where}: ${v.id} (${v.impact}) ${v.nodes.join(' | ')}`);
   };
 
+  // TAP-089: two tabs of one supplier at 360 px, one in Russian and one in Kazakh. The buyer changes the request while both
+  // forms are being filled in. `tick` sets the consents of a legal release.
+  const offerDraft = async (tick = '') => {
+    const f = "document.querySelector('form:has(.offer-sum)')";
+    const item = (name, qty, unit, more = {}) => ({ name, qty, unit, ...more });
+    const form = {
+      title: `Черновик ${tick ? 'с согласием ' : ''}${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14), partialAllowed: true,
+      offersDueAt: new Date(Date.now() + 3 * day).toISOString(),
+      items: [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm', { specs: 'сечение 2,5' }), item('Лоток', '10', 'pcs'),
+        item('Труба гофрированная', '50', 'm'), item('Стяжка', '100', 'pcs'), item('Перчатки', '7', 'pcs')],
+    };
+    const created = await call(buyer, 'POST', requests, form);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const id = created.body.id;
+    const ownOffer = `/v1/companies/${supplierCompany}/feed/${id}/offer`;
+    assert.equal((await call(buyer, 'POST', `${requests}/${id}/publish`)).body.status, 'open');
+    const versions = async () => (await owner.query('SELECT v.version_no AS version, v.request_revision AS revision FROM offer_versions v JOIN offers o ON o.id = v.offer_id WHERE o.request_id = $1 ORDER BY 1', [id])).rows;
+    const other = await chrome.newTab();
+    await other.send('Page.setBypassCSP', { enabled: true });
+    const tabs = [
+      { lang: 'ru', channel: send, extra: 0, warning: 'Предложение не отправлено', reload: 'Открыть актуальную редакцию', qty: 'Количество изменилось: 10 → 12', title: 'Заполните заново', field: 'Заполните заново: заявка изменилась.' },
+      { lang: 'kk', channel: other.send, extra: 1000, warning: 'Ұсыныс жіберілген жоқ', reload: 'Соңғы редакцияны ашу', qty: 'Саны өзгерді: 10 → 12', title: 'Қайта толтырыңыз', field: 'Қайта толтырыңыз: өтінім өзгерді.' },
+    ];
+    const ready = (tab, what) => (tick ? waitFor("document.querySelector('form:has(.offer-sum) [name=offerConsent]')", what, 10000, tab.channel) : null);
+    const fits = async (tab, what) => assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true, `360 px, ${tab.lang}: ${what}`);
+    const shoot = async (tab, name) => {
+      if (!process.env.SMPL_SHOT_DIR || tick) return;
+      const { data } = await tab.channel('Page.captureScreenshot', { format: 'png', captureBeyondViewport: name === 'whole', ...(name === 'whole'
+        ? { clip: { x: 0, y: await evaluate("document.getElementById('offer-form-h').getBoundingClientRect().top + scrollY", tab.channel), width: 360, height: 2600, scale: 1 } } : {}) });
+      await writeFile(join(process.env.SMPL_SHOT_DIR, `${name}-${tab.lang}.png`), Buffer.from(data, 'base64'));
+    };
+    // Every field of the form: its value and whether it is marked "fill in again".
+    const read = (tab) => evaluate(`(() => {
+      const f = ${f};
+      const box = (c) => [c.value, c.closest('.field').classList.contains('refill') && c.getAttribute('aria-describedby').split(' ').some((x) => document.getElementById(x)?.textContent === ${JSON.stringify(tab.field)})];
+      return { lines: [...f.querySelectorAll('[data-line]')].map((b) => ['availability', 'price', 'qty'].map((n) => box(b.querySelector('[name=' + n + ']')))),
+        changes: [...f.querySelectorAll('[data-line]')].map((b) => b.dataset.revisionChange ?? null),
+        notes: [...f.querySelectorAll('[name=analogNote]')].map((x) => x.value),
+        cost: box(f.deliveryCost), lead: box(f.leadDays), valid: box(f.validUntil)[1], comment: f.comment.value,
+        todo: f.querySelector('[data-refill]').hidden ? null : f.querySelector('[data-refill]').textContent,
+        rows: [...f.querySelectorAll('[data-refill] li')].map((x) => x.querySelectorAll('a').length),
+        removed: f.querySelector('.revision-removed')?.textContent ?? '', text: f.textContent,
+        ticks: [...f.querySelectorAll('[name=offerConsent], [name=preliminary]')].filter((x) => x.checked).length };
+    })()`, tab.channel);
+    const submit = (tab, before = '') => evaluate(`(() => { const f = ${f}; ${before} f.requestSubmit(); return true; })()`, tab.channel);
+    const reopen = async (tab) => {
+      await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'stale offer conflict', 10000, tab.channel);
+      assert.ok((await evaluate("document.querySelector('[data-offer-revision-conflict]').textContent", tab.channel)).includes(tab.warning));
+      assert.equal(await evaluate('document.activeElement.textContent', tab.channel), tab.reload);
+      await fits(tab, 'the conflict');
+      await shoot(tab, 'conflict');
+      await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(), true", tab.channel);
+      await waitFor("document.activeElement.id === 'offer-form-h' && !document.querySelector('[data-offer-revision-conflict]')", 'the latest revision', 10000, tab.channel);
+      await ready(tab, 'the text for the latest revision');
+    };
+    try {
+      await signIn(supplier);
+      for (const tab of tabs) {
+        await open(`#/feed/${id}`, { ...tab, width: 360 });
+        await ready(tab, 'the text for this offer');
+        await evaluate(`(() => {
+          const f = ${f};
+          [...f.querySelectorAll('[data-line]')].forEach((b, i) => { b.querySelector('[name=price]').value = String(${tab.extra} + (i + 1) * 100); });
+          const first = f.querySelector('[data-line="1"]');
+          first.querySelector('[name=availability]').value = 'to_order'; first.querySelector('[name=qty]').value = '250';
+          first.querySelector('[name=analog]').checked = true; first.querySelector('[name=analogNote]').value = 'Другой завод';
+          f.deliveryCost.value = '5000'; f.leadDays.value = 9; f.comment.value = 'Склад рядом';
+          return true;
+        })()`, tab.channel);
+      }
+      // The description, the quantity and the unit of three lines change, one line goes, and the last one moves up.
+      const [cable, flexible, tray, pipe, , gloves] = form.items;
+      const items = [cable, { ...flexible, specs: 'сечение 4' }, { ...tray, qty: '12' }, { ...pipe, unit: 'pcs' }, gloves];
+      assert.equal((await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items })).status, 200);
+      for (const tab of tabs) {
+        await tab.channel('Page.bringToFront'); // a tab behind another one draws nothing
+        const again = ['', true];
+        await submit(tab, tick);
+        await reopen(tab);
+        const shown = await read(tab);
+        const price = (n) => [String(tab.extra + n), false];
+        assert.deepEqual(shown.lines, [[['to_order', false], price(100), ['250', false]], [again, again, again], [again, again, again], [again, again, again],
+          [['in_stock', false], price(600), ['7', false]]], 'only untouched lines keep what was typed');
+        assert.deepEqual(shown.changes, [null, 'changed', 'quantity', 'changed', null]);
+        assert.deepEqual(shown.notes, ['Другой завод', '', '', '', '']);
+        assert.deepEqual([shown.cost, shown.lead, shown.valid, shown.comment], [again, again, false, 'Склад рядом']);
+        assert.ok(shown.todo.includes(tab.title) && shown.todo.includes('2. Кабель гибкий') && !shown.todo.includes('Перчатки'), shown.todo);
+        assert.deepEqual(shown.rows, [3, 3, 3, 2], 'three fields of each changed line, delivery and the lead time');
+        assert.ok(shown.removed.includes('Стяжка') && !shown.removed.includes('Перчатки') && shown.text.includes(tab.qty));
+        assert.equal(shown.ticks, 0, 'consents are given anew');
+        await fits(tab, 'the draft');
+        assert.deepEqual(await runAxe(`the draft, ${tab.lang}`, tab.channel), []);
+        await shoot(tab, 'draft');
+        await shoot(tab, 'whole');
+        await evaluate("document.querySelector('[data-refill] a').click(), true", tab.channel);
+        assert.equal(await evaluate("document.activeElement.name + document.activeElement.closest('[data-line]').dataset.line", tab.channel), 'availability2');
+        // Nothing empty goes through: every such field is named.
+        const before = await versions();
+        await submit(tab, tick);
+        assert.equal(await evaluate(`${f}.querySelectorAll('[aria-invalid=true]').length`, tab.channel), 11);
+        await delay(300);
+        assert.deepEqual(await versions(), before);
+        await evaluate(`(() => {
+          const f = ${f};
+          const set = (c, value) => { c.value = value; c.dispatchEvent(new Event('change', { bubbles: true })); };
+          for (const n of [2, 3, 4]) { const b = f.querySelector('[data-line="' + n + '"]'); set(b.querySelector('[name=availability]'), 'in_stock'); set(b.querySelector('[name=price]'), '900'); set(b.querySelector('[name=qty]'), '5'); }
+          set(f.deliveryCost, '7000'); set(f.leadDays, '4');
+          return true;
+        })()`, tab.channel);
+        const filled = await read(tab);
+        assert.deepEqual([filled.todo, filled.lines.flat().some(([, mark]) => mark), filled.cost, filled.lead], [null, false, ['7000', false], ['4', false]], 'the marks go');
+        await submit(tab, tick);
+        await waitFor("document.getElementById('my-offer-h') && !document.querySelector('[data-refill]:not([hidden])')", 'the offer is accepted', 10000, tab.channel);
+        for (let i = 0; i < 50 && (await versions()).length === before.length; i += 1) await delay(100); // the offer of the other tab is on the page already
+        const sent = (await call(supplier, 'GET', ownOffer)).body;
+        assert.deepEqual([sent.version, sent.requestRevision, sent.leadDays, sent.deliveryCostMinor], [before.length + 1, 2, 4, '700000']);
+        assert.deepEqual(sent.items.map((x) => [x.lineNo, x.unitPriceMinor, Number(x.qty)]),
+          [[1, String((tab.extra + 100) * 100), 250], [2, '90000', 5], [3, '90000', 5], [4, '90000', 5], [5, String((tab.extra + 600) * 100), 7]]);
+      }
+      assert.deepEqual(await versions(), [{ version: 1, revision: 2 }, { version: 2, revision: 2 }]);
+      // Only the date moves: all lines stay, the lead time alone is asked for again.
+      const [tab] = tabs;
+      await tab.channel('Page.bringToFront');
+      await open(`#/feed/${id}`, { ...tab, width: 360 });
+      await ready(tab, 'the text for the update');
+      assert.equal((await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items, neededBy: aktobeDate(20) })).status, 200);
+      await submit(tab, `f.querySelector('[data-line="2"] [name=price]').value = '950'; ${tick}`);
+      await reopen(tab);
+      const dated = await read(tab);
+      assert.deepEqual([dated.lines[1][1], dated.lines.flat().some(([, mark]) => mark), dated.cost, dated.lead, dated.rows], [['950', false], false, ['7000', false], ['', true], [1]]);
+      assert.equal((await versions()).length, 2, 'nothing is written by a refused form');
+      // Leaving while the latest revision loads: the draft does not come up on another page.
+      assert.equal((await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items, neededBy: aktobeDate(21) })).status, 200);
+      await submit(tab, `f.leadDays.value = '5'; ${tick}`);
+      await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'the last conflict');
+      await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(); location.hash = '#/offers'; true");
+      await delay(1500);
+      assert.deepEqual(await evaluate("[location.hash, Boolean(document.querySelector('.offer-sum')), Boolean(document.querySelector('#main .cards'))]"), ['#/offers', false, true]);
+    } finally {
+      await other.close();
+    }
+  };
+  await check('TAP-089: two supplier tabs at 360 px (ru, kk): a stale form is refused, its draft returns for untouched lines only, the rest is asked for again', () => offerDraft());
   await check('reviews (P1): after the selection both sides leave one, contacts are refused, the operator hides one', async () => {
     const offerId = offer.body.id ?? offer.body.offer?.id;
     assert.equal((await call(buyer, 'POST', `${requests}/${request.id}/selection`, { offerId, consent: true })).status, 200);
@@ -1133,6 +1229,7 @@ try {
     problems.push(...await runAxe('the team with an invitation link'));
   });
 
+  await check('TAP-089: the same under a legal release: the consents are given anew', () => offerDraft('f.offerConsent.checked = true; f.preliminary.checked = true;'));
   await check('TAP-051: two preliminary offers, mobile comparison, contact isolation and withdrawal', async () => {
     await evaluate('window.confirm = () => true; true');
     await signIn(buyer);
