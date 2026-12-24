@@ -132,17 +132,12 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .hero .btn-secondary:hover { background: var(--brand-soft); }
 /* Small text over the map stands on a veil of the page's own colour. */
 .hero .place, .hero-side .lead { width: fit-content; border-radius: 12px; background: rgb(242 246 243 / .84); box-shadow: 0 0 0 6px rgb(242 246 243 / .84); }
-/* On a phone the map opens the page and the heading begins over its lower part; the dots are larger to stay visible. */
-@media (max-width: 759px) {
-  .hero { padding-top: clamp(120px, 38vw, 230px); }
-  .map { top: 10px; }
-  .map-stop { top: calc(26px - clamp(120px, 38vw, 230px)); }
-}
+/* On a phone the dots are larger to stay visible. */
 @media (max-width: 559px) {
   .map-land { stroke-width: 7.5; }
   .map-cities { stroke: #ff7d5e; }
-  .map circle { r: 9px; }
-  .map .is-lit { r: 12px; stroke-width: 26; }
+  .map circle { r: 12px; }
+  .map .is-lit { r: 14px; stroke-width: 26; }
 }
 /* map: motion */
 @media (prefers-reduced-motion: no-preference) { .map circle { transition: fill .6s, stroke-width .6s; } }
@@ -310,8 +305,6 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 
 @media (min-width: 760px) {
   .hero { padding: 64px 0 32px; }
-  .hero-row { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr); min-height: 470px; }
-  .hero-side { align-self: end; }
   .board { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 32px; padding: 28px; }
   .sheet { display: flex; flex-direction: column; padding: 30px; }
   .sheet dl { margin-top: auto; }
@@ -385,3 +378,14 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* The search of the catalogue gives way on the narrowest phones instead of widening the page. */
 .index > *, .header-find input { min-width: 0; }
 @media (max-width: 767px) { .article { padding-top: 26px; } }
+/* The map and the words (TAP-088): no city lies under a button. Wide: the words and buttons keep to the sides. Narrower: the map opens the page. */
+@media (min-width: 1100px) {
+  .hero-row { grid-template-columns: minmax(0, 1fr) 313px; min-height: 480px; }
+  .hero-side { align-self: end; }
+  .hero h1 { max-width: 8.6em; font-size: 4.2rem; }
+  .map { left: calc(50% - 64px); }
+}
+@media (max-width: 1099px) {
+  .hero { padding-top: clamp(166px, 52vw, 360px); }
+  .map { top: 10px; width: min(720px, 100% - 24px); }
+}

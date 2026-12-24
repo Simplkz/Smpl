@@ -124,8 +124,8 @@
     stop.addEventListener('click', function () { stop.setAttribute('aria-pressed', String(stop.getAttribute('aria-pressed') !== 'true')); });
     window.setInterval(function () {
       if (document.hidden || !seen || calm.matches || stop.getAttribute('aria-pressed') === 'true') return;
-      // 37 steps along the list of 90: every city has its turn, and the next one is far from the last.
-      var city = cities[(turn++ * 37) % cities.length];
+      // 7 steps along the list of 20: every city has its turn, and the order looks random.
+      var city = cities[(turn++ * 7) % cities.length];
       city.classList.add('is-lit');
       window.setTimeout(function () { city.classList.remove('is-lit'); }, 1800);
     }, 600);
