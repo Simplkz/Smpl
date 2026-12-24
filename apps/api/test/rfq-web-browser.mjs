@@ -829,6 +829,9 @@ try {
   });
 
   // Last: a legal release is global. It is a sample one (synthetic operator), and the test retires it at the end.
+  const alternative = await user('alternative');
+  const alternativeCompany = await company(alternative, 'Второй поставщик для переговоров', { isBuyer: false, isSupplier: true });
+  assert.equal((await call(alternative, 'PUT', `/v1/companies/${alternativeCompany}/supplier-profile`, { categories: ['cables'] })).status, 200);
   const problems = [];
   // The message may come before the list is drawn again, so the button is waited for.
   const click = (scope, text) => waitFor(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)})].find((x) => x.textContent.trim() === ${JSON.stringify(text)});
@@ -945,6 +948,8 @@ try {
   await check('TAP-051: people who signed up before accept the texts, confirm a phone by SMS and become contact persons themselves', async () => {
     await ready(supplier, 'Поставщиков Браузер');
     await ready(buyer, 'Покупателев Браузер');
+    await ready(alternative, 'Конкурентов Браузер');
+    await signIn(buyer);
     await narrow('#/privacy', 'personal data');
     await narrow('#/company', 'the company');
     await open('#/team');
@@ -955,7 +960,7 @@ try {
     problems.push(...await runAxe('the team with an invitation link'));
   });
 
-  await check('TAP-051: a preliminary offer, a question, contacts opened by consent, a view, a withdrawal', async () => {
+  await check('TAP-051: two preliminary offers, mobile comparison, contact isolation and withdrawal', async () => {
     await evaluate('window.confirm = () => true; true');
     await signIn(buyer);
     await open('#/requests/new', { lang: 'kk', width: 360 });
@@ -967,7 +972,7 @@ try {
       f.title.value = ${JSON.stringify(title)};
       f.categoryCode.value = 'cables';
       for (const [i, item] of [...f.querySelectorAll('[data-item]')].entries()) {
-        item.querySelector('[name=name]').value = 'Кабель ВВГнг-LS ' + (i + 1);
+        item.querySelector('[name=name]').value = 'Кабель ВВГнг-LS ' + 'КГ3x4'.repeat(12) + (i + 1);
         item.querySelector('[name=qty]').value = '10';
         item.querySelector('[name=unit]').value = 'm';
       }
@@ -978,7 +983,7 @@ try {
     const next = (await call(buyer, 'GET', requests)).body.items.find((r) => r.title === title);
     assert.equal(next?.status, 'open');
     await signIn(supplier);
-    await open(`#/feed/${next.id}`);
+    await open(`#/feed/${next.id}`, { width: 360 });
     await form('#main form:has([name="question"])', "f.question.value = 'Нужна ли резка кабеля на отрезки?'");
     await says('Вопрос отправлен покупателю.');
     const offerSelector = '#offer-form-h ~ .panel form';
@@ -987,15 +992,45 @@ try {
     await waitFor(`document.querySelectorAll('${offerSelector} .error-summary li').length === 2`, 'both ticks are asked for');
     problems.push(...await runAxe('the offer form'));
     assert.equal(await evaluate(`document.querySelector('${offerSelector} button[type="submit"]').textContent`), 'Отправить предварительные условия');
-    await form(offerSelector, 'f.offerConsent.checked = true; f.preliminary.checked = true');
+    await form(offerSelector, 'f.leadDays.value = 1; f.offerConsent.checked = true; f.preliminary.checked = true');
     await waitFor("document.getElementById('my-offer-h')", 'the offer is sent');
 
+    await signIn(alternative);
+    await open(`#/feed/${next.id}`, { lang: 'kk', width: 360 });
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Kazakh supplier form fits');
+    await waitFor(`document.querySelector('${offerSelector} [name="offerConsent"]')`, 'the Kazakh consent');
+    await form(offerSelector, `
+      const [first, second] = f.querySelectorAll('[data-line]');
+      first.querySelector('[name=price]').value = '300';
+      first.querySelector('[name=availability]').value = 'to_order';
+      second.querySelector('[name=availability]').value = 'unavailable';
+      f.leadDays.value = 7; f.offerConsent.checked = true; f.preliminary.checked = true
+    `);
+    await waitFor("document.getElementById('my-offer-h')", 'the alternative offer is sent');
+
     await signIn(buyer);
-    await open(`#/requests/${next.id}`);
+    for (const [lang, orderTotal, orderLead, stock, backorder, unavailable] of [
+      ['ru', 'Сначала дешевле', 'Сначала быстрее', 'В наличии', 'Под заказ', 'Недоступно'],
+      ['kk', 'Алдымен арзаны', 'Алдымен жылдамы', 'Қоймада бар', 'Тапсырыс бойынша', 'Қолжетімсіз'],
+    ]) {
+      await open(`#/requests/${next.id}`, { lang, width: 360 });
+      await waitFor("document.querySelector('.price-grid tbody')", 'the mobile comparison');
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `buyer layout: ${lang}`);
+      const buttonOrder = () => evaluate("[...document.querySelectorAll('button[data-talks]')].map((b) => b.dataset.talks)");
+      await click('.comparison-sort button', orderTotal);
+      assert.deepEqual(await buttonOrder(), ['2', '1'], 'the partial offer costs less');
+      await click('.comparison-sort button', orderLead);
+      assert.deepEqual(await buttonOrder(), ['1', '2'], 'the complete offer is faster');
+      const cells = await evaluate("[...document.querySelectorAll('.price-grid tbody td')].map((x) => x.textContent)");
+      assert.ok(cells[0].includes('500') && cells[0].includes(stock));
+      assert.ok(cells[1].includes('300') && cells[1].includes(backorder));
+      assert.equal(cells[3], unavailable);
+    }
+    await open(`#/requests/${next.id}`, { width: 360 });
     await form('#main form:has([name="answer"])', "f.answer.value = 'Нет, целыми бухтами.'");
     await says('Ответ отправлен.');
     assert.equal(await evaluate("Boolean(document.querySelector('.select-form, .alloc-form'))"), false, 'no final selection any more');
-    await click('#main button[data-talks]', 'Открыть контакты для переговоров');
+    await click('#main button[data-talks="1"]', 'Открыть контакты для переговоров');
     await waitFor("document.querySelector('dialog[open] input[name=\"talksConsent\"]')", 'the consent for this supplier');
     const words = await evaluate("document.querySelector('dialog[open]').textContent");
     assert.match(words, /Это не принятие оферты, не оформление заказа и не заключение договора/);
@@ -1013,6 +1048,19 @@ try {
     await click('#talks-h ~ .cards button', 'Показать контакты');
     await says('Поставщиков Браузер');
     problems.push(...await runAxe('open contacts'));
+    const disclosures = (await call(buyer, 'GET', `${requests}/${next.id}/disclosures`)).body.items;
+    assert.equal(disclosures.length, 1);
+    assert.equal(disclosures[0].status, 'CONTACTS_OPENED');
+    const otherBase = `/v1/companies/${alternativeCompany}`;
+    assert.deepEqual((await call(alternative, 'GET', `${otherBase}/requests/${next.id}/disclosures`)).body.items, []);
+    assert.equal((await call(alternative, 'POST', `${otherBase}/disclosures/${disclosures[0].id}/view`)).status, 404);
+    await signIn(alternative);
+    for (const lang of ['ru', 'kk']) {
+      await open(`#/feed/${next.id}`, { lang, width: 360 });
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `other supplier layout: ${lang}`);
+      assert.equal(await evaluate("Boolean(document.querySelector('#talks-h'))"), false);
+      assert.doesNotMatch(await evaluate("document.getElementById('main').textContent"), /Покупателев Браузер|Поставщиков Браузер/);
+    }
     await signIn(supplier);
     await open(`#/feed/${next.id}`, { lang: 'kk', width: 360 });
     await says('Нет, целыми бухтами.');
