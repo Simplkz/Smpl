@@ -1,19 +1,14 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client } from 'pg';
+import { migrationDirectory, migrationFiles } from './migration-files';
 
 async function migrate() {
   if (!process.env.MIGRATION_DATABASE_URL) {
     throw new Error('MIGRATION_DATABASE_URL is required');
   }
 
-  const directory = join(__dirname, '../migrations');
-  const files = (await readdir(directory)).filter(
-    (file) => /^\d{3}_[a-z0-9_]+\.sql$/.test(file),
-  ).sort();
-  if (files.length === 0) {
-    throw new Error('No SQL migrations found');
-  }
+  const files = migrationFiles();
 
   const client = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
   await client.connect();
@@ -37,7 +32,7 @@ async function migrate() {
       if (versions.has(file)) {
         continue;
       }
-      await client.query(await readFile(join(directory, file), 'utf8'));
+      await client.query(await readFile(join(migrationDirectory, file), 'utf8'));
       await client.query('INSERT INTO smpl_schema_migrations (version) VALUES ($1)', [file]);
       console.log(`Applied ${file}`);
     }

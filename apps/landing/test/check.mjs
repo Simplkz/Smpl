@@ -22,6 +22,11 @@ const sandbox = { window: {} };
 vm.runInNewContext(i18nJs, sandbox);
 const texts = sandbox.window.TAP_I18N;
 
+for (const key of ['faq.acompare', 'price.card', 'guide.b11', 'guide.b20']) {
+  const fallback = new RegExp('data-i18n="' + key.replace('.', '\\.') + '">([^<]*)<').exec(html)?.[1];
+  check(fallback === texts.ru[key], `Russian fallback differs from the translation for ${key}`);
+}
+
 // 1. Texts
 const used = new Set([
   ...[...html.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]),

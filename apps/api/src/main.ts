@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
+import { migrationFiles } from './migration-files';
 import { RfqWebController } from './rfq-web';
 import { RfqPublicModule } from './rfq/rfq-public.module';
 import { switchedOnFeatures } from './legal/flags';
@@ -34,38 +35,7 @@ import { StorefrontsModule } from './storefronts/storefronts.module';
 import { VerificationModule } from './verification/verification.module';
 import { WaybillsModule } from './waybills/waybills.module';
 
-const requiredMigrations = [
-  '001_initial.sql', '002_identity.sql', '003_companies.sql', '004_verification.sql', '005_products.sql',
-  '006_storefront.sql', '007_public_catalog.sql', '008_cart.sql', '009_checkout.sql', '010_seller_orders.sql',
-  '011_order_invoices.sql', '012_company_bank_details.sql', '013_manual_invoice_payments.sql', '014_paid_order_shipment.sql',
-  '015_confirm_order_receipt.sql', '016_buyer_order_history.sql', '017_product_photos.sql',
-  '018_public_product_page.sql', '019_product_categories.sql',
-  '020_public_category_availability.sql',
-  '021_catalog_sorting.sql',
-  '022_buyer_favorites.sql',
-  '023_order_waybills.sql',
-  '024_order_notifications.sql',
-  '025_free_company_subscriptions.sql',
-  '026_company_subscription_periods.sql',
-  '027_manual_subscription_payments.sql',
-  '028_subscription_grace_period.sql',
-  '029_subscription_notifications.sql',
-  '030_subscription_payment_history.sql',
-  '031_order_delivery.sql',
-  '032_seller_order_report.sql',
-  '033_order_returns.sql',
-  '034_order_return_notifications.sql',
-  '035_seller_report_refunds.sql',
-  '036_moderator_mfa.sql',
-  '037_moderator_audit.sql',
-  '038_audit_viewer.sql',
-  '042_signup_password.sql',
-  '043_password_resets.sql',
-  '045_audit_action_check.sql',
-  '046_pilot_intake.sql',
-  '073_legal_contacts.sql',
-  '074_legal_privacy.sql',
-];
+const requiredMigrations = migrationFiles();
 
 const cabinet = readFileSync(join(__dirname, '../../web/index.html'), 'utf8');
 const localization = readFileSync(join(__dirname, '../../web/localization.js'), 'utf8');
