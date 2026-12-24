@@ -279,9 +279,7 @@ try {
     assert.equal(await evaluate("document.querySelector('.top .logo').getAttribute('href')"), '/');
     await evaluate("document.querySelector('.top-links [data-t=topBuyer]').click(); true");
     await waitFor("location.hash === '#/login' && document.querySelector('.login-card a[href=\"#/signup\"]')", 'the sign-in with the sign-up under it');
-    assert.equal(await evaluate("document.getElementById('hero-h')?.textContent"), 'Найдите поставщика для вашей компании');
-    await open('#/login');
-    assert.equal(await evaluate("document.getElementById('hero-h')"), null, 'a plain sign-in stays short');
+    assert.equal(await evaluate("document.getElementById('hero-h')"), null, 'the sign-in stays short');
     await open('#/requests/new');
     await waitFor("location.hash === '#/login' && document.querySelector('.login-card form')", 'the sign-in');
     // The password check itself is covered by the API suites: here its answer is given, and the session is real.

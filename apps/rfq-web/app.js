@@ -833,8 +833,7 @@ function loginPage() {
   });
   entryPage(t('loginTitle'), h('div', { class: 'panel login-card' }, form,
     h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup')), passkeyLoginBox()),
-  trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null,
-  afterLogin?.startsWith('#/requests') ? heroPanel() : null);
+  trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
 }
 /** Sign-in and sign-up (TAP-082): the content on the right, the ticket about the site on the left of a wide window. */
 function entryPage(title, ...content) {
