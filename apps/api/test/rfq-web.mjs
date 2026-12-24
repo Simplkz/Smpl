@@ -54,6 +54,16 @@ await check('the interface uses only defined texts and builds no markup from str
   assert.match(html, /<div class="acc" id="account"><\/div>/, 'account menu container');
   assert.match(css, /:focus-visible \{ outline: 3px solid var\(--brand\)/);
   assert.doesNotMatch(css, /gradient\(|@keyframes|animation|transition/, 'design v5: flat and still');
+  // TAP-091: enough contrast and light weights.
+  const colour = Object.fromEntries([...css.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+  const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const [a, b, least] of [['ink', 'bg', 7], ['ink-2', 'fill', 4.5], ['muted', 'bg', 4.5], ['muted', 'surface-3', 4.5], ['muted', 'brand-soft', 4.5], ['brand', 'brand-soft', 4.5], ['on-fill', 'fill', 4.5], ['on-fill', 'fill-hover', 4.5],
+    ['on-dark', 'dark', 4.5], ['ok', 'ok-bg', 4.5], ['err', 'err-bg', 4.5], ['warn-ink', 'warn-bg', 4.5], ['control', 'bg', 3]]) {
+    const [x, y] = [light(colour[a]), light(colour[b])].sort((p, q) => q - p);
+    assert.ok((x + 0.05) / (y + 0.05) >= least, `${a} on ${b}`);
+  }
+  const weights = [...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(Math.max(...weights) <= 500, 'weights of 500 at most');
 });
 
 await check('TAP-076: a list from Excel is read, and what is unclear is left to the buyer', async () => {

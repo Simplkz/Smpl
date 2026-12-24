@@ -372,14 +372,7 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
     [/backdrop-filter/, 'glass blur'], [/background-clip:\s*text/, 'gradient text'], [/scroll-behavior:\s*smooth/, 'smooth scrolling']]) {
     assert.doesNotMatch(css, pattern, `design v7: no ${what}`);
   }
-  // The mock-ups and the working interface keep one palette. Vercel may build this folder alone, so there it is skipped; CI has both.
-  const appFile = join(root, '..', 'rfq-web', 'app.css');
-  const appCss = existsSync(appFile) ? readFileSync(appFile, 'utf8') : null;
-  if (!appCss) console.log('Palette of /app: NOT CHECKED (apps/rfq-web is not here)');
-  for (const name of !appCss ? [] : ['ink', 'muted', 'bg', 'brand', 'signal', 'dark', 'ok', 'err', 'warn-ink', 'radius', 'radius-lg']) {
-    const value = new RegExp('--' + name + ': ([^;]+);');
-    assert.equal(css.match(value)?.[1], appCss.match(value)?.[1], `design v7: --${name} is the same as in /app`);
-  }
+  // The mock-ups keep design v9; /app and the front page went to v10 (TAP-091), so their palettes are not compared.
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
   // One light theme (TAP-040): no dark styles, no theme script or choice. The language sits in the header beside
