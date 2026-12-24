@@ -120,10 +120,12 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .hero-row { position: relative; display: grid; gap: 20px 56px; margin-bottom: 36px; }
 /* The map lies behind the words: pale dots, so the text above keeps its contrast. */
 .hero { position: relative; isolation: isolate; overflow: hidden; }
-.map { position: absolute; z-index: -1; top: 20px; left: 50%; width: min(1040px, 100% - 24px); height: auto; transform: translateX(-50%); }
-.map-land { fill: none; stroke: #d3e6de; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 15; }
-.map-cities { fill: #7fbcad; stroke: #ff7d5e; stroke-width: 0; stroke-opacity: .3; }
-.map .is-lit { fill: #ff7d5e; stroke-width: 14; }
+.map-track { position: absolute; z-index: -1; inset: 0; }
+.map { position: absolute; top: 20px; left: 50%; width: min(1040px, 100% - 24px); height: auto; transform: translateX(-50%); }
+.map-next { left: -50%; }
+.map-land { fill: none; stroke: #b9d6ca; stroke-width: 6.5; stroke-linecap: round; stroke-dasharray: 0 15; }
+.map-cities { fill: #2f8d79; stroke: #ff7d5e; stroke-width: 0; stroke-opacity: .4; }
+.map .is-lit { fill: #f05a35; stroke-width: 20; }
 .map-stop { position: absolute; top: -12px; right: 0; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--control); border-radius: 50%; background: var(--surface); color: var(--muted); cursor: pointer; }
 .map-stop:hover { border-color: var(--brand); color: var(--brand); }
 .map-stop .icon { width: 18px; height: 18px; }
@@ -135,12 +137,17 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* On a phone the dots are larger to stay visible. */
 @media (max-width: 559px) {
   .map-land { stroke-width: 7.5; }
-  .map-cities { stroke: #ff7d5e; }
   .map circle { r: 12px; }
   .map .is-lit { r: 14px; stroke-width: 26; }
 }
 /* map: motion */
-@media (prefers-reduced-motion: no-preference) { .map circle { transition: fill .6s, stroke-width .6s; } }
+@media (prefers-reduced-motion: no-preference) {
+  .map circle { transition: fill .6s, stroke-width .6s; }
+  .map-track.is-moving { animation: map-drift 70s linear infinite; }
+  .map-track.is-still { animation-play-state: paused; }
+}
+@keyframes map-drift { to { transform: translateX(100%); } }
+@media (max-width: 1099px) { .map-track.is-moving { animation-duration: 45s; } }
 /* map: end */
 .place { margin: 0 0 14px; font-weight: 600; color: var(--brand); }
 .hero h1 { max-width: 11em; margin: 0; font-size: clamp(2.3rem, 7vw, 4.9rem); line-height: 1; font-weight: 750; letter-spacing: -.045em; }
@@ -378,14 +385,17 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* The search of the catalogue gives way on the narrowest phones instead of widening the page. */
 .index > *, .header-find input { min-width: 0; }
 @media (max-width: 767px) { .article { padding-top: 26px; } }
-/* The map and the words (TAP-088): no city lies under a button. Wide: the words and buttons keep to the sides. Narrower: the map opens the page. */
+/* The map and the words (TAP-088). Wide: the words begin on one line with the heading, the example stands below the map.
+   Narrower: the map opens the page. The buttons are as wide as the text above them. */
+.hero-side .lead { width: auto; max-width: none; }
+.hero-side .cta-row { max-width: none; }
 @media (min-width: 1100px) {
-  .hero-row { grid-template-columns: minmax(0, 1fr) 313px; min-height: 480px; }
-  .hero-side { align-self: end; }
-  .hero h1 { max-width: 8.6em; font-size: 4.2rem; }
-  .map { left: calc(50% - 64px); }
+  .hero-row { grid-template-columns: minmax(0, 1.35fr) minmax(300px, .85fr); align-items: start; min-height: 560px; }
+  .hero-side { margin-top: 42px; }
 }
 @media (max-width: 1099px) {
   .hero { padding-top: clamp(166px, 52vw, 360px); }
   .map { top: 10px; width: min(720px, 100% - 24px); }
+  .hero-side { max-width: 640px; }
 }
+@media (min-width: 560px) and (max-width: 1099px) { .hero-side .cta-row { grid-template-columns: 1fr 1fr; } }
