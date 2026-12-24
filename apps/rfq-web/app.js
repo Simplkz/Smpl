@@ -5,6 +5,8 @@ import { FIELD_LABELS, LANGS, T } from './i18n.js';
 import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
+import { analyticsPage } from './analytics.js';
+import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
@@ -13,7 +15,7 @@ import {
 
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
-  input, loadReference, main, moderatorOnly, modTabs, page, radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
+  input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
   act, FIELD_LABELS, fromMinor, loadCompanies, money, named, T, toMinor, unitName,
 };
 
@@ -620,6 +622,11 @@ const ICONS = {
   sliders: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4',
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
   go: 'M5 12h14m-6-6 6 6-6 6',
+  chat: 'M4 5h16v11H9l-5 4V5Zm4 4h8M8 12h5',
+  spark: 'm12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z',
+  chart: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
+  swap: 'M4 8h15l-4-4M20 16H5l4 4',
+  close: 'm6 6 12 12M18 6 6 18',
   layers: 'M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
   bolt: 'M13 3 4 14h7l-1 7 9-11h-7l1-7Z',
   pin: 'M7 3h10M9 3v4l-3 4h12l-3-4V3M12 11v10',
@@ -795,6 +802,7 @@ const routes = [
   [/^\/company\/new$/, () => companyNewPage(), { noCompany: true }],
   [/^\/home$/, () => homePage()],
   [/^\/saved$/, () => savedPage()],
+  [/^\/analytics$/, () => analyticsPage()],
   [/^\/company$/, () => companyPage()],
   [/^\/requests$/, () => requestsPage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],
@@ -1856,6 +1864,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
           (line.offers ?? []).some((x) => x.supplierNo === o.supplierNo && x.availability !== 'unavailable')), contact) : selectForm(id, o));
       }
     }
+    if (o.id && can('buy') && ['open', 'expired'].includes(r.status)) card.append(h('div', { class: 'actions' }, chatButton({ offerId: o.id }, 'msgToSupplier')));
     if (o.id && can('act')) card.append(reportForm({ offerId: o.id }), reportForm({ supplierOfferId: o.id }));
     cards.set(o.supplierNo, card);
     list.append(card);
@@ -2253,6 +2262,7 @@ async function feedItemPage(id, draft = null) {
 function myOfferPanel(id, offer) {
   const status = offer.outcome ? t(`oc_${offer.outcome}`) : t(`of_${offer.status}`);
   const actions = h('div', { class: 'actions' });
+  if (offer.status === 'active' && can('sell')) actions.append(chatButton({ requestId: id }, 'msgToBuyer'));
   if (offer.status === 'active' && !offer.outcome && can('sell')) {
     actions.append(button(t('withdraw'), { class: 'btn btn-danger', onclick: (event) => {
       if (!confirm(t('withdrawConfirm'))) return;
@@ -2525,7 +2535,7 @@ const noticeKinds = {
   supplier_selected: 'nk_selected', lines_allocated: 'nk_allocated',
   request_rejected: 'nk_rejected', report_resolved: 'nk_report', request_revised: 'nk_revised',
   contact_confirm: 'nk_contact_confirm', contacts_opened: 'nk_contacts_opened', contact_revoked: 'nk_contact_revoked',
-  question_asked: 'nk_question_asked', question_answered: 'nk_question_answered',
+  question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
 };
 function noticeTarget(n) {
@@ -2551,8 +2561,9 @@ async function notificationsPage() {
       if (n.service) await loadCompanies();
       if (!n.readAt) await api('POST', `${box}/${n.id}/read`).catch(() => null);
       // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
-      const own = ['contacts_opened', 'contact_revoked'].includes(n.kind)
+      const own = ['contacts_opened', 'contact_revoked', 'message_received'].includes(n.kind)
         && await api('GET', `${base()}/requests/${n.requestId}`).then(() => true, () => false);
+      if (n.kind === 'message_received') askChat({ requestId: n.requestId });
       go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
     });
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
@@ -3670,6 +3681,7 @@ async function start() {
   applyLang();
   setupAccount();
   setupSide();
+  setupDock();
   renderAccount();
   renderLangPicker();
   let ready = false; // a link pressed before the session is known waits for it

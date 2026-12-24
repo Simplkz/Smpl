@@ -1,10 +1,29 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import {
-  announce, api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, h, icon, loadReference, page, signOut, state, t,
+  announce, api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, go, h, icon, loadReference, page, route as redraw, safeGet, safeSet, signOut, state, t,
 } from './app.js';
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
+import { dockTodo, renderDock } from './dock.js';
+
+// ---------- The side of a company that both buys and supplies (TAP-099) ----------
+/** The open cabinet: a company on both sides has two, and the last one chosen is remembered. */
+export function side(c = company()) {
+  if (!c) return null;
+  if (!c.isBuyer || !c.isSupplier) return c.isBuyer ? 'buyer' : c.isSupplier ? 'supplier' : null;
+  state.side ??= safeGet('klick-side');
+  return state.side === 'supplier' ? 'supplier' : 'buyer';
+}
+function takeSide(value) { state.side = value; safeSet('klick-side', value); }
+/** The company as its open cabinet shows it. */
+const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
+/** To the other cabinet of the same company. */
+function sideSwitch(c, attrs = {}) {
+  const next = side(c) === 'buyer' ? 'supplier' : 'buyer';
+  return h('button', { type: 'button', class: 'btn btn-secondary side-switch', onclick: () => { takeSide(next); if (location.hash === '#/home') redraw(); else go('#/home'); }, ...attrs },
+    icon('swap'), h('span', null, t(next === 'buyer' ? 'toBuyerSide' : 'toSupplierSide')));
+}
 
 // ---------- Side menu ----------
 /** The sections of the member's company, by what the company does and what the role allows. */
@@ -22,15 +41,20 @@ function groups(c) {
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
 /** Draws the menu; on a narrow screen it opens under a button that names the current section. */
 export function renderSide(route) {
-  const side = document.getElementById('side');
+  const menu = document.getElementById('side');
   const nav = document.getElementById('nav');
   const toggle = document.getElementById('nav-toggle');
-  const c = state.me ? company() : null;
+  const own = state.me ? company() : null;
+  // A page of the other cabinet opens that cabinet.
+  const of = /^\/requests(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
+  const c = own && asSide(own);
   document.body.classList.toggle('with-side', Boolean(c));
   // Inside the cabinet a phone shows the search of the header only on the overview and beside the open requests.
   document.body.classList.toggle('inner', Boolean(c) && !['/home', '/public'].includes(route));
-  side.hidden = !c;
-  renderBar(c, route);
+  menu.hidden = !c;
+  renderBar(own, route);
+  renderDock(own, route);
   nav.replaceChildren();
   renderTabs(c, route);
   setSideOpen(false);
@@ -86,6 +110,7 @@ async function showCounts(c) {
   const path = `${base()}/home`;
   const data = await api('GET', path).catch(() => null);
   if (!data || !state.me || company()?.id !== c.id) return;
+  dockTodo(data);
   const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
   for (const [href, n, key] of [['#/requests', waits, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed']]) {
     for (const link of document.querySelectorAll(`#nav a[href="${href}"], #tabbar a[href="${href}"]`)) {
@@ -94,6 +119,7 @@ async function showCounts(c) {
     }
   }
 }
+export const showTodo = (c) => (c && opened(c) ? showCounts(c) : null);
 /** The bar under the header, as in the mock-ups (TAP-048): the cabinet and the company, notifications, settings, sign-out. */
 function renderBar(c, route) {
   const bar = document.getElementById('cabinet-bar');
@@ -101,12 +127,13 @@ function renderBar(c, route) {
   bar.replaceChildren();
   if (!c) return;
   const name = c.commercialName || c.legalName;
-  const title = t(c.isBuyer === c.isSupplier ? 'barBoth' : c.isBuyer ? 'barBuyer' : 'barSupplier');
+  const title = t({ buyer: 'barBuyer', supplier: 'barSupplier' }[side(c)] ?? 'barBoth');
   const link = (href, key, picture, id) => h('a', { class: 'btn btn-secondary', href, id, 'aria-current': route === href.slice(1) ? 'page' : null }, icon(picture), h('span', null, t(key)));
   bar.setAttribute('aria-label', title);
   bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
     h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
-  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
+  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), c.isBuyer && c.isSupplier ? sideSwitch(c) : null, link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
+    opened(c) && side(c) ? link('#/analytics', 'navAnalytics', 'chart') : null,
     link('#/company', 'barSettings', 'briefcase'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
 }
 export function setSideOpen(open, focusToggle) {
@@ -236,19 +263,23 @@ export async function savedPage() {
 }
 
 // ---------- Home ----------
-const TODO = {
+export const TODO = {
   returned: ['requests', 'td_returned', 'td_returnedGo'], question: ['requests', 'td_question', 'td_questionGo'], decide: ['requests', 'td_decide', 'td_decideGo'],
   compare: ['requests', 'td_compare', 'td_compareGo'], no_offers: ['requests', 'td_no_offers', 'td_no_offersGo'],
   invited: ['feed', 'td_invited', 'td_invitedGo'], saved_due: ['feed', 'td_saved_due', 'td_invitedGo'], offer_ends: ['feed', 'td_offer_ends', 'td_offer_endsGo'],
   outdated: ['feed', 'td_outdated', 'td_outdatedGo'],
 };
-const URGENT = ['returned', 'decide', 'outdated', 'offer_ends', 'no_offers'];
+export const URGENT = ['returned', 'decide', 'outdated', 'offer_ends', 'no_offers'];
 
 export async function homePage() {
   const c = company();
   const data = await api('GET', `${base()}/home`);
   const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
-  const { buyer, supplier, setup } = data;
+  // Two cabinets of one company are shown one at a time.
+  const view = side(c), both = c.isBuyer && c.isSupplier;
+  const buyer = both && view !== 'buyer' ? null : data.buyer, supplier = both && view !== 'supplier' ? null : data.supplier, { setup } = data;
+  const here = (x) => !both || (TODO[x.kind][0] === 'requests') === (view === 'buyer');
+  const there = data.todo.filter((x) => !here(x)).length;
   const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
   const [plan, mine, feed, sent] = await Promise.all([loadPlan(), buyer ? get('requests') : [], supplier ? get('feed?scope=matching') : [], supplier && can('sell') ? get('offers') : [], loadReference()]);
 
@@ -272,7 +303,7 @@ export async function homePage() {
   // The buyer changed a request after our answer: until it is updated the offer cannot be chosen.
   const stale = sent.filter((o) => o.outdated && o.status === 'active' && !o.outcome && o.requestStatus === 'open')
     .map((o) => ({ kind: 'outdated', requestId: o.requestId, publicNo: o.publicNo, title: o.title }));
-  const jobs = [...stale, ...data.todo.filter((x) => !stale.some((o) => o.requestId === x.requestId))].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
+  const jobs = [...stale, ...data.todo.filter((x) => here(x) && !stale.some((o) => o.requestId === x.requestId))].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
   const row = (n) => {
     const [where, text, verb] = TODO[n.kind];
     const href = n.kind === 'returned' ? `#/requests/${n.requestId}/edit` : `#/${where}/${n.requestId}`;
@@ -283,9 +314,10 @@ export async function homePage() {
   };
   const list = [
     inbox ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
-    ...jobs.map(row), planJob(plan)].filter(Boolean);
+    ...jobs.map(row), supplier ? planJob(plan) : null].filter(Boolean);
   const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
-    list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')));
+    list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')),
+    there ? h('p', { class: 'notice' }, t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', sideSwitch(c, { class: 'btn btn-secondary' })) : null);
 
   // Work that needs no step today, but should not be looked for: my requests in progress and new requests to answer.
   const named = new Set(jobs.map((x) => x.requestId));
