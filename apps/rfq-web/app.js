@@ -2159,6 +2159,8 @@ async function feedPage(scope) {
 
 /** `draft`: { request, items, terms } typed for an earlier revision that the server refused (TAP-089). */
 async function feedItemPage(id, draft = null) {
+  // Whoever left the page or switched the company while it loads must not get the draft on another page.
+  const left = (node) => draft && (!node.isConnected || draft.companyId !== state.companyId);
   await loadReference();
   const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
@@ -2170,7 +2172,9 @@ async function feedItemPage(id, draft = null) {
   if (!r && !offer) throw new ApiError(404, {});
   // A closed request is no longer in the feed: its title comes from the supplier's offer list.
   const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
+  if (left(draft?.form)) return;
   const root = page(title ?? t('requestNo'));
+  const heading = root.querySelector('h1');
   if (r) {
     const jump = (key, target, main) => button(t(key), { class: main ? 'btn' : 'btn btn-secondary', onclick: () => {
       const title = document.getElementById(target);
@@ -2227,6 +2231,7 @@ async function feedItemPage(id, draft = null) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
+  if (left(heading)) return;
   append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
@@ -2278,6 +2283,7 @@ function offerRevisionChanges(before, after) {
   return { same, changes: changes.concat([...old.values()].map((item) => ({ ...item, kind: 'removed' }))) };
 }
 function offerForm(id, r, offer, contact, draft) {
+  const { companyId } = state;
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
@@ -2454,7 +2460,7 @@ function offerForm(id, r, offer, contact, draft) {
           const terms = { deliveryMode: form.elements.deliveryMode.value, deliveryCost: form.deliveryCost.value, leadDays: form.leadDays.value,
             validUntil: form.validUntil.value, vatIncluded: form.vatIncluded.checked, comment: form.comment.value };
           try {
-            await feedItemPage(id, { request: r, items: typedNow, terms });
+            await feedItemPage(id, { request: r, items: typedNow, terms, form, companyId });
             const title = document.getElementById('offer-form-h');
             if (title) {
               title.tabIndex = -1;

@@ -1023,6 +1023,13 @@ try {
       const dated = await read(tab);
       assert.deepEqual([dated.lines[1][1], dated.lines.flat().some(([, mark]) => mark), dated.cost, dated.lead, dated.rows], [['950', false], false, ['7000', false], ['', true], [1]]);
       assert.equal((await versions()).length, 2, 'nothing is written by a refused form');
+      // Leaving while the latest revision loads: the draft does not come up on another page.
+      assert.equal((await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items, neededBy: aktobeDate(21) })).status, 200);
+      await submit(tab, `f.leadDays.value = '5'; ${tick}`);
+      await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'the last conflict');
+      await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(); location.hash = '#/offers'; true");
+      await delay(1500);
+      assert.deepEqual(await evaluate("[location.hash, Boolean(document.querySelector('.offer-sum')), Boolean(document.querySelector('#main .cards'))]"), ['#/offers', false, true]);
     } finally {
       await other.close();
     }
