@@ -671,10 +671,15 @@ try {
     await waitFor("document.querySelector('[data-offers-awaiting=\"1\"]')", 'only the other offer needs updating');
     assert.equal(await evaluate("document.querySelectorAll('.select-form').length"), 1);
   });
-  await check('stale submissions in two mobile supplier tabs require reviewing the latest revision', async () => {
+  await check('two mobile supplier tabs restore only unchanged draft lines after a revision conflict', async () => {
     const form = {
       title: `Проверка редакций ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
-      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель силовой', qty: '10', unit: 'm' }],
+      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [
+        { name: 'Кабель силовой', qty: '10', unit: 'm' },
+        { name: 'Кабель монтажный', qty: '20', unit: 'm', analogsAllowed: true },
+        { name: 'Клемма', qty: '5', unit: 'pcs' },
+        { name: 'Гофра для кабеля', qty: '5', unit: 'm' },
+      ],
     };
     const created = await call(buyer, 'POST', requests, form);
     assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -682,16 +687,32 @@ try {
     assert.equal((await call(buyer, 'POST', `${requests}/${id}/publish`)).body.status, 'open');
     const other = await chrome.newTab();
     const tabs = [
-      { lang: 'ru', channel: send, warning: 'Предложение не отправлено', reload: 'Открыть актуальную редакцию', qty: 'Количество изменилось' },
-      { lang: 'kk', channel: other.send, warning: 'Ұсыныс жіберілген жоқ', reload: 'Соңғы редакцияны ашу', qty: 'Саны өзгерді' },
+      { lang: 'ru', channel: send, warning: 'Предложение не отправлено', reload: 'Открыть актуальную редакцию', qty: 'Количество изменилось',
+        refill: 'Заново укажите', price: '623,45', analog: 'Аналог из первой вкладки' },
+      { lang: 'kk', channel: other.send, warning: 'Ұсыныс жіберілген жоқ', reload: 'Соңғы редакцияны ашу', qty: 'Саны өзгерді',
+        refill: 'қайта көрсетіңіз', price: '731,56', analog: 'Екінші қойындыдағы балама' },
     ];
     try {
       await signIn(supplier);
       for (const tab of tabs) {
         await open(`#/feed/${id}`, { ...tab, width: 360 });
-        await evaluate("document.querySelector('form:has(.offer-sum) [name=price]').value = '500'; true", tab.channel);
+        await evaluate(`(() => {
+          const f = document.querySelector('form:has(.offer-sum)');
+          const rows = f.querySelectorAll('[data-line]');
+          for (const row of rows) row.querySelector('[name=price]').value = '500';
+          const kept = rows[1];
+          kept.querySelector('[name=availability]').value = 'to_order';
+          kept.querySelector('[name=price]').value = ${JSON.stringify(tab.price)};
+          kept.querySelector('[name=qty]').value = '18';
+          kept.querySelector('[name=analog]').checked = true;
+          kept.querySelector('[name=analogNote]').value = ${JSON.stringify(tab.analog)};
+          f.leadDays.value = '8';
+          return true;
+        })()`, tab.channel);
       }
-      const revised = await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items: [{ ...form.items[0], qty: '12' }] });
+      const revised = await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items: [
+        { ...form.items[0], qty: '12' }, form.items[1], { ...form.items[2], unit: 'pack' },
+      ] });
       assert.equal(revised.status, 200, JSON.stringify(revised.body));
       for (const tab of tabs) {
         await evaluate("document.querySelector('form:has(.offer-sum)').requestSubmit(), true", tab.channel);
@@ -703,17 +724,40 @@ try {
         await waitFor("document.querySelector('[data-revision-change=quantity]')", 'revision difference', 10000, tab.channel);
         const changes = await evaluate("document.querySelector('[data-revision-change=quantity]').textContent", tab.channel);
         assert.ok(changes.includes(tab.qty) && changes.includes('10 → 12'));
+        const draft = await evaluate(`(() => {
+          const f = document.querySelector('form:has(.offer-sum)');
+          const rows = [...f.querySelectorAll('[data-line]')];
+          const kept = rows[1];
+          return {
+            prices: rows.map((row) => row.querySelector('[name=price]').value),
+            qty: kept.querySelector('[name=qty]').value,
+            availability: kept.querySelector('[name=availability]').value,
+            analog: kept.querySelector('[name=analog]').checked,
+            note: kept.querySelector('[name=analogNote]').value,
+            refill: [...f.querySelectorAll('[data-draft-refill]')].map((hint) => hint.textContent),
+            removed: f.querySelector('.revision-removed').textContent,
+            lead: f.leadDays.value,
+          };
+        })()`, tab.channel);
+        assert.deepEqual(draft.prices, ['', tab.price, '']);
+        assert.deepEqual([draft.qty, draft.availability, draft.analog, draft.note], ['18', 'to_order', true, tab.analog]);
+        assert.equal(draft.refill.length, 2);
+        assert.ok(draft.refill.every((hint) => hint.includes(tab.refill)));
+        assert.ok(draft.removed.includes(form.items[3].name));
+        assert.equal(draft.lead, '3', 'general terms are reviewed without copying draft values');
         assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true);
       }
       const ownOffer = `/v1/companies/${supplierCompany}/feed/${id}/offer`;
       assert.equal((await call(supplier, 'GET', ownOffer)).status, 404, 'neither stale form created an offer');
       await evaluate(`(() => {
         const f = document.querySelector('form:has(.offer-sum)');
-        f.querySelector('[name=price]').value = '500'; f.requestSubmit(); return true;
+        for (const row of f.querySelectorAll('[data-draft-refill]')) row.closest('[data-line]').querySelector('[name=price]').value = '500';
+        f.requestSubmit(); return true;
       })()`);
       await waitFor("document.getElementById('my-offer-h')", 'fresh offer is accepted');
       const accepted = (await call(supplier, 'GET', ownOffer)).body;
       assert.deepEqual([accepted.version, accepted.requestRevision, accepted.items[0].qty], [1, 2, '12']);
+      assert.deepEqual([accepted.items[1].unitPriceMinor, accepted.items[1].qty, accepted.items[1].analogNote], ['62345', '18', tabs[0].analog]);
     } finally {
       await other.close();
     }

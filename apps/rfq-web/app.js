@@ -2157,7 +2157,7 @@ async function feedPage(scope) {
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
-async function feedItemPage(id, previousRequest = null) {
+async function feedItemPage(id, previousDraft = null) {
   await loadReference();
   const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
@@ -2226,7 +2226,7 @@ async function feedItemPage(id, previousRequest = null) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
-  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, previousRequest) : h('p', { class: 'hint' }, t('roleCannot'))]);
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, previousDraft) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
@@ -2263,17 +2263,19 @@ function offerRevisionChanges(before, after) {
   }
   return changes.concat([...remaining.values()].map((item) => ({ ...item, kind: 'removed' })));
 }
-function offerForm(id, r, offer, contact, previousRequest) {
+function offerForm(id, r, offer, contact, previousDraft) {
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
   const savedChanges = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
-  const reopened = previousRequest && previousRequest.revision < r.revision;
-  const changes = reopened ? new Map(offerRevisionChanges(previousRequest.items, r.items).map((x) => [x.lineNo, x])) : savedChanges;
+  const reopened = previousDraft && previousDraft.request.revision < r.revision;
+  const changes = reopened ? new Map(offerRevisionChanges(previousDraft.request.items, r.items).map((x) => [x.lineNo, x])) : savedChanges;
   const lines = (r.items ?? []).map((item) => {
     const change = changes.get(item.lineNo);
     const savedChange = savedChanges.get(item.lineNo);
-    const p = savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
+    const needsInput = reopened && Boolean(change);
+    const draft = reopened && !change ? previousDraft.lines.get(item.lineNo) : null;
+    const p = needsInput || savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
     const qty = savedChange?.kind === 'quantity' && p?.qty &&
       (Number(p.qty) === Number(savedChange.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
     const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
@@ -2281,12 +2283,13 @@ function offerForm(id, r, offer, contact, previousRequest) {
       change ? h('p', { class: 'hint' }, change.kind === 'quantity'
         ? t('revisionQuantity', { before: change.beforeQty, after: change.afterQty })
         : t(change.kind === 'added' ? 'revisionAdded' : 'revisionChanged')) : null,
+      needsInput ? h('p', { class: 'hint', 'data-draft-refill': '' }, t('offerDraftRefill')) : null,
       h('div', { class: 'grid2' },
-        field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], p?.availability ?? 'in_stock')),
-        field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
-      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
-      item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
-        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
+        field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], draft?.availability ?? p?.availability ?? 'in_stock')),
+        field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', draft?.price ?? fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
+      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', draft?.qty ?? qty, { inputmode: 'decimal', maxlength: 20 })) : null,
+      item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: draft ? draft.analog : p?.analog })),
+        field(t('analogNote'), input('analogNote', 'text', draft ? draft.analogNote : p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
       h('p', { class: 'line-total', hidden: true }));
     return block;
   });
@@ -2387,7 +2390,15 @@ function offerForm(id, r, offer, contact, previousRequest) {
         const reload = button(t('offerRevisionReload'), { onclick: async () => {
           reload.disabled = true;
           try {
-            await feedItemPage(id, r);
+            const draft = new Map(lines.map((block) => {
+              const get = (name) => block.elements.namedItem(name);
+              const availability = get('availability').value;
+              const available = availability !== 'unavailable';
+              const analog = available && Boolean(get('analog')?.checked);
+              return [Number(block.dataset.line), { availability, price: available ? get('price').value : '',
+                qty: available ? get('qty')?.value : undefined, analog, analogNote: analog ? get('analogNote').value : '' }];
+            }));
+            await feedItemPage(id, { request: r, lines: draft });
             const title = document.getElementById('offer-form-h');
             if (title) {
               title.tabIndex = -1;
