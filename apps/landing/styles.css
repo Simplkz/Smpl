@@ -15,7 +15,7 @@
   --bg: #ffffff; --surface: #ffffff; --surface-3: #f4f5f1;
   --line: #d9dcd6; --control: #7d837f; --line-hover: #0d0f0e;
   --brand: #12302d; --brand-hover: #0d0f0e; --brand-soft: #f3f8dc; --brand-soft-2: #cfd8a6;
-  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e;
+  --fill: #dff532; --fill-hover: #cfe61c; --on-fill: #0d0f0e; --mark: #c9e4ff;
   --coral: #ff7d5e;
   --dark: #0d0f0e; --dark-2: #272b29; --dark-line: #4a504d; --on-dark: #ffffff; --on-dark-muted: #bfc4c1;
   --warn-ink: #6f4a06; --warn-bg: #fdf3da; --warn-line: #ecd59c;
@@ -49,7 +49,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .header-row { display: flex; flex-wrap: wrap; align-items: center; min-height: 72px; gap: 10px; padding-block: 8px; }
 .logo { display: inline-flex; align-items: center; min-height: 44px; margin-right: 22px; color: var(--ink); text-decoration: none; }
 .logo:hover { color: var(--ink); }
-.logo-img { display: block; width: 139px; height: 48px; flex: none; }
+.logo-img { display: block; width: 116px; height: 40px; flex: none; }
 .header-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .lang-picker { position: relative; }
 .lang-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius);
@@ -95,7 +95,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .find-go { padding-inline: 14px; }
   .btn.header-signup { display: none; }
 }
-@media (max-width: 400px) { .logo-img { width: 104px; height: 36px; } .header-tools { gap: 6px; } .menu-toggle { padding: 0 10px; } .logo { margin-right: 0; } }
+@media (max-width: 400px) { .logo-img { width: 98px; height: 34px; } .header-tools { gap: 6px; } .menu-toggle { padding: 0 10px; } .logo { margin-right: 0; } }
 
 
 .hold { margin: 0 0 24px; padding: 12px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-ink); }
@@ -379,7 +379,8 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .index > *, .header-find input { min-width: 0; }
 @media (max-width: 767px) { .article { padding-top: 26px; } }
 
-/* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095).
+/* Headings of pages and sections stand on a light blue block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-096).
+   The chapters of the guides keep the lime one.
    Titles of single cards stay plain, so that the sections are what one sees first. */
 .section-head h2,
 .section-row h2,
@@ -392,6 +393,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .index h2::before,
 .help-section h2::before,
 .article h1::before,
-.guide-head h2::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--fill); }
+.guide-head h2::before { content: ""; position: absolute; z-index: -1; inset: .3em -.45em -.14em .4em; border-radius: 8px; background: var(--mark); }
 .section-head h2, .section-row h2, .index h2, .help-section h2, .guide-head h2 { margin-bottom: 14px; }
+.guide-head h2::before { background: var(--fill); }
 .section-row > div:first-child { flex: 1 1 auto; min-width: 0; max-width: none; }
