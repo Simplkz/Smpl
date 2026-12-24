@@ -34,6 +34,7 @@
     "test:auth-review": "node test/auth-review.mjs",
     "test:rfq-reviews": "node test/rfq-reviews.mjs",
     "test:plans": "node test/plans.mjs",
+    "test:messages": "node test/messages.mjs",
     "test:service": "node test/company-service.mjs",
     "test:legal": "node test/legal-acceptance.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",

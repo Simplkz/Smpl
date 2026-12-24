@@ -3,7 +3,7 @@
 // app.js and this file import each other: nothing at the top level may call app.js.
 import { api, base, can, check, company, go, h, icon, loadCompanies, page, setFlash, showErrors, state, submitting, t } from './app.js';
 
-const CABINET = /^\/(home|saved|requests|feed|offers|reports|reviews|transfer|notifications)(\/|$)/;
+const CABINET = /^\/(home|saved|analytics|requests|feed|offers|reports|reviews|transfer|notifications)(\/|$)/;
 /** Pages of the work itself; pages of the company and the account open without it too. */
 export const inCabinet = (path) => CABINET.test(path);
 /** Connected, and the person has a role in it. */

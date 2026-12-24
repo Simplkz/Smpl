@@ -124,6 +124,9 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
       { description: 'Нужна доставка на склад в Актобе. Аналоги рассмотрим, если марка указана в предложении.' });
     const best = await offer(electro, main, ['41500', '189000', '165000'], { comment: 'Вся продукция на складе, сертификаты приложим к отгрузке.' });
     await offer(cable, main, ['39800', '196000', '172000'], { leadDays: 7, deliveryCostMinor: '1500000' });
+    // Two conversations (TAP-099): one has an unread message for the buyer.
+    await buyer.do('POST', `messages/${best}`, { body: 'Добрый день! Сертификаты на кабель приложите к отгрузке или пришлёте раньше?' });
+    await electro.do('POST', `messages/${best}`, { body: 'Здравствуйте! Приложим к отгрузке. Весь кабель уже на складе, отгрузим за три дня.' });
     const clothes = await request(buyer, 'Спецодежда для бригады из 25 человек', 'workwear', [['Костюм рабочий летний, размеры 48-56', '25', 'pcs'], ['Перчатки рабочие с покрытием', '200', 'pcs']]);
     await offer(wear, clothes, ['1250000', '29000']);
     await request(buyer, 'Светильники для офиса', 'lighting', [['Светильник светодиодный 600x600', '36', 'pcs']], {}, 'draft');

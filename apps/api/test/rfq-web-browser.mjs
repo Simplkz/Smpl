@@ -721,6 +721,15 @@ try {
     }
   });
 
+  const runAxe = async (where, channel = send) => {
+    const result = await evaluate(`(async () => {
+      if (!window.axe) { ${axeSource}; }
+      const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ': ' + n.failureSummary.split('\\n').slice(0, 2).join(' ')) }));
+    })()`, channel);
+    return result.map((v) => `${where}: ${v.id} (${v.impact}) ${v.nodes.join(' | ')}`);
+  };
+  const problems099 = [];
   await check('TAP-055: the cabinet - sections by role, the current one marked, a menu button on a phone, saving a request', async () => {
     await signIn(buyer);
     await open('#/');
@@ -787,6 +796,98 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('.is-login .login-promo')) && document.querySelector('.login-side form').password.type"), 'password', 'sign-up stands beside the same panel');
     await open('#/reset');
     assert.equal(await evaluate("document.body.classList.contains('is-login') || Boolean(document.querySelector('.login-promo'))"), false);
+  });
+
+  await check('TAP-099: messages in the corner, the assistant, the figures and two cabinets of one company', async () => {
+    const press = (selector) => waitFor(`(() => { const x = document.querySelector(${JSON.stringify(selector)}); if (!x) return false; x.click(); return true; })()`, selector);
+    const type = (selector, value) => evaluate(`(() => { const x = document.querySelector(${JSON.stringify(selector)}); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`);
+    const has = (selector, part) => waitFor(`(document.querySelector(${JSON.stringify(selector)})?.textContent ?? '').includes(${JSON.stringify(part)})`, `${selector}: ${part}`);
+    // A guest has no corner; the buyer writes from the card of the offer.
+    await signIn(null);
+    await open('#/public');
+    assert.equal(await evaluate("document.getElementById('dock').hidden"), true);
+    await signIn(buyer);
+    await open(`#/requests/${request.id}`);
+    await waitFor("(() => { const x = [...document.querySelectorAll('#main button')].find((y) => y.textContent === 'Написать поставщику'); if (!x) return false; x.click(); return true; })()", 'the button on the offer');
+    await waitFor("document.querySelector('#dock-text')", 'the conversation');
+    assert.equal(await evaluate('document.activeElement.id'), 'dock-text');
+    await type('#dock-text', 'Мой номер +7 700 000 00 05');
+    await press('.dock-send');
+    await has('.dock-err', 'Уберите из текста телефон, почту или ссылку.');
+    await type('#dock-text', 'Есть ли сертификаты?');
+    await press('.dock-send');
+    await has('.dock-log', 'Есть ли сертификаты?');
+    assert.equal(await evaluate("document.querySelector('#dock-text').value"), '');
+    await evaluate("location.hash = '#/requests'; true");
+    await waitFor("document.querySelector('#main h1')?.textContent === 'Мои заявки'", 'another page');
+    assert.match(await text('.dock-log'), /Есть ли сертификаты/, 'the window stays open between pages');
+    await evaluate("document.querySelector('#dock-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
+    assert.deepEqual(await evaluate("[document.getElementById('dock-panel').hidden, document.activeElement.dataset.view]"), [true, 'chat']);
+    // The supplier sees a number on the button, the message without a name, and answers on a phone.
+    await signIn(supplier);
+    await open('#/home', { width: 320 });
+    await has('[data-view="chat"]', 'Непрочитанных сообщений: 1');
+    await press('[data-view="chat"]');
+    await press('.dock-thread');
+    await has('.dock-log', 'Есть ли сертификаты?');
+    assert.equal(await text('#dock-title'), 'Покупатель');
+    assert.doesNotMatch(await text('#dock-panel'), /Склад покупатель/);
+    const fits = await evaluate("(() => { const b = document.getElementById('dock-panel').getBoundingClientRect(), f = document.querySelector('.dock-foot').getBoundingClientRect(); return [b.left, Math.round(b.right) === innerWidth, Math.round(f.bottom) <= innerHeight, document.documentElement.scrollWidth <= innerWidth]; })()");
+    assert.deepEqual(fits, [0, true, true, true], 'the whole width of a phone, nothing cut');
+    await type('#dock-text', 'Да, приложим.');
+    await press('.dock-send');
+    await has('.dock-log', 'Да, приложим.');
+    problems099.push(...await runAxe('conversation, 320'));
+    await press('.dock-head .dock-x:last-child');
+    await waitFor("!document.querySelector('[data-view=\"chat\"] .count')", 'everything is read');
+    // The notice leads to the conversation (the buyer has none: it was reading a moment ago).
+    await open('#/notifications');
+    await waitFor("(() => { const x = [...document.querySelectorAll('#main .card')].find((y) => y.textContent.includes('Новое сообщение')); if (!x) return false; x.querySelector('a').click(); return true; })()", 'the notice');
+    await has('.dock-log', 'Да, приложим.');
+    assert.equal(await evaluate('location.hash'), `#/feed/${request.id}`);
+    problems099.push(...await runAxe('conversation, 1280'));
+    await signIn(buyer);
+    // The assistant: the form is checked while it is filled in, a question gets an answer and a way to go.
+    await open('#/requests/new');
+    await press('[data-view="help"]');
+    await has('.dock-advice', 'Название короткое');
+    await type('#main [name="title"]', 'Кабель силовой для склада');
+    await waitFor("!document.querySelector('.dock-advice').textContent.includes('Название короткое')", 'the advice follows the form');
+    for (const [question, answer] of [['Как открыть контакты поставщика?', 'Как открыть контакты'], ['берёте ли вы комиссию', 'Как проходит оплата'], ['how to compare offers', 'Как сравнить предложения'], ['ыва', 'Я не нашёл ответа']]) {
+      await type('#dock-ask', question);
+      await press('.dock-ask .dock-send');
+      await has('.dock-reply', answer);
+    }
+    problems099.push(...await runAxe('assistant, 1280'));
+    // The figures: values in words and in a table, periods, no sideways scroll.
+    for (const [who, title] of [[buyer, 'Опубликовано заявок'], [supplier, 'Отправлено предложений']]) {
+      await signIn(who);
+      for (const width of [1280, 320]) {
+        await open('#/analytics?months=3', { width });
+        await has('.figures', title);
+        assert.deepEqual(await evaluate("[document.querySelectorAll('.an-group').length, document.querySelectorAll('.an-table tbody tr').length, [...document.querySelectorAll('.an-col')].some((x) => x.offsetHeight > 0), document.documentElement.scrollWidth <= innerWidth]"), [3, 3, true, true]);
+        problems099.push(...await runAxe(`figures, ${width}`));
+      }
+    }
+    // A company on both sides: one cabinet at a time, a button between them, a page of the other one switches too.
+    const double = await user('double');
+    await company(double, 'Обе стороны', { isBuyer: true, isSupplier: true });
+    await signIn(double);
+    for (const width of [1280, 320]) {
+      await evaluate("localStorage.removeItem('klick-side'); true");
+      await open('#/home', { width });
+      const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/requests', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
+      assert.deepEqual(await menu(), ['Кабинет покупателя', true, false]);
+      await press('.cabinet-actions .side-switch');
+      await has('.cabinet-who b', 'Кабинет поставщика');
+      assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);
+      await evaluate("location.hash = '#/requests'; true");
+      await has('.cabinet-who b', 'Кабинет покупателя');
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+      problems099.push(...await runAxe(`two cabinets, ${width}`));
+    }
+    assert.deepEqual(problems099, [], problems099.join('\n'));
   });
 
   await check('the team page (M4): members with roles, an invitation link, the BIN form for the owner', async () => {
@@ -900,14 +1001,6 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#nav a[href=\"#/plan\"]'))"), false);
   });
 
-  const runAxe = async (where, channel = send) => {
-    const result = await evaluate(`(async () => {
-      if (!window.axe) { ${axeSource}; }
-      const r = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } });
-      return r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ') + ': ' + n.failureSummary.split('\\n').slice(0, 2).join(' ')) }));
-    })()`, channel);
-    return result.map((v) => `${where}: ${v.id} (${v.impact}) ${v.nodes.join(' | ')}`);
-  };
 
   // TAP-089: two tabs of one supplier at 360 px, one in Russian and one in Kazakh. The buyer changes the request while both
   // forms are being filled in. `tick` sets the consents of a legal release.

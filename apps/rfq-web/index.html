@@ -15,6 +15,8 @@
   <link rel="modulepreload" href="/app/service.js">
   <link rel="modulepreload" href="/app/cabinet.js">
   <link rel="modulepreload" href="/app/legal.js">
+  <link rel="modulepreload" href="/app/dock.js">
+  <link rel="modulepreload" href="/app/analytics.js">
   <link rel="preload" as="fetch" href="/v1/public/legal" crossorigin>
   <link rel="preload" as="fetch" href="/v1/auth/me" crossorigin>
   <script type="module" src="/app/app.js"></script>
@@ -72,6 +74,8 @@
   </div>
   <!-- The main sections at the bottom of a phone (TAP-078): drawn by cabinet.js. -->
   <nav id="tabbar" class="tabbar" hidden></nav>
+  <!-- Messages and the assistant in the corner of the cabinet (TAP-099): drawn by dock.js. -->
+  <aside id="dock" class="dock" hidden></aside>
   <div id="status" class="sr-only" role="status" aria-live="polite"></div>
   <div id="cookie-note" class="cookie-note" hidden></div>
   <footer class="foot">
