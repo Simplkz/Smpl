@@ -107,7 +107,7 @@ function renderBar(c, route) {
   bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
     h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
   h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
-    link('#/company', 'barSettings', 'cog'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
+    link('#/company', 'barSettings', 'briefcase'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
 }
 export function setSideOpen(open, focusToggle) {
   const toggle = document.getElementById('nav-toggle');
