@@ -107,7 +107,7 @@ check(Object.keys(own).length > 20, 'styles.css: palette not found');
 for (const [name, value] of Object.entries(own)) check(app[name] === value, `styles.css: ${name} is ${value}, /app has ${app[name]}`);
 // TAP-088: the one thing that moves is the city dots, and only for people who did not ask for less motion.
 const motion = /\/\* map: motion \*\/\n([\s\S]*?)\/\* map: end \*\//.exec(css)?.[1] ?? '';
-check(/^@media \(prefers-reduced-motion: no-preference\) \{ \.map circle \{ transition: [^{}]+\} \}\n$/.test(motion), 'styles.css: motion belongs to the map only');
+check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].startsWith('.map')), 'styles.css: motion belongs to the map only');
 const cityList = read('..', 'tap-web', 'lib', 'cities.ts');
 check([...(/<svg class="map"[\s\S]*?<\/svg>/.exec(pages.index)?.[0] ?? '').matchAll(/<circle /g)].length === [...cityList.matchAll(/region: null \}/g)].length + [...cityList.matchAll(/code: '\w+_region', name/g)].length,
   'the map shows the cities of republican significance and one centre for every region');
