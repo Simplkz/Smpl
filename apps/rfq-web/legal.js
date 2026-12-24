@@ -70,6 +70,11 @@ function consentBox(name, kind) {
     get formId() { return form?.formId; },
     get ticked() { return Boolean(holder.querySelector(`input[name="${name}"]`)?.checked); },
     errors() { return box.ticked && form ? [] : [{ name, message: t('errAccept') }]; },
+    clear() {
+      last = null;
+      form = null;
+      holder.replaceChildren();
+    },
     async load(context = last) {
       last = context;
       form = null;
@@ -80,7 +85,7 @@ function consentBox(name, kind) {
         form = shown;
         holder.replaceChildren(...[textBox(form), check(form.label, h('input', { name, required: true }))].flat(3));
       } catch (error) {
-        holder.replaceChildren(problem(error));
+        if (last === context) holder.replaceChildren(problem(error));
       }
     },
   };
@@ -476,7 +481,10 @@ export function talksControl(request, offer, lines, contact) {
   const box = mine ? consentBox('talksConsent', 'buyer_contact') : null;
   const boxes = lines.map((x) => h('input', { name: 'talksLine', value: x.lineNo, checked: true }));
   const chosen = () => boxes.filter((x) => x.checked).map((x) => Number(x.value));
-  const load = () => { if (chosen().length) box?.load({ companyId: state.companyId, requestId: request.id, offerId: offer.id, lines: chosen() }); };
+  const load = () => {
+    if (chosen().length) box?.load({ companyId: state.companyId, requestId: request.id, offerId: offer.id, lines: chosen() });
+    else box?.clear();
+  };
   const form = h('form', { novalidate: true, class: 'talks-form' },
     h('h2', { id }, t('lgTalksOpen')),
     h('p', null, t('lgTalksText', { no: request.publicNo, alias: t('supplierN', { n: offer.supplierNo }) })),
@@ -488,7 +496,7 @@ export function talksControl(request, offer, lines, contact) {
     event.preventDefault();
     const errors = [];
     if (!chosen().length) errors.push({ name: 'talksLine', message: t('errRequired') });
-    if (mine ? box.errors().length : !form.talksConsent.checked) errors.push({ name: 'talksConsent', message: t('errAccept') });
+    else if (mine ? box.errors().length : !form.talksConsent.checked) errors.push({ name: 'talksConsent', message: t('errAccept') });
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const made = await withConsent(box, () => api('POST', `${base()}/requests/${request.id}/disclosures`,

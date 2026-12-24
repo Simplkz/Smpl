@@ -87,6 +87,7 @@ const api = spawn(process.execPath, ['dist/main.js'], {
 api.stdout.on('data', (chunk) => output.push(chunk));
 api.stderr.on('data', (chunk) => output.push(chunk));
 let chrome;
+let ownerConnected = false;
 try {
   const deadline = Date.now() + 15000;
   while (!(await fetch(apiUrl + '/health/ready').then((r) => r.ok, () => false))) {
@@ -94,6 +95,7 @@ try {
     await delay(200);
   }
   await owner.connect();
+  ownerConnected = true;
   const buyer = await user('buyer');
   const supplier = await user('supplier');
   const moderator = await user('moderator', true);
@@ -955,9 +957,26 @@ try {
 
   await check('TAP-051: a preliminary offer, a question, contacts opened by consent, a view, a withdrawal', async () => {
     await evaluate('window.confirm = () => true; true');
-    const next = (await call(buyer, 'POST', requests, { title: `Кабель для переговоров ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
-      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель ВВГнг-LS 3x2,5', qty: '10', unit: 'm' }, { name: 'Кабель ВВГнг-LS 3x4', qty: '20', unit: 'm' }] })).body;
-    assert.equal((await call(buyer, 'POST', `${requests}/${next.id}/publish`)).body.status, 'open');
+    await signIn(buyer);
+    await open('#/requests/new', { lang: 'kk', width: 360 });
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    await click('#main form button[type="button"]', 'Позиция қосу');
+    const title = `Келіссөзге арналған кабель ${runId}`;
+    await evaluate(`(() => {
+      const f = document.querySelector('#main form');
+      f.title.value = ${JSON.stringify(title)};
+      f.categoryCode.value = 'cables';
+      for (const [i, item] of [...f.querySelectorAll('[data-item]')].entries()) {
+        item.querySelector('[name=name]').value = 'Кабель ВВГнг-LS ' + (i + 1);
+        item.querySelector('[name=qty]').value = '10';
+        item.querySelector('[name=unit]').value = 'm';
+      }
+      f.querySelector('button[value=publish]').click();
+      return true;
+    })()`);
+    await says('Өтінім жарияланды.');
+    const next = (await call(buyer, 'GET', requests)).body.items.find((r) => r.title === title);
+    assert.equal(next?.status, 'open');
     await signIn(supplier);
     await open(`#/feed/${next.id}`);
     await form('#main form:has([name="question"])', "f.question.value = 'Нужна ли резка кабеля на отрезки?'");
@@ -983,7 +1002,11 @@ try {
     assert.ok(words.includes(next.publicNo), 'the request is named in the text');
     problems.push(...await runAxe('the dialog before contacts open'));
     // One line only: the text is made anew for it, with an empty checkbox.
-    await evaluate("(() => { const f = document.querySelector('dialog[open] form'); f.talksConsent.checked = true; f.querySelectorAll('[name=\"talksLine\"]')[1].click(); return true; })()");
+    await evaluate("(() => { const f = document.querySelector('dialog[open] form'); f.talksConsent.checked = true; for (const x of f.querySelectorAll('[name=talksLine]')) x.click(); return true; })()");
+    await waitFor("!document.querySelector('dialog[open] input[name=talksConsent]')", 'no consent for an empty selection');
+    await form('dialog[open] form', '');
+    await waitFor("document.querySelectorAll('dialog[open] .error-summary li').length === 1", 'only the missing lines are reported');
+    await evaluate("document.querySelector('dialog[open] [name=talksLine]').click(); true");
     await waitFor("document.querySelector('dialog[open] input[name=\"talksConsent\"]')?.checked === false", 'another choice, another text');
     await form('dialog[open] form', 'f.talksConsent.checked = true');
     await says('Контакты открыты. Согласуйте условия напрямую.');
@@ -991,9 +1014,10 @@ try {
     await says('Поставщиков Браузер');
     problems.push(...await runAxe('open contacts'));
     await signIn(supplier);
-    await open(`#/feed/${next.id}`);
+    await open(`#/feed/${next.id}`, { lang: 'kk', width: 360 });
     await says('Нет, целыми бухтами.');
-    await click('#talks-h ~ .cards button', 'Показать контакты');
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+    await click('#talks-h ~ .cards button', 'Байланыс деректерін көрсету');
     await says('Покупателев Браузер');
     await narrow(`#/feed/${next.id}`, 'the supplier\'s request');
     // The supplier sees the views and withdraws; the buyer is told and sees no contact.
@@ -1046,8 +1070,10 @@ try {
 } finally {
   await chrome?.close();
   api.kill();
-  await owner.query('UPDATE consent_editions SET retired_at = now() WHERE version = $1 AND retired_at IS NULL', [consentVersion]).catch(() => {});
-  await owner.query('UPDATE legal_releases SET retired_at = now() WHERE version = $1 AND retired_at IS NULL', [consentVersion]).catch(() => {});
+  if (ownerConnected) {
+    await owner.query('UPDATE consent_editions SET retired_at = now() WHERE version = $1 AND retired_at IS NULL', [consentVersion]).catch(() => {});
+    await owner.query('UPDATE legal_releases SET retired_at = now() WHERE version = $1 AND retired_at IS NULL', [consentVersion]).catch(() => {});
+  }
   await owner.end().catch(() => {});
   for (const folder of [mailFolder, smsFolder]) await rm(folder, { recursive: true, force: true }).catch(() => {});
 }
