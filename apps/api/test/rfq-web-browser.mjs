@@ -279,6 +279,9 @@ try {
     assert.equal(await evaluate("document.querySelector('.top .logo').getAttribute('href')"), '/');
     await evaluate("document.querySelector('.top-links [data-t=topBuyer]').click(); true");
     await waitFor("location.hash === '#/login' && document.querySelector('.login-card a[href=\"#/signup\"]')", 'the sign-in with the sign-up under it');
+    assert.equal(await evaluate("document.getElementById('hero-h')?.textContent"), 'Найдите поставщика для вашей компании');
+    await open('#/login');
+    assert.equal(await evaluate("document.getElementById('hero-h')"), null, 'a plain sign-in stays short');
     await open('#/requests/new');
     await waitFor("location.hash === '#/login' && document.querySelector('.login-card form')", 'the sign-in');
     // The password check itself is covered by the API suites: here its answer is given, and the session is real.
@@ -923,7 +926,7 @@ try {
     // The public list may be cached for a minute: this one was fetched before the release.
     await send('Network.clearBrowserCache');
     await open('#/public');
-    await says('Найдите поставщика для вашей компании');
+    assert.ok(!await evaluate("document.getElementById('main').textContent.includes('Найдите поставщика для вашей компании')"), 'the page of suppliers says nothing to buyers');
     await says('Это приглашение представить предварительные условия, а не обязательство купить.');
     assert.equal(await evaluate("document.querySelectorAll('#foot-docs a').length"), 5, 'rules, privacy, prohibited, reviews, requests');
     // TAP-083: the footer names the owner and the contact; the operator's details stand there only when they are real.

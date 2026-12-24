@@ -833,7 +833,8 @@ function loginPage() {
   });
   entryPage(t('loginTitle'), h('div', { class: 'panel login-card' }, form,
     h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup')), passkeyLoginBox()),
-  trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
+  trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null,
+  afterLogin?.startsWith('#/requests') ? heroPanel() : null);
 }
 /** Sign-in and sign-up (TAP-082): the content on the right, the ticket about the site on the left of a wide window. */
 function entryPage(title, ...content) {
@@ -1365,7 +1366,7 @@ async function requestsPage() {
   const root = page(t('requestsTitle'));
   root.querySelector('h1').replaceWith(node);
   node.querySelector('h1').focus();
-  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')));
+  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')), heroPanel());
   const filtered = listFilters('/requests', items, { groups: ['open', 'expired', 'pending_moderation', 'draft', 'closed', 'cancelled'].map((s) => [s, t(`st_${s}`), (r) => r.status === s]) });
   root.append(...filtered.nodes);
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
@@ -2488,8 +2489,8 @@ async function publicFeedPage() {
     ? h('section', { class: 'feed-invite', 'aria-labelledby': 'feed-invite-h' }, h('div', null, h('h2', { id: 'feed-invite-h' }, t('pfGuestTitle')), h('p', null, t('pfGuest'))),
       h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/signup' }, t('toSignup')), h('a', { class: 'btn btn-secondary', href: '#/login' }, t('loginSubmit'))))
     : c?.isSupplier ? h('p', null, h('a', { href: '#/feed' }, t('pfMine'))) : null;
-  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), invite, figures, sections, filter, count, list, h('div', { class: 'actions' }, more),
-    strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null, heroPanel());
+  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), !state.me && state.legal?.hold ? h('p', { class: 'notice notice-warn' }, t('lgHold')) : null, invite, figures, sections, filter, count, list, h('div', { class: 'actions' }, more),
+    strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null);
 }
 async function publicRequestPage(publicNo) {
   await loadReference();

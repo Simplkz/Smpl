@@ -714,6 +714,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 .login-forgot { margin: -4px 0 14px; }
 .login-ready { text-align: center; }
 .login-promo { display: none; }
+.login-box > .login-card + .panel, .login-box > .login-ready + .panel { margin-top: 24px; }
 @media (min-width: 768px) {
   body.is-login { position: relative; }
   .is-login .top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; border: 0; background: none; }
@@ -728,7 +729,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   .is-login .shell { max-width: none; margin: 0; padding: 0; flex: 1; display: flex; }
   .is-login .shell > main { flex: 1; padding: 0; display: flex; }
   .login-side { flex: 1; margin-left: 50%; padding: 88px 28px 20px; display: grid; align-items: center; }
-  .login-card { padding: 28px; }
+  .login-card, .login-box > .panel { padding: 28px; }
   .is-login .cookie-note { margin-left: 50%; }
   .is-login .foot { margin: 0 0 0 50%; background: none; color: var(--muted); font-size: .8rem; text-align: center; }
   .is-login .foot a { color: var(--ink-2); }
