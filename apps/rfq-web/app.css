@@ -805,6 +805,9 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 /* A window too low for the whole panel: it scrolls with the page. */
 @media (min-width: 768px) and (max-height: 613px) { .login-promo, .is-login .top .logo { position: absolute; } }
 
+/* Until the first page is known only the logo stands here: the header of another page must not flash by (TAP-098). */
+.is-starting .top-links, .is-starting .top-tools, .is-starting .top-search, .is-starting .foot { display: none; }
+
 /* Headings of pages and sections stand on a lime block moved a little aside, like the lower half of the wordmark (TAP-095, TAP-097).
    Sign-in and sign-up have a lime panel of their own, so their title stays plain.
    Titles of single cards stay plain, so that the sections are what one sees first. */

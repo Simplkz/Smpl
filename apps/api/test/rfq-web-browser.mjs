@@ -207,6 +207,23 @@ try {
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scroll at 375 px');
   });
 
+  await check('TAP-098: a page left while it loads does not cover the sign-in; the first page comes without the header of another', async () => {
+    await signIn(null);
+    await open('#/reset');
+    await evaluate("(() => { const real = window.fetch; window.fetch = async (path, ...rest) => { const answer = await real(path, ...rest); if (String(path).startsWith('/v1/public/requests')) { await new Promise((r) => setTimeout(r, 700)); window.lateFeed = true; } return answer; }; location.hash = '#/public'; return true; })()");
+    await delay(300);
+    await evaluate("document.querySelector('.top-links a[href=\"#/requests\"]').click(); true");
+    await waitFor("location.hash === '#/login' && document.body.classList.contains('is-login')", 'the sign-in');
+    await waitFor('window.lateFeed === true', 'the late answer of the feed');
+    await delay(300);
+    assert.equal(await evaluate("document.querySelector('#main h1').textContent"), 'Вход');
+    assert.equal(await evaluate("document.body.classList.contains('is-login')"), true);
+    const page = await (await fetch(`${origin}/app/`)).text();
+    assert.match(page, /<body [^>]*class="is-starting">/, 'the page starts with the logo alone');
+    assert.equal(await evaluate("document.body.classList.contains('is-starting')"), false);
+    for (const name of ['i18n', 'paste', 'plans', 'service', 'cabinet', 'legal']) assert.ok(page.includes(`<link rel="modulepreload" href="/app/${name}.js">`), name);
+  });
+
   await check('the request search in the header: words open the public feed, the field keeps them, a phone keeps the names', async () => {
     await signIn(null);
     await open('#/reset'); // the sign-in has no search in its header (TAP-082)

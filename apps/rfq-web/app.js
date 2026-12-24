@@ -78,7 +78,7 @@ function setFlash(text, kind = 'ok') { flash = { text, kind }; }
 function page(title, ...content) {
   const heading = h('h1', { tabindex: '-1' }, title);
   const root = main();
-  document.body.classList.remove('is-login');
+  document.body.classList.remove('is-login', 'is-starting');
   root.replaceChildren();
   if (flash) {
     root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
@@ -102,7 +102,14 @@ function head(title, action) {
 class ApiError extends Error {
   constructor(status, body) { super(body?.message || `HTTP ${status}`); this.status = status; this.body = body ?? {}; }
 }
+/** A page that was left must not draw itself over the next one (TAP-098): what it asked for is dropped. The session, the
+    company, its plan and the legal texts belong to the whole site, so they always arrive. */
+let turn = 0;
+const ALWAYS = /^\/v1\/(auth\/(me|person)$|companies$|companies\/[^/]+\/plan$|moderation\/access$|public\/legal$|public\/consents\?)/;
+const never = new Promise(() => {});
 async function api(method, path, body, headers = {}) {
+  const asked = turn;
+  const left = () => method === 'GET' && asked !== turn && !ALWAYS.test(path);
   if (body === undefined && method !== 'GET') body = {};
   let response;
   try {
@@ -112,6 +119,7 @@ async function api(method, path, body, headers = {}) {
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
+    if (left()) return never;
     throw new ApiError(0, { message: 'network' });
   }
   const text = await response.text();
@@ -123,9 +131,10 @@ async function api(method, path, body, headers = {}) {
       setFlash(t('errSession'), 'warn');
       go('#/login');
     }
+    if (left()) return never;
     throw new ApiError(response.status, data);
   }
-  return data;
+  return left() ? never : data;
 }
 function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
@@ -390,9 +399,9 @@ const placeName = (code) => {
 };
 
 // ---------- Session, company, reference data ----------
-async function loadSession() {
+async function loadSession(asked = api('GET', '/v1/auth/me')) {
   try {
-    state.me = (await api('GET', '/v1/auth/me')).user;
+    state.me = (await asked).user;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) state.me = null; else throw error;
   }
@@ -824,6 +833,7 @@ const routes = [
 ];
 let afterLogin = null; // the page a guest asked for; it opens after the sign-in
 async function route() {
+  turn += 1;
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
   const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
@@ -1151,9 +1161,11 @@ const trialLink = (path, text, button_, missing) => (path
   : [h('div', { class: 'notice notice-warn', role: 'status' }, t(missing)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup')))]);
 const signupSteps = (at) => steps(t('suSteps'), [t('suAccount'), t('suEmail'), t('suCompany')], at);
 async function signupPage() {
-  await loadLegal();
+  const fresh = loadLegal();
+  if (!strict()) await fresh;
   const fullName = strict() ? input('fullName', 'text', '', { autocomplete: 'name', required: true, maxlength: 200 }) : null;
   let agreements = fullName ? await signupConsents(fullName) : null;
+  await fresh;
   const form = h('form', { novalidate: true },
     fullName ? field(t('lgFullName'), fullName, { hint: t('lgFullNameHint') }) : null,
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
@@ -3660,20 +3672,24 @@ async function start() {
   setupSide();
   renderAccount();
   renderLangPicker();
-  window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); route(); });
+  let ready = false; // a link pressed before the session is known waits for it
+  window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); if (ready) route(); });
   setupCatalog();
   setupFind();
   syncFind();
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
   try {
+    const me = api('GET', '/v1/auth/me');
+    me.catch(() => {}); // read below, after the legal settings
     await loadLegal();
     renderFooter();
-    await loadSession();
+    await loadSession(me);
   } catch (error) {
     page(t('errServer'), h('p', null, errorText(error)));
     return;
   }
+  ready = true;
   route();
 }
 start();
