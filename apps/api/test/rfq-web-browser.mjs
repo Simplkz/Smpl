@@ -128,15 +128,15 @@ try {
   await send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
   // The page keeps its strict policy; only the test's own scripts (axe) are let in.
   await send('Page.setBypassCSP', { enabled: true });
-  const evaluate = async (expression) => {
-    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  const evaluate = async (expression, channel = send) => {
+    const result = await channel('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
   };
-  const waitFor = async (expression, what, ms = 10000) => {
+  const waitFor = async (expression, what, ms = 10000, channel = send) => {
     const until = Date.now() + ms;
     while (Date.now() < until) {
-      if (await evaluate(expression).catch(() => false)) return;
+      if (await evaluate(expression, channel).catch(() => false)) return;
       await delay(100);
     }
     assert.fail(`timed out: ${what}`);
@@ -145,17 +145,17 @@ try {
     await send('Network.clearBrowserCookies');
     if (who) await send('Network.setCookie', { name: 'smpl_session', value: who.token, url: origin, httpOnly: true, sameSite: 'Strict' });
   };
-  const open = async (hash, { lang = 'ru', width = 1280 } = {}) => {
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
-    await send('Page.navigate', { url: `${origin}/app/` });
-    await waitFor("document.readyState === 'complete'", 'load');
-    await evaluate(`localStorage.setItem('klick-lang', ${JSON.stringify(lang)}); true`);
+  const open = async (hash, { lang = 'ru', width = 1280, channel = send } = {}) => {
+    await channel('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await channel('Page.navigate', { url: `${origin}/app/` });
+    await waitFor("document.readyState === 'complete'", 'load', 10000, channel);
+    await evaluate(`localStorage.setItem('klick-lang', ${JSON.stringify(lang)}); true`, channel);
     // A hash alone would stay in the same document, which keeps the language it picked at load: load the page anew.
-    await send('Page.navigate', { url: 'about:blank' });
-    await waitFor("location.href === 'about:blank'", 'blank page');
-    await send('Page.navigate', { url: `${origin}/app/${hash}` });
-    await waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, `language ${lang}`);
-    await waitFor("document.readyState === 'complete' && document.querySelector('#main h1') && !document.querySelector('[aria-busy=\"true\"]')", `page ${hash}`);
+    await channel('Page.navigate', { url: 'about:blank' });
+    await waitFor("location.href === 'about:blank'", 'blank page', 10000, channel);
+    await channel('Page.navigate', { url: `${origin}/app/${hash}` });
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, `language ${lang}`, 10000, channel);
+    await waitFor("document.readyState === 'complete' && document.querySelector('#main h1') && !document.querySelector('[aria-busy=\"true\"]')", `page ${hash}`, 10000, channel);
     await delay(300);
   };
 
@@ -670,6 +670,53 @@ try {
     await open(`#/requests/${own.id}`, { width: 360 });
     await waitFor("document.querySelector('[data-offers-awaiting=\"1\"]')", 'only the other offer needs updating');
     assert.equal(await evaluate("document.querySelectorAll('.select-form').length"), 1);
+  });
+  await check('stale submissions in two mobile supplier tabs require reviewing the latest revision', async () => {
+    const form = {
+      title: `Проверка редакций ${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14),
+      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items: [{ name: 'Кабель силовой', qty: '10', unit: 'm' }],
+    };
+    const created = await call(buyer, 'POST', requests, form);
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const id = created.body.id;
+    assert.equal((await call(buyer, 'POST', `${requests}/${id}/publish`)).body.status, 'open');
+    const other = await chrome.newTab();
+    const tabs = [
+      { lang: 'ru', channel: send, warning: 'Предложение не отправлено', reload: 'Открыть актуальную редакцию', qty: 'Количество изменилось' },
+      { lang: 'kk', channel: other.send, warning: 'Ұсыныс жіберілген жоқ', reload: 'Соңғы редакцияны ашу', qty: 'Саны өзгерді' },
+    ];
+    try {
+      await signIn(supplier);
+      for (const tab of tabs) {
+        await open(`#/feed/${id}`, { ...tab, width: 360 });
+        await evaluate("document.querySelector('form:has(.offer-sum) [name=price]').value = '500'; true", tab.channel);
+      }
+      const revised = await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items: [{ ...form.items[0], qty: '12' }] });
+      assert.equal(revised.status, 200, JSON.stringify(revised.body));
+      for (const tab of tabs) {
+        await evaluate("document.querySelector('form:has(.offer-sum)').requestSubmit(), true", tab.channel);
+        await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'stale offer conflict', 10000, tab.channel);
+        assert.ok((await evaluate("document.querySelector('[data-offer-revision-conflict]').textContent", tab.channel)).includes(tab.warning));
+        assert.equal(await evaluate("document.activeElement.textContent", tab.channel), tab.reload);
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true);
+        await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(), true", tab.channel);
+        await waitFor("document.querySelector('[data-revision-change=quantity]')", 'revision difference', 10000, tab.channel);
+        const changes = await evaluate("document.querySelector('[data-revision-change=quantity]').textContent", tab.channel);
+        assert.ok(changes.includes(tab.qty) && changes.includes('10 → 12'));
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true);
+      }
+      const ownOffer = `/v1/companies/${supplierCompany}/feed/${id}/offer`;
+      assert.equal((await call(supplier, 'GET', ownOffer)).status, 404, 'neither stale form created an offer');
+      await evaluate(`(() => {
+        const f = document.querySelector('form:has(.offer-sum)');
+        f.querySelector('[name=price]').value = '500'; f.requestSubmit(); return true;
+      })()`);
+      await waitFor("document.getElementById('my-offer-h')", 'fresh offer is accepted');
+      const accepted = (await call(supplier, 'GET', ownOffer)).body;
+      assert.deepEqual([accepted.version, accepted.requestRevision, accepted.items[0].qty], [1, 2, '12']);
+    } finally {
+      await other.close();
+    }
   });
   await check('passkeys in the browser: a virtual authenticator adds a key, signs in without a password, the security page shows it', async () => {
     await send('WebAuthn.enable', { enableUI: false });

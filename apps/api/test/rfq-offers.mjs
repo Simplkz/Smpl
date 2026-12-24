@@ -282,8 +282,14 @@ try {
     const revised = await call(buyer, 'POST', `${requests}/${strict}/revisions`, requestForm({ vatRequired: true, deliveryMode: 'to_buyer',
       partialAllowed: false, description: 'Добавили требование к упаковке' }));
     assert.equal(revised.status, 200, JSON.stringify(revised.body));
-    assert.equal((await call(supplierB, 'GET', offerPath(companyB, strict))).body.outdated, true);
-    const fresh = await call(supplierB, 'PUT', offerPath(companyB, strict), offerForm());
+    const before = (await call(supplierB, 'GET', offerPath(companyB, strict))).body;
+    assert.equal(before.outdated, true);
+    for (const expected of [undefined, 1]) {
+      const stale = await call(supplierB, 'PUT', offerPath(companyB, strict), offerForm({ requestRevision: expected }));
+      assert.deepEqual([stale.status, stale.body.message], [409, 'REQUEST_REVISION_CHANGED']);
+      assert.equal((await call(supplierB, 'GET', offerPath(companyB, strict))).body.version, before.version);
+    }
+    const fresh = await call(supplierB, 'PUT', offerPath(companyB, strict), offerForm({ requestRevision: 2 }));
     assert.equal(fresh.body.outdated, false);
     assert.equal(fresh.body.requestRevision, 2);
     await owner.query("UPDATE purchase_requests SET offers_due_at = now() - interval '1 minute' WHERE id = $1", [loose]);

@@ -34,7 +34,29 @@ export async function launchChrome() {
     target = (await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()).find((x) => x.type === 'page');
     if (!target) await delay(100);
   }
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  const main = await connect(target.webSocketDebuggerUrl);
+  const newTab = async () => {
+    const response = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: 'PUT' });
+    assert.ok(response.ok, 'open another browser tab');
+    const tab = await response.json();
+    const connection = await connect(tab.webSocketDebuggerUrl);
+    return { send: connection.send, close: async () => {
+      connection.disconnect();
+      await fetch(`http://127.0.0.1:${debugPort}/json/close/${tab.id}`);
+    } };
+  };
+  const close = async () => {
+    main.disconnect();
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    child.kill();
+    await Promise.race([exited, delay(5000)]);
+    await rm(profile, { recursive: true, force: true }).catch(() => {});
+  };
+  return { send: main.send, newTab, close };
+}
+
+async function connect(url) {
+  const socket = new WebSocket(url);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   let next = 0;
   const waiting = new Map();
@@ -51,12 +73,5 @@ export async function launchChrome() {
     waiting.set(next, { resolve, reject });
     socket.send(JSON.stringify({ id: next, method, params }));
   });
-  const close = async () => {
-    socket.close();
-    const exited = new Promise((resolve) => child.once('exit', resolve));
-    child.kill();
-    await Promise.race([exited, delay(5000)]);
-    await rm(profile, { recursive: true, force: true }).catch(() => {});
-  };
-  return { send, close };
+  return { send, disconnect: () => socket.close() };
 }
