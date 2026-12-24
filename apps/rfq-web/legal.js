@@ -167,7 +167,7 @@ export function renderFooter() {
       button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('klick-cookie-note', '1'); note.hidden = true; main().focus({ preventScroll: true }); } })));
   }
 }
-/** For buyers (TAP-086): under the sign-in of a guest who came to buy, and in place of an empty list of requests. */
+/** For buyers (TAP-086): stands with an empty list of their requests. */
 export function heroPanel() {
   return h('section', { class: 'panel', 'aria-labelledby': 'hero-h' }, h('h2', { id: 'hero-h' }, t('lgHeroTitle')), h('p', null, t('lgHeroLead')),
     state.legal?.hold ? h('p', { class: 'notice notice-warn' }, t('lgHold')) : null,
