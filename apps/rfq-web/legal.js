@@ -146,8 +146,9 @@ const lineList = (lines) => (lines ?? []).join(', ');
 export function renderFooter() {
   const o = strict() ? state.legal.operator ?? {} : null;
   const line = document.getElementById('foot-operator');
-  line.hidden = !o;
-  line.textContent = o ? ['Klick', t('lgOperator', { name: o.OPERATOR_LEGAL_NAME }), o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ') : '';
+  // Invented details are not shown here; the real ones of an approved release stand in the footer by law (TAP-083).
+  line.hidden = !o || Boolean(state.legal.sample);
+  line.textContent = !line.hidden ? ['Klick', t('lgOperator', { name: o.OPERATOR_LEGAL_NAME }), o.OPERATOR_ADDRESS, o.SUPPORT_EMAIL, o.OPERATOR_PHONE].filter(Boolean).join(' · ') : '';
   const nav = document.getElementById('foot-docs');
   const docs = ['rules', 'privacy', 'restricted', 'reviews'].map((kind) => (state.texts ?? []).find((x) => x.kind === kind)).filter(Boolean);
   nav.setAttribute('aria-label', t('docsNav'));
@@ -158,7 +159,7 @@ export function renderFooter() {
   note.hidden = !strict() || safeGet('klick-cookie-note') === '1';
   if (!note.hidden) {
     note.replaceChildren(h('div', { class: 'wrap' }, h('p', null, t('lgCookie'), ' ', h('a', { href: '#/docs/privacy' }, t('acceptPrivacyName'))),
-      button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('klick-cookie-note', '1'); note.hidden = true; main().focus(); } })));
+      button(t('lgCookieOk'), { class: 'btn btn-secondary', onclick: () => { safeSet('klick-cookie-note', '1'); note.hidden = true; main().focus({ preventScroll: true }); } })));
   }
 }
 export function heroPanel() {
@@ -203,15 +204,16 @@ function codeForm({ channel, purpose, label, value = '', done }) {
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const text = asks ? form.elements[name].value.trim() : undefined;
+      let sent;
       try {
-        await api('POST', '/v1/auth/codes', { channel, purpose, locale: state.lang, ...(asks ? { value: channel === 'phone' ? phoneText(text) : text } : {}) });
+        sent = await api('POST', '/v1/auth/codes', { channel, purpose, locale: state.lang, ...(asks ? { value: channel === 'phone' ? phoneText(text) : text } : {}) });
       } catch (error) {
         if (asks && error instanceof ApiError && error.status === 400) return showErrors(form, [{ name, message: t('errField') }]);
         throw error;
       }
       form.querySelector('.error-summary')?.remove();
       const code = input('code', 'text', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', required: true });
-      const confirm_ = h('form', { novalidate: true }, h('p', { class: 'notice notice-ok' }, t('lgCodeSent')), field(t('lgCode'), code, { hint: t('lgCodeHint') }), submit(t('lgCodeSubmit')));
+      const confirm_ = h('form', { novalidate: true }, h('p', { class: 'notice notice-ok' }, sent?.testCode ? t('trialCode', { code: sent.testCode }) : t('lgCodeSent')), field(t('lgCode'), code, { hint: t('lgCodeHint') }), submit(t('lgCodeSubmit')));
       confirm_.addEventListener('submit', (ev) => {
         ev.preventDefault();
         if (!/^\d{6}$/.test(code.value.trim())) return showErrors(confirm_, [{ name: 'code', message: t('lgErrCode') }]);

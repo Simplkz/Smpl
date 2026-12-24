@@ -2,6 +2,7 @@ import type { Lang } from '@/lib/data.ts';
 import { offersFor, requests } from '@/lib/data.ts';
 import { formatDate, href, translator } from '@/lib/i18n.ts';
 import { categoryName, StatusBadge } from '@/components/Badges.tsx';
+import { Icon } from '@/components/Icons.tsx';
 import { DueBadge } from '@/components/DueBadge.tsx';
 
 export default async function BuyerHome({ params }: { params: Promise<{ lang: Lang }> }) {
@@ -13,7 +14,7 @@ export default async function BuyerHome({ params }: { params: Promise<{ lang: La
     <>
       <div className="page-head">
         <h1>{t('buyerTitle')}</h1>
-        <a className="btn btn-primary" href={href(lang, 'buyer/new')}>{t('newRequest')}</a>
+        <a className="btn btn-primary" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
       </div>
       {mine.length === 0 ? <p>{t('noRequests')}</p> : (
         <ul className="list" aria-label={t('buyerTitle')}>

@@ -18,6 +18,8 @@
   --brand: #0b6a5b; --brand-hover: #084d43; --on-brand: #ffffff; --brand-soft: #e1f2ec; --brand-soft-2: #aed9cb;
   --fill: #0b6a5b; --fill-hover: #084d43;
   --signal: #ff7d5e; --signal-hover: #f76c4b; --signal-soft: #ffeee8; --signal-line: #ffc9b8;
+  /* The orange under white text (4.5:1); the lighter coral stays in the logo and on dark. */
+  --orange: #d14722; --orange-hover: #b93c1a;
   --dark: #12302d; --dark-2: #1d423e; --dark-line: #42665f; --on-dark: #f2f6f3; --on-dark-muted: #b4cac4;
   --ok: #2f6a14; --ok-bg: #e9f5dd;
   --warn-ink: #6f4a06; --warn-bg: #fdf3da; --warn-line: #ecd59c;
@@ -121,12 +123,12 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .hero-side .lead { margin: 0; }
 .board { display: grid; gap: 26px; padding: 18px; border-radius: 32px; background: var(--dark); color: var(--on-dark); }
 .board :focus-visible { outline-color: var(--signal); }
-.sheet { padding: 24px; border-radius: 22px; background: var(--signal); color: var(--ink); }
+.sheet { padding: 24px; border-radius: 22px; background: var(--orange); color: #ffffff; }
 .sheet p { margin: 0; }
 .sheet .sheet-kind { font-weight: 600; }
 .sheet .sheet-item { margin: 6px 0 20px; font-size: clamp(1.7rem, 4vw, 2.3rem); line-height: 1.05; font-weight: 750; letter-spacing: -.035em; }
 .sheet dl { margin: 0; }
-.sheet dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 2px dotted var(--ink); }
+.sheet dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 2px dotted #ffffff; }
 .sheet dd { margin: 0; font-weight: 700; text-align: right; }
 .offers { min-width: 0; padding: 4px 6px 8px; }
 .ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
@@ -196,6 +198,13 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .price .sum { margin: 0 0 12px; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }
 .price ul { list-style: none; margin: 0; padding: 0; }
 .price li { padding: 10px 0; border-top: 2px dotted var(--control); }
+.price .btn { width: 100%; margin-top: 10px; }
+.price details { margin-top: 6px; }
+.price summary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; color: var(--brand); font-weight: 600; list-style: none; cursor: pointer; }
+.price summary::-webkit-details-marker { display: none; }
+.price summary::after { content: "+"; font-size: 1.2em; line-height: 1; }
+.price details[open] summary::after { content: "-"; }
+.price details p { margin: 6px 0 12px; }
 .faq { display: grid; gap: 10px; }
 .faq details { padding: 0 20px; border-radius: var(--radius-lg); background: var(--surface); }
 .faq summary { position: relative; padding: 16px 40px 16px 0; font-weight: 600; list-style: none; cursor: pointer; }
@@ -218,15 +227,16 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 
 /* The last call: a coral slip with its tear line between the call and what sign-up asks for */
 .start { padding: 24px 0 8px; }
-.start-panel { position: relative; display: grid; padding: 30px 24px; border-radius: 32px; background: var(--signal); color: var(--ink); }
-.start-panel :focus-visible { outline-color: var(--ink); }
+.start-panel { position: relative; display: grid; padding: 30px 24px; border-radius: 32px; background: var(--orange); color: #ffffff; }
+.start-panel h2, .start-panel h3 { color: #ffffff; }
+.start-panel :focus-visible { outline-color: #ffffff; }
 .start-copy { padding-bottom: 28px; }
 .start-copy p { margin: 0; }
 .btn-ink { background: var(--ink); border-color: var(--ink); color: #ffffff; }
 .btn-ink:hover { background: var(--dark-2); border-color: var(--dark-2); color: #ffffff; }
-.btn-line { background: transparent; border-color: var(--ink); color: var(--ink); }
-.btn-line:hover { background: var(--ink); border-color: var(--ink); color: #ffffff; }
-.start-steps { list-style: none; margin: 0; padding: 26px 0 0; display: grid; gap: 18px; border-top: 3px dotted var(--ink); }
+.btn-line { background: transparent; border-color: #ffffff; color: #ffffff; }
+.btn-line:hover { background: #ffffff; border-color: #ffffff; color: var(--ink); }
+.start-steps { list-style: none; margin: 0; padding: 26px 0 0; display: grid; gap: 18px; border-top: 3px dotted #ffffff; }
 .start-steps h3 { margin: 0 0 2px; }
 .start-steps p { margin: 0; }
 .help-section { padding: 40px 0 56px; }
@@ -237,6 +247,8 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .site-footer { background: var(--dark); color: var(--on-dark-muted); padding: 32px 0 24px; font-size: .92rem;  }
 .site-footer :focus-visible { outline-color: var(--signal); }
 .site-footer p { max-width: 58em; }
+/* Smaller than the line above it, still readable (11 px); the column keeps its width. */
+.site-footer .footer-terms { max-width: 77em; font-size: .75em; line-height: 1.6; }
 .site-footer [data-operator] { overflow-wrap: anywhere; }
 .footer-docs { display: flex; flex-wrap: wrap; gap: 4px 22px; }
 .footer-docs a { display: inline-block; padding: 8px 0; }
@@ -265,7 +277,55 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .faq { grid-template-columns: 1fr 1fr; align-items: start; }
   .start-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 48px; }
   .start-copy { padding: 0 48px 0 0; }
-  .start-steps { padding: 0 0 0 48px; border-top: 0; border-left: 3px dotted var(--ink); }
+  .start-steps { padding: 0 0 0 48px; border-top: 0; border-left: 3px dotted #ffffff; }
 }
 @media (min-width: 980px) { .index { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); } }
 @media (max-width: 400px) { .slip { gap: 0 10px; padding-right: 12px; } .slip::before, .slip::after { left: 55px; } }
+
+/* One grid (TAP-079): equal buttons in the opening, steps whose words begin at the same height. */
+.lang-toggle, .header-login, .menu-toggle, .site-nav a { border-radius: var(--pill); }
+.header-login { font-size: .88rem; }
+.hero-side .cta-row { display: grid; grid-template-columns: 1fr; max-width: 320px; }
+.board-note { margin-inline: 0; }
+.ask-row { gap: 8px; }
+@media (max-width: 359px) {
+  .slip-letter { grid-row: span 3; }
+  .slip-price { grid-column: 2; grid-row: auto; margin-top: 2px; }
+}
+@media (min-width: 768px) {
+  /* Name, price, points, button and details stand on the same lines in every plan. */
+  .price { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+}
+@media (min-width: 760px) {
+  .strip { grid-template-rows: auto auto 1fr; }
+  .strip li { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; }
+  .side ul { margin-bottom: 28px; }
+}
+@media (max-width: 767px) {
+  .hero-side .cta-row { max-width: none; }
+  .cta-row .btn, .side .btn { width: 100%; }
+  .footer-docs { display: grid; gap: 0; }
+}
+
+/* Phones as an application (TAP-078): the bottom bar of /app, closer blocks, guides in a row that scrolls sideways. */
+.tabbar { display: none; }
+@media (max-width: 767px) {
+  .site-footer { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 18px -12px rgb(18 48 45 / .35); }
+  .tabbar > * { position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 4px 2px; border: 0; border-radius: 14px;
+    background: transparent; color: var(--muted); font: inherit; font-size: .72rem; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+  .tabbar .icon { width: 23px; height: 23px; }
+  .tabbar > [aria-current="page"], .tabbar > .is-here, .tabbar > [aria-expanded="true"] { color: var(--brand-hover); background: var(--brand-soft); }
+  .tabbar > :focus-visible { outline-offset: -3px; }
+  .header-row { min-height: 58px; padding-block: 6px; }
+  .header-login { display: none; }
+  .block { padding-block: 26px; }
+  .sides, .prices { gap: 10px; }
+  .price { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 12px; }
+  .price > :not(h3, .sum) { grid-column: 1 / -1; }
+  .guide-cards { display: flex; gap: 12px; margin-inline: -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 16px; }
+  .guide-cards::-webkit-scrollbar { display: none; }
+  .guide-cards > li { flex: 0 0 82%; scroll-snap-align: start; }
+}
+@media print { .tabbar { display: none !important; } }

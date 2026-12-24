@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { deviceLabel } from '../auth/device';
 import type { AuthSession } from '../auth/auth.types';
-import { demoCodes, demoEmail, demoEnvironment, demoGate, demoSecret, type DemoRole } from './demo-mode';
+import { demoCodes, demoEmail, demoEnvironment, demoGate, type DemoRole } from './demo-mode';
 
 // The entry of the demo on Vercel (demo/build.mjs): one function that answers for the whole site.
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -13,12 +13,12 @@ async function start(): Promise<Handler> {
   Object.assign(process.env, demoEnvironment(process.env));
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { createApp } = require('../main') as typeof import('../main');
-  const { AuthService } = require('../auth/auth.service') as typeof import('../auth/auth.service');
+  const { startSession } = require('../auth/auth.service') as typeof import('../auth/auth.service');
   const { ModeratorMfa } = require('../auth/moderator-mfa') as typeof import('../auth/moderator-mfa');
   const { sessionCookie, tokenHash } = require('../auth/auth-tokens') as typeof import('../auth/auth-tokens');
   const { Database } = require('../database') as typeof import('../database');
   const app = await createApp((created) => {
-    // The invented person has no phone to read an SMS on: the code is asked for and given back by the same functions of the
+    // A ready person has no phone to read an SMS on: the code is asked for and given back by the same functions of the
     // database a real one goes through, for this session only.
     const confirmed = async (userId: string, token: string) => {
       await created.get(Database, { strict: false }).withCompanyContext(userId, '', async (client) => {
@@ -30,7 +30,11 @@ async function start(): Promise<Handler> {
       return sessionCookie(token);
     };
     created.use(demoGate(process.env.APP_ORIGIN!, async (role: DemoRole, agent) => {
-      const { user, token } = await created.get(AuthService, { strict: false }).createSession(demoEmail(role), demoSecret(`password:${role}`).toString('hex'), null, deviceLabel(agent));
+      // By the account itself, not its password: somebody may have changed or deleted it.
+      const database = created.get(Database, { strict: false });
+      const { rows: [user] } = await database.pool.query<{ id: string; email: string }>('SELECT id, email FROM users WHERE email = $1', [demoEmail(role)]);
+      if (!user) return null;
+      const token = await database.withCompanyContext(user.id, '', (client) => startSession(client, user.id, 'password', deviceLabel(agent)));
       if (role !== 'moderator') return confirmed(user.id, token);
       let problem: unknown;
       for (const code of demoCodes()) {

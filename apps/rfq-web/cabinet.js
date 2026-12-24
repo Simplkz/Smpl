@@ -27,10 +27,14 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const c = state.me ? company() : null;
   document.body.classList.toggle('with-side', Boolean(c));
+  // Inside the cabinet a phone shows the search of the header only on the overview and beside the open requests.
+  document.body.classList.toggle('inner', Boolean(c) && !['/home', '/public'].includes(route));
   side.hidden = !c;
   renderBar(c, route);
   nav.replaceChildren();
+  renderTabs(c, route);
   setSideOpen(false);
+  renderBack(null);
   if (!c) return;
   nav.setAttribute('aria-label', t('mainNav'));
   // Notifications stand in the cabinet bar.
@@ -47,8 +51,35 @@ export function renderSide(route) {
       return h('li', null, h('a', { href, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
     }))].filter(Boolean));
   }
+  if (current && route !== current) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
   if (opened(c)) showCounts(c);
   toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), icon('chevron', 'acc-chevron'));
+}
+/** The way back from a page inside a section; on a phone it stands where the menu button is on a tablet. */
+function renderBack(to, name) {
+  const link = document.getElementById('back-link');
+  link.hidden = !to;
+  if (!to) return link.replaceChildren();
+  link.setAttribute('href', `#${to}`);
+  link.replaceChildren(icon('back'), h('span', null, name));
+}
+/** The bottom bar of a phone (TAP-078): the main sections by what the company does; the rest is under "Menu". */
+function renderTabs(c, route) {
+  const bar = document.getElementById('tabbar');
+  const site = (part) => `/${state.lang === 'ru' ? '' : `?lang=${state.lang}`}${part}`;
+  const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/requests', 'tabMine', 'list'], c.isBuyer && can('buy', c) && ['#/requests/new', 'tabCreate', 'plus'],
+    c.isSupplier && ['#/feed', 'tabFeed', 'search'], c.isSupplier && !c.isBuyer && ['#/offers', 'tabOffers', 'send']]]])[0][1]
+    : state.me ? [] : [[site(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [site('#prices'), 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
+  bar.hidden = !links.length;
+  document.body.classList.toggle('with-tabs', links.length > 0);
+  bar.setAttribute('aria-label', t('tabsLabel'));
+  const current = links.map(([href]) => href.slice(1)).filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
+  bar.replaceChildren(...links.map(([href, key, picture]) => h('a', { href, class: key === 'tabCreate' ? 'tab-new' : null, 'aria-current': href.slice(1) === current ? 'page' : null }, icon(picture), h('span', null, t(key)))),
+    ...(c ? [h('button', { type: 'button', 'data-more': '', class: current ? null : 'is-here', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => {
+      const open = document.getElementById('nav-toggle').getAttribute('aria-expanded') !== 'true';
+      setSideOpen(open);
+      if (open) document.querySelector('#nav a').focus();
+    } }, icon('menu'), h('span', null, t('navMenu')))] : []));
 }
 /** What waits for the member stands beside the section; the number has words for a screen reader. */
 async function showCounts(c) {
@@ -57,9 +88,10 @@ async function showCounts(c) {
   if (!data || !state.me || company()?.id !== c.id) return;
   const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
   for (const [href, n, key] of [['#/requests', waits, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed']]) {
-    const link = document.querySelector(`#nav a[href="${href}"]`);
-    link?.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
-    if (n) link?.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, ` (${t(key, { n })})`));
+    for (const link of document.querySelectorAll(`#nav a[href="${href}"], #tabbar a[href="${href}"]`)) {
+      link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
+      if (n) link.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, ` (${t(key, { n })})`));
+    }
   }
 }
 /** The bar under the header, as in the mock-ups (TAP-048): the cabinet and the company, notifications, settings, sign-out. */
@@ -75,13 +107,15 @@ function renderBar(c, route) {
   bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
     h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
   h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
-    link('#/company', 'barSettings', 'cog'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('back'), h('span', null, t('logout')))].filter(Boolean)));
+    link('#/company', 'barSettings', 'cog'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
 }
 export function setSideOpen(open, focusToggle) {
   const toggle = document.getElementById('nav-toggle');
   document.getElementById('nav').classList.toggle('is-open', open);
-  toggle.setAttribute('aria-expanded', String(open));
-  if (!open && focusToggle) toggle.focus();
+  const more = document.querySelector('#tabbar [data-more]');
+  for (const x of [toggle, more]) x?.setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('menu-open', open);
+  if (!open && focusToggle) (more?.offsetParent ? more : toggle).focus();
 }
 export function setupSide() {
   const toggle = document.getElementById('nav-toggle');
@@ -89,6 +123,10 @@ export function setupSide() {
   const isOpen = () => toggle.getAttribute('aria-expanded') === 'true';
   toggle.addEventListener('click', () => setSideOpen(!isOpen()));
   nav.addEventListener('click', (event) => { if (event.target.closest('a')) setSideOpen(false); });
+  // On a phone the menu is a sheet over the page: a touch or a focus outside closes it.
+  const outside = (target) => isOpen() && target instanceof Node && ![nav, toggle, document.getElementById('tabbar')].some((x) => x.contains(target));
+  document.addEventListener('pointerdown', (event) => { if (outside(event.target)) setSideOpen(false); });
+  nav.addEventListener('focusout', (event) => { if (outside(event.relatedTarget)) setSideOpen(false); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && isOpen()) setSideOpen(false, true); });
 }
 /** The unread number beside "Notifications" in the cabinet bar. */
@@ -182,7 +220,7 @@ export function feedCard(r, onSave, heading = 'h2') {
       h('span', null, categoryName(r.categoryCode)),
       h('span', null, cityName(r.cityCode)),
       r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
-      h('span', null, `${t('offersDueAt')}: ${dateTimeText(r.offersDueAt)}`)),
+      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)),
     can('sell') ? h('div', { class: 'actions card-actions' },
       open && !r.answered ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
 }

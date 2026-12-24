@@ -49,6 +49,18 @@ export function Nav({ lang, labels }: {
   );
 }
 
+// The bottom bar of a phone for a guest (TAP-078); in a cabinet its place is taken by the sections (CabinetMenu.tsx).
+export function GuestTabs({ lang, labels }: { lang: Lang; labels: { name: string; home: string; catalog: string; prices: string; login: string } }) {
+  const section = (usePathname() ?? '').split('/')[2] ?? '';
+  if (section === 'buyer' || section === 'supplier') return null;
+  const items = [['', href(lang), 'home', labels.home], ['catalog', href(lang, 'catalog'), 'grid', labels.catalog], ['prices', href(lang) + '#prices', 'percent', labels.prices], ['login', href(lang, 'login'), 'user', labels.login]] as const;
+  return (
+    <nav className="tabbar" aria-label={labels.name}>
+      {items.map(([key, to, icon, label]) => <a key={key} href={to} aria-current={section === key ? 'page' : undefined}><Icon name={icon} /><span>{label}</span></a>)}
+    </nav>
+  );
+}
+
 // Language choice as a pop-up list (back in the header, TAP-040): a button with the current language opens links
 // to the same page in each language. Escape, a click outside or moving focus out of it closes the list.
 export function LangSwitch({ lang, label }: { lang: Lang; label: string }) {

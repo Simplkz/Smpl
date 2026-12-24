@@ -4,7 +4,7 @@ import '../globals.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
-import { LangSwitch, Nav } from '@/components/Nav.tsx';
+import { GuestTabs, LangSwitch, Nav } from '@/components/Nav.tsx';
 import { HeaderSearch } from '@/components/HeaderSearch.tsx';
 import { AccountMenu, CreateLink, HeaderCta } from '@/components/AccountMenu.tsx';
 import { RemoveOldApp } from '@/components/Pwa.tsx';
@@ -28,6 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
   // One light theme (TAP-040).
   themeColor: '#ffffff',
   colorScheme: 'light',
@@ -64,6 +65,7 @@ export default async function Layout({ children, params }: { children: ReactNode
           <HeaderSearch lang={lang} labels={{ catalog: t('navCatalog'), find: t('accFind'), go: t('accFindGo'), hint: t('accFindHint') }} />
         </header>
         <main id="main" className="wrap" tabIndex={-1}>{children}</main>
+        <GuestTabs lang={lang} labels={{ name: t('cabMenu'), home: t('tabMain'), catalog: t('navCatalog'), prices: t('navPrices'), login: t('loginNav') }} />
         <footer className="site-footer">
           <div className="wrap">
             <div className="footer-top">
@@ -106,7 +108,11 @@ export default async function Layout({ children, params }: { children: ReactNode
             </nav>
             </div>
             <div className="footer-bottom">
-              <p>{t('footer')}</p>
+              <div>
+                <p>{t('footer')}</p>
+                <p className="footer-terms">{t('footerTerms')}</p>
+                <p>© 2026, Simpl Labs. {t('footContact')} <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p>
+              </div>
               <p className="footer-region"><Icon name="pin" />{t('regionOnly')}</p>
               <p className="help">
                 <button type="button" className="btn btn-ghost btn-sm" disabled aria-describedby="help-note">{t('help')}</button>

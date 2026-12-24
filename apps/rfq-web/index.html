@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f6f3">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>Klick</title>
@@ -52,6 +53,7 @@
   <div class="wrap shell">
     <!-- The side menu of the cabinet (TAP-055): drawn by cabinet.js for a member of a company. -->
     <div id="side" class="side" hidden>
+      <a id="back-link" class="back-link" hidden></a>
       <button type="button" id="nav-toggle" class="btn btn-secondary nav-toggle" aria-expanded="false" aria-controls="nav"></button>
       <nav id="nav" class="nav"></nav>
     </div>
@@ -59,10 +61,12 @@
       <p class="muted" data-t="loading">Загрузка...</p>
     </main>
   </div>
+  <!-- The main sections at the bottom of a phone (TAP-078): drawn by cabinet.js. -->
+  <nav id="tabbar" class="tabbar" hidden></nav>
   <div id="status" class="sr-only" role="status" aria-live="polite"></div>
   <div id="cookie-note" class="cookie-note" hidden></div>
   <footer class="foot">
-    <div class="wrap"><p data-t="footerFree">Площадка бесплатна: без комиссий и платных подписок.</p><p id="foot-operator" hidden></p><nav class="foot-docs foot-pages" data-label="topGuides"><a href="/#buy" data-t="topBuyer">Покупателю</a><a href="/#sell" data-t="topSupplier">Поставщику</a><a href="/#prices" data-t="topPrices">Тарифы</a><a href="/guides" data-t="topGuides">Гайды</a></nav><nav id="foot-docs" class="foot-docs" hidden></nav></div>
+    <div class="wrap"><p data-t="footerFree">Площадка бесплатна: без комиссий и платных подписок.</p><p id="foot-contact">© 2026, Simpl Labs. <span data-t="footContact">По вопросам работы сайта пишите:</span> <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p><p id="foot-operator" hidden></p><nav class="foot-docs foot-pages" data-label="topGuides"><a href="/#buy" data-t="topBuyer">Покупателю</a><a href="/#sell" data-t="topSupplier">Поставщику</a><a href="/#prices" data-t="topPrices">Тарифы</a><a href="/guides" data-t="topGuides">Гайды</a></nav><nav id="foot-docs" class="foot-docs" hidden></nav></div>
   </footer>
   <noscript><p class="wrap">Для работы площадки включите JavaScript. / Алаң жұмыс істеуі үшін JavaScript-ті қосыңыз.</p></noscript>
 </body>

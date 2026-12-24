@@ -207,7 +207,7 @@ try {
 
   await check('the request search in the header: words open the public feed, the field keeps them, a phone keeps the names', async () => {
     await signIn(null);
-    await open('#/requests');
+    await open('#/reset'); // the sign-in has no search in its header (TAP-082)
     // The catalogue button sits under the logo, the search beside it.
     const layout = await evaluate(`(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
@@ -514,12 +514,12 @@ try {
       validUntil: new Date(Date.now() + 25 * day).toISOString(), items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '9000' }, { lineNo: 2, availability: 'in_stock', unitPriceMinor: '800' }] })).status, 200);
     await signIn(buyer);
     await open(`#/requests/${own.id}`);
-    const order = () => evaluate("[[...document.querySelectorAll('#offers-h ~ .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
+    const order = () => evaluate("[[...document.querySelectorAll('[aria-labelledby=offers-h] > .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
     assert.deepEqual(await order(), ['12', '12']);
     await evaluate("[...document.querySelectorAll('#main .tabs button')].find((b) => b.textContent === 'Сначала дешевле').click(), true");
     assert.deepEqual(await order(), ['21', '21']);
     assert.equal(await evaluate("document.querySelectorAll('.price-grid .is-best').length"), 2, 'the lowest price of each line');
-    await press('#offers-h ~ .panel .link-btn');
+    await press('[aria-labelledby=offers-h] > .panel .link-btn');
     assert.equal(await evaluate('document.activeElement.id'), 'sup-2');
     // The buyer changes the published request; the category stays and the budget is not lost.
     await signIn(buyer);
@@ -593,7 +593,32 @@ try {
     await evaluate("document.getElementById('nav-toggle').click(); true");
     assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().height > 200"), true, 'the menu opens');
     await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true");
-    assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.activeElement.id]"), [0, 'nav-toggle']);
+    assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.activeElement.id]"), [0, '']);
+    assert.equal(await evaluate("document.activeElement.matches('#tabbar [data-more]')"), true, 'back to the button of the bottom bar');
+    // TAP-078, a phone: the sections at the bottom, the menu as a sheet, the filter folded, the way back above the title.
+    const phone = (code) => evaluate(`JSON.stringify((() => { const box = (q) => document.querySelector(q).getBoundingClientRect(); ${code} })())`).then(JSON.parse);
+    for (const width of [320, 375]) {
+      await open('#/requests', { width });
+      await waitFor("document.querySelector('#main form.fold')", 'the list with a filter');
+      const got = await phone(`const bar = box('#tabbar'); return { bottom: Math.round(innerHeight - bar.bottom), links: [...document.querySelectorAll('#tabbar a')].map((a) => a.getAttribute('href')), current: document.querySelector('#tabbar [aria-current]').getAttribute('href'),
+        low: [...document.querySelectorAll('#tabbar > *, .cabinet-actions .btn')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length, oneRow: new Set([...document.querySelectorAll('.cabinet-actions .btn')].map((x) => x.getBoundingClientRect().top)).size,
+        names: [...document.querySelectorAll('.cabinet-actions .btn')].every((x) => x.textContent.trim()), folded: document.querySelector('.fold .actions').offsetParent === null, fits: document.documentElement.scrollWidth <= innerWidth };`);
+      assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/requests', '#/requests/new'], current: '#/requests', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
+    }
+    await evaluate("document.querySelector('.filter-more').click(); true");
+    assert.deepEqual(await phone("return [document.querySelector('.filter-more').getAttribute('aria-expanded'), document.querySelector('.fold .actions').offsetParent !== null];"), ['true', true]);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true }); // a headless window has no focus of its own
+    await evaluate("document.querySelector('#main form.fold [name=q]').focus(); true");
+    assert.equal(await phone("return getComputedStyle(document.getElementById('tabbar')).display;"), 'none', 'typing: the bar gives its room to the keyboard');
+    await evaluate("document.activeElement.blur(); document.querySelector('#tabbar [data-more]').click(); true");
+    assert.deepEqual(await phone("return [document.getElementById('nav').contains(document.activeElement), document.querySelector('#tabbar [data-more]').getAttribute('aria-expanded'), Math.round(box('#nav').bottom) <= Math.round(box('#tabbar').top) + 1];"), [true, 'true', true], 'the sheet stands on the bar');
+    await evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true");
+    assert.equal(await phone("return box('#nav').height;"), 0, 'a touch outside closes the menu');
+    await open(`#/requests/${request.id}`, { width: 375 });
+    await waitFor("!document.getElementById('back-link').hidden", 'the way back');
+    assert.equal(await phone("return document.getElementById('back-link').getAttribute('href');"), '#/requests');
+    await open('#/requests');
+    assert.equal(await phone("return getComputedStyle(document.getElementById('tabbar')).display;"), 'none', 'a wide screen keeps the side menu');
     await signIn(supplier);
     await open(`#/feed/${request.id}`);
     await evaluate("document.querySelector('.save-btn').click(); true");
@@ -605,6 +630,18 @@ try {
     assert.equal(await evaluate("document.getElementById('side').hidden"), true, 'a guest has no cabinet menu');
     await evaluate("document.querySelector('.reveal').click(); true");
     assert.equal(await evaluate("document.querySelector('[name=password]').type"), 'text');
+    // TAP-082: the slides beside the form are turned by the person and leave with the page.
+    const slide = () => evaluate("document.querySelector('.login-promo h2').textContent");
+    const seen = [await slide()];
+    for (let i = 0; i < 2; i++) { await evaluate("document.querySelector('.login-turn.is-next').click(); true"); seen.push(await slide()); }
+    assert.equal(new Set(seen).size, 3);
+    await evaluate("document.querySelector('.login-turn.is-next').click(); true");
+    assert.equal(await slide(), seen[0], 'the last slide leads to the first');
+    assert.equal(await evaluate("document.body.classList.contains('is-login')"), true);
+    await open('#/signup');
+    assert.equal(await evaluate("Boolean(document.querySelector('.is-login .login-promo')) && document.querySelector('.login-side form').password.type"), 'password', 'sign-up stands beside the same panel');
+    await open('#/reset');
+    assert.equal(await evaluate("document.body.classList.contains('is-login') || Boolean(document.querySelector('.login-promo'))"), false);
   });
 
   await check('the team page (M4): members with roles, an invitation link, the BIN form for the owner', async () => {
@@ -681,6 +718,20 @@ try {
     await open(`#/feed/${other.id}`);
     await waitFor("document.querySelector('#main .notice-warn[data-plan-left=\"0\"] a[href=\"#/plan\"]')", 'the limit is reached');
     assert.equal(await evaluate("Boolean(document.getElementById('offer-form-h'))"), false, 'no form that would be refused');
+    // TAP-080: a guest who picked a plan on the front page comes to the sign-up; a supplier sees it marked, and nothing starts by itself.
+    await signIn(null);
+    await open('#/plan?period=year');
+    await waitFor("location.hash === '#/signup' && document.querySelector('#main .notice')?.textContent.includes('«Год»')", 'sign-up names the plan');
+    await signIn(buyer);
+    await open('#/plan?period=year');
+    await waitFor("document.querySelector('#main .panel a[href=\"#/company\"]')", 'a buyer is told that only suppliers need a plan');
+    await signIn(supplier);
+    await open('#/plan?period=year');
+    await waitFor("document.querySelector('.plan.is-picked [data-plan=\"year\"]')", 'the picked plan is marked');
+    assert.equal(await evaluate("document.querySelectorAll('.plan details').length"), 3);
+    assert.equal((await owner.query('SELECT 1 FROM company_plans WHERE company_id = $1', [supplierCompany])).rowCount, 0, 'the link alone starts nothing');
+    await evaluate("document.querySelector('.plan.is-picked summary').click(); true");
+    assert.ok((await evaluate("document.querySelector('.plan.is-picked details').innerText")).replace(/\u00a0/g, ' ').includes('19 800 ₸'), 'what the year saves');
     await open('#/plan');
     await waitFor("document.querySelector('[data-plan=\"year\"]')", 'the plans');
     const seen = (await evaluate("document.getElementById('main').textContent")).replace(/\u00a0/g, ' ');
@@ -821,7 +872,10 @@ try {
     await says('Найдите поставщика для вашей компании');
     await says('Это приглашение представить предварительные условия, а не обязательство купить.');
     assert.equal(await evaluate("document.querySelectorAll('#foot-docs a').length"), 5, 'rules, privacy, prohibited, reviews, requests');
-    assert.match(await evaluate("document.getElementById('foot-operator').textContent"), /^Klick · Оператор: /);
+    // TAP-083: the footer names the owner and the contact; the operator's details stand there only when they are real.
+    assert.equal(await evaluate("document.getElementById('foot-contact').textContent"), '© 2026, Simpl Labs. По вопросам работы сайта пишите: simplkz@yahoo.com');
+    assert.equal(await evaluate("document.getElementById('foot-operator').hidden"), true, 'invented details are not shown');
+    assert.match(await evaluate("(async () => { const { state } = await import('/app/app.js'); const { renderFooter } = await import('/app/legal.js'); const e = document.getElementById('foot-operator'); state.legal.sample = false; renderFooter(); const text = e.hidden ? '' : e.textContent; state.legal.sample = true; renderFooter(); return text; })()"), /^Klick · Оператор: /);
     await waitFor("document.querySelectorAll('#main .cards h2').length > 0", 'the public list');
     const cards = await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)");
     assert.ok(cards.length && !cards.some((x) => x.includes(runId)), 'a guest sees the category, not the title');

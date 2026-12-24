@@ -9,18 +9,32 @@ export async function loadPlans() {
   state.plans = c ? await api('GET', `/v1/companies/${c.id}/plan`).then((x) => x.enabled, () => false) : false;
 }
 export const loadPlan = () => (state.plans && company()?.isSupplier ? api('GET', `${base()}/plan`).catch(() => null) : null);
-const planName = (period) => t(period === 'year' ? 'planYear' : 'planMonth');
+export const planName = (period) => t(period === 'year' ? 'planYear' : 'planMonth');
+/** The plan picked on the front page: #/plan?period=year. */
+export const pickedPlan = () => { const x = new URLSearchParams(location.hash.split('?')[1] ?? '').get('period'); return ['free', 'month', 'year'].includes(x) ? x : null; };
 const left = (p) => Math.max(0, p.limit - p.used);
 
 export async function planPage() {
+  const picked = pickedPlan();
+  if (picked && !company().isSupplier) return page(t('navPlan'), h('p', null, t('planLead')), h('div', { class: 'panel' }, h('p', null, t('planSellers')), h('p', null, h('a', { href: '#/company' }, t('navCompany')))));
   const p = await api('GET', `${base()}/plan`);
   if (!p.enabled) return go('#/home');
   const manages = can('members') && can('sell');
   const fresh = !p.period; // the free period has not started yet
   const now = p.active ? t(p.paid ? 'planPaidNow' : 'planTrialNow', { plan: planName(p.period), date: dateText(p.until) })
     : [p.period ? `${t('planEnded', { plan: planName(p.period), date: dateText(p.until) })} ` : '', t('planFreeNow', { used: Math.min(p.used, p.limit), limit: p.limit })];
-  const card = (id, name, price, points, foot) => h('li', { class: 'card plan' }, h('h3', { id }, name), h('p', { class: 'plan-price' }, price),
-    h('ul', null, points.filter(Boolean).map((x) => h('li', null, x))), h('div', { class: 'card-actions' }, foot));
+  // A plan picked on the front page is marked; it starts only by the button here.
+  const mark = manages && ['month', 'year'].includes(picked) && picked !== p.period ? picked : null;
+  const less = BigInt(p.month.priceMinor) * 12n - BigInt(p.year.priceMinor);
+  const about = {
+    free: [t('planFreeFor'), t('planFreeC'), t('planFreeD')],
+    month: [t('planMonthFor', { n: p.limit }), t('planMonthPay', { price: money(p.month.priceMinor) }), t('planOnce'), t('planHow3')],
+    year: [t('planYearFor'), t('planYearPay', { price: money(p.year.priceMinor) }), less > 0n ? t('planYearLess', { price: money(String(less)) }) : null, t('planOnce'), t('planHow3')],
+  };
+  const more = (id, name) => { const [fit, ...facts] = about[id.slice(5)].filter(Boolean);
+    return h('details', null, h('summary', null, t('planMore'), h('span', { class: 'sr-only' }, `: ${name}`)), h('p', null, fit), h('ul', null, facts.map((x) => h('li', null, x)))); };
+  const card = (id, name, price, points, foot) => h('li', { class: mark && id === `plan-${mark}` ? 'card plan is-picked' : 'card plan' }, h('h3', { id }, name), h('p', { class: 'plan-price' }, price),
+    h('ul', null, points.filter(Boolean).map((x) => h('li', null, x))), h('div', { class: 'card-actions' }, foot), more(id, name));
   const paid = (period) => {
     const own = p.period === period;
     const { priceMinor, freeMonths } = p[period];
@@ -34,7 +48,7 @@ export async function planPage() {
       own ? h('span', { class: `badge ${p.active ? 'badge-ok' : 'badge-warn'}` }, t(p.active ? 'planCurrent' : 'planWaits'))
         : manages ? [choose(), shorter ? h('p', { class: 'hint' }, t('planShorter', { date: dateText(p.trialFrom) })) : null] : null);
   };
-  page(t('navPlan'), h('p', null, t('planLead')),
+  const root = page(t('navPlan'), h('p', null, t('planLead')), mark ? h('p', { class: 'notice' }, t('planPicked', { plan: planName(mark) })) : null,
     h('section', { class: 'panel', 'aria-labelledby': 'plan-now' }, h('h2', { id: 'plan-now' }, t('planNow')), h('p', null, now),
       !p.active && p.period ? h('p', null, t('planTrialOver')) : null),
     h('h2', null, t('planAll')),
@@ -43,6 +57,7 @@ export async function planPage() {
       paid('month'), paid('year')),
     manages ? null : h('p', { class: 'hint' }, t('planManager')),
     h('section', { class: 'panel', 'aria-labelledby': 'plan-how' }, h('h2', { id: 'plan-how' }, t('planHow')), h('ul', null, h('li', null, t('planHow1')), h('li', null, t('planHow2')), h('li', null, t('planHow3')))));
+  if (mark) root.querySelector('.is-picked').scrollIntoView({ block: 'center' });
 }
 
 /** Above the form of a new offer: how many answers are left; without any the form gives way to the plans. */
