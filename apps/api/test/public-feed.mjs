@@ -225,6 +225,8 @@ try {
     assert.ok(await inFeed(open, '&category=cables&city=aktobe'));
     assert.ok(!(await inFeed(open, '&category=tools')));
     assert.ok(!(await inFeed(open, '&city=kandyagash')));
+    assert.ok(await inFeed(open, '&city=aktobe_region'), 'a whole region');
+    assert.ok(!(await inFeed(open, '&city=abai_region')));
     for (const query of ['category=CABLES', "city=aktobe'", 'before=yesterday', `category=${'x'.repeat(41)}`]) {
       const response = await call(guest, 'GET', `/v1/public/requests?${query}`);
       assert.equal(response.status, 400, query);

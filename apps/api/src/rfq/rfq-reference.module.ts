@@ -13,10 +13,13 @@ class RfqReferenceController {
   @Header('Cache-Control', cache)
   async cities() {
     const { rows } = await this.database.pool.query(
-      `SELECT code, jsonb_build_object('ru', name_ru, 'kk', name_kk, 'en', name_en) AS name
+      `SELECT code, region_code AS "regionCode", jsonb_build_object('ru', name_ru, 'kk', name_kk, 'en', name_en) AS name
        FROM cities WHERE served ORDER BY sort, code`,
     );
-    return { items: rows };
+    const { rows: regions } = await this.database.pool.query(
+      `SELECT code, jsonb_build_object('ru', name_ru, 'kk', name_kk, 'en', name_en) AS name FROM regions ORDER BY sort`,
+    );
+    return { items: rows, regions };
   }
 
   @Get('rfq/categories')

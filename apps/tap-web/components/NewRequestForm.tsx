@@ -7,7 +7,7 @@ import { parseTenge } from '@/lib/compare.ts';
 import type { Lang } from '@/lib/data.ts';
 import { goodsUnits, serviceUnits, units } from '@/lib/data.ts';
 import { catalogOf, isService } from '@/lib/catalog.ts';
-import { cities, defaultCity } from '@/lib/cities.ts';
+import { citiesOf, defaultCity, regions } from '@/lib/cities.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
@@ -123,7 +123,12 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
           <label htmlFor={field('city')}>{t('fCity')}</label>
           <select id={field('city')} value={city} onChange={(event) => setCity(event.target.value)}
             aria-describedby={field('city') + '-hint'}>
-            {cities.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+            {regions.map((region, i) => [
+              <optgroup key={region.code} label={region.name[lang]}>
+                {citiesOf(region.code).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+              </optgroup>,
+              ...(i === 0 ? citiesOf(null).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>) : []),
+            ])}
           </select>
           <span id={field('city') + '-hint'} className="hint">{t('regionOnly')}</span>
         </div>

@@ -703,6 +703,25 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 
 /* Sign-in and sign-up (TAP-082): the form in one card; from 768 px a green ticket with three slides stands beside it and stays
    in place while a long form is scrolled. */
+/* The choice of a city (TAP-087): looks like a select, opens a list with a search and regions that unfold. */
+.city-pick { position: relative; }
+.city-pick > summary { min-height: 48px; padding: 10px 40px 10px 16px; display: flex; align-items: center; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.city-pick > summary::before { position: absolute; right: 18px; margin: 0; transform: translateY(-2px) rotate(45deg); }
+.city-pick[open] > summary::before { transform: translateY(2px) rotate(225deg); }
+.city-pick > summary b { min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.city-drop { position: absolute; z-index: 8; top: calc(100% + 6px); left: 0; right: 0; min-width: 260px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 12px 32px rgba(18, 48, 45, .16); }
+.city-drop > input { width: 100%; }
+.city-drop > .hint { margin: 0; }
+.city-drop > .hint:not(:empty) { margin: 10px 4px 0; }
+.city-list { max-height: 320px; margin-top: 8px; overflow: auto; overscroll-behavior: contain; }
+.city-list .check { padding: 9px 8px; margin: 0; }
+.city-list [hidden] { display: none; }
+.city-region > summary { min-height: 44px; padding: 0 8px; display: flex; align-items: center; border-radius: var(--radius); cursor: pointer; }
+.city-region > summary:hover, .city-list .check:hover { background: var(--brand-soft); border-radius: var(--radius); }
+.city-region > .check { padding-left: 28px; }
+.city-change > summary { min-height: 44px; display: flex; align-items: center; color: var(--brand); cursor: pointer; }
+.city-change .city-drop { position: static; margin-top: 6px; box-shadow: none; }
+
 .login-box { width: 100%; max-width: 440px; margin: 0 auto; }
 .login-box:has(.steps) { max-width: 500px; }
 .login-card .btn { width: 100%; min-height: 48px; justify-content: center; }

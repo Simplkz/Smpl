@@ -162,7 +162,7 @@ export class CompaniesService {
       const constraint = typeof error === 'object' && error && 'constraint' in error ? error.constraint : undefined;
       // C1: unknown or unserved city, or a company with no role.
       if (code === 'SM130' || (code === '23503' && constraint === 'companies_city_code_fkey')) {
-        throw new BadRequestException('Klick works only in Aktobe Region');
+        throw new BadRequestException('Choose a city from the list');
       }
       if (code === '23514' && constraint === 'companies_has_role') {
         throw new BadRequestException('A company is a buyer, a supplier or both');
