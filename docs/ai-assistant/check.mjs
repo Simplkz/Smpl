@@ -12,7 +12,7 @@ const LANGS = { ru: 'Русский', kk: 'Казахский', en: 'Англи�
 const dock = readFileSync(at('../../apps/rfq-web/dock.js'), 'utf8').replace(/\r\n/g, '\n');
 const part = (from, to) => { const i = dock.indexOf(from), j = dock.indexOf(to, i); assert.ok(i >= 0 && j > i, `dock.js has changed: ${from}`); return dock.slice(i, j); };
 const { ANSWERS, match } = vm.runInNewContext(`${part('const ANSWERS = {', 'const topics =')}
-${part('export function match', 'const TIPS =').replace('export ', '')}; ({ ANSWERS, match })`);
+${part('const SAME = {', 'const TIPS =').replace('export ', '')}; ({ ANSWERS, match })`);
 
 assert.equal(items.length, 60);
 assert.equal(new Set(items.map((x) => x.id)).size, 60);
@@ -37,13 +37,24 @@ for (const x of items) {
 }
 
 // The assistant offers a topic, not an answer of its own: right means the topic fits, or it says it does not know.
-const ask = (x) => { const side = x.side === 'any' ? 'buyer' : x.side; return match(x.q, Object.keys(ANSWERS).filter((k) => (!ANSWERS[k][0] || ANSWERS[k][0] === side) && (k !== 'check' || side === 'buyer')))[0] ?? null; };
+const found = (x, least) => { const side = x.side === 'any' ? 'buyer' : x.side; return match(x.q, Object.keys(ANSWERS).filter((k) => !ANSWERS[k][0] || ANSWERS[k][0] === side), least); };
+const ask = (x) => found(x)[0] ?? null;
 const rules = items.map((x) => ({ ...x, got: ask(x) }));
 const score = (list) => list.filter((x) => x.got === x.topic).length;
 const known = rules.filter((x) => x.topic), unknown = rules.filter((x) => !x.topic);
 const byLang = Object.keys(LANGS).map((l) => [l, score(rules.filter((x) => x.lang === l))]);
 console.log('PASS 60 questions', JSON.stringify({ rules: score(rules), known: `${score(known)}/${known.length}`, unknown: `${score(unknown)}/${unknown.length}`, ...Object.fromEntries(byLang) }));
 if (process.argv.includes('--misses')) for (const x of rules.filter((y) => y.got !== y.topic)) console.log(`${x.id} wants ${x.topic}, got ${x.got}: ${x.q}`);
+
+// fresh.json helped to tune the rules. last.json was written and asked once after the rules were frozen, so it is the honest number.
+for (const name of ['fresh', 'last']) {
+  const list = JSON.parse(readFileSync(at(`${name}.json`), 'utf8')).map(([lang, side, topic, q]) => ({ lang, side, topic, q }));
+  assert.equal(new Set([...list, ...items].map((x) => x.q)).size, list.length + items.length);
+  for (const x of list) { assert.ok(x.topic === null || ANSWERS[x.topic], x.q); x.got = ask(x); x.near = x.got ? [] : found(x, 1).slice(0, 3); }
+  const wrong = list.filter((x) => x.got && x.got !== x.topic);
+  console.log(`PASS ${list.length} ${name} questions`, JSON.stringify({ rules: score(list), hinted: list.filter((x) => x.topic && x.near.includes(x.topic)).length, wrong: wrong.length, ...Object.fromEntries(Object.keys(LANGS).map((l) => [l, score(list.filter((x) => x.lang === l))])) }));
+  if (process.argv.includes('--misses')) for (const x of list.filter((y) => y.got !== y.topic)) console.log(`${name} ${x.lang} wants ${x.topic}, got ${x.got ?? `? ${x.near}`}: ${x.q}`);
+}
 
 const sides = { any: 'любой', buyer: 'покупатель', supplier: 'поставщик' };
 const block = (x) => `### ${x.id} · ${sides[x.side]} · ${x.kind}\n\n**${x.q}**\n\n${x.a}\n\n- Обязательно: ${x.must.join('; ').replace(/;(?= [А-ЯA-Z])/g, ';')}\n- Недопустимо: ${x.never.join('; ')}\n`;

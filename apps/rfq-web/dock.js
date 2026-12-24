@@ -217,33 +217,51 @@ async function pull() {
 }
 
 // ---------- The assistant ----------
-/** What it can answer: the side it is for, the beginnings of words in three languages, where to go. */
+/** What it can answer: the side it is for, the beginnings of words in three languages, where to go. A word that tells
+    the topic by itself is plain, "~" marks one that many questions share, "a+b" needs both, "-" speaks against. */
 const ANSWERS = {
-  create: ['buyer', 'созда размест нов заявк запрос жаса орналастыр өтінім create new request post', '#/requests/new'],
-  excel: ['buyer', 'excel эксел таблиц список вставить спецификац кесте тізім paste list table', '#/requests/new'],
-  compare: ['buyer', 'сравн выгод дешев предложен салыстыр тиімді ұсыныс compare best cheap offers', '#/requests'],
-  few: ['buyer', 'мало никто нет предложен отвеча поставщик аз ешкім жауап few nobody no answers', '#/requests'],
-  change: ['buyer', 'измен исправ срок продл отмен закры өзгерт мерзім ұзарт жабу change edit extend deadline cancel close', '#/requests'],
-  answer: ['supplier', 'ответ предлож отправ цен заявк жауап ұсыныс жібер answer offer send price reply', '#/feed'],
-  empty: ['supplier', 'нет заявок пуст подход категори раздел өтінім жоқ бос санат no requests empty category', '#/company'],
-  update: ['supplier', 'обнов измен отозв сниз продл предложен жаңарт қайтар ұзарт төмендет update withdraw extend lower', '#/offers'],
-  plan: ['supplier', 'тариф подписк лимит стоит плат тегін жазылым шектеу қанша plan subscription limit price free pay', '#/plan'],
-  contacts: [null, 'контакт телефон почт связа позвон имя байланыс нөмір пошта contact phone email call name', null],
-  money: [null, 'комисс оплат деньг расчет расчёт договор счет счёт төлем ақша шарт commission payment money contract invoice', null],
-  check: [null, 'модерац провер верну отклон долго тексер қайтар модерация moderation check returned rejected', '#/requests'],
-  team: [null, 'сотрудник коллег команд роль доступ пригла қызметкер әріптес рөл шақыр team colleague role invite access', '#/team'],
-  notices: [null, 'уведомл письм хабарлан хат notification letters', '#/notifications'],
-  figures: [null, 'аналитик график статистик показател отчет отчёт талдау статистика көрсеткіш analytics chart statistics report', '#/analytics'],
-  report: [null, 'жалоб мошен спам обман наруш шағым алаяқ алдау report fraud spam complain', '#/reports'],
-  safety: [null, 'парол вход безопас взлом құпия кіру қауіпсіз password sign security passkey', '#/security'],
-  support: [null, 'поддержк помощ ошиб не работа связаться администрац қолдау көмек қате support help error broken', null],
+  create: ['buyer', '~созда ~размест ~опубликов созда+заявк размест+заявк нов+заявк нужн+начать как+опубликов ~заявк ~запрос ~жаса ~жария жаса+өтінім орналастыр жаңа+өтінім керек+баста ~өтінім create new+request post+request need+start publish+how ~request', '#/requests/new'],
+  excel: ['buyer', 'ворд строк+встав строк+таблиц ~строк гугл google+sheet ~файл ~file rows excel эксел таблиц спецификац встав+спис ~спис ~скопир вруч кесте тізім+қою ~тізім ~көшір paste spreadsheet table ~list ~copy', '#/requests/new'],
+  compare: ['buyer', 'отлич разниц лучше+предложен айырма жақсы+ұсыныс better difference сравн выгод дешев кто+дешев лучш+предложен выбрать+поставщ ~предложен салыстыр тиімді арзан ~ұсыныс compar cheap best+offer which+offer ~offer', '#/requests'],
+  few: ['buyer', 'мало никто откликн только+ответ нет+ответ нет+предложен не+отвеча ешкім жауап+аз ұсыныс+аз жауап+жоқ ұсыныс+жоқ жауап+ақ few nobody no+answer no+offers no+replies only+replied only+answered', '#/requests'],
+  change: ['buyer', 'дописа добав+позиц добав+заявк забыл+указ жөнде қате+сан correct add+item forgot+add измен помен исправ редактир продл перенес отмен+заявк закры+заявк ~срок ~количеств өзгерт түзет ұзарт жабу+өтінім ~мерзім ~сан change edit extend fix cancel+request close+request wrong+date ~deadline ~quantity', '#/requests'],
+  repeat: ['buyer', 'тағы+өтінім өткен+өтінім last+time same+last повтор опять ещё+раз снова прошл+заявк похож+заявк прежн+заявк скопир+заявк кажд+месяц қайтала ұқсас+өтінім бұрынғы+өтінім repeat again same+every previous+request copy+request duplicate', '#/requests'],
+  draft: ['buyer', 'чернов сохран+заявк позже+заполн потом+заполн заполн+завтра жоба аяқтам кейін+толтыр сақта+өтінім draft unfinished finish+later finish+filling save+request', '#/requests'],
+  check: ['buyer', 'верну+модер sent+back request+back модерат модерац провер+заявк верну+заявк отклон+заявк модерация тексер+өтінім қайтар+өтінім moderat request+checked request+returned request+rejected', '#/requests'],
+  answer: ['supplier', 'похож+предлож замен+предлож ұқсас+ұсын similar+offer similar+instead ответить+заявк отвеч+заявк предлож+цен част+позиц аналог ~ответ ~предлож ~цен жауап+бер баға+ұсын баға+бер позиция+ғана балама ~жауап ~ұсыныс answer+request send+offer some+items part+items half+items equivalent ~answer ~offer ~price', '#/feed'],
+  empty: ['supplier', 'не+приход+заявк өтінім+келме not+getting+requests no+new+requests пуст нет+заявок не+вижу+заявк подход+заявк категори раздел өтінім+жоқ өтінім+көрін бос санат no+requests see+requests+not empty category', '#/company'],
+  update: ['supplier', 'обнов измен помен отозв сниз продл+предложен ошиб+цен ошиб+предложен убрать+предложен ~предложен ~отправлен жаңарт өзгерт қайтар ұзарт+ұсыныс төмендет қате+баға қате+ұсыныс ~ұсыныс ~жібер update change withdraw lower extend+offer correct+offer wrong+price take+back ~offer', '#/offers'],
+  plan: ['supplier', 'тариф подписк лимит стоит сколько+стоит сколько+плат бесплатн бесплатн+ответ списа помесяч потрач спис+карт выгод+год жазылым шектеу тегін тегін+жауап тұрады қанша+тұр қанша+төле таусыл plan+free subscription limit cost how+much free free+answers trial charge monthly yearly', '#/plan'],
+  rivals: ['supplier', 'конкурент чуж+цен чуж+предложен друг+поставщик друг+цен бәсекелес басқа+жеткізуші басқа+баға competitor rival other+supplier others+offer', null],
+  chat: [null, 'message+company переписк чат написа+поставщ написа+покупат сообщен хат+алмас жазу+жеткізуш жазу+сатып чат chat write+supplier write+buyer message хабарлама', '#/requests'],
+  contacts: [null, 'созвон связат хабарлас reach+supplier reach+buyer контакт телефон позвон связа+поставщ связа+покупат почт+поставщ почт+покупат номер+поставщ номер+покупат скры+имя скры+назван байланыс нөмір contact phone phone+number call+supplier call+buyer name+hidden email+supplier email+buyer', null],
+  money: [null, 'кто+доставл кто+вез кім+жеткізе тасымал who+deliver комисс процент оплат заплат расчет расчёт договор счет счёт бесплатн стоит доставк отслед комиссия пайыз төле ақша шарт шот тегін commission percent pay payment money contract invoice cost free delivery+track deliver+who shipment -налог -салық -ққс -tax', null],
+  oblige: [null, 'должен+куп должен+плат+выб обязан обязат+куп передум+выб выбор+обяз отказ+выбор міндет+алу міндет+алам айны+таңда oblig binding have+buy must+buy changed+mind', null],
+  who: [null, 'частн+лиц private+person person+use жеке+тұлға кто+участв зарегистр ип физлиц физическ личн+покуп бытов домой жк жеке тіркел тұрмыс register individual personal household resident foreign', null],
+  goods: [null, 'запрещ разреш+прода продукт+питан еда мясо овощ лекарств табак сигарет алкогол оруж ~категори тыйым азық ет көкөніс дәрі темекі арақ қару ~санат prohibited allowed+sell food medicine tobacco cigarette alcohol weapon ~category', null],
+  team: [null, 'менеджер+добав добав+человек менеджер+қос адам+қос add+person add+manager staff сотрудник коллег команд роль наблюдат доступ приглаш уволи қызметкер әріптес рөл рұқсат шақыр бақылаушы team colleague employee role invit access', '#/team'],
+  notices: [null, 'уведомл письм рассылк хабарлан хат+кел хат+көп notification email letters', '#/notifications'],
+  figures: [null, 'сколько+выигра сколько+сделок won+deals won+offers қанша+жең аналитик график статистик показател отчет отчёт талдау статистика көрсеткіш есеп analytic chart statistic report+month figures', '#/analytics'],
+  reviews: [null, 'отзыв рейтинг оценк+компан средн+оценк репутац пікір рейтинг орташа+баға review rating reputation', '#/reviews'],
+  report: [null, 'жалоб пожалов мошен спам обман оскорб шағым алаяқ алда қорла report+message fraud scam spam complain insult insult+message', '#/reports'],
+  safety: [null, 'парол код вход+защит безопас взлом passkey құпия код кіру+қорға қауіпсіз бұзып password code secur hack sign+without', '#/security'],
+  leave: [null, 'тіркелгі+жой удал+регистрац удал+аккаунт удал+учет удал+учёт удал+профил аккаунт+жой delete+account remove+account close+account', '#/security'],
+  support: [null, 'поддержк не+работа не+груз не+откры не+нажим не+жм завис сломал сбой ~помо ~ошиб ~кнопк қолдау істемей ашылмай ашылмайды ~көмек ~қате support not+work nothing+work not+load nothing+load broken stuck ~help ~error ~button', null],
 };
-const topics = () => Object.keys(ANSWERS).filter((x) => (!ANSWERS[x][0] || ANSWERS[x][0] === side()) && (x !== 'plan' || state.plans) && (x !== 'check' || side() === 'buyer'));
-/** Topics by how many of their words begin the words of the question. */
-export function match(text, among) {
-  const words = text.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
-  const score = (topic) => { const stems = ANSWERS[topic][1].split(' ').filter((x) => x.length > 2); return words.filter((word) => stems.some((stem) => word.startsWith(stem))).length; };
-  return among.map((topic) => [topic, score(topic)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([topic]) => topic);
+const topics = () => Object.keys(ANSWERS).filter((x) => (!ANSWERS[x][0] || ANSWERS[x][0] === side()) && (x !== 'plan' || state.plans));
+/** Other words for the same thing, brought to one before the topics are weighed. */
+const SAME = { продавец: 'поставщик', продавц: 'поставщик', клиент: 'покупатель', заказчик: 'покупатель', сатушы: 'жеткізуші', тапсырыс: 'өтінім', тендер: 'заявка', лот: 'заявка',
+  seller: 'supplier', vendor: 'supplier', customer: 'buyer', client: 'buyer', quot: 'offer', bid: 'offer', tender: 'request', order: 'request' };
+/** Topics by the words of the question, the surest first. Words that many questions share are not enough by themselves:
+    "I do not know" is better than the wrong answer. */
+export function match(text, among, least = 3) {
+  const words = (text.toLowerCase().match(/[\p{L}\d]{2,}/gu) ?? []).map((word) => SAME[Object.keys(SAME).find((x) => word.startsWith(x))] ?? word);
+  const has = (stem) => words.some((word) => stem.length < 3 ? word === stem : word.startsWith(stem));
+  const score = (topic) => ANSWERS[topic][1].split(' ').reduce((sum, x) => {
+    const parts = x.replace(/^[~-]/, '').split('+');
+    return parts.every(has) ? sum + (x[0] === '-' ? -5 : x[0] === '~' ? 1 : parts.length > 1 ? 4 : 3) : sum;
+  }, 0);
+  return among.map((topic) => [topic, score(topic)]).filter(([, n]) => n >= least).sort((a, b) => b[1] - a[1]).map(([topic]) => topic);
 }
 const TIPS = [[/^\/home$/, 'Home'], [/^\/requests\/(new|[^/]+\/(edit|repeat))$/, 'Form'], [/^\/requests\/./, 'Request'], [/^\/requests$/, 'Requests'], [/^\/feed\/[0-9a-f-]{36}$/, 'Item'], [/^\/(feed|saved)/, 'Feed'],
   [/^\/offers$/, 'Offers'], [/^\/company$/, 'Company'], [/^\/team$/, 'Team'], [/^\/plan$/, 'Plan'], [/^\/analytics$/, 'Figures'], [/^\/notifications$/, 'Notices']];
@@ -279,14 +297,14 @@ function drawHelp() {
   const ask = h('input', { id: 'dock-ask', type: 'text', maxlength: 200, autocomplete: 'off', value: asked, placeholder: t('asExample') });
   const form = h('form', { class: 'dock-ask', novalidate: true }, h('label', { for: 'dock-ask' }, t('asAsk')), h('div', { class: 'dock-write' }, ask, h('button', { type: 'submit', class: 'btn dock-send' }, icon('go'), h('span', { class: 'sr-only' }, t('asGo')))));
   const chips = (list) => h('p', { class: 'dock-chips' }, list.map((x) => h('button', { type: 'button', class: 'dock-chip', onclick: () => tell([x]) }, t(`asQ_${x}`))));
-  const tell = (found) => {
+  const tell = (found, near = []) => {
     const [topic, ...more] = found;
     const href = topic && ANSWERS[topic][2];
-    reply.replaceChildren(...(topic ? [h('h3', null, t(`asQ_${topic}`)), h('p', null, t(`asA_${topic}`, { price: '9 900' })), href ? h('p', null, h('a', { class: 'btn btn-secondary', href }, t('asOpen'))) : null, more.length ? chips(more.slice(0, 2)) : null]
-      : [h('p', null, t('asUnknown'))]).filter(Boolean));
+    reply.replaceChildren(...(topic ? [h('h3', null, t(`asQ_${topic}`)), h('p', null, t(`asA_${topic}`, { price: '9 900', year: '99 000' })), href ? h('p', null, h('a', { class: 'btn btn-secondary', href }, t('asOpen'))) : null, more.length ? chips(more.slice(0, 2)) : null]
+      : [h('p', null, t(near.length ? 'asNear' : 'asUnknown')), near.length ? chips(near.slice(0, 3)) : null]).filter(Boolean));
     reply.scrollIntoView({ block: 'nearest' });
   };
-  form.addEventListener('submit', (event) => { event.preventDefault(); if (ask.value.trim()) tell(match(ask.value, topics())); });
+  form.addEventListener('submit', (event) => { event.preventDefault(); if (ask.value.trim()) tell(match(ask.value, topics()), match(ask.value, topics(), 1)); });
   fill(t('asTitle'), null, h('div', { class: 'dock-body' }, h('p', { class: 'hint' }, t('asLead')),
     h('section', null, h('h3', null, t('asNow')), jobs.length ? h('ul', { class: 'dock-jobs' }, jobs) : h('p', null, t(now.todo ? 'asCalm' : 'loading'))),
     tip ? about : null, h('section', null, form, reply, chips(topics().slice(0, 5)))));
