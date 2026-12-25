@@ -5,6 +5,8 @@ import { FIELD_LABELS, LANGS, T } from './i18n.js';
 import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
+import { analyticsPage } from './analytics.js';
+import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
@@ -13,7 +15,7 @@ import {
 
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
-  input, loadReference, main, moderatorOnly, modTabs, page, radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
+  input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
   act, FIELD_LABELS, fromMinor, loadCompanies, money, named, T, toMinor, unitName,
 };
 
@@ -78,7 +80,7 @@ function setFlash(text, kind = 'ok') { flash = { text, kind }; }
 function page(title, ...content) {
   const heading = h('h1', { tabindex: '-1' }, title);
   const root = main();
-  document.body.classList.remove('is-login');
+  document.body.classList.remove('is-login', 'is-starting');
   root.replaceChildren();
   if (flash) {
     root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
@@ -102,7 +104,14 @@ function head(title, action) {
 class ApiError extends Error {
   constructor(status, body) { super(body?.message || `HTTP ${status}`); this.status = status; this.body = body ?? {}; }
 }
+/** A page that was left must not draw itself over the next one (TAP-098): what it asked for is dropped. The session, the
+    company, its plan and the legal texts belong to the whole site, so they always arrive. */
+let turn = 0;
+const ALWAYS = /^\/v1\/(auth\/(me|person)$|companies$|companies\/[^/]+\/plan$|moderation\/access$|public\/legal$|public\/consents\?)/;
+const never = new Promise(() => {});
 async function api(method, path, body, headers = {}) {
+  const asked = turn;
+  const left = () => method === 'GET' && asked !== turn && !ALWAYS.test(path);
   if (body === undefined && method !== 'GET') body = {};
   let response;
   try {
@@ -112,6 +121,7 @@ async function api(method, path, body, headers = {}) {
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     });
   } catch {
+    if (left()) return never;
     throw new ApiError(0, { message: 'network' });
   }
   const text = await response.text();
@@ -123,9 +133,10 @@ async function api(method, path, body, headers = {}) {
       setFlash(t('errSession'), 'warn');
       go('#/login');
     }
+    if (left()) return never;
     throw new ApiError(response.status, data);
   }
-  return data;
+  return left() ? never : data;
 }
 function errorText(error) {
   if (!(error instanceof ApiError)) return t('errServer');
@@ -390,9 +401,9 @@ const placeName = (code) => {
 };
 
 // ---------- Session, company, reference data ----------
-async function loadSession() {
+async function loadSession(asked = api('GET', '/v1/auth/me')) {
   try {
-    state.me = (await api('GET', '/v1/auth/me')).user;
+    state.me = (await asked).user;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) state.me = null; else throw error;
   }
@@ -611,6 +622,11 @@ const ICONS = {
   sliders: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4',
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
   go: 'M5 12h14m-6-6 6 6-6 6',
+  chat: 'M4 5h16v11H9l-5 4V5Zm4 4h8M8 12h5',
+  spark: 'm12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z',
+  chart: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
+  swap: 'M4 8h15l-4-4M20 16H5l4 4',
+  close: 'm6 6 12 12M18 6 6 18',
   layers: 'M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
   bolt: 'M13 3 4 14h7l-1 7 9-11h-7l1-7Z',
   pin: 'M7 3h10M9 3v4l-3 4h12l-3-4V3M12 11v10',
@@ -786,6 +802,7 @@ const routes = [
   [/^\/company\/new$/, () => companyNewPage(), { noCompany: true }],
   [/^\/home$/, () => homePage()],
   [/^\/saved$/, () => savedPage()],
+  [/^\/analytics$/, () => analyticsPage()],
   [/^\/company$/, () => companyPage()],
   [/^\/requests$/, () => requestsPage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],
@@ -824,6 +841,7 @@ const routes = [
 ];
 let afterLogin = null; // the page a guest asked for; it opens after the sign-in
 async function route() {
+  turn += 1;
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
   const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
@@ -899,14 +917,14 @@ function loginPage() {
     h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup')), passkeyLoginBox()),
   trial ? h('p', { class: 'login-ready' }, h('a', { href: `/demo?lang=${state.lang}` }, t('trialReady'))) : null);
 }
-/** Sign-in and sign-up (TAP-082): the content on the right, the ticket about the site on the left of a wide window. */
+/** Sign-in and sign-up (TAP-082): the content on the right, the panel about the site on the left of a wide window. */
 function entryPage(title, ...content) {
   const root = page(title, ...content);
   document.body.classList.add('is-login');
   root.replaceChildren(h('div', { class: 'login-side' }, h('div', { class: 'login-box' }, ...root.childNodes)), loginPromo());
   root.querySelector('h1').focus({ preventScroll: true });
 }
-/** The ticket: three slides on what the site does. Turned by the person only. */
+/** The panel: three slides on what the site does, the wordmark cut large behind them (TAP-093). Turned by the person only. */
 let promoSlide = 0;
 function loginPromo() {
   const slip = (...content) => h('div', { class: 'art-slip' }, ...content);
@@ -932,7 +950,9 @@ function loginPromo() {
   };
   const turn = (step, label) => h('button', { type: 'button', class: step > 0 ? 'login-turn is-next' : 'login-turn', 'aria-label': t(label), onclick: () => show(promoSlide + step) }, icon('back'));
   show(promoSlide);
-  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, picture, h('div', { class: 'login-cut' }),
+  const mark = document.querySelector('.logo-img').cloneNode(true);
+  mark.setAttribute('class', 'login-mark');
+  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, mark, picture,
     h('div', { class: 'login-words', 'aria-live': 'polite' }, title, text, place),
     h('div', { class: 'login-turns' }, turn(-1, 'loginPrev'), dots, turn(1, 'loginNext')));
 }
@@ -1149,9 +1169,11 @@ const trialLink = (path, text, button_, missing) => (path
   : [h('div', { class: 'notice notice-warn', role: 'status' }, t(missing)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup')))]);
 const signupSteps = (at) => steps(t('suSteps'), [t('suAccount'), t('suEmail'), t('suCompany')], at);
 async function signupPage() {
-  await loadLegal();
+  const fresh = loadLegal();
+  if (!strict()) await fresh;
   const fullName = strict() ? input('fullName', 'text', '', { autocomplete: 'name', required: true, maxlength: 200 }) : null;
   let agreements = fullName ? await signupConsents(fullName) : null;
+  await fresh;
   const form = h('form', { novalidate: true },
     fullName ? field(t('lgFullName'), fullName, { hint: t('lgFullNameHint') }) : null,
     field(t('email'), input('email', 'email', '', { autocomplete: 'email', required: true })),
@@ -1842,6 +1864,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
           (line.offers ?? []).some((x) => x.supplierNo === o.supplierNo && x.availability !== 'unavailable')), contact) : selectForm(id, o));
       }
     }
+    if (o.id && can('buy') && ['open', 'expired'].includes(r.status)) card.append(h('div', { class: 'actions' }, chatButton({ offerId: o.id }, 'msgToSupplier')));
     if (o.id && can('act')) card.append(reportForm({ offerId: o.id }), reportForm({ supplierOfferId: o.id }));
     cards.set(o.supplierNo, card);
     list.append(card);
@@ -2157,10 +2180,11 @@ async function feedPage(scope) {
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
-async function feedItemPage(id, previousDraft = null) {
-  const sameDraftPage = () => !previousDraft || (previousDraft.form.isConnected && previousDraft.companyId === state.companyId);
+/** `draft`: line entries typed for an earlier revision that the server refused (TAP-089). */
+async function feedItemPage(id, draft = null) {
+  // Whoever left the page or switched the company while it loads must not get the draft on another page.
+  const left = (node) => draft && (!node.isConnected || draft.companyId !== state.companyId);
   await loadReference();
-  if (!sameDraftPage()) return;
   const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
     api('GET', `${base()}/feed/${id}/offer`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
@@ -2171,7 +2195,7 @@ async function feedItemPage(id, previousDraft = null) {
   if (!r && !offer) throw new ApiError(404, {});
   // A closed request is no longer in the feed: its title comes from the supplier's offer list.
   const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
-  if (!sameDraftPage()) return;
+  if (left(draft?.form)) return;
   const root = page(title ?? t('requestNo'));
   const heading = root.querySelector('h1');
   if (r) {
@@ -2230,14 +2254,15 @@ async function feedItemPage(id, previousDraft = null) {
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
-  if (previousDraft && (!heading.isConnected || previousDraft.companyId !== state.companyId)) return;
-  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, previousDraft) : h('p', { class: 'hint' }, t('roleCannot'))]);
+  if (left(heading)) return;
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot'))]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
   const status = offer.outcome ? t(`oc_${offer.outcome}`) : t(`of_${offer.status}`);
   const actions = h('div', { class: 'actions' });
+  if (offer.status === 'active' && can('sell')) actions.append(chatButton({ requestId: id }, 'msgToBuyer'));
   if (offer.status === 'active' && !offer.outcome && can('sell')) {
     actions.append(button(t('withdraw'), { class: 'btn btn-danger', onclick: (event) => {
       if (!confirm(t('withdrawConfirm'))) return;
@@ -2255,47 +2280,75 @@ function myOfferPanel(id, offer) {
     offer.outdated && offer.status === 'active' && !offer.outcome ? h('p', { class: 'notice notice-warn' }, t('outdatedMine')) : null,
     actions);
 }
+/**
+ * What changed between two revisions, and `same`: the new number of every untouched line with its old number. A line is
+ * untouched when its description, unit and quantity are; a line that only moved to another number still is.
+ */
 function offerRevisionChanges(before, after) {
-  const remaining = new Map(before.map((item) => [item.lineNo, item]));
+  const alike = (a, b) => ['name', 'unit', 'brand', 'model', 'specs', 'analogsAllowed'].every((key) => a[key] === b[key]);
+  const old = new Map(before.map((item) => [item.lineNo, item]));
+  const same = new Map();
+  const keep = (item, prior) => {
+    if (!prior || !alike(item, prior) || item.qty !== prior.qty) return;
+    same.set(item.lineNo, prior.lineNo);
+    old.delete(prior.lineNo);
+  };
+  for (const item of after) keep(item, old.get(item.lineNo));
+  for (const item of after) if (!same.has(item.lineNo)) keep(item, [...old.values()].find((x) => alike(item, x) && item.qty === x.qty));
   const changes = [];
   for (const item of after) {
-    const prior = remaining.get(item.lineNo);
-    remaining.delete(item.lineNo);
+    if (same.has(item.lineNo)) continue;
+    const prior = old.get(item.lineNo);
+    old.delete(item.lineNo);
     if (!prior) changes.push({ ...item, kind: 'added' });
-    else if (['name', 'unit', 'brand', 'model', 'specs', 'analogsAllowed'].some((key) => item[key] !== prior[key])) {
-      changes.push({ ...item, kind: 'changed' });
-    } else if (item.qty !== prior.qty) changes.push({ ...item, kind: 'quantity', beforeQty: prior.qty, afterQty: item.qty });
+    else if (!alike(item, prior)) changes.push({ ...item, kind: 'changed' });
+    else changes.push({ ...item, kind: 'quantity', beforeQty: prior.qty, afterQty: item.qty });
   }
-  return changes.concat([...remaining.values()].map((item) => ({ ...item, kind: 'removed' })));
+  return { same, changes: changes.concat([...old.values()].map((item) => ({ ...item, kind: 'removed' }))) };
 }
-function offerForm(id, r, offer, contact, previousDraft) {
-  const companyId = state.companyId;
+function offerForm(id, r, offer, contact, draft) {
+  const { companyId } = state;
   const legal = strict() ? offerConsents(id, contact) : null;
   const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
   const savedChanges = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
-  const reopened = previousDraft && previousDraft.request.revision < r.revision;
-  const changes = reopened ? new Map(offerRevisionChanges(previousDraft.request.items, r.items).map((x) => [x.lineNo, x])) : savedChanges;
+  const reopened = draft && draft.request.revision < r.revision;
+  const compared = reopened ? offerRevisionChanges(draft.request.items, r.items) : null;
+  // By line number; a removed line may share its number with a new one, so it is kept apart.
+  const changes = compared ? new Map(compared.changes.filter((x) => x.kind !== 'removed').map((x) => [x.lineNo, x])) : savedChanges;
+  const typed = new Map((draft?.items ?? []).map((x) => [x.lineNo, x]));
+  // Draft recovery only carries line entries. General terms start fresh on the revised request.
+  const start = !reopened && offer ? { deliveryMode: offer.deliveryMode, deliveryCost: fromMinor(offer.deliveryCostMinor), leadDays: offer.leadDays,
+    validUntil: aktobeLocal(offer.validUntil).slice(0, 10), vatIncluded: offer.vatIncluded, comment: offer.comment } : null;
+  // Fields that lose their value because the buyer changed what they were about: empty, marked and listed above the form.
+  const refill = [];
+  const again = (label, control, group) => {
+    const node = field(label, control, { hint: t('refillField') });
+    node.classList.add('refill');
+    refill.push({ control, label, group, hint: node.querySelector('.hint') });
+    return node;
+  };
   const lines = (r.items ?? []).map((item) => {
     const change = changes.get(item.lineNo);
     const savedChange = savedChanges.get(item.lineNo);
-    const needsInput = reopened && Boolean(change);
-    const draft = reopened && !change ? previousDraft.lines.get(item.lineNo) : null;
-    const p = needsInput || savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
-    const qty = savedChange?.kind === 'quantity' && p?.qty &&
+    const kept = compared ? typed.get(compared.same.get(item.lineNo)) : null;
+    const p = compared ? kept : savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
+    const group = `${item.lineNo}. ${item.name}`;
+    const put = (label, control) => (compared && !kept ? again(label, control, group) : field(label, control));
+    const qty = compared ? kept?.qty : savedChange?.kind === 'quantity' && p?.qty &&
       (Number(p.qty) === Number(savedChange.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
     const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
       change ? h('p', { class: 'hint' }, change.kind === 'quantity'
         ? t('revisionQuantity', { before: change.beforeQty, after: change.afterQty })
         : t(change.kind === 'added' ? 'revisionAdded' : 'revisionChanged')) : null,
-      needsInput ? h('p', { class: 'hint', 'data-draft-refill': '' }, t('offerDraftRefill')) : null,
       h('div', { class: 'grid2' },
-        field(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]], draft?.availability ?? p?.availability ?? 'in_stock')),
-        field(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', draft?.price ?? fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
-      r.partialAllowed ? field(t('offeredQty'), input('qty', 'text', draft?.qty ?? qty, { inputmode: 'decimal', maxlength: 20 })) : null,
-      item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: draft ? draft.analog : p?.analog })),
-        field(t('analogNote'), input('analogNote', 'text', draft ? draft.analogNote : p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
+        put(t('availability'), select('availability', [['in_stock', t('av_in_stock')], ['to_order', t('av_to_order')], ['unavailable', t('av_unavailable')]],
+          p?.availability ?? (compared ? '' : 'in_stock'), { placeholder: compared && !kept ? t('refillChoose') : null })),
+        put(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', kept ? kept.price : fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
+      r.partialAllowed ? put(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
+      item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
+        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
       h('p', { class: 'line-total', hidden: true }));
     return block;
   });
@@ -2304,25 +2357,32 @@ function offerForm(id, r, offer, contact, previousDraft) {
   const validDefault = [aktobeToday(10), aktobeLocal(new Date(new Date(r.offersDueAt).getTime() + 5 * 86400_000).toISOString()).slice(0, 10)].sort().at(-1);
   // What the buyer fixed in the request is not offered as a choice: the server would refuse the other one.
   const ways = [['delivery', t('odDelivery')], ['pickup', t('odPickup')]].filter(([way]) => !(r.deliveryMode === 'to_buyer' && way === 'pickup') && !(r.deliveryMode === 'pickup' && way === 'delivery'));
-  const way = ways.some(([x]) => x === offer?.deliveryMode) ? offer.deliveryMode : ways[0][0];
+  const way = ways.some(([x]) => x === start?.deliveryMode) ? start.deliveryMode : ways[0][0];
   const sum = h('dl', { class: 'facts' });
-  const removed = [...changes.values()].filter((x) => x.kind === 'removed');
+  const removed = compared ? compared.changes.filter((x) => x.kind === 'removed') : [...changes.values()].filter((x) => x.kind === 'removed');
+  // Delivery and the lead time were counted for the earlier goods, place and date.
+  const goods = compared?.changes.length > 0;
+  const redo = (stale, label, control) => (reopened && stale ? again(label, Object.assign(control, { value: '' }), t('secTerms')) : field(label, control));
+  const list = h('ul');
+  const todo = h('div', { class: 'notice notice-warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
+    todo,
     h('p', { class: 'hint' }, t('offerLead')),
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
-    (revision || reopened) && !changes.size ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
+    (revision || reopened) && !changes.size && !removed.length ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
       h('div', { class: 'grid2' },
-        field(t('deliveryCostTenge'), input('deliveryCost', 'text', fromMinor(offer?.deliveryCostMinor ?? '0'), { inputmode: 'decimal', maxlength: 16 })),
-        field(t('leadDays'), input('leadDays', 'number', offer?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
-      field(t('validUntil'), input('validUntil', 'date', offer ? aktobeLocal(offer.validUntil).slice(0, 10) : validDefault, { min: dueDay, max: aktobeToday(90) })),
-      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (offer?.vatIncluded ?? true), disabled: r.vatRequired })),
+        redo(goods || !start?.deliveryCost || draft?.request.deliveryMode !== r.deliveryMode, t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
+        redo(goods || draft?.request.deliveryMode !== r.deliveryMode || draft?.request.neededBy !== r.neededBy, t('leadDays'),
+          input('leadDays', 'number', start?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
+      redo(start?.validUntil < dueDay, t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
+      check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (start?.vatIncluded ?? true), disabled: r.vatRequired })),
       r.vatRequired ? h('p', { class: 'hint' }, t('vatMust')) : null,
-      field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, offer?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
+      field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, start?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
     h('section', { class: 'offer-sum', 'aria-labelledby': 'offer-sum-h' }, h('h3', { id: 'offer-sum-h' }, t('offerSum')), sum),
     legal?.node,
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, offer && offer.status === 'active' ? t('updateOffer') : t('sendOffer'))));
@@ -2358,6 +2418,24 @@ function offerForm(id, r, offer, contact, previousDraft) {
   form.addEventListener('input', count);
   form.addEventListener('change', count);
   count();
+  // The list shows what is still empty; a field not needed any more (no goods, pickup) leaves it too.
+  const missing = () => refill.filter(({ control }) => !control.value.trim() && !control.closest('.field').hidden);
+  const showMissing = () => {
+    const left = missing();
+    for (const { control, hint } of refill) {
+      const empty = left.some((x) => x.control === control);
+      control.closest('.field').classList.toggle('refill', empty);
+      // Hidden without moving the fields below; a screen reader no longer hears it either.
+      hint.style.visibility = empty ? '' : 'hidden';
+      const others = (control.getAttribute('aria-describedby') ?? '').split(' ').filter((x) => x && x !== hint.id);
+      control.setAttribute('aria-describedby', [...others, ...(empty ? [hint.id] : [])].join(' '));
+    }
+    const link = ({ control, label }, i) => [i ? ', ' : '', h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, label)];
+    list.replaceChildren(...[...new Set(left.map((x) => x.group))].map((group) => h('li', null, `${group}: `, left.filter((x) => x.group === group).map(link))));
+    todo.hidden = !left.length;
+  };
+  form.addEventListener('change', showMissing);
+  showMissing();
   let stale = false;
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2380,6 +2458,8 @@ function offerForm(id, r, offer, contact, previousDraft) {
     const deliveryCost = form.deliveryMode.value === 'pickup' ? '0' : toMinor(form.deliveryCost.value || '0');
     if (deliveryCost === null) errors.push({ control: form.deliveryCost, message: t('errField'), label: t('deliveryCostTenge') });
     if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
+    // An empty lead time would be sent as 0 days and an empty delivery cost as free delivery.
+    for (const { control, label, group } of missing()) if (!errors.some((x) => x.control === control)) errors.push({ control, message: t('errRequired'), label: `${group}, ${label}` });
     if (legal) errors.push(...legal.errors(form));
     if (errors.length) return showItemErrors(form, errors);
     const body = { ...legal?.body(), requestRevision: r.revision, deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
@@ -2395,23 +2475,21 @@ function offerForm(id, r, offer, contact, previousDraft) {
         form.querySelector('button[type=submit]').remove();
         const reload = button(t('offerRevisionReload'), { onclick: async () => {
           reload.disabled = true;
+          reload.parentElement.parentElement.querySelector('.error-text')?.remove();
+          const typedNow = lines.map((block) => {
+            const at = (name) => block.querySelector(`[name="${name}"]`);
+            return { lineNo: Number(block.dataset.line), availability: at('availability').value, price: at('price').value, qty: at('qty')?.value,
+              analog: at('analog')?.checked, analogNote: at('analogNote')?.value };
+          });
           try {
-            const draft = new Map(lines.map((block) => {
-              const get = (name) => block.elements.namedItem(name);
-              const availability = get('availability').value;
-              const available = availability !== 'unavailable';
-              const analog = available && Boolean(get('analog')?.checked);
-              return [Number(block.dataset.line), { availability, price: available ? get('price').value : '',
-                qty: available ? get('qty')?.value : undefined, analog, analogNote: analog ? get('analogNote').value : '' }];
-            }));
-            await feedItemPage(id, { request: r, lines: draft, form, companyId });
+            await feedItemPage(id, { request: r, items: typedNow, form, companyId });
             const title = document.getElementById('offer-form-h');
             if (title) {
               title.tabIndex = -1;
               title.focus();
             }
           } catch (error) {
-            notice.append(problem(error));
+            notice.append(h('p', { class: 'error-text', role: 'alert' }, errorText(error)));
             reload.disabled = false;
           }
         } });
@@ -2455,7 +2533,7 @@ const noticeKinds = {
   supplier_selected: 'nk_selected', lines_allocated: 'nk_allocated',
   request_rejected: 'nk_rejected', report_resolved: 'nk_report', request_revised: 'nk_revised',
   contact_confirm: 'nk_contact_confirm', contacts_opened: 'nk_contacts_opened', contact_revoked: 'nk_contact_revoked',
-  question_asked: 'nk_question_asked', question_answered: 'nk_question_answered',
+  question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
 };
 function noticeTarget(n) {
@@ -2481,8 +2559,9 @@ async function notificationsPage() {
       if (n.service) await loadCompanies();
       if (!n.readAt) await api('POST', `${box}/${n.id}/read`).catch(() => null);
       // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
-      const own = ['contacts_opened', 'contact_revoked'].includes(n.kind)
+      const own = ['contacts_opened', 'contact_revoked', 'message_received'].includes(n.kind)
         && await api('GET', `${base()}/requests/${n.requestId}`).then(() => true, () => false);
+      if (n.kind === 'message_received') askChat({ requestId: n.requestId });
       go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
     });
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
@@ -3600,22 +3679,27 @@ async function start() {
   applyLang();
   setupAccount();
   setupSide();
+  setupDock();
   renderAccount();
   renderLangPicker();
-  window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); route(); });
+  let ready = false; // a link pressed before the session is known waits for it
+  window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); if (ready) route(); });
   setupCatalog();
   setupFind();
   syncFind();
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
   try {
+    const me = api('GET', '/v1/auth/me');
+    me.catch(() => {}); // read below, after the legal settings
     await loadLegal();
     renderFooter();
-    await loadSession();
+    await loadSession(me);
   } catch (error) {
     page(t('errServer'), h('p', null, errorText(error)));
     return;
   }
+  ready = true;
   route();
 }
 start();

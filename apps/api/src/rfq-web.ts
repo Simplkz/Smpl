@@ -16,12 +16,14 @@ const types: Record<string, string> = {
   'service.js': 'text/javascript; charset=utf-8',
   'paste.js': 'text/javascript; charset=utf-8',
   'plans.js': 'text/javascript; charset=utf-8',
+  'dock.js': 'text/javascript; charset=utf-8',
+  'analytics.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
   'chevron.svg': 'image/svg+xml',
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
 // TAP-081: on the closed site the forms for personal data ask for invented details, and the sign-in leads to the ready accounts.
-const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body>', () => (process.env.DEMO_MODE === 'on' ? '<body data-trial>' : '<body>'));
+const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body ', () => (process.env.DEMO_MODE === 'on' ? '<body data-trial ' : '<body '));
 // Local interface work: RFQ_WEB_DEV=on re-reads the files on every request (never in production).
 const devReload = process.env.RFQ_WEB_DEV === 'on' && process.env.NODE_ENV !== 'production';
 const read = (name: string) => (devReload ? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));

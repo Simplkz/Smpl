@@ -38,14 +38,12 @@ for (const lang of ['ru', 'kk', 'en']) {
   for (const key of Object.keys(texts[lang])) check(used.has(key), `${lang}: unused text "${key}"`);
   // TAP-077: buyers pay nothing and there is no commission; only suppliers have plans.
   check((lang === 'ru' ? /Комиссии со сделок нет/ : lang === 'kk' ? /комиссия жоқ/i : /no commission on deals/i).test(texts[lang]['footer.terms'] + texts[lang]['price.lead']), `: no word about the commission`);
-  for (const key of ['hero.eyebrow']) {
-    check((lang === 'en' ? /beta/i : /бета/i).test(texts[lang][key]), `${lang} ${key}: must say the terms hold during the beta`);
-  }
 }
 const cyrillicInEn = Object.keys(texts.en).filter((k) => /[Ѐ-ӿ]/.test(texts.en[k]));
 check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn.join(', ')}`);
 check(!/[–—]/.test(html + i18nJs), 'texts use a plain hyphen, not a dash (TAP-026)');
 check(!/App Store|Google Play|iPhone/.test(html + i18nJs), 'the landing must not promise a mobile app (TAP-026)');
+for (const [name, source] of Object.entries(pages)) check(/<nav id="site-nav"[\s\S]*?<a href="\/#sections" data-page data-i18n="nav\.catalog">[\s\S]*?<\/nav>/.test(source) && /id="sections"/.test(pages.index), `${name}.html: the header leads to the catalogue of the front page (TAP-094)`);
 check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
@@ -84,9 +82,9 @@ for (const [name, source] of Object.entries(pages)) {
   check([...source.matchAll(/<h1\b/g)].length === 1, `${name}.html: one main heading`);
 }
 check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|көтерме/i.test(html + i18nJs + appJs), 'price requests only: no platform for distributors, no retail (TAP-074)');
-const order = (id) => pages.index.indexOf(`data-offer="${id}"`);
-check([...pages.index.matchAll(/data-by="(price|speed|stock)" aria-pressed="(true|false)"/g)].map((m) => m[2]).join() === 'true,false,false' && order('b') > 0 && order('b') < order('a') && order('a') < order('c') && /board\.note/.test(pages.index),
-  'the example on the front page opens ordered by price and says that it is invented (TAP-074)');
+check([...pages.index.matchAll(/<li class="flow-step flow-at(\d)"><svg class="flow-pic"/g)].map((m) => m[1]).join('') === '12345', 'the banner shows the five steps in their order (TAP-093)');
+check(!/бета-тест|class="map|data-by=/i.test(html + i18nJs), 'no map, no beta line and no sorting example on the front page (TAP-093)');
+for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-img" viewBox="0 1 104 36"/.test(source) && !/<rect/.test(/<svg class="logo-img"[\s\S]*?<\/svg>/.exec(source)[0]), `${name}.html: the logo is the word alone (TAP-093)`);
 check(count('signup') >= 2 && count('requests') >= 1 && count('requests/new') >= 3 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 // TAP-080: every plan can be chosen and has its description; the choice opens the plan page of /app.
 for (const plan of ['free', 'month', 'year']) check(links.filter(([, p]) => p === `plan?period=${plan}`).length === 1, `plan ${plan}: one link to choose it`);
@@ -99,19 +97,27 @@ check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /dat
 const excluded = /(оплат(ить|а онлайн)|корзин|checkout|cart\b)/i;
 check(!excluded.test(html), 'index.html: excluded scope wording found');
 
-// 5. Design v9 (TAP-074): the palette of /app, flat colour, no motion, fonts from this folder with their licence
-const tokens = (source) => Object.fromEntries([...source.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
-const own = tokens(css);
-const app = tokens(read('..', 'rfq-web', 'app.css'));
-check(Object.keys(own).length > 20, 'styles.css: palette not found');
-for (const [name, value] of Object.entries(own)) check(app[name] === value, `styles.css: ${name} is ${value}, /app has ${app[name]}`);
-// TAP-088: the one thing that moves is the city dots, and only for people who did not ask for less motion.
-const motion = /\/\* map: motion \*\/\n([\s\S]*?)\/\* map: end \*\//.exec(css)?.[1] ?? '';
-check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].startsWith('.map')), 'styles.css: motion belongs to the map only');
-const cityList = read('..', 'tap-web', 'lib', 'cities.ts');
-check([...(/<svg class="map"[\s\S]*?<\/svg>/.exec(pages.index)?.[0] ?? '').matchAll(/<circle /g)].length === [...cityList.matchAll(/region: null \}/g)].length + [...cityList.matchAll(/code: '\w+_region', name/g)].length,
-  'the map shows the cities of republican significance and one centre for every region');
-check(/class="map-stop" aria-pressed="false"/.test(pages.index) && /prefers-reduced-motion: reduce/.test(appJs), 'the blinking needs a stop button and respect for less motion');
+// 5. Design v10 (TAP-090): its own palette with enough contrast, flat colour, no motion, fonts from this folder with their licence
+const own = Object.fromEntries([...css.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1].slice(2), m[2]]));
+const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+const contrast = (a, b) => { const [x, y] = [light(own[a] ?? '#808080'), light(own[b] ?? '#808080')].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+for (const [a, b, least] of [['ink', 'bg', 7], ['ink-2', 'bg', 4.5], ['ink-2', 'surface-3', 4.5], ['ink-2', 'fill', 4.5], ['muted', 'bg', 4.5], ['muted', 'surface-3', 4.5], ['brand', 'brand-soft', 4.5],
+  ['on-fill', 'fill', 4.5], ['on-fill', 'fill-hover', 4.5], ['on-dark', 'dark', 4.5], ['on-dark-muted', 'dark', 4.5], ['warn-ink', 'warn-bg', 4.5], ['control', 'bg', 3], ['control', 'surface-3', 3]]) {
+  check(contrast(a, b) >= least, `styles.css: ${a} on ${b} is ${contrast(a, b).toFixed(2)}, needs ${least}`);
+}
+const usedColours = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
+check(usedColours.every((name) => css.includes(`${name}:`)), `styles.css: undefined ${usedColours.filter((name) => !css.includes(`${name}:`)).join(', ')}`);
+check(Math.max(...[...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]))) <= 500, 'styles.css: light weights, 500 at most (TAP-090)');
+// TAP-091: the landing and /app keep one palette.
+const appCss = readFileSync(join(root, '..', 'rfq-web', 'app.css'), 'utf8');
+const theirs = Object.fromEntries([...appCss.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
+const shared = [...css.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].filter((m) => theirs[m[1]]);
+check(shared.length > 20, `styles.css: ${shared.length} colours shared with /app`);
+for (const [, name, value] of shared) check(theirs[name] === value, `styles.css: ${name} is ${value}, /app has ${theirs[name]}`);
+// TAP-093: the one thing that moves is the banner with the way of a request, and only for people who did not ask for less motion.
+const motion = /\/\* flow: motion \*\/\n([\s\S]*?)\/\* flow: end \*\//.exec(css)?.[1] ?? '';
+check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].split(',').every((x) => /^\.flow|^\.is-(moving|still|away) /.test(x.trim()))), 'styles.css: motion belongs to the banner only');
+check(/class="flow-stop" aria-pressed="false"/.test(pages.index) && /prefers-reduced-motion: reduce/.test(appJs), 'the banner needs a stop button and respect for less motion');
 const rules = css.replace(motion, '').replace(/\/\*[\s\S]*?\*\//g, '');
 check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
 check(!/data-theme|tap-theme/.test(html + css + appJs), 'one light theme (TAP-040)');

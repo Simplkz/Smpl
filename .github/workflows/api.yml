@@ -162,6 +162,10 @@ jobs:
         env:
           SMPL_PLANS_TEST_PORT: '3037'
         run: npm run test:plans
+      - name: Messages between the sides of an offer and the figures of the cabinet, TAP-099 (synthetic data; the test starts its own API)
+        env:
+          SMPL_MESSAGES_TEST_PORT: '3038'
+        run: npm run test:messages
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'
