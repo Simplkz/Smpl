@@ -1132,10 +1132,43 @@ try {
       await reopen(tab);
       const dated = await read(tab);
       assert.deepEqual([dated.lines[1][1], dated.lines.flat().some(([, mark]) => mark), dated.cost, dated.lead, dated.rows], [['950', false], false, ['', true], ['', true], [2]]);
+      const intermediate = [{ ...items[0], qty: '310' }, ...items.slice(1)];
+      const revise = async (nextItems, day) => {
+        const response = await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items: nextItems, neededBy: aktobeDate(day) });
+        assert.equal(response.status, 200, JSON.stringify(response.body));
+      };
+      const general = "f.deliveryCost.value = '7000'; f.leadDays.value = '5';";
+      const fillLine = (number, price) => `{
+        const row = f.querySelector('[data-line="${number}"]');
+        row.querySelector('[name=availability]').value = 'in_stock';
+        row.querySelector('[name=price]').value = '${price}';
+        row.querySelector('[name=qty]').value = '5';
+      }`;
+      // Advance only the Russian tab to revision 4. The Kazakh tab remains on revision 2.
+      await revise(intermediate, 21);
+      await submit(tab, `${general} ${tick}`);
+      await reopen(tab);
+      assert.deepEqual((await read(tab)).changes, ['quantity', null, null, null, null]);
+      const latest = [items[0], { ...items[1], specs: 'сечение 6' }, ...items.slice(2)];
+      await revise(latest, 22);
+      for (const current of tabs) {
+        await current.channel('Page.bringToFront');
+        const skipped = current.lang === 'kk';
+        await submit(current, `${general} ${fillLine(1, skipped ? 1520 : 1420)} ${fillLine(3, skipped ? 1530 : 1430)} ${tick}`);
+        await reopen(current);
+        const restored = await read(current);
+        const blank = ['', true];
+        assert.deepEqual(restored.changes, [skipped ? null : 'quantity', 'changed', null, null, null], current.lang);
+        assert.deepEqual(restored.lines[0][1], skipped ? ['1520', false] : blank, 'compare against the revision open in this tab');
+        assert.deepEqual(restored.lines[1], [blank, blank, blank], 'both tabs must re-enter the changed specification');
+        assert.deepEqual(restored.lines[2][1], [skipped ? '1530' : '1430', false], 'each tab keeps only its own unchanged price');
+        await fits(current, 'the draft after consecutive revisions');
+      }
       assert.equal((await versions()).length, 2, 'nothing is written by a refused form');
       // Leaving while the latest revision loads: the draft does not come up on another page.
-      assert.equal((await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items, neededBy: aktobeDate(21) })).status, 200);
-      await submit(tab, `f.deliveryCost.value = '7000'; f.leadDays.value = '5'; ${tick}`);
+      await tab.channel('Page.bringToFront');
+      await revise(latest, 23);
+      await submit(tab, `${general} ${fillLine(1, 1420)} ${fillLine(2, 1450)} ${tick}`);
       await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'the last conflict');
       await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(); location.hash = '#/offers'; true");
       await delay(1500);
