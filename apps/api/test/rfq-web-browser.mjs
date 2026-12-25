@@ -100,10 +100,13 @@ try {
   const supplier = await user('supplier');
   const moderator = await user('moderator', true);
   const buyerCompany = await company(buyer, 'Склад покупатель');
-  await owner.query('BEGIN');
-  await owner.query('SET LOCAL session_replication_role = replica');
-  await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [buyerCompany]);
-  await owner.query('COMMIT');
+  const approve = async (id) => {
+    await owner.query('BEGIN');
+    await owner.query('SET LOCAL session_replication_role = replica');
+    await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [id]);
+    await owner.query('COMMIT');
+  };
+  await approve(buyerCompany);
   const supplierCompany = await company(supplier, 'Кабель поставщик', { isBuyer: false, isSupplier: true });
   assert.equal((await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`, { categories: ['cables'] })).status, 200);
   const requests = `/v1/companies/${buyerCompany}/requests`;
@@ -1005,7 +1008,7 @@ try {
   // TAP-089: two tabs of one supplier at 360 px, one in Russian and one in Kazakh. The buyer changes the request while both
   // forms are being filled in. `tick` sets the consents of a legal release.
   const item = (name, qty, unit, more = {}) => ({ name, qty, unit, ...more });
-  const offerTabs = async (title, items, tick, scenario) => {
+  const offerTabs = async (title, items, tick, scenario, { buyer, requests }) => {
     const f = "document.querySelector('form:has(.offer-sum)')";
     const form = { title: `${title} ${tick ? 'с согласием ' : ''}${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14), partialAllowed: true,
       offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items };
@@ -1064,6 +1067,7 @@ try {
       await other.close();
     }
   };
+  const mainBuyer = { buyer, requests };
   const offerDraft = (tick = '') => offerTabs('Черновик', [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm', { specs: 'сечение 2,5' }), item('Лоток', '10', 'pcs'),
     item('Труба гофрированная', '50', 'm'), item('Стяжка', '100', 'pcs'), item('Перчатки', '7', 'pcs')], tick,
     async ({ f, form, id, ownOffer, versions, tabs, ready, fits, shoot, read, submit, reopen }) => {
@@ -1179,11 +1183,12 @@ try {
       await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(); location.hash = '#/offers'; true");
       await delay(1500);
       assert.deepEqual(await evaluate("[location.hash, Boolean(document.querySelector('.offer-sum')), Boolean(document.querySelector('#main .cards'))]"), ['#/offers', false, true]);
-    });
+    }, mainBuyer);
   // TAP-102: the buyer changes the request again and again. Every attempt is compared with the revision open in its own tab,
   // not with the first one, the one of the other tab or the offer already sent.
-  const offerChain = (tick = '') => offerTabs('Много редакций', [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm'), item('Лоток', '10', 'pcs'), item('Перчатки', '7', 'pcs')], tick,
+  const offerChain = (tick = '', from = mainBuyer) => offerTabs('Много редакций', [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm'), item('Лоток', '10', 'pcs'), item('Перчатки', '7', 'pcs')], tick,
     async ({ f, form, id, ownOffer, versions, tabs, ready, fits, shoot, read, submit, reopen }) => {
+      const { buyer, requests } = from;
       const [ru, kk] = tabs;
       const [cable, flexible, tray, gloves] = form.items;
       let last = 1;
@@ -1299,9 +1304,15 @@ try {
       await submit(ru, tick);
       for (let i = 0; i < 100 && (await versions()).length === 2; i += 1) await delay(100);
       assert.deepEqual(await versions(), [{ version: 1, revision: 5 }, { version: 2, revision: 5 }, { version: 3, revision: 7 }]);
-    });
+    }, from);
   await check('TAP-089: two supplier tabs at 360 px (ru, kk): a stale form is refused, its draft returns for untouched lines only, the rest is asked for again', () => offerDraft());
-  await check('TAP-102: seven revisions in a row, two supplier tabs at 360 px (ru, kk): each attempt is compared with the revision open in its tab', () => offerChain());
+  await check('TAP-102: seven revisions in a row, two supplier tabs at 360 px (ru, kk): each attempt is compared with the revision open in its tab', async () => {
+    // Another buyer: a company publishes 30 times a day at most, and the main one has its own checks to publish for.
+    const second = await user('second-buyer');
+    const id = await company(second, 'Второй покупатель');
+    await approve(id);
+    await offerChain('', { buyer: second, requests: `/v1/companies/${id}/requests` });
+  });
   await check('reviews (P1): after the selection both sides leave one, contacts are refused, the operator hides one', async () => {
     const offerId = offer.body.id ?? offer.body.offer?.id;
     assert.equal((await call(buyer, 'POST', `${requests}/${request.id}/selection`, { offerId, consent: true })).status, 200);
