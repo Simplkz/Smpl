@@ -1087,7 +1087,7 @@ try {
           [['in_stock', false], price(600), ['7', false]]], 'only untouched lines keep what was typed');
         assert.deepEqual(shown.changes, [null, 'changed', 'quantity', 'changed', null]);
         assert.deepEqual(shown.notes, ['Другой завод', '', '', '', '']);
-        assert.deepEqual([shown.cost, shown.lead, shown.valid, shown.comment], [again, again, false, 'Склад рядом']);
+        assert.deepEqual([shown.cost, shown.lead, shown.valid, shown.comment], [again, again, false, '']);
         assert.ok(shown.todo.includes(tab.title) && shown.todo.includes('2. Кабель гибкий') && !shown.todo.includes('Перчатки'), shown.todo);
         assert.deepEqual(shown.rows, [3, 3, 3, 2], 'three fields of each changed line, delivery and the lead time');
         assert.ok(shown.removed.includes('Стяжка') && !shown.removed.includes('Перчатки') && shown.text.includes(tab.qty));
@@ -1122,7 +1122,7 @@ try {
           [[1, String((tab.extra + 100) * 100), 250], [2, '90000', 5], [3, '90000', 5], [4, '90000', 5], [5, String((tab.extra + 600) * 100), 7]]);
       }
       assert.deepEqual(await versions(), [{ version: 1, revision: 2 }, { version: 2, revision: 2 }]);
-      // Only the date moves: all lines stay, the lead time alone is asked for again.
+      // Only the date moves: all line entries stay, and the general terms are reviewed again.
       const [tab] = tabs;
       await tab.channel('Page.bringToFront');
       await open(`#/feed/${id}`, { ...tab, width: 360 });
@@ -1131,11 +1131,11 @@ try {
       await submit(tab, `f.querySelector('[data-line="2"] [name=price]').value = '950'; ${tick}`);
       await reopen(tab);
       const dated = await read(tab);
-      assert.deepEqual([dated.lines[1][1], dated.lines.flat().some(([, mark]) => mark), dated.cost, dated.lead, dated.rows], [['950', false], false, ['7000', false], ['', true], [1]]);
+      assert.deepEqual([dated.lines[1][1], dated.lines.flat().some(([, mark]) => mark), dated.cost, dated.lead, dated.rows], [['950', false], false, ['', true], ['', true], [2]]);
       assert.equal((await versions()).length, 2, 'nothing is written by a refused form');
       // Leaving while the latest revision loads: the draft does not come up on another page.
       assert.equal((await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, items, neededBy: aktobeDate(21) })).status, 200);
-      await submit(tab, `f.leadDays.value = '5'; ${tick}`);
+      await submit(tab, `f.deliveryCost.value = '7000'; f.leadDays.value = '5'; ${tick}`);
       await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'the last conflict');
       await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(); location.hash = '#/offers'; true");
       await delay(1500);

@@ -2180,7 +2180,7 @@ async function feedPage(scope) {
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
 }
 
-/** `draft`: { request, items, terms } typed for an earlier revision that the server refused (TAP-089). */
+/** `draft`: line entries typed for an earlier revision that the server refused (TAP-089). */
 async function feedItemPage(id, draft = null) {
   // Whoever left the page or switched the company while it loads must not get the draft on another page.
   const left = (node) => draft && (!node.isConnected || draft.companyId !== state.companyId);
@@ -2317,8 +2317,8 @@ function offerForm(id, r, offer, contact, draft) {
   // By line number; a removed line may share its number with a new one, so it is kept apart.
   const changes = compared ? new Map(compared.changes.filter((x) => x.kind !== 'removed').map((x) => [x.lineNo, x])) : savedChanges;
   const typed = new Map((draft?.items ?? []).map((x) => [x.lineNo, x]));
-  // The form starts from what was typed for the earlier revision, or else from the offer already sent.
-  const start = reopened ? draft.terms : offer ? { deliveryMode: offer.deliveryMode, deliveryCost: fromMinor(offer.deliveryCostMinor), leadDays: offer.leadDays,
+  // Draft recovery only carries line entries. General terms start fresh on the revised request.
+  const start = !reopened && offer ? { deliveryMode: offer.deliveryMode, deliveryCost: fromMinor(offer.deliveryCostMinor), leadDays: offer.leadDays,
     validUntil: aktobeLocal(offer.validUntil).slice(0, 10), vatIncluded: offer.vatIncluded, comment: offer.comment } : null;
   // Fields that lose their value because the buyer changed what they were about: empty, marked and listed above the form.
   const refill = [];
@@ -2481,10 +2481,8 @@ function offerForm(id, r, offer, contact, draft) {
             return { lineNo: Number(block.dataset.line), availability: at('availability').value, price: at('price').value, qty: at('qty')?.value,
               analog: at('analog')?.checked, analogNote: at('analogNote')?.value };
           });
-          const terms = { deliveryMode: form.elements.deliveryMode.value, deliveryCost: form.deliveryCost.value, leadDays: form.leadDays.value,
-            validUntil: form.validUntil.value, vatIncluded: form.vatIncluded.checked, comment: form.comment.value };
           try {
-            await feedItemPage(id, { request: r, items: typedNow, terms, form, companyId });
+            await feedItemPage(id, { request: r, items: typedNow, form, companyId });
             const title = document.getElementById('offer-form-h');
             if (title) {
               title.tabIndex = -1;
