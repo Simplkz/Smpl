@@ -1004,15 +1004,11 @@ try {
 
   // TAP-089: two tabs of one supplier at 360 px, one in Russian and one in Kazakh. The buyer changes the request while both
   // forms are being filled in. `tick` sets the consents of a legal release.
-  const offerDraft = async (tick = '') => {
+  const item = (name, qty, unit, more = {}) => ({ name, qty, unit, ...more });
+  const offerTabs = async (title, items, tick, scenario) => {
     const f = "document.querySelector('form:has(.offer-sum)')";
-    const item = (name, qty, unit, more = {}) => ({ name, qty, unit, ...more });
-    const form = {
-      title: `Черновик ${tick ? 'с согласием ' : ''}${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14), partialAllowed: true,
-      offersDueAt: new Date(Date.now() + 3 * day).toISOString(),
-      items: [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm', { specs: 'сечение 2,5' }), item('Лоток', '10', 'pcs'),
-        item('Труба гофрированная', '50', 'm'), item('Стяжка', '100', 'pcs'), item('Перчатки', '7', 'pcs')],
-    };
+    const form = { title: `${title} ${tick ? 'с согласием ' : ''}${runId}`, categoryCode: 'cables', neededBy: aktobeDate(14), partialAllowed: true,
+      offersDueAt: new Date(Date.now() + 3 * day).toISOString(), items };
     const created = await call(buyer, 'POST', requests, form);
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const id = created.body.id;
@@ -1036,7 +1032,7 @@ try {
     // Every field of the form: its value and whether it is marked "fill in again".
     const read = (tab) => evaluate(`(() => {
       const f = ${f};
-      const box = (c) => [c.value, c.closest('.field').classList.contains('refill') && c.getAttribute('aria-describedby').split(' ').some((x) => document.getElementById(x)?.textContent === ${JSON.stringify(tab.field)})];
+      const box = (c) => c && [c.value, c.closest('.field').classList.contains('refill') && c.getAttribute('aria-describedby').split(' ').some((x) => document.getElementById(x)?.textContent === ${JSON.stringify(tab.field)})];
       return { lines: [...f.querySelectorAll('[data-line]')].map((b) => ['availability', 'price', 'qty'].map((n) => box(b.querySelector('[name=' + n + ']')))),
         changes: [...f.querySelectorAll('[data-line]')].map((b) => b.dataset.revisionChange ?? null),
         notes: [...f.querySelectorAll('[name=analogNote]')].map((x) => x.value),
@@ -1062,6 +1058,16 @@ try {
       for (const tab of tabs) {
         await open(`#/feed/${id}`, { ...tab, width: 360 });
         await ready(tab, 'the text for this offer');
+      }
+      await scenario({ f, form, id, ownOffer, versions, tabs, ready, fits, shoot, read, submit, reopen });
+    } finally {
+      await other.close();
+    }
+  };
+  const offerDraft = (tick = '') => offerTabs('Черновик', [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm', { specs: 'сечение 2,5' }), item('Лоток', '10', 'pcs'),
+    item('Труба гофрированная', '50', 'm'), item('Стяжка', '100', 'pcs'), item('Перчатки', '7', 'pcs')], tick,
+    async ({ f, form, id, ownOffer, versions, tabs, ready, fits, shoot, read, submit, reopen }) => {
+      for (const tab of tabs) {
         await evaluate(`(() => {
           const f = ${f};
           [...f.querySelectorAll('[data-line]')].forEach((b, i) => { b.querySelector('[name=price]').value = String(${tab.extra} + (i + 1) * 100); });
@@ -1140,11 +1146,129 @@ try {
       await evaluate("document.querySelector('[data-offer-revision-conflict] button').click(); location.hash = '#/offers'; true");
       await delay(1500);
       assert.deepEqual(await evaluate("[location.hash, Boolean(document.querySelector('.offer-sum')), Boolean(document.querySelector('#main .cards'))]"), ['#/offers', false, true]);
-    } finally {
-      await other.close();
-    }
-  };
+    });
+  // TAP-102: the buyer changes the request again and again. Every attempt is compared with the revision open in its own tab,
+  // not with the first one, the one of the other tab or the offer already sent.
+  const offerChain = (tick = '') => offerTabs('Много редакций', [item('Кабель силовой', '300', 'm'), item('Кабель гибкий', '20', 'm'), item('Лоток', '10', 'pcs'), item('Перчатки', '7', 'pcs')], tick,
+    async ({ f, form, id, ownOffer, versions, tabs, ready, fits, shoot, read, submit, reopen }) => {
+      const [ru, kk] = tabs;
+      const [cable, flexible, tray, gloves] = form.items;
+      let last = 1;
+      const revise = async (lines, more = {}) => {
+        const { status, body } = await call(buyer, 'POST', `${requests}/${id}/revisions`, { ...form, ...more, items: lines });
+        assert.equal(status, 200, JSON.stringify(body));
+        last += 1;
+      };
+      // Types prices by line number, and the terms of the offer.
+      const type = (tab, prices, more = '') => evaluate(`(() => {
+        const f = ${f};
+        const set = (c, value) => { c.value = value; c.dispatchEvent(new Event('change', { bubbles: true })); };
+        for (const [n, price] of Object.entries(${JSON.stringify(prices)})) {
+          const b = f.querySelector('[data-line="' + n + '"]');
+          if (!b.querySelector('[name=availability]').value) set(b.querySelector('[name=availability]'), 'in_stock');
+          set(b.querySelector('[name=price]'), price);
+          const qty = b.querySelector('[name=qty]');
+          if (qty && !qty.value) set(qty, '5');
+        }
+        set(f.deliveryCost, '7000'); set(f.leadDays, '4');
+        ${more}
+        return true;
+      })()`, tab.channel);
+      const attempt = async (tab) => {
+        await tab.channel('Page.bringToFront');
+        await submit(tab, tick);
+        await reopen(tab);
+        await fits(tab, `revision ${last}`);
+        assert.deepEqual(await versions(), [], 'a refused form writes nothing');
+        const shown = await read(tab);
+        assert.deepEqual([shown.cost, shown.lead, shown.ticks], [['', true], ['', true], 0], 'the terms and the consents are given anew');
+        // A line: its price and quantity, or "again" when every field of it is empty and marked.
+        return { ...shown, brief: shown.lines.map((x) => (x.every(([value, mark]) => value === '' && mark) ? 'again' : x.some(([, mark]) => mark) ? x : `${x[1][0]} x ${x[2][0]}`)) };
+      };
+      await type(ru, { 1: '101', 2: '102', 3: '103', 4: '104' }, "f.querySelector('[data-line=\"1\"] [name=qty]').value = '250';");
+      await type(kk, { 1: '1101', 2: '1102', 3: '1103', 4: '1104' });
+
+      // Revision 2: another quantity of line 2. Only the Russian tab goes on to it.
+      await revise([cable, { ...flexible, qty: '30' }, tray, gloves]);
+      let seen = await attempt(ru);
+      assert.deepEqual([seen.brief, seen.changes], [['101 x 250', 'again', '103 x 10', '104 x 7'], [null, 'quantity', null, null]]);
+      await type(ru, { 2: '202' });
+
+      // Revision 3: line 2 is as in revision 1 again, line 3 has another description. For the Russian tab (revision 2) line 2
+      // has changed and neither 202 nor the older 102 comes back; for the Kazakh one (revision 1) it never did.
+      const wide = { ...tray, specs: 'ширина 200' };
+      await revise([cable, flexible, wide, gloves]);
+      seen = await attempt(ru);
+      assert.deepEqual([seen.brief, seen.changes], [['101 x 250', 'again', 'again', '104 x 7'], [null, 'quantity', 'changed', null]]);
+      seen = await attempt(kk);
+      assert.deepEqual([seen.brief, seen.changes], [['1101 x 300', '1102 x 20', 'again', '1104 x 7'], [null, null, 'changed', null]]);
+      for (const tab of tabs) {
+        await tab.channel('Page.bringToFront');
+        assert.deepEqual(await runAxe(`the draft after three revisions, ${tab.lang}`, tab.channel), []);
+        await shoot(tab, 'chain');
+      }
+      await type(ru, { 2: '302', 3: '303' });
+      await type(kk, { 3: '1303' });
+
+      // Revision 4: the lines move, other goods stand under the number of the gloves. Revision 5 follows while the Kazakh tab still shows the refusal.
+      const tie = item('Стяжка', '100', 'pcs');
+      await revise([wide, cable, flexible, tie]);
+      seen = await attempt(ru);
+      assert.deepEqual([seen.brief, seen.changes], [['303 x 5', '101 x 250', '302 x 5', 'again'], [null, null, null, 'changed']]);
+      await type(ru, { 4: '404' });
+      await kk.channel('Page.bringToFront');
+      await submit(kk, tick);
+      await waitFor("document.querySelector('[data-offer-revision-conflict]')", 'the refusal in the Kazakh tab', 10000, kk.channel);
+      const pieces = { ...cable, unit: 'pcs' };
+      const final = [wide, pieces, flexible, tie];
+      await revise(final);
+      await reopen(kk);
+      seen = await read(kk);
+      assert.deepEqual([seen.lines.map((x) => x[1]), seen.changes], [[['1303', false], ['', true], ['1102', false], ['', true]], [null, 'changed', null, 'changed']], 'revision 3 against revision 5');
+      assert.ok(!seen.removed.includes('Кабель силовой'), 'a line that moved and has another unit is not called removed');
+      seen = await attempt(ru);
+      assert.deepEqual([seen.brief, seen.changes], [['303 x 5', 'again', '302 x 5', '404 x 5'], [null, 'changed', null, null]]);
+
+      // Both send from the latest revision, each its own figures.
+      const sent = [[ru, { 2: '502' }, ['303', '502', '302', '404']], [kk, { 2: '1502', 4: '1504' }, ['1303', '1502', '1102', '1504']]];
+      for (const [n, [tab, prices, all]] of sent.entries()) {
+        await tab.channel('Page.bringToFront');
+        await type(tab, prices);
+        await submit(tab, tick);
+        if (tick && n) {
+          // The consent names the number of the offer, and the other tab has just created it: the text is read and ticked again.
+          await waitFor("document.querySelector('form:has(.offer-sum) [name=offerConsent]')?.checked === false && !document.querySelector('form:has(.offer-sum) button[type=submit]').disabled", 'the consent for the offer that exists now', 10000, tab.channel);
+          assert.equal((await versions()).length, n, 'no offer without the consent');
+          assert.deepEqual((await read(tab)).lines.map((x) => x[1][0]), all, 'the figures stay');
+          await submit(tab, tick);
+        }
+        for (let i = 0; i < 100 && (await versions()).length === n; i += 1) await delay(100);
+        const { body } = await call(supplier, 'GET', ownOffer);
+        assert.deepEqual([body.version, body.requestRevision, body.items.map((x) => x.unitPriceMinor)], [n + 1, last, all.map((x) => `${x}00`)], tab.lang);
+      }
+
+      // Parts of the order are not allowed for a while: the prices stay, and later the whole quantity stands in the field again.
+      await ru.channel('Page.bringToFront');
+      await open(`#/feed/${id}`, { ...ru, width: 360 });
+      await ready(ru, 'the text for the update');
+      await type(ru, { 1: '601' });
+      const terms = [];
+      for (const partialAllowed of [false, true]) {
+        await revise(final, { partialAllowed });
+        await submit(ru, tick);
+        await reopen(ru);
+        seen = await read(ru);
+        assert.deepEqual(seen.lines.map((x) => x[1]), [['601', false], ['1502', false], ['1102', false], ['1504', false]], 'untouched lines keep the prices');
+        terms.push([seen.lines.map((x) => x[2]?.[0] ?? null), seen.cost, seen.lead]);
+        await type(ru, {});
+      }
+      assert.deepEqual(terms, [[[null, null, null, null], ['', true], ['', true]], [['10', '300', '20', '100'], ['', true], ['', true]]], 'whole quantities; no figure of ours stands for the terms of the supplier');
+      await submit(ru, tick);
+      for (let i = 0; i < 100 && (await versions()).length === 2; i += 1) await delay(100);
+      assert.deepEqual(await versions(), [{ version: 1, revision: 5 }, { version: 2, revision: 5 }, { version: 3, revision: 7 }]);
+    });
   await check('TAP-089: two supplier tabs at 360 px (ru, kk): a stale form is refused, its draft returns for untouched lines only, the rest is asked for again', () => offerDraft());
+  await check('TAP-102: seven revisions in a row, two supplier tabs at 360 px (ru, kk): each attempt is compared with the revision open in its tab', () => offerChain());
   await check('reviews (P1): after the selection both sides leave one, contacts are refused, the operator hides one', async () => {
     const offerId = offer.body.id ?? offer.body.offer?.id;
     assert.equal((await call(buyer, 'POST', `${requests}/${request.id}/selection`, { offerId, consent: true })).status, 200);
@@ -1340,6 +1464,7 @@ try {
   });
 
   await check('TAP-089: the same under a legal release: the consents are given anew', () => offerDraft('f.offerConsent.checked = true; f.preliminary.checked = true;'));
+  await check('TAP-102: the same seven revisions under a legal release', () => offerChain('f.offerConsent.checked = true; f.preliminary.checked = true;'));
   await check('TAP-051: two preliminary offers, mobile comparison, contact isolation and withdrawal', async () => {
     await evaluate('window.confirm = () => true; true');
     await signIn(buyer);

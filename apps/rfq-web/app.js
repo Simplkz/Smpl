@@ -2298,8 +2298,11 @@ function offerRevisionChanges(before, after) {
   const changes = [];
   for (const item of after) {
     if (same.has(item.lineNo)) continue;
-    const prior = old.get(item.lineNo);
-    old.delete(item.lineNo);
+    // The same name is the same goods, wherever the line stands now; other goods under the old number replace the line.
+    const named = [...old.values()].filter((x) => x.name === item.name);
+    const there = old.get(item.lineNo);
+    const prior = named.find((x) => x.lineNo === item.lineNo) ?? named[0] ?? (there && after.some((x) => !same.has(x.lineNo) && x.name === there.name) ? undefined : there);
+    old.delete(prior?.lineNo);
     if (!prior) changes.push({ ...item, kind: 'added' });
     else if (!alike(item, prior)) changes.push({ ...item, kind: 'changed' });
     else changes.push({ ...item, kind: 'quantity', beforeQty: prior.qty, afterQty: item.qty });
@@ -2335,7 +2338,8 @@ function offerForm(id, r, offer, contact, draft) {
     const p = compared ? kept : savedChange?.kind === 'changed' || savedChange?.kind === 'added' || (offer?.outdated && !revision) ? null : prior.get(item.lineNo);
     const group = `${item.lineNo}. ${item.name}`;
     const put = (label, control) => (compared && !kept ? again(label, control, group) : field(label, control));
-    const qty = compared ? kept?.qty : savedChange?.kind === 'quantity' && p?.qty &&
+    // A revision without parts of the order had no such field: then the whole quantity was offered.
+    const qty = compared ? kept && (kept.qty ?? item.qty) : savedChange?.kind === 'quantity' && p?.qty &&
       (Number(p.qty) === Number(savedChange.beforeQty) || Number(p.qty) > Number(item.qty)) ? item.qty : p?.qty ?? item.qty;
     const block = h('fieldset', { class: 'item-block', 'data-line': item.lineNo, 'data-revision-change': change?.kind },
       h('legend', null, `${item.lineNo}. ${item.name} - ${item.qty} ${unitName(item.unit)}`),
@@ -2360,9 +2364,8 @@ function offerForm(id, r, offer, contact, draft) {
   const way = ways.some(([x]) => x === start?.deliveryMode) ? start.deliveryMode : ways[0][0];
   const sum = h('dl', { class: 'facts' });
   const removed = compared ? compared.changes.filter((x) => x.kind === 'removed') : [...changes.values()].filter((x) => x.kind === 'removed');
-  // Delivery and the lead time were counted for the earlier goods, place and date.
-  const goods = compared?.changes.length > 0;
-  const redo = (stale, label, control) => (reopened && stale ? again(label, Object.assign(control, { value: '' }), t('secTerms')) : field(label, control));
+  // After a refusal the supplier gives delivery and the lead time anew: our usual figures must not pass for theirs.
+  const redo = (label, control) => (reopened ? again(label, Object.assign(control, { value: '' }), t('secTerms')) : field(label, control));
   const list = h('ul');
   const todo = h('div', { class: 'notice notice-warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
   const form = h('form', { novalidate: true },
@@ -2376,10 +2379,10 @@ function offerForm(id, r, offer, contact, draft) {
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
       h('div', { class: 'grid2' },
-        redo(goods || !start?.deliveryCost || draft?.request.deliveryMode !== r.deliveryMode, t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
-        redo(goods || draft?.request.deliveryMode !== r.deliveryMode || draft?.request.neededBy !== r.neededBy, t('leadDays'),
+        redo(t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
+        redo(t('leadDays'),
           input('leadDays', 'number', start?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
-      redo(start?.validUntil < dueDay, t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
+      field(t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
       check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (start?.vatIncluded ?? true), disabled: r.vatRequired })),
       r.vatRequired ? h('p', { class: 'hint' }, t('vatMust')) : null,
       field(t('comment'), h('textarea', { name: 'comment', maxlength: 1000 }, start?.comment ?? ''), { optional: true, hint: t('descriptionHint') })),
