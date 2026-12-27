@@ -22,8 +22,8 @@ export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'suppli
       </span>
       <span className="cabinet-actions">
         <span className="side-switch" role="group" aria-label={t('sideSwitch')}>
-          {([['buyer', 'sideBuyer', 'file'], ['supplier', 'sideSupplier', 'inbox']] as const).map(([side, label, icon]) => (
-            <a key={side} href={href(lang, `${side}/home`)} aria-current={side === role ? 'true' : undefined}><Icon name={icon} /><span>{t(label)}</span></a>
+          {([['buyer', 'sideBuyer'], ['supplier', 'sideSupplier']] as const).map(([side, label]) => (
+            <a key={side} href={href(lang, `${side}/home`)} aria-current={side === role ? 'true' : undefined}>{t(label)}</a>
           ))}
         </span>
         <Bell lang={lang} role={role} />

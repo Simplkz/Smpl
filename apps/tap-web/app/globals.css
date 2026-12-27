@@ -919,12 +919,10 @@ main h1:not(.hero-copy *, .auth-card *) { font-size: clamp(1.6rem, 4.4vw, 2.5rem
 .hero-copy .lead { margin-bottom: 0; }
 .kicker { margin: 0 0 8px; color: var(--brand); font-size: .88rem; font-weight: 500; }
 .h3 { font-size: 1.1rem; letter-spacing: -.01em; }
-.side-switch { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--radius-lg); background: var(--ink); }
-.side-switch > a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 4px 16px; border-radius: 12px; color: #ffffff; font-size: .93rem; font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; }
-.side-switch > a:hover { background: #272b29; color: #ffffff; }
-.side-switch > a[aria-current="true"] { background: var(--fill); color: var(--on-fill); }
-.side-switch > a:focus-visible { outline-offset: 5px; }
-.side-switch .icon { width: 18px; height: 18px; }
+.side-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); }
+.side-switch > a { display: flex; align-items: center; min-height: 36px; padding: 4px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer; }
+.side-switch > a:hover { background: var(--surface-3); color: var(--ink); }
+.side-switch > a[aria-current="true"] { background: var(--fill); color: var(--on-fill); box-shadow: inset 0 0 0 1px var(--ink); cursor: default; }
 .cabinet-actions { align-items: center; }
 .bars { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 14px; }
 .bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; }
@@ -944,8 +942,8 @@ main h1 + .badge, main h1 + .badges, main h1 + .meta { margin-top: 12px; }
 form details { margin-bottom: 20px; }
 form details > summary { display: flex; align-items: center; min-height: 48px; font-weight: 500; cursor: pointer; }
 @media (max-width: 767px) {
-  .side-switch { order: 3; grid-column: 1 / -1; display: grid; }
-  .side-switch > a { min-height: 44px; }
+  .side-switch { order: 3; grid-column: 1 / -1; justify-self: start; }
+  .side-switch > a { min-height: 40px; }
   /* Five sections: a short name where the full one does not fit, and each as wide as its words. */
   .cabinet-menu li { flex: 1 1 auto; min-width: min-content; }
   .cabinet-menu a { justify-content: flex-start; padding-top: 6px; }

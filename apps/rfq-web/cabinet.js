@@ -22,11 +22,11 @@ function takeSide(value) { state.side = value; safeSet('klick-side', value); }
 /** The company as its open cabinet shows it. */
 const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
 const openSide = (value) => { takeSide(value); if (location.hash === '#/home') redraw(); else go('#/home'); };
-/** Both cabinets of the company side by side; the open one is lit (TAP-115). */
+/** Both cabinets of the company side by side; the open one is lit (TAP-115, TAP-117). */
 function sideSwitch(c) {
   const now = side(c);
-  return h('div', { class: 'side-switch', role: 'group', 'aria-label': t('sideSwitch') }, [['buyer', 'sideBuyer', 'list'], ['supplier', 'sideSupplier', 'send']].map(([value, key, picture]) =>
-    h('button', { type: 'button', 'data-side': value, 'aria-pressed': String(value === now), onclick: () => { if (value !== now) openSide(value); } }, icon(picture), h('span', null, t(key)))));
+  return h('div', { class: 'side-switch', role: 'group', 'aria-label': t('sideSwitch') }, [['buyer', 'sideBuyer'], ['supplier', 'sideSupplier']].map(([value, key]) =>
+    h('button', { type: 'button', 'data-side': value, 'aria-pressed': String(value === now), onclick: () => { if (value !== now) openSide(value); } }, t(key))));
 }
 /** To the other cabinet of the same company, in words. */
 function otherSide(c) {
