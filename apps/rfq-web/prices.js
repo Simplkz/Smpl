@@ -22,10 +22,10 @@ const WORDS = {
 };
 const plain = (text) => String(text ?? '').toLowerCase().replaceAll('ё', 'е').replace(/[.\s]+/g, ' ').trim();
 
-/** Cells of one table: tabs from a spreadsheet, or ";" from a CSV file; quotes may hold a separator and a new line. */
-export function splitTable(text) {
+/** Cells of one table: tabs from a spreadsheet, or ";" from a CSV file; quotes may hold a separator and a new line. `comma`: an English Excel saves CSV with commas. */
+export function splitTable(text, comma = false) {
   const source = text.replace(/^\ufeff/, '');
-  const separator = source.includes('\t') ? '\t' : ';';
+  const separator = source.includes('\t') ? '\t' : comma && !source.includes(';') ? ',' : ';';
   const rows = [[]];
   let cell = '', quoted = false;
   for (let i = 0; i < source.length; i += 1) {

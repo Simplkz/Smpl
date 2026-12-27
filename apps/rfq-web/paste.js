@@ -25,8 +25,17 @@ const TOTAL = /^(итого|всего|барлығы|жиыны|total|subtotal)
 const LIMIT = { name: 200, brand: 100, model: 100, specs: 1000 };
 
 const clean = (cell) => String(cell ?? '').replace(/[\s\u00a0\u202f\u200b\ufeff]+/g, ' ').trim();
-const headerWord = (cell) => clean(cell).toLowerCase().replace(/[^\p{L}№#]+/gu, ' ').trim();
+export const headerWord = (cell) => clean(cell).toLowerCase().replace(/[^\p{L}№#]+/gu, ' ').trim();
 const unitWord = (cell) => clean(cell).toLowerCase().replace(/[\s.\/-]+/g, '');
+
+/** How a unit is written in a list to the unit of the reference; undefined - not known. */
+export function unitLookup(units) {
+  const known = new Map();
+  for (const unit of units) {
+    for (const word of [unit.code, ...Object.values(unit.name ?? {}), ...(UNITS[unit.code] ?? [])]) known.set(unitWord(word), unit);
+  }
+  return (cell) => known.get(unitWord(cell));
+}
 
 /** Rows of cells. Excel puts a cell in quotes when it holds a line break, a tab or a quote. */
 export function splitCells(text) {
@@ -112,11 +121,7 @@ function columnsByContent(rows, unitOf) {
  * Returns { items, skipped, ignored, noUnit }: skipped rows (headings, totals) and columns not taken are named to the buyer.
  */
 export function parseItems(text, units) {
-  const known = new Map();
-  for (const unit of units) {
-    for (const word of [unit.code, ...Object.values(unit.name ?? {}), ...(UNITS[unit.code] ?? [])]) known.set(unitWord(word), unit);
-  }
-  const unitOf = (cell) => known.get(unitWord(cell));
+  const unitOf = unitLookup(units);
   let rows = splitCells(text);
   const result = { items: [], skipped: [], ignored: [], noUnit: false };
   if (!rows.length) return result;
