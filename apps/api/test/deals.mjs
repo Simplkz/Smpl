@@ -90,6 +90,7 @@ try {
     assert.equal((await call(buyer.who, 'GET', '/v1/companies')).body.deals, false);
     const refused = await offer(first, main, { paymentTerms: 'prepay' });
     assert.deepEqual([refused.status, refused.body.field], [400, 'paymentTerms']);
+    for (const extra of [{ kit: 'Кабель' }, { returnDays: 7 }, { documents: ['passport'] }]) assert.deepEqual((await offer(first, main, extra)).body.field, 'kit');
     assert.equal((await second.do('PUT', `feed/${main}/decline`, { reason: 'no_goods' })).status, 404);
     assert.equal((await buyer.do('GET', `requests/${main}/declines`)).status, 404);
     assert.equal((await first.do('GET', `feed/${main}/deal`)).body.deal, null);
@@ -120,6 +121,25 @@ try {
       [{ warrantyMonths: 1.5 }, 'warrantyMonths'], [{ warrantyMonths: -1 }, 'warrantyMonths']]) {
       const answer = await offer(first, main, bad);
       assert.deepEqual([answer.status, answer.body.field], [400, field], JSON.stringify(bad));
+    }
+    assert.equal(await versions(), before);
+  });
+
+  await check('contents, returns and documents: exactly as given, not named stays unknown, nonsense and contacts are refused', async () => {
+    const rest = (o) => [o.kit, o.returnDays, o.documents];
+    const readers = async () => [(await buyer.do('GET', `requests/${main}/comparison`)).body.offers[0], (await first.do('GET', `feed/${main}/offer`)).body];
+    for (const [given, seen] of [[{ kit: ' Кабель и бирка ', returnDays: 14, documents: ['passport', 'certificate'] }, ['Кабель и бирка', 14, ['certificate', 'passport']]],
+      [{ returnDays: 0 }, [null, 0, null]], [{ kit: '', returnDays: null, documents: [] }, [null, null, null]], [{}, [null, null, null]]]) {
+      const sent = await offer(first, main, given);
+      assert.equal(sent.status, 200, JSON.stringify(sent.body));
+      for (const o of [sent.body, ...await readers()]) assert.deepEqual(rest(o), seen);
+    }
+    const versions = async () => (await owner.query('SELECT count(*)::int AS n FROM offer_versions v JOIN offers o ON o.id = v.offer_id WHERE o.request_id = $1', [main])).rows[0].n;
+    const before = await versions();
+    for (const [bad, field] of [[{ kit: 'x'.repeat(301) }, 'kit'], [{ kit: 5 }, 'kit'], [{ kit: 'пишите a@example.test' }, 'kit'], [{ returnDays: 181 }, 'returnDays'], [{ returnDays: -1 }, 'returnDays'], [{ returnDays: '14' }, 'returnDays'],
+      [{ documents: 'passport' }, 'documents'], [{ documents: ['licence'] }, 'documents'], [{ documents: [1] }, 'documents'], [{ documents: [null] }, 'documents'], [{ documents: ['passport', 'passport'] }, 'documents'], [{ documents: { passport: true } }, 'documents']]) {
+      const answer = await offer(first, main, bad);
+      assert.deepEqual([answer.status, answer.body.field], [400, field], JSON.stringify(bad).slice(0, 80));
     }
     assert.equal(await versions(), before);
   });
@@ -232,6 +252,19 @@ try {
       assert.equal((await owner.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'offer_versions' AND column_name IN ('warranty_months', 'payment_terms')")).rows[0].n, 0);
       await owner.query(read('../migrations/099_offer_terms.sql'));
       assert.equal((await owner.query('SELECT deals_enabled() AS x')).rows[0].x, false);
+    } finally { await owner.query('ROLLBACK'); }
+  });
+  await check('the rollback of the contents, returns and documents keeps the offers and runs again', async () => {
+    const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const state = async () => (await owner.query("SELECT (SELECT count(*) FROM offer_versions)::int AS versions, (SELECT md5(string_agg(pg_get_functiondef(p.oid), '' ORDER BY p.oid::regprocedure::text)) FROM pg_proc p WHERE proname IN ('rfq_submit_offer', 'rfq_offer_json', 'rfq_buyer_comparison')) AS code")).rows[0];
+    await owner.query('BEGIN');
+    try {
+      const before = await state();
+      await owner.query(read('../migrations/rollback/102_offer_completeness.down.sql'));
+      assert.equal((await state()).versions, before.versions);
+      assert.equal((await owner.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'offer_versions' AND column_name IN ('kit', 'return_days', 'documents')")).rows[0].n, 0);
+      await owner.query(read('../migrations/102_offer_completeness.sql'));
+      assert.deepEqual(await state(), before);
     } finally { await owner.query('ROLLBACK'); }
   });
   console.log(`deals: ${passed} checks passed`);

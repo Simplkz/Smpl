@@ -8,7 +8,7 @@ import { connection, connectionBody, connectionErrors, connectPage, inCabinet, j
 import { analyticsPage } from './analytics.js';
 import { researchListPage, researchPage, researchVersionPage } from './research.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
-import { dealPanel, declinePanel, declinesNote, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
+import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
@@ -2007,7 +2007,7 @@ function compareTables(offers, lines, needsUpdate, reorder, analogs) {
     h('td', { 'data-label': t('linesOffered'), class: 'num' }, o.offeredLines === null ? '-' : t('linesOf', { n: o.offeredLines, all: lines.size })),
     state.deals ? [h('td', { 'data-label': t('tmPayment') }, paymentText(o)), h('td', { 'data-label': t('tmWarranty') }, warrantyText(o))] : null,
     h('td', { 'data-label': t('validUntil') }, dateText(o.validUntil)));
-  const terms = h('tbody');
+  const terms = h('tbody'), rest = h('tbody');
   const prices = h('table', { class: 'price-grid' });
   const priceCell = (line, o) => {
     if (o.outdated) return h('td', { class: 'num muted' }, '-', h('span', { class: 'sr-only' }, t('outdated')));
@@ -2020,6 +2020,7 @@ function compareTables(offers, lines, needsUpdate, reorder, analogs) {
   const draw = (key) => {
     const order = [...offers].sort((x, y) => live(y) - live(x) || by[key](x, y) || x.supplierNo - y.supplierNo);
     terms.replaceChildren(...order.map(row));
+    rest.replaceChildren(...order.map((o) => h('tr', null, h('th', { scope: 'row', 'data-label': t('supplierCol') }, toCard(o)), COMPLETENESS.map(([key, text]) => h('td', { 'data-label': t(key) }, text(o))))));
     prices.replaceChildren(h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('itemName')), order.map((o) => h('th', { scope: 'col', class: 'num' }, t('supplierN', { n: o.supplierNo }))))),
       h('tbody', null, [...lines.values()].map((line) => h('tr', null, h('th', { scope: 'row' }, `${line.lineNo}. ${line.name}`, h('div', { class: 'hint' }, `${line.qty} ${unitName(line.unit)}`)), order.map((o) => priceCell(line, o))))));
     if (order.length) reorder(order);
@@ -2034,10 +2035,14 @@ function compareTables(offers, lines, needsUpdate, reorder, analogs) {
   return [h('div', { class: 'tabs comparison-sort', role: 'group', 'aria-label': t('sortBy') }, sorts),
     h('div', { class: 'panel' }, h('table', { class: 'stack', 'aria-label': t('compareTerms') },
       h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ...(state.deals ? [['tmPayment'], ['tmWarranty']] : []), ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
+    state.deals && offers.length ? [h('h3', null, t('tmMore')), offers.some(isComplete)
+      ? [h('p', { class: 'hint' }, t('tmMoreNotice')), h('div', { class: 'panel' }, h('table', { class: 'stack', 'data-completeness': '', 'aria-label': t('tmMore') },
+        h('thead', null, h('tr', null, ['supplierCol', ...COMPLETENESS.map(([key]) => key)].map((key) => h('th', { scope: 'col' }, t(key))))), rest))]
+      : h('p', { class: 'hint' }, t('tmMoreNone'))] : '',
     h('h3', { id: 'prices-h' }, t('pricesByLine')),
     h('div', { class: 'panel scroll-x', role: 'region', 'aria-labelledby': 'prices-h', tabindex: '0' }, prices),
     analogs ?? '',
-    h('h3', null, t('offersFull'))];
+    h('h3', null, t('offersFull'))].flat(2);
 }
 // The comparison as a CSV file for a spreadsheet: one row per offer and line, as the buyer sees it (suppliers stay
 // numbered, no names or contacts). Russian and Kazakh use ";" and a decimal comma, as their spreadsheets expect.
@@ -2057,10 +2062,10 @@ function downloadComparison(r, offers, lines) {
     return `"${text.replaceAll('"', '""')}"`;
   };
   const rows = [[t('supplierCol'), t('lineNoCol'), t('itemName'), t('availability'), t('analog'), t('analogNoteCol'), t('qty'), t('unit'),
-    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty'), t('eqTitle'), t('eqDocument')] : [])]];
+    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty'), ...COMPLETENESS.map(([key]) => t(key)), t('eqTitle'), t('eqDocument')] : [])]];
   for (const o of offers) {
     const common = [amount(o.itemsTotalMinor), o.deliveryMode === 'pickup' ? t('odPickup') : amount(o.deliveryCostMinor),
-      amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil), ...(state.deals ? [paymentText(o), warrantyText(o)] : [])];
+      amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil), ...(state.deals ? [paymentText(o), warrantyText(o), ...COMPLETENESS.map(([, text]) => text(o))] : [])];
     for (const [lineNo, line] of lines) {
       const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
       if (!mine) continue;
@@ -2450,7 +2455,8 @@ function offerForm(id, r, offer, contact, draft) {
   // Draft recovery only carries line entries. General terms start fresh on the revised request.
   const start = !reopened && offer ? { deliveryMode: offer.deliveryMode, deliveryCost: fromMinor(offer.deliveryCostMinor), leadDays: offer.leadDays,
     validUntil: aktobeLocal(offer.validUntil).slice(0, 10), vatIncluded: offer.vatIncluded, comment: offer.comment,
-    paymentTerms: offer.paymentTerms, prepayPercent: offer.prepayPercent, paymentDays: offer.paymentDays, warrantyMonths: offer.warrantyMonths } : null;
+    paymentTerms: offer.paymentTerms, prepayPercent: offer.prepayPercent, paymentDays: offer.paymentDays, warrantyMonths: offer.warrantyMonths,
+    kit: offer.kit, returnDays: offer.returnDays, documents: offer.documents } : null;
   // Fields that lose their value because the buyer changed what they were about: empty, marked and listed above the form.
   const refill = [];
   const again = (label, control, group) => {

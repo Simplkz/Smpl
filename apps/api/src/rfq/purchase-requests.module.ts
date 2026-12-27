@@ -185,7 +185,7 @@ export class PurchaseRequestsService {
     if (action === 'submit') {
       if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an offer object');
       const allowed = ['deliveryMode', 'deliveryCostMinor', 'leadDays', 'vatIncluded', 'validUntil', 'comment', 'items',
-        'warrantyMonths', 'paymentTerms', 'prepayPercent', 'paymentDays'];
+        'warrantyMonths', 'paymentTerms', 'prepayPercent', 'paymentDays', 'kit', 'returnDays', 'documents'];
       const { formId: shown, preliminary: confirmed, requestRevision, ...offer } = input as Record<string, unknown>;
       if (requestRevision !== undefined) {
         if (typeof requestRevision !== 'number' || !Number.isInteger(requestRevision) || requestRevision < 1 || requestRevision > 2147483647) {
