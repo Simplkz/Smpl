@@ -10,6 +10,7 @@ import { researchListPage, researchPage, researchVersionPage } from './research.
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { dealPanel, declinePanel, declinesNote, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
+import { analogFields, analogSection, pointsText, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
@@ -1547,7 +1548,7 @@ function itemBlock(item, index, units) {
       h('div', { class: 'grid2' },
         field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
         field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
-      field(t('specs'), h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? ''), { optional: true })),
+      field(t('specs'), h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? ''), { optional: true, hint: state.deals ? t('eqSpecsHint') : null })),
     check(t('analogsAllowed'), h('input', { name: 'analogsAllowed', checked: item ? item.analogsAllowed : true })),
     button(t('removeItem'), { class: 'btn btn-quiet', 'data-remove': '' }));
   return block;
@@ -1932,7 +1933,9 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
   const list = h('div', null);
-  if (offers.length > 1) section.append(...compareTables(offers, lines, needsUpdate, (order) => list.append(...order.map((o) => cards.get(o.supplierNo)))));
+  const analogs = analogSection(r, offers, lines);
+  if (offers.length > 1) section.append(...compareTables(offers, lines, needsUpdate, (order) => list.append(...order.map((o) => cards.get(o.supplierNo))), analogs));
+  else if (analogs) section.append(analogs);
   section.append(list);
   for (const o of offers) {
     const badges = [];
@@ -1982,7 +1985,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
   return section;
 }
 /** All offers side by side: the terms, then the unit prices line by line. The buyer picks the order; nothing is advised. */
-function compareTables(offers, lines, needsUpdate, reorder) {
+function compareTables(offers, lines, needsUpdate, reorder, analogs) {
   const live = (o) => o.status !== 'expired' && !o.outdated;
   const by = { no: () => 0, total: (x, y) => Number(BigInt(x.totalMinor) - BigInt(y.totalMinor)), lead: (x, y) => x.leadDays - y.leadDays };
   const toCard = (o) => button(t('supplierN', { n: o.supplierNo }), { class: 'link-btn', onclick: () => {
@@ -2028,6 +2031,7 @@ function compareTables(offers, lines, needsUpdate, reorder) {
       h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ...(state.deals ? [['tmPayment'], ['tmWarranty']] : []), ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
     h('h3', { id: 'prices-h' }, t('pricesByLine')),
     h('div', { class: 'panel scroll-x', role: 'region', 'aria-labelledby': 'prices-h', tabindex: '0' }, prices),
+    analogs ?? '',
     h('h3', null, t('offersFull'))];
 }
 // The comparison as a CSV file for a spreadsheet: one row per offer and line, as the buyer sees it (suppliers stay
@@ -2048,7 +2052,7 @@ function downloadComparison(r, offers, lines) {
     return `"${text.replaceAll('"', '""')}"`;
   };
   const rows = [[t('supplierCol'), t('lineNoCol'), t('itemName'), t('availability'), t('analog'), t('analogNoteCol'), t('qty'), t('unit'),
-    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty')] : [])]];
+    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty'), t('eqTitle'), t('eqDocument')] : [])]];
   for (const o of offers) {
     const common = [amount(o.itemsTotalMinor), o.deliveryMode === 'pickup' ? t('odPickup') : amount(o.deliveryCostMinor),
       amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil), ...(state.deals ? [paymentText(o), warrantyText(o)] : [])];
@@ -2058,7 +2062,8 @@ function downloadComparison(r, offers, lines) {
       rows.push([t('supplierN', { n: o.supplierNo }), lineNo, line.name, t(`av_${mine.availability}`),
         mine.analog ? t('yes') : t('no'), mine.analog ? mine.analogNote ?? '' : '',
         mine.qty ? (en ? mine.qty : String(mine.qty).replace('.', ',')) : '', unitName(line.unit),
-        amount(mine.unitPriceMinor), amount(mine.lineTotalMinor), ...common]);
+        amount(mine.unitPriceMinor), amount(mine.lineTotalMinor), ...common,
+        ...(state.deals ? [mine.analog ? pointsText(r.items.find((x) => x.lineNo === lineNo)?.specs, mine.analogParams) : '', mine.analogDocument ?? ''] : [])]);
     }
   }
   const text = '﻿' + rows.map((row) => row.map(cell).join(sep)).join('\r\n') + '\r\n';
@@ -2470,7 +2475,7 @@ function offerForm(id, r, offer, contact, draft) {
         put(`${t('priceTenge')} (${unitName(item.unit)})`, input('price', 'text', kept ? kept.price : fromMinor(p?.unitPriceMinor), { inputmode: 'decimal', maxlength: 16 }))),
       r.partialAllowed ? put(t('offeredQty'), input('qty', 'text', qty, { inputmode: 'decimal', maxlength: 20 })) : null,
       item.analogsAllowed ? [check(t('analog'), h('input', { name: 'analog', checked: p?.analog })),
-        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 }), { optional: true })] : null,
+        field(t('analogNote'), input('analogNote', 'text', p?.analogNote, { maxlength: 300 })), analogFields(item, p)] : null,
       h('p', { class: 'line-total', hidden: true }));
     return block;
   });
@@ -2523,6 +2528,8 @@ function offerForm(id, r, offer, contact, draft) {
         const holder = get(name)?.closest('.field, .check');
         if (holder) holder.hidden = off || (name === 'analogNote' && !get('analog').checked);
       }
+      const points = block.querySelector('[data-analog]');
+      if (points) points.hidden = off || !get('analog').checked;
       const item = r.items.find((x) => x.lineNo === Number(block.dataset.line));
       const price = toMinor(get('price').value);
       const [whole, part = ''] = String(get('qty')?.value ?? item.qty).trim().replace(',', '.').split('.');
@@ -2579,7 +2586,12 @@ function offerForm(id, r, offer, contact, draft) {
         if (price === null) errors.push({ control: get('price'), message: t('errField'), label: `${lineNo}, ${t('priceTenge')}` });
         item.unitPriceMinor = price;
         if (get('qty')) item.qty = get('qty').value.trim().replace(',', '.');
-        if (get('analog')?.checked) { item.analog = true; if (get('analogNote').value.trim()) item.analogNote = get('analogNote').value.trim(); }
+        if (get('analog')?.checked) {
+          item.analog = true;
+          item.analogNote = get('analogNote').value.trim();
+          if (!item.analogNote) errors.push({ control: get('analogNote'), message: t('errRequired'), label: `${lineNo}, ${t('analogNote')}` });
+          Object.assign(item, readAnalog(block, errors, lineNo));
+        }
       }
       return item;
     });
@@ -2608,7 +2620,7 @@ function offerForm(id, r, offer, contact, draft) {
           const typedNow = lines.map((block) => {
             const at = (name) => block.querySelector(`[name="${name}"]`);
             return { lineNo: Number(block.dataset.line), availability: at('availability').value, price: at('price').value, qty: at('qty')?.value,
-              analog: at('analog')?.checked, analogNote: at('analogNote')?.value };
+              analog: at('analog')?.checked, analogNote: at('analogNote')?.value, ...readAnalog(block) };
           });
           try {
             await feedItemPage(id, { request: r, items: typedNow, terms: terms?.typed(), form, companyId });

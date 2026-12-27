@@ -953,3 +953,11 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 .cat-hint { min-height: 44px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .cat-hint:hover { background: var(--brand-soft); }
 .cat-hint > .hint { display: block; font-size: .8rem; }
+/* TAP-110: equivalents */
+.analog-box { margin: 0 0 12px; padding: 14px 16px 2px; border-radius: var(--radius); background: var(--surface-3); }
+.analog-box label { overflow-wrap: anywhere; }
+.analog-grid { min-width: 100%; }
+.analog-grid caption { padding: 0 0 8px; text-align: left; font-weight: 500; }
+.analog-grid th, .analog-grid td { vertical-align: top; text-align: left; }
+.analog-grid td { min-width: 150px; max-width: 280px; overflow-wrap: anywhere; }
+.analog-grid th[scope="row"] { overflow-wrap: anywhere; }

@@ -41,6 +41,7 @@
     "test:quick-request": "node test/quick-request.mjs",
     "test:offer-file-browser": "node test/offer-file-browser.mjs",
     "test:unfinished-browser": "node test/unfinished-browser.mjs",
+    "test:analogs-browser": "node test/analogs-browser.mjs",
     "test:deals": "node test/deals.mjs",
     "test:deals-browser": "node test/deals-browser.mjs",
     "test:invites": "node test/invites.mjs",
