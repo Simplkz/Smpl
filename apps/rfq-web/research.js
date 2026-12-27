@@ -1,6 +1,7 @@
 // TAP-104: market research of a buyer - the need, a draft specification, observed prices and their range, fixed versions.
 // The figures come from the server; nothing here is sent to suppliers. A commercial need can be carried into a request form,
 // which the buyer checks and publishes by hand.
+import { categoryFinder } from './unfinished.js';
 import {
   act, api, ApiError, base, button, can, categoryName, check, company, dateText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, startRequest, state, submitting, t, unitName,
@@ -168,12 +169,16 @@ export async function researchPage(id) {
   const template = button(t('rsTemplate'), { class: 'btn btn-secondary', hidden: true });
   const showTemplate = () => { template.hidden = !TEMPLATES[category.value]; };
   category.addEventListener('change', showTemplate);
+  const title = input('title', 'text', found?.title, { required: true, maxlength: 200 });
+  const finder = categoryFinder(ref.categories, category, () => title.value);
+  title.addEventListener('input', finder.refresh);
   showTemplate();
   const more = (name, label, value) => field(t(label), h('textarea', { name, maxlength: 1000, rows: 2 }, value ?? ''), { optional: true });
   const addLine = button(t('rsAddLine'), { class: 'btn btn-secondary' }), addPrice = button(t('rsAddPrice'), { class: 'btn btn-secondary' });
   const form = h('form', { novalidate: true, class: 'rs-form' }, h('fieldset', { disabled: !may, class: 'rs-all' },
     h('fieldset', null, h('legend', null, t('rsNeed')),
-      field(t('rsTitle'), input('title', 'text', found?.title, { required: true, maxlength: 200 })),
+      field(t('rsTitle'), title),
+      may ? finder.node : null,
       h('div', { class: 'grid2' }, field(t('category'), category), field(t('rsContext'), select('context', options('rsContext_', contexts), found?.context ?? 'commercial'), { hint: t('rsContextHint') })),
       h('div', { class: 'grid2' }, field(t('qty'), input('qty', 'text', number(need.qty), { inputmode: 'decimal', required: true, maxlength: 20 })), field(t('unit'), unit)),
       field(t('rsPurpose'), h('textarea', { name: 'purpose', maxlength: 2000, rows: 2 }, need.purpose ?? ''), { optional: true, hint: t('rsPurposeHint') }),

@@ -757,6 +757,18 @@ export const T = {
   td_contactWhy: ['Без него вторая сторона не увидит, как с вами связаться.', 'Онсыз екінші тарап сізбен қалай байланысуды көрмейді.', 'Without it the other side cannot see how to reach you.'],
   td_contactGo: ['Посмотреть', 'Қарау', 'Review'],
   // TAP-076: a list from Excel
+  // TAP-109: the category by a word, an unfinished request
+  cfLabel: ['Найти категорию по слову', 'Санатты сөз бойынша табу', 'Find a category by a word'],
+  cfPlaceholder: ['Например, кабель', 'Мысалы, кабель', 'For example, cable'],
+  cfHint: ['Похоже на ваши позиции:', 'Позицияларыңызға ұқсайды:', 'Looks like your lines:'],
+  cfFound: ['Нашли категорий: {n}. Выберите подходящую.', 'Табылған санаттар: {n}. Сәйкесін таңдаңыз.', 'Categories found: {n}. Choose the right one.'],
+  cfNone: ['Ничего не нашли. Попробуйте другое слово или выберите из списка ниже.', 'Ештеңе табылмады. Басқа сөзбен іздеңіз немесе төмендегі тізімнен таңдаңыз.', 'Nothing found. Try another word or choose from the list below.'],
+  cfChosen: ['Выбрана категория: {name}.', 'Таңдалған санат: {name}.', 'The category is chosen: {name}.'],
+  kfSaved: ['Введённое сохранено в этом браузере в {time}. Заявка никому не отправлена. Через 7 дней или при выходе из аккаунта запись удалится.', 'Енгізілгені осы браузерде сағат {time} сақталды. Өтінім ешкімге жіберілген жоқ. 7 күннен кейін немесе аккаунттан шыққанда жазба жойылады.', 'What you typed was kept in this browser at {time}. The request has not been sent to anyone. The record is removed after 7 days or when you sign out.'],
+  kfBack: ['Вернули то, что вы не закончили: {time}.', 'Аяқталмаған өтініміңізді қайтардық: {time}.', 'We brought back what you did not finish: {time}.'],
+  kfDue: ['Прежний срок приёма предложений уже не подходит, проверьте новый.', 'Ұсыныс қабылдаудың бұрынғы мерзімі енді жарамайды, жаңасын тексеріңіз.', 'The earlier deadline for offers no longer fits, check the new one.'],
+  kfFresh: ['Начать заново', 'Қайтадан бастау', 'Start again'],
+  kfUndo: ['Убрать несохранённые правки', 'Сақталмаған түзетулерді алып тастау', 'Remove the unsaved changes'],
   // TAP-108: an answer from Excel
   ofTitle: ['Заполнить из Excel', 'Excel-ден толтыру', 'Fill in from Excel'],
   ofLead: ['Скачайте позиции заявки, укажите цены в таблице и загрузите файл обратно. Подойдёт и своя таблица со столбцами «Наименование» и «Цена». Файл остаётся в вашем браузере, предложение само не отправится.', 'Өтінім позицияларын жүктеп алып, кестеде бағаларды көрсетіңіз де, файлды қайта жүктеңіз. «Атауы» және «Баға» бағандары бар өз кестеңіз де жарайды. Файл браузеріңізде қалады, ұсыныс өздігінен жіберілмейді.', 'Download the lines of the request, enter the prices in the table and upload the file back. Your own table with the columns "Name" and "Price" will do too. The file stays in your browser, the offer is not sent by itself.'],
@@ -1336,7 +1348,7 @@ export const T = {
   lgOperator: ['Оператор: {name}', 'Оператор: {name}', 'Operator: {name}'],
   lgAppeals: ['Обращения и жалобы', 'Өтініштер мен шағымдар', 'Requests and complaints'],
   lgRestricted: ['Запрещённые категории', 'Тыйым салынған санаттар', 'Prohibited categories'],
-  lgCookie: ['Klick использует необходимые cookie для входа и безопасности, а также хранит настройки интерфейса в браузере. Рекламные cookie и сторонняя аналитика не используются. Подробнее - в Политике.', 'Klick кіру мен қауіпсіздік үшін қажетті cookie файлдарын қолданады және интерфейс баптауларын браузерде сақтайды. Жарнамалық cookie мен бөгде аналитика қолданылмайды. Толығырақ - Саясатта.', 'Klick uses the cookies needed for sign-in and security and keeps interface settings in the browser. No advertising cookies or third-party analytics. More in the Policy.'],
+  lgCookie: ['Klick использует необходимые cookie для входа и безопасности, а также хранит в браузере настройки интерфейса и незаконченную заявку. Рекламные cookie и сторонняя аналитика не используются. Подробнее - в Политике.', 'Klick кіру мен қауіпсіздік үшін қажетті cookie файлдарын қолданады және интерфейс баптаулары мен аяқталмаған өтінімді браузерде сақтайды. Жарнамалық cookie мен бөгде аналитика қолданылмайды. Толығырақ - Саясатта.', 'Klick uses the cookies needed for sign-in and security and keeps interface settings and an unfinished request in the browser. No advertising cookies or third-party analytics. More in the Policy.'],
   lgCookieOk: ['Понятно', 'Түсінікті', 'Got it'],
 
   lgHeroTitle: ['Найдите поставщика для вашей компании', 'Компанияңызға жеткізуші табыңыз', 'Find a supplier for your company'],
