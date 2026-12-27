@@ -93,7 +93,7 @@ try {
     assert.equal(thread.unread, 1); assert.equal(thread.lastMine, false); assert.equal(thread.supplierNo, null);
     const read = (await a.do('GET', `messages/${offer}`)).body;
     assert.deepEqual([read.side, read.items.length, read.items[0].mine], ['supplier', 1, false]);
-    assert.doesNotMatch(JSON.stringify([read, thread]), /Переписка|manager|700/, 'no name and no contact');
+    assert.doesNotMatch(JSON.stringify([read, thread]), /Переписка|manager|\+7|700 ?000/, 'no name and no contact');
     assert.equal((await a.do('GET', 'messages?side=supplier')).body.items[0].unread, 0);
     assert.equal((await a.do('POST', `messages/${offer}`, { body: 'Да, приложим к отгрузке.' })).status, 201);
     const fresh = (await buyer.do('GET', `messages/${offer}?after=${sent.body.id}`)).body;
