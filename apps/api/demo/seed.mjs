@@ -152,7 +152,7 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
       return (await owner.query('SELECT id FROM offers WHERE request_id = $1 AND supplier_company_id = $2', [id, who.company])).rows[0].id;
     }
     await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106
-    const main = await request(buyer, 'Кабель и автоматы для нового склада', 'cables', [['Кабель ВВГнг-LS 3x2,5', '600', 'm'], ['Кабель ВВГнг-LS 5x6', '120', 'm'], ['Автоматический выключатель 16 А', '40', 'pcs', 'номинальный ток: 16 А; число полюсов: 1 шт; напряжение: не менее 230 В; крепление на DIN-рейку']],
+    const main = await request(buyer, 'Кабель и автоматы для нового склада', 'cables', [['Кабель ВВГнг-LS 3x2,5', '600', 'm'], ['Кабель ВВГнг-LS 5x6', '120', 'm'], ['Автоматический выключатель 16 А', '40', 'pcs', 'номинальный ток: 16 А; число полюсов: 1 шт; напряжение: не менее 230 В; крепление на DIN-рейку; цвет: белый (желательно)']],
       { description: 'Нужна доставка на склад в Актобе. Аналоги рассмотрим, если марка указана в предложении.' });
     const best = await offer(electro, main, ['41500', '189000', '165000'], { comment: 'Вся продукция на складе, сертификаты приложим к отгрузке.', paymentTerms: 'on_delivery', warrantyMonths: 12 });
     await offer(cable, main, ['39800', '196000', '172000'], { leadDays: 7, deliveryCostMinor: '1500000', paymentTerms: 'partial', prepayPercent: 30, warrantyMonths: 24,

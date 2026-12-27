@@ -117,7 +117,7 @@ try {
 
 
 
-  const { fits, pointState, specPoints, tally } = await import(pathToFileURL(join(import.meta.dirname, '../../rfq-web/specs.js')).href);
+  const { fits, markPoint, pointState, specPoints, tally } = await import(pathToFileURL(join(import.meta.dirname, '../../rfq-web/specs.js')).href);
   const validUntil = new Date(Date.now() + 10 * day).toISOString();
   const offer = async (who, company, request, first, extra = {}) => {
     const response = await fetch(`${apiUrl}/v1/companies/${company}/feed/${request}/offer`, { method: 'PUT', headers: { Origin: origin, Cookie: `smpl_session=${who.token}`, 'Content-Type': 'application/json' },
@@ -137,6 +137,20 @@ try {
       ['длина: 1 000 м', '1000 м', true], ['ток: 16 А (желательно)', '10 А', false], ['ток: 16 А', undefined, null]]) assert.equal(fits(asked, given), is, `${asked} / ${given}`);
     assert.deepEqual([pointState('ток: 16 А'), pointState('ток: 16 А', { meets: true }), pointState('ток: 16 А', { meets: true, value: '10 А' }), pointState('ток: 16 А', { meets: false, value: '16 А' })], ['unknown', 'meets', 'check', 'differs']);
     assert.deepEqual(tally(specPoints('а;б;в'), [{ asked: 'а', meets: true }]), { meets: 1, differs: 0, check: 0, unknown: 2 });
+  });
+
+  await check('mandatory unless marked: the mark is read in three languages and changes nothing else in the text', async () => {
+    const points = (text) => specPoints(text).map((x) => [x.name, x.wish]);
+    assert.deepEqual(points('а: 1 м; б (желательно); в (Қалаулы); г (desirable); д (обязательно); е (желательно) белый'),
+      [['а: 1 м', false], ['б', true], ['в', true], ['г', true], ['д', false], ['е (желательно) белый', false]]);
+    const text = ' ток: 16 А ;\n\nцвет: $& белый (желательно); ток: 16 А';
+    const marked = markPoint(text, 'ток: 16 А', 'қалаулы');
+    assert.equal(marked, ' ток: 16 А (қалаулы) ;\n\nцвет: $& белый (желательно); ток: 16 А (қалаулы)');
+    assert.equal(markPoint(marked, 'ток: 16 А (қалаулы)', null), text);
+    assert.equal(markPoint(text, 'цвет: $& белый (желательно)', null), ' ток: 16 А ;\n\nцвет: $& белый; ток: 16 А');
+    assert.equal(markPoint(text, 'масса', 'желательно'), text);
+    const long = `${'я'.repeat(320)}`, [one] = specPoints(markPoint(long, long.slice(0, 300), 'желательно'));
+    assert.deepEqual([one.asked.length, one.wish], [300, true], 'the mark behind the cut is still read');
   });
 
   await check('switched off: answers are refused, an equivalent works as before', async () => {
@@ -213,9 +227,9 @@ try {
       await open(`#/requests/${id}`, { width });
       await says('Сравнение аналогов');
       const table = await evaluate("[...document.querySelectorAll('#main [data-analogs] tbody tr')].map((x) => [...x.children].map((y) => y.innerText.replace(/\\s+/g, ' ').trim()))");
-      assert.deepEqual(table.slice(0, 8), [['Что предлагают', 'Выключатель марки Б', 'Выключатель марки В'], ['номинальный ток: 16 А', 'Соответствует', 'Требует уточнения 10 А Поставщик отметил совпадение, но число не подходит'],
-        ['напряжение: не менее 230 В', 'Не указано', 'Соответствует 400 В'], ['число полюсов: 1 шт', 'Не указано', 'Отличается 2 шт'], ['крепление на DIN-рейку', 'Не указано', 'Не указано'], ['цвет: белый (желательно)', 'Не указано', 'Не указано'],
-        ['Итого', 'Соответствует: 1, Не указано: 4', 'Соответствует: 1, Отличается: 1, Требует уточнения: 1, Не указано: 2'], ['Документ о товаре', 'Не указано', 'Паспорт изделия, 2026']]);
+      assert.deepEqual(table.slice(0, 8), [['Что предлагают', 'Выключатель марки Б', 'Выключатель марки В'], ['номинальный ток: 16 А обязательно', 'Соответствует', 'Требует уточнения 10 А Поставщик отметил совпадение, но число не подходит'],
+        ['напряжение: не менее 230 В обязательно', 'Не подтверждено', 'Соответствует 400 В'], ['число полюсов: 1 шт обязательно', 'Не подтверждено', 'Отличается 2 шт'], ['крепление на DIN-рейку обязательно', 'Не подтверждено', 'Не подтверждено'], ['цвет: белый желательно', 'Не указано', 'Не указано'],
+        ['Итого по обязательным', 'Соответствует: 1, Не подтверждено: 3', 'Соответствует: 1, Отличается: 1, Требует уточнения: 1, Не подтверждено: 1'], ['Итого по желательным', 'Не указано: 1', 'Не указано: 1']]);
       assert.equal(await evaluate("document.querySelectorAll('#main [data-analogs]').length"), 1, 'only the line with equivalents');
       assert.ok(await evaluate("document.getElementById('main').innerText.includes('Klick их не проверял')"));
       await look(`compare-${width}-ru`);
@@ -224,8 +238,33 @@ try {
 
   await check('the CSV has the same answers', async () => {
     const text = await evaluate("(async () => { let made; const real = URL.createObjectURL; URL.createObjectURL = (b) => { made = b; return real.call(URL, b); }; [...document.querySelectorAll('#main button')].find((x) => x.textContent === 'Скачать сравнение (CSV)').click(); URL.createObjectURL = real; return made.text(); })()");
-    assert.ok(text.includes('номинальный ток: 16 А - Требует уточнения (10 А)'), text.slice(0, 900));
-    assert.ok(text.includes('крепление на DIN-рейку - Не указано'));
+    assert.ok(text.includes('номинальный ток: 16 А (обязательно) - Требует уточнения (10 А)'), text.slice(0, 900));
+    assert.ok(text.includes('крепление на DIN-рейку (обязательно) - Не подтверждено') && text.includes('цвет: белый (желательно) - Не указано'));
+  });
+
+  await check('the request form at 360 px: a tick puts the mark into the text, the text moves the ticks, the draft keeps both', async () => {
+    await signIn(buyer);
+    await open('#/requests/new', { width: 360 });
+    await evaluate("document.querySelector('#main details.more-fields').open = true; true");
+    assert.equal(await evaluate("document.querySelector('#main [data-must]').hidden"), true, 'nothing to mark yet');
+    await set('specs', 'ток: 16 А; цвет: белый; марка (қалаулы)');
+    const ticks = () => evaluate("[...document.querySelectorAll('#main [data-must] .check')].map((x) => [x.querySelector('label').textContent, x.querySelector('input').checked])");
+    assert.deepEqual(await ticks(), [['ток: 16 А', true], ['цвет: белый', true], ['марка', false]]);
+    const tick = (n) => evaluate(`(() => { const x = document.querySelectorAll('#main [name=specMust]')[${n}]; x.focus(); x.click(); return [document.querySelector('#main [name=specs]').value, document.activeElement === x]; })()`);
+    assert.deepEqual(await tick(1), ['ток: 16 А; цвет: белый (желательно); марка (қалаулы)', true]);
+    assert.deepEqual(await tick(1), ['ток: 16 А; цвет: белый; марка (қалаулы)', true]);
+    assert.deepEqual(await tick(1), ['ток: 16 А; цвет: белый (желательно); марка (қалаулы)', true]);
+    assert.deepEqual(await tick(2), ['ток: 16 А; цвет: белый (желательно); марка', true]);
+    await look('must-360-ru');
+    await delay(700);
+    await open('#/requests/new', { width: 360 });
+    assert.equal(await evaluate("document.querySelector('#main [name=specs]').value"), 'ток: 16 А; цвет: белый (желательно); марка', 'the unfinished request');
+    assert.deepEqual((await ticks()).map((x) => x[1]), [true, false, true]);
+    await set('specs', `${'а'.repeat(200)};${'б'.repeat(790)}`);
+    assert.equal((await tick(0))[0].length, 991, 'no room for the mark: the text stays');
+    assert.ok(await evaluate("document.querySelector('#main [data-must] [role=status]').textContent.includes('1000')"));
+    assert.equal((await ticks())[0][1], true);
+    await set('specs', '');
   });
 
   await check('one offer, a line without characteristics, three languages and no WCAG 2.1 A/AA violation', async () => {
@@ -240,7 +279,7 @@ try {
       await signIn(who);
       await open(hash, { lang, width });
       await evaluate("document.querySelectorAll('#main details.more-fields').forEach((x) => { x.open = true; }); true");
-      assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\beq[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
+      assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\b(eq|must)[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
       await look(name);
     }
     assert.deepEqual(problems, [], problems.join('\n'));

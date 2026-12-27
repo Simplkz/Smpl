@@ -10,7 +10,7 @@ import { researchListPage, researchPage, researchVersionPage } from './research.
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { dealPanel, declinePanel, declinesNote, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
-import { analogFields, analogSection, pointsText, readAnalog } from './analogs.js';
+import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { installed, installPage, setupInstall } from './install.js';
@@ -1542,6 +1542,7 @@ async function requestsPage() {
 }
 
 function itemBlock(item, index, units) {
+  const specs = h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? '');
   const block = h('fieldset', { class: 'item-block', 'data-item': '' },
     h('legend', null, `${t('item')} ${index + 1}`),
     field(t('itemName'), input('name', 'text', item?.name, { required: true, maxlength: 200 })),
@@ -1552,7 +1553,7 @@ function itemBlock(item, index, units) {
       h('div', { class: 'grid2' },
         field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
         field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
-      field(t('specs'), h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? ''), { optional: true, hint: state.deals ? t('eqSpecsHint') : null })),
+      field(t('specs'), specs, { optional: true, hint: state.deals ? t('eqSpecsHint') : null }), priorityFields(specs)),
     check(t('analogsAllowed'), h('input', { name: 'analogsAllowed', checked: item ? item.analogsAllowed : true })),
     button(t('removeItem'), { class: 'btn btn-quiet', 'data-remove': '' }));
   return block;
