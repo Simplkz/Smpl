@@ -2,8 +2,8 @@ import { Controller, Get, Header, Module } from '@nestjs/common';
 import { Database, DatabaseModule } from '../database';
 
 // C1 / TAP-027: public reference data for the RFQ forms: served cities, request categories, units.
-// The same for every visitor, so it may be cached briefly.
-const cache = 'public, max-age=300';
+// The same for every visitor, so it may be cached briefly; an older copy is shown at once while the new one is fetched.
+const cache = 'public, max-age=300, stale-while-revalidate=86400';
 
 @Controller('v1')
 class RfqReferenceController {

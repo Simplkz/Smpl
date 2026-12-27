@@ -3,10 +3,10 @@ import {
   act, api, base, button, can, company, dateText, field, go, h, input, moderatorOnly, modTabs, money, page, radios, route, setFlash, showErrors, state, submitting, t,
 } from './app.js';
 
-/** Whether this server has plans at all; asked once with the list of companies. */
-export async function loadPlans() {
+/** Whether this server has plans at all: it comes with the list of companies. */
+export function loadPlans(enabled) {
   const c = state.companies.find((x) => x.services?.rfq?.status === 'active' && x.services.rfq.role && x.services.rfq.isSupplier);
-  state.plans = c ? await api('GET', `/v1/companies/${c.id}/plan`).then((x) => x.enabled, () => false) : false;
+  state.plans = Boolean(c && enabled);
 }
 export const loadPlan = () => (state.plans && company()?.isSupplier ? api('GET', `${base()}/plan`).catch(() => null) : null);
 export const planName = (period) => t(period === 'year' ? 'planYear' : 'planMonth');

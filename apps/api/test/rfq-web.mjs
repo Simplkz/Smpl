@@ -117,7 +117,25 @@ try {
     assert.match(policy, /frame-ancestors 'none'/);
     assert.doesNotMatch(policy, /unsafe|https?:|\*/, 'nothing inline, no other hosts');
     assert.equal(response.headers.get('x-frame-options'), 'DENY');
-    assert.equal(await response.text(), html);
+    const text = await response.text();
+    assert.equal(text.replace(/\/app\/v\/[0-9a-f]{12}\//g, '/app/'), html);
+    // TAP-103: every file has its fingerprint in the address and is kept for good; the page itself is always asked for anew.
+    assert.equal(response.headers.get('cache-control'), 'no-cache');
+    const files = [...new Set([...text.matchAll(/"(\/app\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]))];
+    assert.ok(files.length >= 10 && files.every((path) => /^\/app\/v\/[0-9a-f]{12}\//.test(path)), files.join());
+    for (const path of files) {
+      const file = await fetch(origin + path);
+      assert.equal(file.headers.get('cache-control'), 'public, max-age=31536000, immutable', path);
+      assert.equal(await file.text(), readFileSync(join(root, path.split('/').pop()), 'utf8'), path);
+    }
+    // Every module the site is made of is asked for at once, none is found only while another loads.
+    const modules = new Set([...app.matchAll(/from '\.\/([a-z0-9]+\.js)'/g)].map((m) => m[1]));
+    for (const name of modules) assert.ok(files.some((path) => path.endsWith('/' + name)), name + ' is not preloaded');
+    const old = await fetch(origin + files[0].replace(/v\/[0-9a-f]{12}/, 'v/000000000000'));
+    assert.deepEqual([old.status, old.headers.get('cache-control')], [200, 'no-store'], 'a page opened before an update still works');
+    for (const path of ['/app/v/x/app.js', '/app/v/000000000000/index.html']) assert.equal((await fetch(origin + path)).status, 404, path);
+    const inside = await (await fetch(origin + '/app', { headers: { Cookie: 'smpl_session=' + 'a'.repeat(43) } })).text();
+    assert.match(inside, /<body data-in /); assert.match(inside, /href="\/v1\/companies"/); assert.doesNotMatch(text, /data-in/);
   });
 
   await check('only the listed files and fonts are served', async () => {

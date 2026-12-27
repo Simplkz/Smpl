@@ -166,6 +166,8 @@ jobs:
         env:
           SMPL_MESSAGES_TEST_PORT: '3038'
         run: npm run test:messages
+      - name: The fast lists answer as the slow ones did, on thousands of invented requests; the rollback of 095, TAP-103 (one transaction, never committed)
+        run: npm run test:speed
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

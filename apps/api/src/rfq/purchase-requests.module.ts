@@ -60,13 +60,14 @@ export class PurchaseRequestsService {
     return this.buyer(userId, companyId, 'read', async (client) => {
       await client.query('SELECT public.rfq_expire_requests()');
       const { rows } = await client.query(
-        `SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
+        `WITH p AS MATERIALIZED (SELECT * FROM purchase_requests WHERE buyer_company_id = $1 AND ($2::text IS NULL OR status = $2)
+           ORDER BY created_at DESC, id DESC LIMIT 200)
+         SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
            p.needed_by::text AS "neededBy", p.offers_due_at AS "offersDueAt", p.current_revision AS revision,
            p.visibility, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
            coalesce(c.offers, 0) AS "offerCount", p.created_at AS "createdAt", p.updated_at AS "updatedAt"
-         FROM purchase_requests p LEFT JOIN public.rfq_offer_counts() c ON c.request_id = p.id
-         WHERE p.buyer_company_id = $1 AND ($2::text IS NULL OR p.status = $2)
-         ORDER BY p.created_at DESC, p.id DESC LIMIT 200`,
+         FROM p LEFT JOIN public.rfq_offer_counts(ARRAY(SELECT id FROM p)) c ON c.request_id = p.id
+         ORDER BY p.created_at DESC, p.id DESC`,
         [companyId, status ?? null],
       );
       return { items: rows };

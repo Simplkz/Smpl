@@ -255,8 +255,7 @@ export function feedCard(r, onSave, heading = 'h2') {
 // ---------- Saved requests ----------
 export async function savedPage() {
   if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
-  await loadReference();
-  const { items } = await api('GET', `${base()}/feed?scope=saved`);
+  const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
   page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
     items.length ? h('ul', { class: 'cards' }, items.map((r) => feedCard(r)))
       : h('div', { class: 'panel' }, h('p', null, t('savedEmpty')), h('p', null, h('a', { href: '#/feed' }, t('homeFeed')))));
@@ -273,15 +272,15 @@ export const URGENT = ['returned', 'decide', 'outdated', 'offer_ends', 'no_offer
 
 export async function homePage() {
   const c = company();
-  const data = await api('GET', `${base()}/home`);
-  const inbox = state.person ? await api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0;
   // Two cabinets of one company are shown one at a time.
   const view = side(c), both = c.isBuyer && c.isSupplier;
+  const buying = c.isBuyer && (!both || view === 'buyer'), selling = c.isSupplier && (!both || view === 'supplier');
+  const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
+  const [data, inbox, plan, mine, feed, sent] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
+    loadPlan(), buying ? get('requests') : [], selling ? get('feed?scope=matching') : [], selling && can('sell') ? get('offers') : [], loadReference()]);
   const buyer = both && view !== 'buyer' ? null : data.buyer, supplier = both && view !== 'supplier' ? null : data.supplier, { setup } = data;
   const here = (x) => !both || (TODO[x.kind][0] === 'requests') === (view === 'buyer');
   const there = data.todo.filter((x) => !here(x)).length;
-  const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
-  const [plan, mine, feed, sent] = await Promise.all([loadPlan(), buyer ? get('requests') : [], supplier ? get('feed?scope=matching') : [], supplier && can('sell') ? get('offers') : [], loadReference()]);
 
   // First steps: only what is really needed to work. The list goes away when they are done.
   const manages = ['owner', 'admin'].includes(c.role);
