@@ -5,6 +5,7 @@ import {
 } from './app.js';
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
+import { hasResearch } from './research.js';
 import { dockTodo, renderDock } from './dock.js';
 
 // ---------- The side of a company that both buys and supplies (TAP-099) ----------
@@ -31,6 +32,7 @@ function groups(c) {
   return tidy([
     [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
+    c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
     ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'],
@@ -46,7 +48,7 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const own = state.me ? company() : null;
   // A page of the other cabinet opens that cabinet.
-  const of = /^\/requests(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  const of = /^\/(requests|research)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.classList.toggle('with-side', Boolean(c));

@@ -24,6 +24,25 @@ const legalHash = () => {
 const publish = (ownerUrl, version) => execFileSync(process.execPath, ['dist/legal/legal-cli.js', 'publish', version, '--sample'],
   { env: { ...process.env, NODE_ENV: 'demo-seed', MIGRATION_DATABASE_URL: ownerUrl }, stdio: ['ignore', 'ignore', 'inherit'] });
 
+/** TAP-104: market research is on in the demo; the ready buyer gets one invented example, named as an example, if there is none yet. */
+async function showResearch(owner, email) {
+  await owner.query('UPDATE research_settings SET enabled = true');
+  const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
+    WHERE u.email = $1 AND c.is_buyer ORDER BY c.created_at LIMIT 1`, [email]);
+  if (!buyer || (await owner.query('SELECT 1 FROM researches WHERE company_id = $1 LIMIT 1', [buyer.company_id])).rowCount) return;
+  const price = (letter, days, priceMinor, more = {}) => ({ kind: 'offer', source: `ПРИМЕР: выдуманный прайс ${letter}`, date: date(-days), priceMinor, qty: '1', unit: 'm', vat: 'included', delivery: 'excluded', match: 'same', ...more });
+  const body = {
+    need: { purpose: 'Освещение и розетки нового склада (выдуманный пример)', conditions: 'Внутри помещения, прокладка в кабель-канале', qty: '600', unit: 'm', neededBy: date(30), place: 'Актобе' },
+    spec: { lines: [
+      { name: 'Число жил', value: '3', must: true, origin: 'need' }, { name: 'Сечение жилы', value: '2,5', unit: 'мм²', must: true, origin: 'need' },
+      { name: 'Материал жилы', value: 'медь', must: true, origin: 'need' }, { name: 'Требования по пожарной безопасности', value: '', must: true, origin: 'system' }], delivery: 'Бухты по 100 м' },
+    basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 },
+    prices: [price('А', 5, '4150000', { qty: '100' }), price('Б', 9, '39800'), price('В', 12, '43000'), price('Г', 15, '40000'), price('Д', 21, '42000'), price('Е', 8, '61000'),
+      price('Ж', 6, '35500', { vat: 'unknown', note: 'НДС не указан' }), price('З', 400, '30000'), price('И', 3, '37000', { match: 'analog' })],
+  };
+  await owner.query("INSERT INTO researches (company_id, title, category_code, context, body, created_by) VALUES ($1, 'ПРИМЕР: кабель 3x2,5 для нового склада', 'cables', 'commercial', $2, $3)", [buyer.company_id, JSON.stringify(body), buyer.user_id]);
+}
+
 /** A later build keeps what people have done here. Only the ready part is looked after: texts, the moderator's key, deadlines. */
 export async function refresh(ownerUrl) {
   const { demoEmail, demoFactor } = require('../dist/demo/demo-mode.js');
@@ -38,6 +57,7 @@ export async function refresh(ownerUrl) {
     if (chief) await owner.query('UPDATE moderator_factors SET secret = $2 WHERE user_id = $1', [chief.id, demoFactor(chief.id)]);
     await owner.query(`UPDATE purchase_requests SET offers_due_at = now() + interval '10 days', needed_by = greatest(needed_by, current_date + 25)
       WHERE status = 'open' AND offers_due_at < now() + interval '3 days' AND created_by IN (SELECT id FROM users WHERE email = ANY($1))`, [[demoEmail('buyer'), demoEmail('plant')]]);
+    await showResearch(owner, demoEmail('buyer'));
   } finally { await owner.end(); }
 }
 
@@ -142,6 +162,8 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
     await owner.query('UPDATE plan_settings SET enabled = true');
     await cable.do('PUT', 'plan', { period: 'month' });
     await wear.do('PUT', 'plan', { period: 'year' });
+
+    await showResearch(owner, demoEmail('buyer'));
 
     // The sessions made here are not needed any more.
     await owner.query('DELETE FROM sessions');

@@ -20,7 +20,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -64,6 +64,22 @@ await check('the interface uses only defined texts and builds no markup from str
   }
   const weights = [...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]));
   assert.ok(Math.max(...weights) <= 500, 'weights of 500 at most');
+});
+
+await check('TAP-104: prices from a table: headings in any order, no guesses, unclear rows are named', async () => {
+  const { parsePrices, readDate, readMinor, readQty } = await import(pathToFileURL(join(root, 'prices.js')).href);
+  const units = [{ code: 'm', name: { ru: 'м', kk: 'м', en: 'm' } }, { code: 'pcs', name: { ru: 'шт', kk: 'дана', en: 'pcs' } }];
+  const usual = { kind: 'offer', unit: 'm', vat: 'unknown', delivery: 'unknown', match: 'unknown' };
+  const read = (text) => parsePrices(text, units, usual, '2026-12-27');
+  assert.deepEqual(read('Цена;Поставщик;Дата;НДС\n"1 250,50";"ТЕСТ ""А""; склад";01.12.2026;без НДС').rows,
+    [{ kind: 'offer', source: 'ТЕСТ "А"; склад', date: '2026-12-01', priceMinor: '125050', qty: '1', unit: 'm', vat: 'excluded', delivery: 'unknown', match: 'unknown' }]);
+  assert.deepEqual(read('Прайс\t2026-12-01\t500 ₸\t10\tдана\tдоговор\tвключен\tс доставкой\tаналог\tбухта').rows[0],
+    { kind: 'contract', source: 'Прайс', date: '2026-12-01', priceMinor: '50000', qty: '10', unit: 'pcs', vat: 'included', delivery: 'included', match: 'analog', note: 'бухта' });
+  // a future date, no such day, no price, a zero, an unknown unit, an unknown word: each is left out
+  const wrong = read(['A1\t2026-12-28\t5', 'A2\t31.02.2026\t5', 'A3\t2026-12-01\tпо запросу', 'A4\t2026-12-01\t0', 'A5\t2026-12-01\t5\t1\tрулон', 'A6\t2026-12-01\t5\t1\tм\tслух', '', 'A8\t2026-12-01\t5'].join('\n'));
+  assert.deepEqual([wrong.bad, wrong.rows.map((x) => x.source)], [[1, 2, 3, 4, 5, 6], ['A8']]);
+  assert.deepEqual(read(''), { rows: [], bad: [] });
+  assert.deepEqual([readDate('1.2.2026'), readDate('2026-13-01'), readMinor('12,345'), readMinor('0,5'), readQty('0,125'), readQty('-1')], ['2026-02-01', null, null, '50', '0.125', null]);
 });
 
 await check('TAP-076: a list from Excel is read, and what is unclear is left to the buyer', async () => {

@@ -1,0 +1,214 @@
+// TAP-104: the market research in a real browser (headless Chrome, no extra driver): prices pasted from a spreadsheet, the count,
+// a fixed version, the decision, the way into a request form, a narrow phone, three languages and axe-core.
+// Synthetic data only; local database only. Starts the built API itself. RESEARCH_SHOTS=<folder> also saves pictures.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import pg from 'pg';
+import { launchChrome } from './chrome.mjs';
+
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+assert.ok(ownerUrl && process.env.DATABASE_URL, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
+for (const url of [ownerUrl, process.env.DATABASE_URL]) assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+const port = Number(process.env.SMPL_RESEARCH_BROWSER_TEST_PORT ?? 3043);
+const origin = `http://localhost:${port}`;
+const apiUrl = `http://127.0.0.1:${port}`;
+const shots = process.env.RESEARCH_SHOTS;
+const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const owner = new pg.Client({ connectionString: ownerUrl });
+let passed = 0;
+async function check(name, body) { await body(); passed += 1; console.log('PASS ' + name); }
+async function user(label) {
+  const token = randomBytes(32).toString('base64url');
+  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`research-web-${label}-${randomUUID().slice(0, 8)}@example.test`]);
+  await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [createHash('sha256').update(token).digest(), id]);
+  return { id, token };
+}
+const company = async (who, name, sides) => {
+  const response = await fetch(apiUrl + '/v1/companies', { method: 'POST', headers: { Origin: origin, Cookie: `smpl_session=${who.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ legalName: name, businessType: 'TOO', ...sides }) });
+  const body = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(body));
+  return body.id;
+};
+const date = (days) => new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10).split('-').reverse().join('.');
+
+const output = [];
+await owner.connect();
+const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+api.stdout.on('data', (chunk) => output.push(chunk));
+api.stderr.on('data', (chunk) => output.push(chunk));
+let chrome;
+try {
+  const deadline = Date.now() + 15000;
+  while (!(await fetch(apiUrl + '/health/ready').then((r) => r.ok, () => false))) {
+    if (api.exitCode !== null || Date.now() > deadline) assert.fail('API did not start: ' + Buffer.concat(output).toString());
+    await delay(200);
+  }
+  const buyer = await user('buyer'), supplier = await user('supplier');
+  const buyerCompany = await company(buyer, 'Склад исследователь', { isBuyer: true, isSupplier: false });
+  await company(supplier, 'Кабель продавец', { isBuyer: false, isSupplier: true });
+
+  chrome = await launchChrome();
+  const { send } = chrome;
+  await send('Page.enable');
+  await send('Network.enable');
+  await send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+  await send('Page.setBypassCSP', { enabled: true });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  };
+  const waitFor = async (expression, what, ms = 10000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) { if (await evaluate(expression).catch(() => false)) return; await delay(80); }
+    assert.fail(`timed out: ${what}; the page says: ${(await evaluate('document.getElementById("main").innerText').catch(() => '')).slice(0, 600)}`);
+  };
+  const says = (text) => waitFor(`document.getElementById('main').innerText.includes(${JSON.stringify(text)})`, text);
+  const signIn = async (who) => {
+    await send('Network.clearBrowserCookies');
+    await send('Network.setCookie', { name: 'smpl_session', value: who.token, url: origin, httpOnly: true, sameSite: 'Strict' });
+  };
+  const open = async (hash, { lang = 'ru', width = 1280 } = {}) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: width < 700 ? 760 : 900, deviceScaleFactor: 1, mobile: width < 700 });
+    await send('Page.navigate', { url: 'about:blank' });
+    await send('Page.navigate', { url: `${origin}/app/?lang=${lang}${hash}` });
+    await waitFor("document.querySelector('#main h1') && !document.body.classList.contains('is-starting') && document.getElementById('waiting')?.hidden !== false", `the page ${hash}`);
+  };
+  const problems = [];
+  const look = async (name) => {
+    await evaluate(axeSource + '; true');
+    const found = await evaluate("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }).then((r) => r.violations.map((v) => v.id + ': ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')))");
+    problems.push(...found.map((x) => `${name}: ${x}`));
+    const wide = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+    if (wide > 0) problems.push(`${name}: wider than the screen by ${wide} px`);
+    if (shots) {
+      const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      writeFileSync(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
+    }
+  };
+  const set = (name, value) => evaluate(`(() => { const x = document.querySelector('#main [name="${name}"]'); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event(x.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); return x.value; })()`);
+  const press = async (text) => {
+    const found = `[...document.querySelectorAll('#main button, #main a')].find((b) => !b.hidden && !b.disabled && b.textContent.trim() === ${JSON.stringify(text)})`;
+    await waitFor(`Boolean(${found})`, `the button ${text}`);
+    await evaluate(`(${found}).click(), true`);
+  };
+
+  await check('switched off: no section in the menu and no page', async () => {
+    await signIn(buyer);
+    await open('#/home');
+    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research"]'))`), false);
+    await open('#/research');
+    await says('Не найдено или нет доступа');
+    await owner.query('UPDATE research_settings SET enabled = true');
+  });
+
+  let id;
+  await check('a buyer pastes prices from a spreadsheet, sees what was not understood, and gets the range', async () => {
+    await open('#/home');
+    await waitFor(`Boolean(document.querySelector('#side a[href="#/research"]'))`, 'the section in the menu');
+    await open('#/research/new');
+    await set('title', 'Кабель ВВГнг-LS 3x2,5');
+    await set('categoryCode', 'cables');
+    await set('qty', '600');
+    await set('unit', 'm');
+    await set('purpose', 'Освещение нового склада');
+    await press('Добавить характеристики раздела');
+    assert.equal(await evaluate("document.querySelectorAll('[data-spec]').length"), 7);
+    await press('Добавить характеристики раздела');
+    assert.equal(await evaluate("document.querySelectorAll('[data-spec]').length"), 7, 'twice adds nothing');
+    await evaluate("(() => { const x = document.querySelectorAll('[data-spec]')[2]; x.querySelector('[name=lineValue]').value = '2,5'; x.querySelector('[name=lineOrigin]').value = 'need'; return true; })()");
+    const rows = [['Источник', 'Дата', 'Цена', 'Количество', 'Единица', 'НДС', 'Доставка', 'Соответствие'],
+      ['Прайс А', date(5), '41 500', '100', 'м', 'включен', 'без доставки', 'тот же'], ['Прайс Б', date(9), '398', '1', 'м', 'с НДС', 'нет', 'тот же'],
+      ['Прайс В', date(12), '43 000,00', '100', 'м', 'включен', 'нет', 'тот же'], ['Прайс Г', date(14), '400', '1', 'м', 'включен', 'нет', 'тот же'],
+      ['Прайс Д', date(20), '420', '1', 'м', 'включен', 'нет', 'тот же'], ['Прайс Е', date(3), '900', '1', 'м', 'включен', 'нет', 'аналог'], ['Прайс Ж', 'вчера', '500', '1', 'м', 'включен', 'нет', 'тот же']];
+    await evaluate("document.querySelector('.paste').open = true");
+    await set('pastedPrices', rows.map((x) => x.join('\t')).join('\n'));
+    await waitFor("document.querySelector('.paste [role=status]').textContent.includes('Не распознано строк: 1 (строки 8)')", 'the row that was not understood');
+    await press('Сохранить и посчитать');
+    await says('Добавьте вставленный список');
+    await press('Добавить цены: 6');
+    await press('Сохранить и посчитать');
+    await waitFor("/^#\\/research\\/[0-9a-f-]{36}$/.test(location.hash)", 'the saved research');
+    id = (await evaluate('location.hash')).split('/')[2];
+    await says('сопоставимых цен - 5');
+    const text = await evaluate("document.getElementById('main').innerText.replace(/\\u00a0/g, ' ')");
+    for (const part of ['398 ₸', '415 ₸', '430 ₸', '249 000 ₸', 'Не в расчёте: аналог', 'Число жил: нет значения.']) assert.ok(text.includes(part), part);
+    await look('research-1280-ru');
+  });
+
+  await check('a wrong price is named by its number and opened', async () => {
+    await press('Добавить цену');
+    await press('Сохранить и посчитать');
+    await says('Цена 7: Источник цены, Дата цены, Цена, тенге');
+    assert.equal(await evaluate("document.querySelectorAll('[data-price]')[6].open"), true);
+    await look('research-errors-1280-ru');
+  });
+
+  await check('a version is fixed, approved and carried into a request form; nothing is published by itself', async () => {
+    await open(`#/research/${id}`);
+    await press('Зафиксировать версию');
+    await waitFor("location.hash.endsWith('/v/1')", 'the version');
+    await says('На проверке');
+    assert.equal(await evaluate("[...document.querySelectorAll('#main button')].some((x) => x.textContent === 'Перенести в заявку')"), false, 'not before the approval');
+    await press('Вернуть на доработку');
+    await says('Обязательное поле'.slice(0, 5));
+    await press('Утвердить');
+    await says('Утверждена в компании');
+    await look('research-version-1280-ru');
+    const files = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then((r) => r.status + ' ' + r.headers.get('content-type'))))");
+    assert.deepEqual(files, ['200 application/pdf', '200 text/csv; charset=utf-8']);
+    await press('Перенести в заявку');
+    await waitFor("location.hash === '#/requests/new' && document.querySelector('#main [name=title]')?.value === 'Кабель ВВГнг-LS 3x2,5'", 'the request form');
+    assert.deepEqual(await evaluate("['qty', 'unit', 'specs'].map((x) => document.querySelector(`[data-item] [name=${x}]`).value)"), ['600', 'm', 'Сечение жилы: 2,5 мм²']);
+    await says('Цены в неё не попали');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM purchase_requests WHERE buyer_company_id = $1', [buyerCompany])).rows[0].n, 0);
+    await open('#/requests/new');
+    assert.equal(await evaluate("document.querySelector('#main [name=title]').value"), '', 'once only');
+  });
+
+  await check('a regulated research has no way into a request', async () => {
+    await open('#/research/new');
+    for (const [name, value] of [['title', 'Кабель для школы'], ['categoryCode', 'cables'], ['unit', 'm'], ['context', 'state']]) await set(name, value);
+    await press('Зафиксировать версию');
+    await waitFor("location.hash.endsWith('/v/1')", 'the version');
+    await press('Утвердить');
+    await says('Утверждена в компании');
+    await says('нельзя перенести в заявку');
+    assert.equal(await evaluate("[...document.querySelectorAll('#main button')].some((x) => x.textContent === 'Перенести в заявку')"), false);
+    await press('К исследованию');
+    await waitFor("document.querySelector('#main [name=context]')", 'the form');
+    assert.equal(await evaluate("[...document.querySelector('#main [name=context]').options].some((x) => x.value === 'commercial')"), false);
+  });
+
+  await check('a supplier has neither the section nor the page', async () => {
+    await signIn(supplier);
+    await open('#/home');
+    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research"]'))`), false);
+    await open(`#/research/${id}`);
+    await says('Ваша роль в компании не позволяет');
+    await signIn(buyer);
+  });
+
+  await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
+    for (const [hash, lang, width, name] of [['#/research', 'ru', 1280, 'list-1280-ru'], ['#/research', 'kk', 360, 'list-360-kk'], [`#/research/${id}`, 'ru', 360, 'research-360-ru'], [`#/research/${id}`, 'kk', 360, 'research-360-kk'],
+      [`#/research/${id}/v/1`, 'kk', 360, 'version-360-kk'], [`#/research/${id}/v/1`, 'en', 768, 'version-768-en'], ['#/research/new', 'en', 1280, 'new-1280-en']]) {
+      await open(hash, { lang, width });
+      await evaluate("document.querySelectorAll('#main details').forEach((x) => { x.open = true; }); true");
+      const raw = await evaluate("(document.getElementById('main').innerText.match(/\\brs[A-Z_]\\w+/g) ?? []).join(' ')");
+      assert.equal(raw, '', 'a text without a translation');
+      await look(name);
+    }
+    assert.deepEqual(problems, [], problems.join('\n'));
+  });
+} finally {
+  await chrome?.close();
+  api.kill();
+  await owner.query('UPDATE research_settings SET enabled = false').catch(() => {});
+  await owner.end().catch(() => {});
+}
+console.log(`research in a browser: ${passed} checks passed`);

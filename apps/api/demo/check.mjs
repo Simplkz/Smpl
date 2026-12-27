@@ -56,6 +56,18 @@ try {
     assert.ok((await data('buyer', `/v1/companies/${buyer}/requests`)).items.length >= 3);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/feed`)).items.length >= 2);
     assert.ok((await data('moderator', '/v1/moderation/requests')).items.length >= 1);
+    // TAP-104: the invented research, counted by the server, and its files made by the built function.
+    const at = `/v1/companies/${buyer}/research`, [example] = (await data('buyer', at)).items.slice(-1);
+    const research = await data('buyer', `${at}/${example.id}`);
+    assert.ok(research.result.ranges.length >= 1);
+    const fixed = await ask(`${at}/${example.id}/versions`, { cookie: who.buyer, json: { revision: research.revision } });
+    assert.ok(fixed.ok, 'version ' + fixed.status);
+    const { no } = await fixed.json();
+    for (const [file, type] of [['report.pdf', 'application/pdf'], ['table.csv', 'text/csv; charset=utf-8']]) {
+      const got = await ask(`${at}/${example.id}/versions/${no}/${file}?lang=ru`, { cookie: who.buyer });
+      assert.deepEqual([got.status, got.headers.get('content-type')], [200, type]);
+    }
+    assert.equal((await ask(at, { cookie: who.supplier })).status, 404, 'another company');
   });
   await check('without the key nobody signs up, asks for a code or files a request', async () => {
     const buyer = await company('buyer');

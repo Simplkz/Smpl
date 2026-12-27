@@ -100,6 +100,9 @@ GET /v1/companies/:companyId/supplier-profile|PUT /v1/companies/:companyId/suppl
 GET /v1/companies/:id/verification|POST /v1/companies/:id/verification
 GET /v1/moderation/access|GET /v1/moderation/company-verifications|PATCH /v1/moderation/company-verifications/:id
 GET /v1/cities|GET /v1/rfq/categories|GET /v1/units
+GET /v1/companies/:companyId/research|POST /v1/companies/:companyId/research|GET /v1/companies/:companyId/research/:id|PUT /v1/companies/:companyId/research/:id
+PUT /v1/companies/:companyId/research/:id/archive|POST /v1/companies/:companyId/research/:id/versions|GET /v1/companies/:companyId/research/:id/versions/:no
+POST /v1/companies/:companyId/research/:id/versions/:no/remarks|GET /v1/companies/:companyId/research/:id/versions/:no/table.csv|GET /v1/companies/:companyId/research/:id/versions/:no/report.pdf
 GET /v1/companies/:companyId/requests|POST /v1/companies/:companyId/requests|GET /v1/companies/:companyId/requests/:id
 PUT /v1/companies/:companyId/requests/:id|POST /v1/companies/:companyId/requests/:id/publish
 POST /v1/companies/:companyId/requests/:id/revisions|POST /v1/companies/:companyId/requests/:id/cancel
