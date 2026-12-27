@@ -6,7 +6,7 @@ import type { DeliveryMode, Unit } from '@/lib/compare.ts';
 import { parseTenge } from '@/lib/compare.ts';
 import type { Lang } from '@/lib/data.ts';
 import { goodsUnits, serviceUnits, units } from '@/lib/data.ts';
-import { catalogOf, isService } from '@/lib/catalog.ts';
+import { catalog, catalogOf, isService } from '@/lib/catalog.ts';
 import { citiesOf, defaultCity, regions } from '@/lib/cities.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { translator } from '@/lib/i18n.ts';
@@ -22,6 +22,9 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const id = useId();
   const [title, setTitle] = useState('');
+  const [find, setFind] = useState('');
+  const [who, setWho] = useState<'open' | 'closed'>('open');
+  const [more, setMore] = useState(false);
   const [category, setCategory] = useState('');
   const [city, setCity] = useState(defaultCity.code);
   const [items, setItems] = useState<ItemDraft[]>([emptyItem(1)]);
@@ -45,8 +48,8 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
 
   function validate(): Errors {
     const found: Errors = {};
-    if (!title.trim()) found.title = 'errRequired';
-    else if (containsContacts(title)) found.title = 'errContacts';
+    if (containsContacts(title)) // optional: without it the first item gives the name
+      found.title = 'errContacts';
     if (!category) found.category = 'errRequired';
     for (const item of items) {
       if (!item.name.trim()) found[`name-${item.key}`] = 'errRequired';
@@ -67,6 +70,7 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
       event?.preventDefault();
       const found = kind === 'published' ? validate() : {};
       setErrors(found);
+      if (found.title || found.budget || found.note) setMore(true); // a mistake is never left in a folded part
       if (Object.keys(found).length) {
         setResult('');
         requestAnimationFrame(() => summary.current?.focus());
@@ -82,6 +86,8 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
 
   // A service request (TAP-025): items are pieces of work, counted by the job, the hour or the area.
   const service = isService(category);
+  const words = find.trim().toLowerCase();
+  const matches = words.length < 2 ? [] : catalog.flatMap((section) => section.items).filter((item) => Object.values(item.name).some((name) => name.toLowerCase().split(/[\s,()]+/).some((word) => word.startsWith(words)))).slice(0, 5);
   const allowedUnits = service ? serviceUnits : goodsUnits;
   const pickCategory = (code: string) => {
     setCategory(code);
@@ -95,43 +101,6 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
         {Object.keys(errors).length > 0 && <p className="notice notice-err">{t('errSummary')}</p>}
         {result === 'published' && <p className="notice notice-ok">{t('demoPublished')}</p>}
         {result === 'draft' && <p className="notice notice-info">{t('demoDraft')}</p>}
-      </div>
-
-      <div className="field">
-        <label htmlFor={field('title')}>{t('fTitle')}</label>
-        <span id={field('title-hint')} className="hint">{t('fTitleHint')}</span>
-        <input id={field('title')} value={title} maxLength={140} onChange={(event) => setTitle(event.target.value)}
-          aria-invalid={invalid('title')} aria-describedby={describe('title', field('title-hint'))} />
-        {error('title')}
-      </div>
-
-      <div className="cols">
-        <div className="field">
-          <label htmlFor={field('category')}>{t('fCategory')}</label>
-          <select id={field('category')} value={category} onChange={(event) => pickCategory(event.target.value)}
-            aria-invalid={invalid('category')} aria-describedby={describe('category')}>
-            <option value="">-</option>
-            {(['goods', 'services'] as const).map((kind) => catalogOf(kind).map((section) => (
-              <optgroup key={section.code} label={(kind === 'services' ? t('kindServices') + ' · ' : '') + section.name[lang]}>
-                {section.items.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
-              </optgroup>
-            )))}
-          </select>
-          {error('category')}
-        </div>
-        <div className="field">
-          <label htmlFor={field('city')}>{t('fCity')}</label>
-          <select id={field('city')} value={city} onChange={(event) => setCity(event.target.value)}
-            aria-describedby={field('city') + '-hint'}>
-            {regions.map((region, i) => [
-              <optgroup key={region.code} label={region.name[lang]}>
-                {citiesOf(region.code).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
-              </optgroup>,
-              ...(i === 0 ? citiesOf(null).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>) : []),
-            ])}
-          </select>
-          <span id={field('city') + '-hint'} className="hint">{t('regionOnly')}</span>
-        </div>
       </div>
 
       <fieldset>
@@ -184,6 +153,47 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
         )}
       </fieldset>
 
+      <div className="field">
+        <label htmlFor={field('find')}>{t('findCategory')}</label>
+        <input id={field('find')} type="search" value={find} maxLength={60} autoComplete="off" onChange={(event) => setFind(event.target.value)} />
+        <div aria-live="polite">
+          {matches.length > 0 && (
+            <ul className="chips">
+              {matches.map((option) => <li key={option.code}><button type="button" className="btn btn-secondary btn-sm" onClick={() => { pickCategory(option.code); setFind(''); }}>{option.name[lang]}</button></li>)}
+            </ul>
+          )}
+          {find.trim().length > 1 && matches.length === 0 && <span className="hint">{t('findNone')}</span>}
+        </div>
+      </div>
+      <div className="cols">
+        <div className="field">
+          <label htmlFor={field('category')}>{t('fCategory')}</label>
+          <select id={field('category')} value={category} onChange={(event) => pickCategory(event.target.value)}
+            aria-invalid={invalid('category')} aria-describedby={describe('category')}>
+            <option value="">-</option>
+            {(['goods', 'services'] as const).map((kind) => catalogOf(kind).map((section) => (
+              <optgroup key={section.code} label={(kind === 'services' ? t('kindServices') + ' · ' : '') + section.name[lang]}>
+                {section.items.map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+              </optgroup>
+            )))}
+          </select>
+          {error('category')}
+        </div>
+        <div className="field">
+          <label htmlFor={field('city')}>{t('fCity')}</label>
+          <select id={field('city')} value={city} onChange={(event) => setCity(event.target.value)}
+            aria-describedby={field('city') + '-hint'}>
+            {regions.map((region, i) => [
+              <optgroup key={region.code} label={region.name[lang]}>
+                {citiesOf(region.code).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>)}
+              </optgroup>,
+              ...(i === 0 ? citiesOf(null).map((option) => <option key={option.code} value={option.code}>{option.name[lang]}</option>) : []),
+            ])}
+          </select>
+          <span id={field('city') + '-hint'} className="hint">{t('regionOnly')}</span>
+        </div>
+      </div>
+
       <div className="cols">
         <div className="field">
           <label htmlFor={field('neededBy')}>{t('fNeededBy')}</label>
@@ -197,6 +207,30 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
             aria-invalid={invalid('due')} aria-describedby={describe('due')} />
           {error('due')}
         </div>
+      </div>
+
+      <fieldset>
+        <legend>{t('whoTitle')}</legend>
+        {(['open', 'closed'] as const).map((value) => (
+          <label key={value} className="check">
+            <input type="radio" name={field('who')} value={value} checked={who === value} onChange={() => setWho(value)} />
+            {t(value === 'open' ? 'whoOpen' : 'whoClosed')}
+          </label>
+        ))}
+        <p className="hint">{t(who === 'open' ? 'whoOpenHint' : 'whoClosedHint')}</p>
+      </fieldset>
+
+      <details open={more} onToggle={(event) => setMore(event.currentTarget.open)}>
+        <summary>{t('moreTerms')}</summary>
+      <div className="field">
+        <label htmlFor={field('title')}>{t('fTitle')}</label>
+        <span id={field('title-hint')} className="hint">{t('fTitleHint')}</span>
+        <input id={field('title')} value={title} maxLength={140} onChange={(event) => setTitle(event.target.value)}
+          aria-invalid={invalid('title')} aria-describedby={describe('title', field('title-hint'))} />
+        {error('title')}
+      </div>
+
+      <div className="cols">
         <div className="field">
           <label htmlFor={field('delivery')}>{service ? t('fPlace') : t('fDelivery')}</label>
           <select id={field('delivery')} value={delivery} onChange={(event) => setDelivery(event.target.value as DeliveryMode)}>
@@ -231,6 +265,8 @@ export function NewRequestForm({ lang }: { lang: Lang }) {
           aria-invalid={invalid('note')} aria-describedby={describe('note', field('note-hint'))} />
         {error('note')}
       </div>
+
+      </details>
 
       <div className="actions">
         <button type="submit" className="btn btn-primary">{t('publish')}</button>

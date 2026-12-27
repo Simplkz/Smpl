@@ -6,11 +6,11 @@ import { Bell } from '@/components/Bell.tsx';
 // Avatar letter: "buyer" in each language for the demo buyer, "Alfa" for the demo supplier.
 export const initials = { buyer: { ru: 'П', kk: 'С', en: 'B' }, supplier: { ru: 'А', kk: 'А', en: 'A' } } as const;
 
-// Shown on every cabinet page: which cabinet is open, a switch to the other one and sign-out.
+// Shown on every cabinet page: which cabinet is open, a switch between the two (TAP-115), notifications,
+// analytics, settings and sign-out.
 // In the mock-up "sign out" only returns to the sign-in page: there is no session to end.
 export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'supplier' }) {
   const t = translator(lang);
-  const other = role === 'buyer' ? 'supplier' : 'buyer';
   return (
     <div className="cabinet-bar" role="region" aria-label={role === 'buyer' ? t('cabBuyer') : t('cabSupplier')}>
       <span className="cabinet-who">
@@ -21,10 +21,14 @@ export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'suppli
         </span>
       </span>
       <span className="cabinet-actions">
+        <span className="side-switch" role="group" aria-label={t('sideSwitch')}>
+          {([['buyer', 'sideBuyer', 'file'], ['supplier', 'sideSupplier', 'inbox']] as const).map(([side, label, icon]) => (
+            <a key={side} href={href(lang, `${side}/home`)} aria-current={side === role ? 'true' : undefined}><Icon name={icon} /><span>{t(label)}</span></a>
+          ))}
+        </span>
         <Bell lang={lang} role={role} />
-
+        <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/analytics`)}><Icon name="gauge" /><span>{t('anTitle')}</span></a>
         <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/settings`)}><Icon name="briefcase" /><span>{t('settingsNav')}</span></a>
-        <a className="btn btn-ghost btn-sm" href={href(lang, `${other}/home`)}><Icon name="swap" /><span>{t('switchCabinet')}</span></a>
         <a className="btn btn-ghost btn-sm" href={href(lang, 'login') + '?role=' + role}><Icon name="exit" /><span>{t('logout')}</span></a>
       </span>
     </div>

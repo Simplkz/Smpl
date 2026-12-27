@@ -6,7 +6,7 @@ import { assessOffer, parseTenge } from '@/lib/compare.ts';
 import type { DeliveryMode, OfferLine, VatStatus } from '@/lib/compare.ts';
 import { isService } from '@/lib/catalog.ts';
 import type { Lang } from '@/lib/data.ts';
-import { demoSupplierOfferIds, findRequest, offers, units } from '@/lib/data.ts';
+import { demoSupplierOfferIds, documentKinds, findRequest, offers, units } from '@/lib/data.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { formatMoney, formatQty, translator } from '@/lib/i18n.ts';
 import { containsContacts } from '@/lib/validate.ts';
@@ -36,6 +36,10 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
   const [validUntil, setValidUntil] = useState(existing?.validUntil ?? '');
   const [payment, setPayment] = useState(existing?.paymentTerms[lang] ?? '');
   const [comment, setComment] = useState(existing?.comment[lang] ?? '');
+  const [warranty, setWarranty] = useState(String(existing?.terms?.warrantyMonths ?? ''));
+  const [kit, setKit] = useState(existing?.terms?.kit?.[lang] ?? '');
+  const [returns, setReturns] = useState(String(existing?.terms?.returnDays ?? ''));
+  const [papers, setPapers] = useState<string[]>([...(existing?.terms?.documents ?? [])]);
   const [errors, setErrors] = useState<Record<string, Key>>({});
   const [sent, setSent] = useState(0);
   const status = useRef<HTMLDivElement>(null);
@@ -77,6 +81,7 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
     if (!validUntil) found.valid = 'errRequired';
     if (containsContacts(payment)) found.payment = 'errContacts';
     if (containsContacts(comment)) found.comment = 'errContacts';
+    if (containsContacts(kit)) found.kit = 'errContacts';
     setErrors(found);
     if (Object.keys(found).length === 0) {
       const next = (versions.at(-1) ?? 0) + 1;
@@ -204,6 +209,36 @@ export function OfferForm({ lang, requestId }: { lang: Lang; requestId: string }
         <input id={field('payment')} value={payment} maxLength={200} onChange={(event) => setPayment(event.target.value)} {...aria('payment')} />
         {err('payment')}
       </div>
+      {!service && (
+        <fieldset>
+          <legend>{t('tmTitle')}</legend>
+          <p className="hint">{t('tmHint')}</p>
+          <div className="cols">
+            <div className="field">
+              <label htmlFor={field('warranty')}>{t('tmWarranty')}, {t('tmMonthsUnit')}</label>
+              <input id={field('warranty')} inputMode="numeric" value={warranty} maxLength={3} onChange={(event) => setWarranty(event.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor={field('returns')}>{t('tmReturn')}, {t('days')}</label>
+              <input id={field('returns')} inputMode="numeric" value={returns} maxLength={3} onChange={(event) => setReturns(event.target.value)} />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor={field('kit')}>{t('tmKit')}</label>
+            <input id={field('kit')} value={kit} maxLength={300} onChange={(event) => setKit(event.target.value)} {...aria('kit')} />
+            {err('kit')}
+          </div>
+          <p className="small" id={field('papers')}>{t('tmDocuments')}</p>
+          <div role="group" aria-labelledby={field('papers')}>
+            {documentKinds.map((kind) => (
+              <label key={kind} className="check">
+                <input type="checkbox" checked={papers.includes(kind)} onChange={(event) => setPapers((list) => (event.target.checked ? [...list, kind] : list.filter((x) => x !== kind)))} />
+                {t(`tmDoc_${kind}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <div className="field">
         <label htmlFor={field('comment')}>{t('oComment')}</label>
         <textarea id={field('comment')} value={comment} maxLength={1000} onChange={(event) => setComment(event.target.value)} {...aria('comment')} />
