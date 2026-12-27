@@ -95,8 +95,10 @@ class PublicLegalController {
   @Header('Cache-Control', 'no-cache')
   async legal() {
     const { strict, version, sample, effectiveAt, config } = await this.gate.status();
+    // The front page offers the preparation of a purchase only where it is switched on (TAP-107).
+    const { rows: [{ research }] } = await this.database.pool.query('SELECT public.research_enabled() AS research');
     return { strict, version: version ?? null, sample: sample ?? null, effectiveAt: effectiveAt ?? null, operator: config ?? null,
-      hold: (await this.gate.holdReasons()).length > 0 };
+      hold: (await this.gate.holdReasons()).length > 0, research };
   }
 
   @Get('consents')

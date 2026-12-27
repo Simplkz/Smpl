@@ -64,6 +64,7 @@
     var o = legal && legal.strict ? legal.operator : null;
     document.querySelectorAll('[data-hold]').forEach(function (el) { el.hidden = !(legal && legal.hold); });
     document.querySelector('[data-docs]').hidden = !o;
+    document.querySelectorAll('[data-research]').forEach(function (el) { el.hidden = Boolean(legal && legal.research === false); });
     var line = document.querySelector('[data-operator]');
     // Invented details are not shown here; the real ones of an approved release are (TAP-083).
     line.hidden = !o || legal.sample;

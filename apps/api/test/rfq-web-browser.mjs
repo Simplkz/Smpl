@@ -867,6 +867,7 @@ try {
     // The assistant: the form is checked while it is filled in, a question gets an answer and a way to go.
     await open('#/requests/new');
     await press('[data-view="help"]');
+    await type('#main [name="title"]', 'Кабель'); // an empty title is no mistake (TAP-107): the first line names the request
     await has('.dock-advice', 'Название короткое');
     await type('#main [name="title"]', 'Кабель силовой для склада');
     await waitFor("!document.querySelector('.dock-advice').textContent.includes('Название короткое')", 'the advice follows the form');
