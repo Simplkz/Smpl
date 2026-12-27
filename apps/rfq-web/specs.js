@@ -2,11 +2,31 @@
 // An unanswered point is "not stated" and never counts as a match; nothing here says that goods are interchangeable.
 
 const MOST = 30, LONG = 300;
+// TAP-113: a point is mandatory unless the buyer marked it as desirable. The mark is a word at the end of the point, in the
+// buyer's own text, so everyone who reads the request sees it; the market research writes the same mark.
+const WISH = /\s*\((?:желательно|қалаулы|desirable)\)$/iu, MUST = /\s*\((?:обязательно|міндетті|mandatory)\)$/iu;
+const isPoint = (x) => /[\p{L}\p{N}]/u.test(x);
 
-/** The points of a free text: parts between semicolons or lines. Each stays an exact piece of the text: the server checks it. */
+/**
+ * The points of a free text: parts between semicolons or lines. `asked` stays an exact piece of the text: the server checks
+ * it. `name` is the point without the mark, `wish` tells whether it is only desirable.
+ */
 export function specPoints(text) {
-  const parts = String(text ?? '').split(/[;\n\r]+/).map((x) => x.trim().slice(0, LONG).trim()).filter((x) => /[\p{L}\p{N}]/u.test(x));
-  return [...new Set(parts)].slice(0, MOST).map((asked) => ({ asked }));
+  const found = new Map();
+  for (const whole of String(text ?? '').split(/[;\n\r]+/).map((x) => x.trim()).filter(isPoint)) {
+    const asked = whole.slice(0, LONG).trim();
+    if (!found.has(asked)) found.set(asked, { asked, name: asked.replace(WISH, '').replace(MUST, '') || asked, wish: WISH.test(whole) });
+  }
+  return [...found.values()].slice(0, MOST);
+}
+/** The same text with the point marked as desirable (`word`) or as mandatory (no word). The rest is left as typed. */
+export function markPoint(text, asked, word) {
+  return String(text ?? '').split(/([;\n\r]+)/).map((part) => {
+    const whole = part.trim();
+    if (!isPoint(whole) || whole.slice(0, LONG).trim() !== asked) return part;
+    const bare = whole.replace(WISH, '').replace(MUST, '');
+    return part.replace(whole, () => (word ? `${bare} (${word})` : bare));
+  }).join('');
 }
 
 const plain = (text) => String(text ?? '').toLowerCase().replaceAll('ё', 'е').replaceAll('²', '2').replaceAll('³', '3').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();

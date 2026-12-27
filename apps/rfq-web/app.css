@@ -956,6 +956,8 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 /* TAP-110: equivalents */
 .analog-box { margin: 0 0 12px; padding: 14px 16px 2px; border-radius: var(--radius); background: var(--surface-3); }
 .analog-box label { overflow-wrap: anywhere; }
+.must-box { margin: 0 0 12px; padding: 12px 16px; border-radius: var(--radius); background: var(--surface-3); overflow-wrap: anywhere; }
+.must-box > p { margin: 0 0 4px; } .must-box [role="status"]:empty { display: none; } .must-box .check label { min-width: 0; }
 .analog-grid { min-width: 100%; }
 .analog-grid caption { padding: 0 0 8px; text-align: left; font-weight: 500; }
 .analog-grid th, .analog-grid td { vertical-align: top; text-align: left; }
