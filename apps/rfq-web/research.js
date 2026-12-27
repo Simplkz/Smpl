@@ -1,6 +1,7 @@
 // TAP-104: market research of a buyer - the need, a draft specification, observed prices and their range, fixed versions.
 // The figures come from the server; nothing here is sent to suppliers. A commercial need can be carried into a request form,
 // which the buyer checks and publishes by hand.
+import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { categoryFinder } from './unfinished.js';
 import {
   act, api, ApiError, base, button, can, categoryName, check, company, dateText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
@@ -10,7 +11,7 @@ import { parsePrices, readMinor, readQty } from './prices.js';
 
 const CONTEXTS = ['commercial', 'state', 'quasi', 'subsoil', 'internal'];
 const KINDS = ['offer', 'contract', 'catalog', 'own', 'plan'];
-const MAX_PRICES = 200, MAX_LINES = 60;
+const MAX_PRICES = 200, MAX_LINES = 60, MAX_EQUIVALENTS = 10;
 const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
 const options = (prefix, codes) => codes.map((code) => [code, t(prefix + code)]);
 const sided = () => options('rsSide_', ['included', 'excluded', 'unknown']);
@@ -126,7 +127,8 @@ function pricePaste(list, units, unit) {
 const renumber = (list) => [...list.children].forEach((x, i) => { x.querySelector('legend').textContent = `${t('rsLine')} ${i + 1}`; x.querySelector('[data-remove]').setAttribute('aria-label', `${t('rsRemoveLine')} ${i + 1}`); });
 
 /** Reads the form; wrong places are returned with their controls' numbers, so the person sees which row to mend. */
-function readForm(form, lines, prices) {
+function readForm(form, lines, prices, equivalents) {
+  const lineNo = new Map();
   const errors = required(form, ['title', 'categoryCode', 'qty']);
   const value = (node, name) => node.querySelector(`[name="${name}"]`).value.trim();
   const put = (to, name, text) => { if (text) to[name] = text; return to; };
@@ -141,8 +143,10 @@ function readForm(form, lines, prices) {
     if (!name) { if (value(x, 'lineValue')) errors.push({ message: `${t('rsLine')} ${i + 1}, ${t('rsLineName')}: ${t('errRequired')}` }); return; }
     const line = { name, value: value(x, 'lineValue'), must: x.querySelector('[name="lineMust"]').checked, origin: value(x, 'lineOrigin') };
     for (const [to, from] of [['unit', 'lineUnit'], ['source', 'lineSource'], ['checkedOn', 'lineChecked']]) put(line, to, value(x, from));
-    body.spec.lines.push(line);
+    lineNo.set(x, body.spec.lines.push(line));
   });
+  const own = readEquivalents(equivalents, lineNo, errors);
+  if (own.length) body.equivalents = own;
   [...prices.children].forEach((x, i) => {
     const row = { kind: value(x, 'kind'), source: value(x, 'source'), date: value(x, 'date'), priceMinor: readMinor(value(x, 'price')), qty: readQty(value(x, 'per')), unit: value(x, 'priceUnit'), vat: value(x, 'priceVat'), delivery: value(x, 'priceDelivery'), match: value(x, 'match') };
     for (const name of ['note', 'skip']) put(row, name, value(x, name));
@@ -158,12 +162,13 @@ export async function researchPage(id) {
   const [ref, found] = await Promise.all([loadReference(), id ? api('GET', path(id)) : null]);
   const may = can('buy') && !found?.archived;
   if (!id && !may) return closed();
-  const { need, spec, basis, prices } = found?.body ?? { need: { qty: '1' }, spec: { lines: [] }, basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 }, prices: [] };
+  const { need, spec, basis, prices, equivalents: known = [] } = found?.body ?? { need: { qty: '1' }, spec: { lines: [] }, basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 }, prices: [] };
   const category = h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
     ref.categories.filter((x) => !x.parentCode).map((g) => h('optgroup', { label: named(g.name) }, ref.categories.filter((x) => x.parentCode === g.code).map((x) => h('option', { value: x.code, selected: x.code === found?.categoryCode }, named(x.name))))));
   const unit = select('unit', ref.units.map((u) => [u.code, named(u.name)]), need.unit ?? ref.units[0]?.code);
   const lines = h('div', null, spec.lines.map(specBlock));
   const priceList = h('div', { class: 'rs-prices' }, prices.map((x, i) => priceBlock(x, found.result.rows[i], ref.units, false)));
+  const equivalents = h('div', null, known.map(equivalentBlock));
   // Once regulated, always inside: the way to a commercial request stays closed (the server refuses it too).
   const contexts = !found || found.context === 'commercial' ? CONTEXTS : CONTEXTS.slice(1);
   const template = button(t('rsTemplate'), { class: 'btn btn-secondary', hidden: true });
@@ -174,7 +179,7 @@ export async function researchPage(id) {
   title.addEventListener('input', finder.refresh);
   showTemplate();
   const more = (name, label, value) => field(t(label), h('textarea', { name, maxlength: 1000, rows: 2 }, value ?? ''), { optional: true });
-  const addLine = button(t('rsAddLine'), { class: 'btn btn-secondary' }), addPrice = button(t('rsAddPrice'), { class: 'btn btn-secondary' });
+  const addLine = button(t('rsAddLine'), { class: 'btn btn-secondary' }), addPrice = button(t('rsAddPrice'), { class: 'btn btn-secondary' }), addEquivalent = button(t('rsEqAdd'), { class: 'btn btn-secondary' });
   const form = h('form', { novalidate: true, class: 'rs-form' }, h('fieldset', { disabled: !may, class: 'rs-all' },
     h('fieldset', null, h('legend', null, t('rsNeed')),
       field(t('rsTitle'), title),
@@ -186,13 +191,23 @@ export async function researchPage(id) {
       h('div', { class: 'grid2' }, field(t('neededBy'), input('neededBy', 'date', need.neededBy), { optional: true }), field(t('rsPlace'), input('place', 'text', need.place, { maxlength: 200 }), { optional: true }))),
     h('fieldset', null, h('legend', null, t('rsSpec')), h('p', { class: 'hint' }, t('rsSpecHint')), lines, h('div', { class: 'actions' }, template, addLine),
       more('specDelivery', 'rsSpecDelivery', spec.delivery), more('specKit', 'rsKit', spec.kit), more('specWarranty', 'rsWarranty', spec.warranty), more('specDocuments', 'rsDocuments', spec.documents)),
+    h('fieldset', null, h('legend', null, t('rsEquivalents')), h('p', { class: 'hint' }, t('rsEqHint')), equivalents, h('div', { class: 'actions' }, addEquivalent)),
     h('fieldset', null, h('legend', null, t('rsPrices')), h('p', { class: 'hint' }, t('rsPricesHint')),
       h('div', { class: 'grid2' }, field(t('rsBasisVat'), select('basisVat', sided().slice(0, 2), basis.vat)), field(t('rsBasisDelivery'), select('basisDelivery', sided().slice(0, 2), basis.delivery))),
       field(t('rsMaxAge'), select('maxAge', [30, 90, 180, 365, 730].map((n) => [String(n), t('rsDays', { n })]), String(basis.maxAgeDays))),
       pricePaste(priceList, ref.units, unit), priceList, h('div', { class: 'actions' }, addPrice)),
     may ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn', value: 'save' }, t('rsSave')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'fix' }, t('rsFix')), h('a', { class: 'btn btn-quiet', href: '#/research' }, t('cancel'))) : null));
+  const sync = () => syncEquivalents(lines, equivalents);
   renumber(lines);
-  const appendLines = (items) => { for (const x of items) if (lines.children.length < MAX_LINES) lines.append(specBlock(x)); renumber(lines); };
+  sync();
+  lines.addEventListener('input', sync);
+  const appendLines = (items) => { for (const x of items) if (lines.children.length < MAX_LINES) lines.append(specBlock(x)); renumber(lines); sync(); };
+  addEquivalent.addEventListener('click', () => {
+    if (equivalents.children.length >= MAX_EQUIVALENTS) return;
+    equivalents.append(equivalentBlock(null));
+    sync();
+    equivalents.lastElementChild.querySelector('[name="eqName"]').focus();
+  });
   addLine.addEventListener('click', () => { appendLines([null]); lines.lastElementChild?.querySelector('input').focus(); });
   template.addEventListener('click', () => {
     const known = new Set([...lines.querySelectorAll('[name="lineName"]')].map((x) => x.value.trim().toLowerCase()));
@@ -206,18 +221,19 @@ export async function researchPage(id) {
     block.querySelector('[name="source"]').focus();
   });
   form.addEventListener('click', (event) => {
-    const block = event.target.closest('[data-remove]')?.closest('[data-spec], [data-price]');
+    const block = event.target.closest('[data-remove]')?.closest('[data-spec], [data-price], [data-equivalent]');
     if (!block) return;
     const list = block.parentElement;
     const next = block.nextElementSibling ?? block.previousElementSibling;
     block.remove();
     if (list === lines) renumber(lines);
-    (next?.querySelector('summary, input') ?? (list === lines ? addLine : addPrice)).focus();
+    if (list !== priceList) sync();
+    (next?.querySelector('summary, input') ?? (list === lines ? addLine : list === equivalents ? addEquivalent : addPrice)).focus();
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const fix = event.submitter?.value === 'fix';
-    const { body, errors } = readForm(form, lines, priceList);
+    const { body, errors } = readForm(form, lines, priceList, equivalents);
     const left = form.pastedPrices;
     if (left.value.trim()) { left.closest('details').open = true; errors.push({ name: 'pastedPrices', message: t('pasteLeft') }); }
     if (errors.length) return showErrors(form, errors);
@@ -229,9 +245,9 @@ export async function researchPage(id) {
         const next = `#/research/${saved.id}${fix ? `/v/${no}` : ''}`;
         if (location.hash === next) await researchPage(id); else go(next);
       } catch (error) {
-        const at = error instanceof ApiError && error.status === 400 && /^(prices|spec)\.(\d+)/.exec(error.body.field ?? '');
+        const at = error instanceof ApiError && error.status === 400 && /^(prices|spec|equivalents)\.(\d+)/.exec(error.body.field ?? '');
         if (!at) throw error;
-        showErrors(form, [{ message: `${at[1] === 'prices' ? t('rsPriceNo', { n: at[2] }) : `${t('rsLine')} ${at[2]}`}: ${errorText(error)}` }]);
+        showErrors(form, [{ message: `${at[1] === 'prices' ? t('rsPriceNo', { n: at[2] }) : at[1] === 'equivalents' ? t('rsEqNo', { n: at[2] }) : `${t('rsLine')} ${at[2]}`}: ${errorText(error)}` }]);
       }
     });
   });
@@ -241,6 +257,7 @@ export async function researchPage(id) {
     found ? null : h('p', { class: 'notice' }, t('rsPrivate')),
     found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : null,
     found ? resultPanel(found.result, found.body) : null,
+    found ? equivalentsPanel(found.body, found.result) : null,
     found?.versions.length ? h('section', { class: 'panel', 'aria-labelledby': 'rs-versions' }, h('h2', { id: 'rs-versions' }, t('rsVersions')), h('ul', { class: 'rs-versions' },
       found.versions.map((v) => h('li', null, h('a', { href: `#/research/${id}/v/${v.no}` }, t('rsVersionNo', { n: v.no })), ' ', statusBadge(v.status), ' ', h('span', { class: 'hint' }, dateText(v.createdAt) + (v.current ? '' : `, ${t('rsChangedAfter')}`)))))) : null,
     form, archive ? h('div', { class: 'actions' }, archive) : null);
@@ -287,6 +304,7 @@ export async function researchVersionPage(id, no) {
       h('span', { class: `badge ${v.result.lines[i] === 'unverified' ? 'badge-warn' : ''}` }, t(`rsOrigin_${v.result.lines[i]}`)),
       h('span', { class: 'hint' }, ` ${[t(x.must ? 'rsMustShort' : 'rsWish'), x.source, x.checkedOn && dateText(x.checkedOn)].filter(Boolean).join(' · ')}`)))) : h('p', null, t('rsNotGiven')),
       h('dl', { class: 'rs-facts' }, [['rsSpecDelivery', spec.delivery], ['rsKit', spec.kit], ['rsWarranty', spec.warranty], ['rsDocuments', spec.documents]].filter(([, x]) => x).map(([name, x]) => pair(t(name), x)))),
+    equivalentsPanel(v.body, v.result),
     h('details', { class: 'panel' }, h('summary', null, t('rsAllPrices', { n: prices.length })), h('ol', { class: 'rs-lines' }, prices.map((x, i) => h('li', null, h('b', null, x.source), `, ${t(`rsKind_${x.kind}`)}, ${dateText(x.date)}: ${money(x.priceMinor)} / ${number(x.qty)} ${unitName(x.unit)} `,
       h('span', { class: 'hint' }, [rowState(v.result.rows[i]), x.note, x.skip].filter(Boolean).join(' · ')))))),
     v.remarks.length ? h('section', { class: 'panel' }, h('h2', null, t('rsRemarks')), h('ul', { class: 'rs-lines' }, v.remarks.map((x) => h('li', null, h('b', null, t(`rsDid_${x.kind}`)), h('span', { class: 'hint' }, ` ${[x.mine ? t('rsYou') : t(`role_${x.role}`), dateText(x.at), x.kind === 'approved' && x.ownVersion ? t('rsOwnVersion') : null].filter(Boolean).join(' · ')}`), x.body ? h('p', null, x.body) : null)))) : null,

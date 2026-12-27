@@ -4,6 +4,14 @@ export const LANGS = ['ru', 'kk', 'en'];
 
 export const T = {
   // Messages, the assistant, the figures, two cabinets of one company (TAP-099)
+  sideSwitch: ['Какой кабинет открыт', 'Қай кабинет ашық', 'Which account is open'],
+  sideBuyer: ['Покупатель', 'Сатып алушы', 'Buyer'],
+  sideSupplier: ['Поставщик', 'Жеткізуші', 'Supplier'],
+  sideAddSupplier: ['Компания ещё и продаёт? Откройте кабинет поставщика: он появится рядом с кабинетом покупателя.', 'Компания тауар да сата ма? Жеткізуші кабинетін ашыңыз: ол сатып алушы кабинетінің қасында пайда болады.', 'Does the company sell too? Open the supplier account: it will appear beside the buyer account.'],
+  sideAddBuyer: ['Компания ещё и покупает? Откройте кабинет покупателя: он появится рядом с кабинетом поставщика.', 'Компания тауар да сатып ала ма? Сатып алушы кабинетін ашыңыз: ол жеткізуші кабинетінің қасында пайда болады.', 'Does the company buy too? Open the buyer account: it will appear beside the supplier account.'],
+  sideOpenSupplier: ['Открыть кабинет поставщика', 'Жеткізуші кабинетін ашу', 'Open the supplier account'],
+  sideOpenBuyer: ['Открыть кабинет покупателя', 'Сатып алушы кабинетін ашу', 'Open the buyer account'],
+  sideAdded: ['Второй кабинет открыт. Переключатель - под шапкой.', 'Екінші кабинет ашылды. Ауыстырғыш - беттің жоғарғы жағында.', 'The second account is open. The switch is under the header.'],
   toBuyerSide: ['В кабинет покупателя', 'Сатып алушы кабинетіне', 'To the buyer account'],
   toSupplierSide: ['В кабинет поставщика', 'Жеткізуші кабинетіне', 'To the supplier account'],
   thereBuyer: ['В кабинете покупателя тоже есть дела: {n}.', 'Сатып алушы кабинетінде де істер бар: {n}.', 'The buyer account has tasks too: {n}.'],
@@ -758,6 +766,17 @@ export const T = {
   td_contactGo: ['Посмотреть', 'Қарау', 'Review'],
   // TAP-076: a list from Excel
   // TAP-110: equivalents point by point
+  rsEquivalents: ['Аналоги', 'Баламалар', 'Equivalents'],
+  rsEqHint: ['Если подходит не одна модель, внесите до 10 вариантов и отметьте по паспорту или прайсу, что совпадает с вашими требованиями. Без ответа останется «Не подтверждено», а не «Соответствует». Поставщикам это не отправляется.', 'Бірнеше модель сай келсе, 10 нұсқаға дейін енгізіп, паспорт немесе прайс бойынша талаптарыңызға не сәйкес келетінін белгілеңіз. Жауапсыз тармақ «Сәйкес келеді» емес, «Расталмаған» болып қалады. Бұл жеткізушілерге жіберілмейді.', 'If more than one model may do, enter up to 10 and mark from the data sheet or price list what matches your requirements. A point without an answer stays "Not confirmed", not "Matches". Nothing of this is sent to suppliers.'],
+  rsEqAdd: ['Добавить аналог', 'Балама қосу', 'Add an equivalent'],
+  rsEqRemove: ['Убрать аналог', 'Баламаны алып тастау', 'Remove the equivalent'],
+  rsEqNo: ['Аналог {n}', '{n}-балама', 'Equivalent {n}'],
+  rsEqName: ['Марка или модель', 'Маркасы немесе үлгісі', 'Make or model'],
+  rsEqSourceHint: ['Откуда значения, например: паспорт изделия, 2026.', 'Мәндер қайдан алынды, мысалы: бұйым паспорты, 2026.', 'Where the values come from, for example: product data sheet, 2026.'],
+  rsEqNoLines: ['Сначала добавьте характеристики выше: сравнивать аналог нужно с ними.', 'Алдымен жоғарыда сипаттамаларды қосыңыз: балама солармен салыстырылады.', 'First add the characteristics above: the equivalent is compared with them.'],
+  rsEqNotice: ['Ответы внесли вы или ваши коллеги, Klick их не проверял и лучший аналог не выбирает. «Не указано» и «Не подтверждено» не означают, что характеристика совпадает.', 'Жауаптарды сіз немесе әріптестеріңіз енгізді, Klick оларды тексермеген және ең жақсы баламаны таңдамайды. «Көрсетілмеген» және «Расталмаған» сипаттама сәйкес келеді дегенді білдірмейді.', 'You or your colleagues entered the answers; Klick has not checked them and does not choose the best equivalent. "Not stated" and "Not confirmed" do not mean that a characteristic matches.'],
+  rsEqUnasked: ['Нет требования', 'Талап жоқ', 'No requirement'],
+  rsEqCheckWhy: ['Отмечено совпадение, но число не подходит', 'Сәйкестік белгіленген, бірақ сан сай емес', 'Marked as a match, but the number does not fit'],
   eq_meets: ['Соответствует', 'Сәйкес келеді', 'Matches'],
   eq_differs: ['Отличается', 'Өзгеше', 'Differs'],
   eq_check: ['Требует уточнения', 'Нақтылау қажет', 'Needs checking'],

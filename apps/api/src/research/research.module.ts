@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { readDocumentLanguage } from '../document-language';
+import { compareEquivalents, type Equivalent, MAX_EQUIVALENTS } from './equivalents';
 import { type Basis, countRange, findWarnings, lineState, type Observation, priceKinds, type SpecLine } from './range';
 import { pricesCsv, renderResearch, type ResearchDocument } from './report';
 
@@ -56,9 +57,28 @@ export interface ResearchBody {
   spec: { lines: SpecLine[]; delivery?: string; kit?: string; warranty?: string; documents?: string };
   basis: Basis;
   prices: Observation[];
+  /** TAP-115: absent when there are none, so a research saved before stays the same document. */
+  equivalents?: Equivalent[];
+}
+function readEquivalents(value: unknown, lines: number): Equivalent[] | undefined {
+  if (value === undefined) return undefined;
+  const found = list(value, 'equivalents', MAX_EQUIVALENTS).map((row, i) => {
+    const at = `equivalents.${i + 1}`;
+    const x = object(row, at, ['name', 'source', 'checkedOn', 'answers']);
+    const seen = new Set<number>();
+    return filled({ name: text(x.name, `${at}.name`, 200, 2)!, source: text(x.source, `${at}.source`, 500), checkedOn: x.checkedOn ? day(x.checkedOn, `${at}.checkedOn`, true) : undefined,
+      answers: list(x.answers, `${at}.answers`, MAX_LINES).map((answer) => {
+        const a = object(answer, `${at}.answers`, ['line', 'meets', 'value']);
+        const line = Number.isInteger(a.line) && Number(a.line) >= 1 && Number(a.line) <= lines && !seen.has(Number(a.line)) ? Number(a.line) : refuse(`${at}.answers`);
+        seen.add(line);
+        const meets = flag(a.meets, `${at}.answers`);
+        return filled({ line, meets, value: text(a.value, `${at}.answers`, 200, meets ? 0 : 1) }); // "differs" without a word on how helps nobody
+      }) });
+  });
+  return found.length ? found : undefined;
 }
 function readResearch(input: unknown, saved: boolean) {
-  const form = object(input, 'body', ['title', 'categoryCode', 'context', 'need', 'spec', 'basis', 'prices', ...(saved ? ['revision'] : [])]);
+  const form = object(input, 'body', ['title', 'categoryCode', 'context', 'need', 'spec', 'basis', 'prices', 'equivalents', ...(saved ? ['revision'] : [])]);
   const need = object(form.need, 'need', ['purpose', 'conditions', 'qty', 'unit', 'neededBy', 'place']);
   const spec = object(form.spec, 'spec', ['lines', 'delivery', 'kit', 'warranty', 'documents']);
   const basis = object(form.basis, 'basis', ['vat', 'delivery', 'maxAgeDays']);
@@ -86,10 +106,13 @@ function readResearch(input: unknown, saved: boolean) {
         note: text(x.note, `${at}.note`, 500), skip: text(x.skip, `${at}.skip`, 300) });
     }),
   };
+  const equivalents = readEquivalents(form.equivalents, body.spec.lines.length);
+  if (equivalents) body.equivalents = equivalents;
   return { title: text(form.title, 'title', 200, 3)!, categoryCode: text(form.categoryCode, 'categoryCode', 60, 1)!, context: pick(form.context, 'context', contexts), body,
     revision: saved ? (Number.isInteger(form.revision) ? Number(form.revision) : refuse('revision')) : null };
 }
-const count = (body: ResearchBody) => ({ ...countRange(body.prices, body.basis, body.need, today()), warnings: findWarnings(body), lines: body.spec.lines.map(lineState) });
+const count = (body: ResearchBody) => ({ ...countRange(body.prices, body.basis, body.need, today()), warnings: findWarnings(body), lines: body.spec.lines.map(lineState),
+  ...(body.equivalents ? { equivalents: compareEquivalents(body.spec.lines, body.equivalents) } : {}) });
 
 interface Saved { id: string; title: string; categoryCode: string; context: string; body: ResearchBody; revision: number }
 interface Fixed extends Omit<Saved, 'revision'> { no: number; status: string; result: ReturnType<typeof count>; createdAt: string; remarks: ResearchDocument['remarks'] }

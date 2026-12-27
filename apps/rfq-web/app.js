@@ -1445,7 +1445,7 @@ async function companyPage() {
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('city')), h('dd', null, placeName(c.cityCode)),
         h('dt', null, t('roles')), h('dd', null, [c.isBuyer && t('roleBuyer'), c.isSupplier && t('roleSupplier')].filter(Boolean).join('; '))),
-      owner ? cityChange(c) : null),
+      owner ? cityChange(c) : null, owner && rfq ? sideAdd(c) : null),
     verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), personal ?? h('div', { class: 'panel' }, contactForm),
     profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
@@ -1454,6 +1454,18 @@ async function companyPage() {
     rfq ? [h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
       h('p', null, h('a', { href: '#/reviews' }, t('reviewsAboutTitle'))),
       h('p', null, h('a', { href: '#/transfer' }, t('transferTitle')))] : null);
+}
+
+/** TAP-115: a company that only buys or only sells opens its second cabinet; the switch between them stands in the cabinet bar. */
+function sideAdd(c) {
+  if (c.isBuyer && c.isSupplier) return null;
+  const add = c.isBuyer ? 'Supplier' : 'Buyer';
+  const open = button(t(`sideOpen${add}`), { class: 'btn btn-secondary', 'data-side-add': '', onclick: () => act(open, async () => {
+    await api('PATCH', base(), { [`is${add}`]: true });
+    await loadCompanies();
+    setFlash(t('sideAdded'));
+  }) });
+  return h('div', { class: 'side-add' }, h('p', { class: 'hint' }, t(`sideAdd${add}`)), h('div', { class: 'actions' }, open));
 }
 
 // Company check by a moderator (the same API as the old cabinet): a checked buyer's requests open without moderation.

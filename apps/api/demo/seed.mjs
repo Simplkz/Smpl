@@ -29,6 +29,12 @@ async function showResearch(owner, email) {
   await owner.query('UPDATE research_settings SET enabled = true');
   const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
     WHERE u.email = $1 AND c.is_buyer ORDER BY c.created_at LIMIT 1`, [email]);
+  const equivalents = [
+    { name: 'ПРИМЕР: кабель марки А', source: 'Паспорт изделия (выдуманный пример)', checkedOn: date(-4), answers: [{ line: 1, meets: true, value: '3' }, { line: 2, meets: true, value: '2,5' }, { line: 3, meets: true, value: 'медь' }] },
+    { name: 'ПРИМЕР: кабель марки Б', source: 'Прайс И (выдуманный пример)', answers: [{ line: 1, meets: true, value: '3' }, { line: 2, meets: false, value: '1,5' }] }];
+  // TAP-115: an example nobody has changed since it was made shows equivalents too; a changed one is left alone.
+  if (buyer) await owner.query(`UPDATE researches SET body = body || jsonb_build_object('equivalents', $2::jsonb), revision = revision + 1, updated_at = now()
+    WHERE company_id = $1 AND title = 'ПРИМЕР: кабель 3x2,5 для нового склада' AND revision = 1 AND archived_at IS NULL AND NOT body ? 'equivalents' AND jsonb_array_length(body->'spec'->'lines') = 4`, [buyer.company_id, JSON.stringify(equivalents)]);
   if (!buyer || (await owner.query('SELECT 1 FROM researches WHERE company_id = $1 LIMIT 1', [buyer.company_id])).rowCount) return;
   const price = (letter, days, priceMinor, more = {}) => ({ kind: 'offer', source: `ПРИМЕР: выдуманный прайс ${letter}`, date: date(-days), priceMinor, qty: '1', unit: 'm', vat: 'included', delivery: 'excluded', match: 'same', ...more });
   const body = {
@@ -39,6 +45,7 @@ async function showResearch(owner, email) {
     basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 },
     prices: [price('А', 5, '4150000', { qty: '100' }), price('Б', 9, '39800'), price('В', 12, '43000'), price('Г', 15, '40000'), price('Д', 21, '42000'), price('Е', 8, '61000'),
       price('Ж', 6, '35500', { vat: 'unknown', note: 'НДС не указан' }), price('З', 400, '30000'), price('И', 3, '37000', { match: 'analog' })],
+    equivalents,
   };
   await owner.query("INSERT INTO researches (company_id, title, category_code, context, body, created_by) VALUES ($1, 'ПРИМЕР: кабель 3x2,5 для нового склада', 'cables', 'commercial', $2, $3)", [buyer.company_id, JSON.stringify(body), buyer.user_id]);
 }

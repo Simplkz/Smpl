@@ -149,6 +149,31 @@ try {
     await look('research-errors-1280-ru');
   });
 
+  await check('equivalents follow the characteristics and are compared point by point; the best one is not named', async () => {
+    await open(`#/research/${id}`);
+    await press('Добавить аналог');
+    await press('Добавить аналог');
+    const rows = () => evaluate("[...document.querySelectorAll('[data-equivalent]')].map((x) => x.querySelectorAll('[data-answers] > *').length)");
+    assert.deepEqual(await rows(), [7, 7]);
+    const put = (n, row, answer, value) => evaluate(`(() => { const x = document.querySelectorAll('[data-equivalent]')[${n}].querySelectorAll('[data-answers] > *')[${row}]; const a = x.querySelector('select'); a.value = '${answer}'; a.dispatchEvent(new Event('change', { bubbles: true })); x.querySelector('input').value = '${value}'; return x.textContent; })()`);
+    assert.match(await put(0, 2, 'meets', '2,5'), /Сечение жилы: 2,5 мм² \(обязательно\)/);
+    await put(1, 2, 'differs', '');
+    await evaluate("document.querySelectorAll('[name=eqName]')[0].value = 'Кабель марки А'; true");
+    await press('Сохранить и посчитать');
+    await says('Аналог 2');
+    await evaluate("document.querySelectorAll('[name=eqName]')[1].value = 'Кабель марки Б'; true");
+    await put(1, 2, 'meets', '1,5');
+    // A removed line takes its answers away, the others keep theirs.
+    await evaluate("document.querySelector('[data-spec] [data-remove]').click(); true");
+    assert.deepEqual(await rows(), [6, 6]);
+    await press('Сохранить и посчитать');
+    await waitFor("document.querySelector('[data-equivalents] table')", 'the comparison');
+    const row = await evaluate("[...document.querySelectorAll('[data-equivalents] tbody tr')].map((x) => [...x.children].map((y) => y.innerText.replace(/\\s+/g, ' ')).join(' | ')).filter((x) => x.startsWith('Сечение') || x.startsWith('Итого'))");
+    assert.deepEqual(row, ['Сечение жилы 2,5 мм² · обязательно | Соответствует 2,5 | Требует уточнения 1,5 Отмечено совпадение, но число не подходит', 'Итого по обязательным | Соответствует: 1 | Требует уточнения: 1']);
+    assert.equal(await evaluate("document.querySelectorAll('[data-equivalent] [name=eqAnswer]')[1].value"), 'meets', 'the saved answer stands beside its line');
+    await look('equivalents-1280-ru');
+  });
+
   await check('a version is fixed, approved and carried into a request form; nothing is published by itself', async () => {
     await open(`#/research/${id}`);
     await press('Зафиксировать версию');
