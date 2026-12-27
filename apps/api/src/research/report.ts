@@ -1,4 +1,5 @@
 import type { DocumentLanguage } from '../document-language';
+import type { Equivalent, PointState } from './equivalents';
 import type { countRange, Observation, Origin, SpecLine, Warning } from './range';
 
 // TAP-104: a fixed version of a research as a table and as a readable document. Always marked as a draft: Klick approves nothing.
@@ -10,8 +11,9 @@ export interface ResearchDocument {
     spec: { lines: SpecLine[]; delivery?: string; kit?: string; warranty?: string; documents?: string };
     basis: { vat: 'included' | 'excluded'; delivery: 'included' | 'excluded'; maxAgeDays: number };
     prices: Observation[];
+    equivalents?: Equivalent[];
   };
-  result: ReturnType<typeof countRange> & { warnings: Warning[]; lines: Origin[] };
+  result: ReturnType<typeof countRange> & { warnings: Warning[]; lines: Origin[]; equivalents?: PointState[][] };
   remarks: Array<{ kind: string; body: string | null; role: string; ownVersion: boolean; at: string }>;
 }
 
@@ -20,6 +22,8 @@ const texts = {
     title: 'Исследование рынка', draft: 'ПРОЕКТ. Не официальный документ', trial: 'ДЕМОНСТРАЦИОННЫЕ ДАННЫЕ', version: 'Версия', made: 'Зафиксирована', status: 'Статус', category: 'Раздел', context: 'Режим закупки',
     need: '1. Потребность', purpose: 'Назначение', conditions: 'Условия эксплуатации', qty: 'Количество', neededBy: 'Нужно к', place: 'Место поставки', none: 'не указано',
     spec: '2. Проект технической спецификации', must: 'обязательно', wish: 'желательно', source: 'Источник', checked: 'проверено', delivery: 'Поставка', kit: 'Комплектность', warranty: 'Гарантия', documents: 'Документы соответствия',
+    equivalents: '2.1. Сравнение аналогов', asked: 'Характеристика', needed: 'Требование', weight: 'Важность', noSource: 'источник или дата проверки не указаны: не проверено', mustTotal: 'Итого по обязательным',
+    equivalentsNote: 'Ответы внёс сотрудник компании, Klick их не проверял. «Не указано» и «не подтверждено» не означают совпадения. Лучший аналог документ не определяет.',
     range: '3. Цены за единицу', count: 'сопоставимых цен', min: 'минимум', median: 'медиана', max: 'максимум', budget: 'На всё количество', few: 'Наблюдений мало: медиана не рассчитывается, показаны только крайние цены.', outliers: 'сильно отличаются от остальных',
     noRange: 'Сопоставимых цен нет.', method: '4. Как посчитано', prices: '5. Все наблюдения', used: 'в расчёте', out: 'не в расчёте', remarks: '6. Замечания и решения', own: 'своя версия',
     methodText: 'Сравниваются только цены в тенге за ту же единицу, на тот же товар, с одинаковыми условиями по НДС и доставке. НДС и доставка не начисляются и не вычитаются. Предложения, договоры, прайсы, собственные закупки и плановые цены считаются отдельно. Повтор не учитывается: тот же вид, источник, дата и цена за единицу. Медиана показывается от 5 цен. Сильно отличающаяся цена (дальше полутора межквартильных размахов) отмечается, но не исключается.',
@@ -31,6 +35,8 @@ const texts = {
     title: 'Нарықты зерттеу', draft: 'ЖОБА. Ресми құжат емес', trial: 'КӨРСЕТІЛІМ ДЕРЕКТЕРІ', version: 'Нұсқа', made: 'Бекітілген күні', status: 'Күйі', category: 'Бөлім', context: 'Сатып алу режимі',
     need: '1. Қажеттілік', purpose: 'Мақсаты', conditions: 'Пайдалану шарттары', qty: 'Саны', neededBy: 'Қажет күні', place: 'Жеткізу орны', none: 'көрсетілмеген',
     spec: '2. Техникалық ерекшеліктің жобасы', must: 'міндетті', wish: 'қалаулы', source: 'Дереккөз', checked: 'тексерілді', delivery: 'Жеткізу', kit: 'Жиынтықтылық', warranty: 'Кепілдік', documents: 'Сәйкестік құжаттары',
+    equivalents: '2.1. Баламаларды салыстыру', asked: 'Сипаттама', needed: 'Талап', weight: 'Маңыздылығы', noSource: 'дереккөз немесе тексеру күні көрсетілмеген: тексерілмеген', mustTotal: 'Міндеттілері бойынша қорытынды',
+    equivalentsNote: 'Жауаптарды компания қызметкері енгізді, Klick тексерген жоқ. «Көрсетілмеген» және «расталмаған» сәйкестікті білдірмейді. Құжат ең жақсы баламаны анықтамайды.',
     range: '3. Бірлік бағасы', count: 'салыстырмалы баға', min: 'ең төменгі', median: 'медиана', max: 'ең жоғары', budget: 'Барлық санға', few: 'Бақылау аз: медиана есептелмейді, тек шеткі бағалар көрсетілген.', outliers: 'қалғандарынан қатты ерекшеленеді',
     noRange: 'Салыстырмалы баға жоқ.', method: '4. Қалай есептелді', prices: '5. Барлық бақылаулар', used: 'есепте бар', out: 'есепте жоқ', remarks: '6. Ескертулер мен шешімдер', own: 'өз нұсқасы',
     methodText: 'Тек теңгедегі, бірдей бірлікке, дәл сол тауарға берілген, ҚҚС пен жеткізу шарттары бірдей бағалар салыстырылады. ҚҚС пен жеткізу қосылмайды және шегерілмейді. Ұсыныстар, шарттар, прайстар, өз сатып алулары және жоспарлы бағалар бөлек есептеледі. Қайталанған баға есепке алынбайды: түрі, дереккөзі, күні және бірлік бағасы бірдей. Медиана 5 бағадан бастап көрсетіледі. Қатты ерекшеленетін баға (бір жарым квартильаралық ауқымнан алыс) белгіленеді, бірақ алынып тасталмайды.',
@@ -49,6 +55,7 @@ const words: Record<DocumentLanguage, Record<string, string>> = {
     r_manual: 'исключено вручную', r_unit: 'другая единица', r_match_unknown: 'соответствие неизвестно', r_analog: 'аналог', r_vat: 'другие условия НДС', r_delivery: 'другие условия доставки', r_old: 'устарело', r_duplicate: 'повтор',
     w_no_purpose: 'Не указано назначение.', w_no_needed_by: 'Не указан срок.', w_no_spec: 'Нет характеристик.', w_no_prices: 'Нет наблюдений цен.', w_empty: 'нет значения.', w_unverified: 'обязательная характеристика не проверена.',
     w_standard: 'указан стандарт без источника и даты проверки: не проверено.', w_brand: 'названа марка или модель. Это может ограничить конкуренцию.',
+    e_meets: 'соответствует', e_differs: 'отличается', e_check: 'требует уточнения', e_unknown: 'не указано', e_unconfirmed: 'не подтверждено', e_unasked: 'нет требования',
     owner: 'владелец', admin: 'администратор', procurement: 'закупщик', member: 'сотрудник', viewer: 'наблюдатель',
   },
   kk: {
@@ -60,6 +67,7 @@ const words: Record<DocumentLanguage, Record<string, string>> = {
     r_manual: 'қолмен алынып тасталған', r_unit: 'басқа бірлік', r_match_unknown: 'сәйкестігі белгісіз', r_analog: 'аналог', r_vat: 'ҚҚС шарты басқа', r_delivery: 'жеткізу шарты басқа', r_old: 'ескірген', r_duplicate: 'қайталау',
     w_no_purpose: 'Мақсаты көрсетілмеген.', w_no_needed_by: 'Мерзімі көрсетілмеген.', w_no_spec: 'Сипаттамалар жоқ.', w_no_prices: 'Баға бақылаулары жоқ.', w_empty: 'мәні жоқ.', w_unverified: 'міндетті сипаттама тексерілмеген.',
     w_standard: 'стандарт дереккөзсіз және тексеру күнінсіз көрсетілген: тексерілмеген.', w_brand: 'марка немесе модель аталған. Бұл бәсекелестікті шектеуі мүмкін.',
+    e_meets: 'сәйкес келеді', e_differs: 'өзгеше', e_check: 'нақтылау қажет', e_unknown: 'көрсетілмеген', e_unconfirmed: 'расталмаған', e_unasked: 'талап жоқ',
     owner: 'иесі', admin: 'әкімші', procurement: 'сатып алушы', member: 'қызметкер', viewer: 'бақылаушы',
   },
 };
@@ -74,6 +82,17 @@ const cell = (value: string) => {
   return /[;"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
+/** The words for a point: a mandatory one without an answer is "not confirmed". */
+const pointWord = (word: Record<string, string>, state: PointState, must: boolean) => word[`e_${state === 'unknown' && must ? 'unconfirmed' : state}`];
+function equivalentRows(x: ResearchDocument, language: DocumentLanguage): string[][] {
+  const { equivalents } = x.body, states = x.result.equivalents, text = texts[language], word = words[language];
+  if (!equivalents || !states) return [];
+  return [[], [text.equivalents.slice(5)], [text.equivalentsNote], [text.asked, text.needed, text.weight, ...equivalents.map((e) => e.name)],
+    ...x.body.spec.lines.map((line, i) => [line.name, line.value ? `${line.value}${line.unit ? ` ${line.unit}` : ''}` : text.none, line.must ? text.must : text.wish,
+      ...equivalents.map((e, n) => { const value = e.answers.find((a) => a.line === i + 1)?.value; return `${pointWord(word, states[n][i], line.must)}${value ? `: ${value}` : ''}`; })]),
+    [text.source, '', '', ...equivalents.map((e) => (e.source && e.checkedOn ? `${e.source}, ${dated(e.checkedOn)}` : [e.source, text.noSource].filter(Boolean).join('. ')))]];
+}
+
 export function pricesCsv(x: ResearchDocument, language: DocumentLanguage): Buffer {
   const text = texts[language], word = words[language];
   const unit = (code: string) => x.units[code]?.[language] ?? code;
@@ -87,6 +106,7 @@ export function pricesCsv(x: ResearchDocument, language: DocumentLanguage): Buff
     }), [],
     [text.head[1], text.count, text.min, text.median, text.max, text.budget],
     ...x.result.ranges.map((r) => [word[r.kind], String(r.count), plain(r.minMinor), r.medianMinor === null ? '-' : plain(r.medianMinor), plain(r.maxMinor), r.budget.medianMinor === null ? '-' : plain(r.budget.medianMinor)]),
+    ...equivalentRows(x, language),
   ];
   return Buffer.from('\ufeff' + rows.map((row) => row.map(cell).join(';')).join('\r\n') + '\r\n', 'utf8');
 }
@@ -133,6 +153,23 @@ export async function renderResearch(x: ResearchDocument, language: DocumentLang
   if (x.result.warnings.length) {
     doc.moveDown(0.5).fillColor(ink).font(bold).fontSize(9.5).text(text.warnings, 48, doc.y, { width });
     for (const w of x.result.warnings) line(`- ${'line' in w ? `${spec.lines[w.line - 1].name}: ` : ''}${word[`w_${w.code}`]}`);
+  }
+
+  if (x.body.equivalents && x.result.equivalents) {
+    heading(text.equivalents);
+    x.body.equivalents.forEach((e, n) => {
+      const states = x.result.equivalents![n];
+      doc.moveDown(0.3).fillColor(ink).font(bold).fontSize(9.5).text(e.name, 48, doc.y, { width });
+      line(e.source && e.checkedOn ? `${text.source}: ${e.source} · ${text.checked} ${dated(e.checkedOn)}` : [e.source && `${text.source}: ${e.source}`, text.noSource].filter(Boolean).join(' · '), muted);
+      spec.lines.forEach((s, i) => {
+        const value = e.answers.find((a) => a.line === i + 1)?.value;
+        line(`${s.name} (${s.must ? text.must : text.wish}): ${pointWord(word, states[i], s.must)}${value ? ` - ${value}` : ''}`, ink, 16);
+      });
+      const must = states.filter((_, i) => spec.lines[i].must);
+      const total = (['meets', 'differs', 'check', 'unknown'] as const).map((state) => [state, must.filter((y) => y === state).length] as const).filter(([, y]) => y);
+      if (total.length) line(`${text.mustTotal}: ${total.map(([state, y]) => `${pointWord(word, state, true)} - ${y}`).join(', ')}`, ink, 16);
+    });
+    line(text.equivalentsNote, muted);
   }
 
   heading(text.range);

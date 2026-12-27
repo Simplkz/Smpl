@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 
 const { countRange, findWarnings, lineState, unitPrice } = createRequire(import.meta.url)('../dist/research/range.js');
+const { compareEquivalents, fits } = createRequire(import.meta.url)('../dist/research/equivalents.js');
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
 assert.ok(ownerUrl && appUrl, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
@@ -100,6 +101,17 @@ await check('a characteristic without a source is not taken for checked; standar
     line('Стандарт', 'ГОСТ Р 31996'), line('Стандарт', 'СТ РК 1234', { origin: 'source', source: 'adilet.zan.kz', checkedOn: '2026-12-01' }), line('Марка', 'ВВГнг'), line('Сечение', ''), line('Цвет', 'серый', { origin: 'unverified' }), line('Длина', '100') ] } });
   assert.deepEqual(found.map((x) => [x.code, x.line]), [['standard', 1], ['brand', 3], ['empty', 4], ['unverified', 5]]);
   assert.deepEqual(findWarnings({ need: {}, spec: { lines: [] }, prices: [] }).map((x) => x.code), ['no_purpose', 'no_needed_by', 'no_spec', 'no_prices']);
+});
+
+await check('equivalents: silence is not a match, a number that does not fit is not one either', async () => {
+  const lines = [{ value: '16', unit: 'А' }, { value: 'не менее 230', unit: 'В' }, { value: 'медь' }, { value: '' }];
+  const states = (answers) => compareEquivalents(lines, [{ name: 'x', answers }])[0];
+  assert.deepEqual(states([]), ['unknown', 'unknown', 'unknown', 'unasked']);
+  assert.deepEqual(states([{ line: 1, meets: true, value: '16' }, { line: 2, meets: true, value: '400 В' }, { line: 3, meets: true, value: 'медь' }, { line: 4, meets: true }]), ['meets', 'meets', 'meets', 'unasked']);
+  assert.deepEqual(states([{ line: 1, meets: true, value: '10 А' }, { line: 2, meets: true, value: '220' }, { line: 3, meets: false, value: 'алюминий' }]), ['check', 'check', 'differs', 'unasked']);
+  // The page of requests compares numbers by the same rule.
+  const page = await import('data:text/javascript;base64,' + readFileSync('../rfq-web/specs.js').toString('base64'));
+  for (const [asked, given] of [['ток: 16 А', '16 А'], ['ток: 16 А', '10 А'], ['ток: 16 А', '16000 мА'], ['вес: не более 2,5 кг', '2.4 кг'], ['вес: не более 2,5 кг', '3 кг'], ['сечение: 1,5 мм²', '1,5 мм2'], ['цвет: белый', 'белый'], ['масса: 1 200 кг', '1200 кг'], ['ток: ≥ 5 А', '']]) assert.equal(fits(asked, given), page.fits(asked, given), `${asked} / ${given}`);
 });
 
 await owner.connect();
@@ -226,6 +238,29 @@ try {
       assert.equal((await raw(null, 'GET', `${path}/${file}`)).status, 401);
     }
     assert.equal((await raw(viewer, 'GET', `${path}/report.pdf?lang=de`)).status, 400);
+  });
+
+  await check('equivalents are kept with the research, fixed in a version, stand in both files; a wrong one is named', async () => {
+    const own = [{ name: 'Кабель марки =А', source: 'Паспорт изделия, 2026', checkedOn: recent, answers: [{ line: 1, meets: true, value: '1,5' }] }, { name: 'Кабель марки Б', answers: [{ line: 1, meets: false, value: '4' }, { line: 2, meets: true }] }];
+    const made2 = (await buyer.do('POST', '', { ...draft, equivalents: own })).body;
+    assert.deepEqual(made2.result.equivalents, [['check', 'unknown'], ['differs', 'meets']]);
+    assert.deepEqual(made2.body.equivalents, own);
+    assert.equal('equivalents' in made.body, false, 'a research without them is the same document as before');
+    assert.equal('equivalents' in (await buyer.do('PUT', `/${made2.id}`, { ...draft, equivalents: [], revision: 1 })).body.body, false);
+    await buyer.do('PUT', `/${made2.id}`, { ...draft, equivalents: own, revision: 2 });
+    assert.equal((await buyer.do('POST', `/${made2.id}/versions`, { revision: 3 })).body.no, 1);
+    assert.deepEqual((await buyer.do('GET', `/${made2.id}/versions/1`)).body.result.equivalents, [['check', 'unknown'], ['differs', 'meets']]);
+    const path = `${buyer.path}/${made2.id}/versions/1`;
+    const table = await (await raw(viewer, 'GET', `${path}/table.csv?lang=ru`)).text();
+    assert.match(table, /Сечение;2,5 мм²;обязательно;требует уточнения: 1,5;отличается: 4/); assert.match(table, /Стандарт;ГОСТ 31996;обязательно;не подтверждено;соответствует/); assert.match(table, /не проверено/);
+    for (const lang of ['ru', 'kk']) assert.equal((await raw(viewer, 'GET', `${path}/report.pdf?lang=${lang}`)).status, 200);
+    assert.equal((await other.do('GET', `/${made2.id}`)).status, 404);
+    for (const [bad, field] of [[{ name: 'x', answers: [] }, 'equivalents.1.name'], [{ name: 'Марка', answers: [{ line: 3, meets: true }] }, 'equivalents.1.answers'], [{ name: 'Марка', answers: [{ line: 1, meets: true }, { line: 1, meets: true }] }, 'equivalents.1.answers'],
+      [{ name: 'Марка', answers: [{ line: 1, meets: false }] }, 'equivalents.1.answers'], [{ name: 'Марка', answers: [], best: true }, 'equivalents.1.best']]) {
+      const refused = await buyer.do('POST', '', { ...draft, equivalents: [bad] });
+      assert.deepEqual([refused.status, refused.body.field], [400, field], JSON.stringify(refused.body));
+    }
+    assert.equal((await buyer.do('POST', '', { ...draft, equivalents: Array(11).fill(own[0]) })).body.field, 'equivalents');
   });
 
   await check('the archive: closed for changes, opened again', async () => {

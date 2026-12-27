@@ -21,11 +21,17 @@ export function side(c = company()) {
 function takeSide(value) { state.side = value; safeSet('klick-side', value); }
 /** The company as its open cabinet shows it. */
 const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
-/** To the other cabinet of the same company. */
-function sideSwitch(c, attrs = {}) {
+const openSide = (value) => { takeSide(value); if (location.hash === '#/home') redraw(); else go('#/home'); };
+/** Both cabinets of the company side by side; the open one is lit (TAP-115). */
+function sideSwitch(c) {
+  const now = side(c);
+  return h('div', { class: 'side-switch', role: 'group', 'aria-label': t('sideSwitch') }, [['buyer', 'sideBuyer', 'list'], ['supplier', 'sideSupplier', 'send']].map(([value, key, picture]) =>
+    h('button', { type: 'button', 'data-side': value, 'aria-pressed': String(value === now), onclick: () => { if (value !== now) openSide(value); } }, icon(picture), h('span', null, t(key)))));
+}
+/** To the other cabinet of the same company, in words. */
+function otherSide(c) {
   const next = side(c) === 'buyer' ? 'supplier' : 'buyer';
-  return h('button', { type: 'button', class: 'btn btn-secondary side-switch', onclick: () => { takeSide(next); if (location.hash === '#/home') redraw(); else go('#/home'); }, ...attrs },
-    icon('swap'), h('span', null, t(next === 'buyer' ? 'toBuyerSide' : 'toSupplierSide')));
+  return h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => openSide(next) }, icon('swap'), h('span', null, t(next === 'buyer' ? 'toBuyerSide' : 'toSupplierSide')));
 }
 
 // ---------- Side menu ----------
@@ -320,7 +326,7 @@ export async function homePage() {
     ...jobs.map(row), supplier ? planJob(plan) : null].filter(Boolean);
   const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
     list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')),
-    there ? h('p', { class: 'notice' }, t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', sideSwitch(c, { class: 'btn btn-secondary' })) : null);
+    there ? h('p', { class: 'notice' }, t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', otherSide(c)) : null);
 
   // Work that needs no step today, but should not be looked for: my requests in progress and new requests to answer.
   const named = new Set(jobs.map((x) => x.requestId));

@@ -896,14 +896,27 @@ try {
       await open('#/home', { width });
       const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/requests', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
       assert.deepEqual(await menu(), ['Кабинет покупателя', true, false]);
-      await press('.cabinet-actions .side-switch');
+      const lit = () => evaluate("[...document.querySelectorAll('.side-switch button')].map((x) => x.textContent + ' ' + x.getAttribute('aria-pressed'))");
+      assert.deepEqual(await lit(), ['Покупатель true', 'Поставщик false']);
+      await press('.side-switch [data-side="supplier"]');
       await has('.cabinet-who b', 'Кабинет поставщика');
       assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);
+      assert.deepEqual(await lit(), ['Покупатель false', 'Поставщик true']);
       await evaluate("location.hash = '#/requests'; true");
       await has('.cabinet-who b', 'Кабинет покупателя');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
       problems099.push(...await runAxe(`two cabinets, ${width}`));
     }
+    // TAP-115: a company that only buys has no switch until it opens the second cabinet on its page.
+    const single = await user('single');
+    await company(single, 'Одна сторона', { isBuyer: true, isSupplier: false });
+    await signIn(single);
+    await open('#/company', { width: 1280 });
+    assert.equal(await evaluate("Boolean(document.querySelector('.side-switch'))"), false);
+    await press('[data-side-add]');
+    await waitFor("document.querySelectorAll('.side-switch button').length === 2 && !document.querySelector('[data-side-add]')", 'the second cabinet');
+    await press('.side-switch [data-side="supplier"]');
+    await has('.cabinet-who b', 'Кабинет поставщика');
     assert.deepEqual(problems099, [], problems099.join('\n'));
   });
 

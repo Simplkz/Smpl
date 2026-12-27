@@ -135,84 +135,169 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .sample dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .sample dd { margin: 0; font-size: 1.25rem; font-weight: 500; white-space: nowrap; }
 @media (min-width: 860px) { .prep { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 48px; } }
-/* The way of a request: five pictures on one dark banner (TAP-093) */
-.flow { position: relative; overflow: hidden; margin-top: 44px; padding: 18px 0 0; border-radius: 28px; background: var(--dark); color: var(--on-dark); }
-.flow-line { list-style: none; margin: 0; padding: 0; display: grid; }
-.flow-step { min-width: 0; display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 16px; padding: 10px 20px; }
+/* The way of a request: a robot runs from step to step and does the work (TAP-093, TAP-115). One round takes 20 seconds,
+   four for a step: 1.2 to run there, the rest to work. The robot stands in the frame of the step, so both keep one scale. */
+.flow { position: relative; overflow: hidden; margin-top: 44px; border: 3px solid var(--ink); border-radius: 28px; background: var(--brand-soft); color: var(--ink); }
+.flow-line { position: relative; list-style: none; margin: 0; padding: 0; display: grid; }
+.flow-step { min-width: 0; display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 20px; }
+.flow-step + .flow-step { border-top: 1px solid var(--brand-soft-2); }
 .flow-again { display: none; }
-.flow-pic { display: block; width: 100%; height: auto; }
-.flow-pic text { font-family: var(--font); }
+.flow-pic { display: block; width: 100%; height: auto; overflow: visible; }
+.flow-pic text, .flow-bot text { font-family: var(--font); }
 .flow-name { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 1.15rem; font-weight: 500; letter-spacing: -.01em; }
-.flow-num { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--fill); color: var(--on-fill); font-size: .9rem; }
-.flow-text { display: block; color: var(--on-dark-muted); font-size: .95rem; line-height: 1.45; }
-.flow-bar { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 0 14px 0 24px; }
-.flow-road { position: relative; flex: 1; height: 16px; overflow: hidden; }
-.flow-road::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; border-top: 2px dotted var(--dark-line); }
-.flow-ride { position: relative; }
-.flow-ride span { display: block; width: 40px; height: 16px; border-radius: 6px; background: var(--fill); }
-.flow-stop { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--on-dark-muted); border-radius: var(--radius); background: transparent; color: var(--on-dark); cursor: pointer; }
-.flow-stop:hover { background: var(--dark-2); }
-.flow-stop:focus-visible { outline-color: var(--fill); }
+.flow-num { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border: 2px solid var(--ink); border-radius: 9px; background: var(--ink); color: var(--fill); font-size: .9rem; }
+.flow-text { display: block; color: var(--ink); font-size: .95rem; line-height: 1.45; }
+.flow-sky { position: absolute; inset: 0 0 auto; height: 120px; overflow: hidden; }
+.flow-sky svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.flow-bot { display: none; position: absolute; left: 0; pointer-events: none; }
+.flow-bot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.flow-shout, .bot-run, .bot-lift, .bot-sheet, .bot-mails, .bot-winner, .bot-pencil, .bot-horn, .bot-lens { opacity: 0; }
+.flow-stop { position: absolute; z-index: 3; right: 12px; top: 12px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--surface); color: var(--ink); cursor: pointer; }
+.flow-stop:hover { background: var(--fill); }
+.flow-stop:focus-visible { outline-color: var(--ink); }
 .flow-stop .icon { width: 18px; height: 18px; }
 .flow-stop[aria-pressed="false"] .is-play, .flow-stop[aria-pressed="true"] .is-pause { display: none; }
 @media (max-width: 999px) {
-  /* While it moves, a narrow screen shows one step at a time. */
+  /* While it moves, a narrow screen follows the robot: one step at a time. */
+  .flow.is-moving { padding-top: 62px; }
   .flow.is-moving .flow-line { display: flex; }
-  .flow.is-moving .flow-step { flex: 0 0 100%; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; text-align: center; }
-  .flow.is-moving .flow-pic { max-width: 330px; }
+  .flow.is-moving .flow-step { flex: 0 0 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0; padding: 0; border: 0; text-align: center; }
+  .flow.is-moving .flow-pic, .flow-bot svg { max-width: 380px; margin: 0 auto; }
+  .flow.is-moving .flow-step > div { align-self: stretch; padding: 16px 20px 22px; border-top: 3px solid var(--ink); background: var(--fill); }
   .flow.is-moving .flow-name { justify-content: center; }
   .flow.is-moving .flow-again { display: grid; }
+  .flow.is-moving .flow-bot { display: block; top: 62px; width: 100%; }
 }
 @media (min-width: 1000px) {
-  .flow { padding: 30px 16px 0; }
+  .flow { padding-top: 40px; }
   .flow-line { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .flow-step { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; padding: 0 14px 14px; }
+  .flow-step, .flow-step + .flow-step { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: stretch; gap: 0; padding: 0; border: 0; }
+  .flow-step > div { padding: 16px 16px 20px; border-top: 3px solid var(--ink); background: var(--fill); }
+  .flow-bot { display: block; top: 40px; width: 20%; transform: translateX(400%); }
 }
 /* flow: motion */
 @media (prefers-reduced-motion: no-preference) {
-  .flow-at1 { --at: -12.5s; }
-  .flow-at2 { --at: -10s; }
-  .flow-at3 { --at: -7.5s; }
-  .flow-at4 { --at: -5s; }
-  .flow-at5 { --at: -2.5s; }
-  .flow-w0 { --w: 0s; }
-  .flow-w1 { --w: .1s; }
-  .flow-w2 { --w: .35s; }
-  .flow-w3 { --w: .6s; }
-  .flow-w4 { --w: .85s; }
-  .flow-w5 { --w: 1.15s; }
-  .flow-w6 { --w: 1.5s; }
-  .flow-fx { transform-box: fill-box; transform-origin: center; }
+  .flow-at1 { --at: -20s; }
+  .flow-at2 { --at: -16s; }
+  .flow-at3 { --at: -12s; }
+  .flow-at4 { --at: -8s; }
+  .flow-at5 { --at: -4s; }
+  .flow-w13 { --w: 1.3s; }
+  .flow-w15 { --w: 1.5s; }
+  .flow-w16 { --w: 1.6s; }
+  .flow-w19 { --w: 1.9s; }
+  .flow-w22 { --w: 2.2s; }
+  .flow-w23 { --w: 2.3s; }
+  .flow-w25 { --w: 2.5s; }
+  .flow-w26 { --w: 2.6s; }
+  .flow-w27 { --w: 2.7s; }
+  .flow-w28 { --w: 2.8s; }
+  .flow-w29 { --w: 2.9s; }
+  .flow-w30 { --w: 3s; }
+  .flow-w32 { --w: 3.2s; }
+  .flow-fx, .flow-hover, .flow-spin, .flow-read { transform-box: fill-box; transform-origin: center; }
   .flow-grow { transform-origin: left center; }
-  .is-moving .flow-fx, .is-moving .flow-num { animation: 12.5s ease-out infinite; animation-delay: calc(var(--at) + var(--w, 0s)); }
+  .is-moving .flow-fx, .is-moving .flow-num, .is-moving .flow-shout { animation: 20s ease-out infinite; animation-delay: calc(var(--at) + var(--w, 0s)); }
   .is-moving .flow-num { animation-name: flow-num; }
   .is-moving .flow-grow { animation-name: flow-grow; }
   .is-moving .flow-pop { animation-name: flow-pop; }
   .is-moving .flow-fade { animation-name: flow-fade; }
-  .is-moving .flow-left { animation-name: flow-left; }
-  .is-moving .flow-right { animation-name: flow-right; }
+  .is-moving .flow-fly { animation-name: flow-fly; }
   .is-moving .flow-up { animation-name: flow-up; }
+  .is-moving .flow-drop { animation-name: flow-drop; }
+  .is-moving .flow-stamp { animation-name: flow-stamp; }
   .is-moving .flow-press { animation-name: flow-press; }
-  .is-moving .flow-cursor { animation-name: flow-cursor; }
-  .is-moving .flow-scan { animation-name: flow-scan; animation-timing-function: ease-in-out; }
-  .is-moving .flow-ride { animation: flow-ride 12.5s linear infinite; }
+  .is-moving .flow-rise { animation-name: flow-rise; }
+  .is-moving .flow-burst { animation-name: flow-burst; }
+  .is-moving .flow-clasp { animation-name: flow-clasp; }
+  .is-moving .flow-shout { animation-name: flow-shout; }
+  .is-moving .flow-hover { animation: flow-hover 1.4s ease-in-out infinite alternate; }
+  .is-moving .flow-spin { animation: flow-spin .16s linear infinite alternate; }
+  .is-moving .flow-read { animation: flow-read .7s ease-in-out infinite alternate; }
+  .is-moving .flow-sky svg { animation: flow-sky 60s linear infinite; }
+  /* The robot */
+  .flow-bot g { transform-box: view-box; }
+  .flow .bot-arm { transform-origin: 69px 120px; transform: rotate(-70deg); }
+  .flow .bot-left { transform-origin: 32px 121px; }
+  .flow .bot-eyes { transform-origin: 53px 78px; }
+  .flow .bot-aerial { transform-origin: 50px 58px; }
+  .flow .bot-thigh { transform-origin: 50px 150px; }
+  .flow .bot-shin { transform-origin: 50px 167px; }
+  .flow .bot-pump { transform-origin: 50px 119px; }
+  .flow .bot-lean { transform-origin: 50px 150px; transform: rotate(7deg); }
+  .flow .bot-shade { transform-origin: 50px 186px; }
+  .flow .bot-dust { transform-origin: 10px 182px; }
+  .is-moving .bot-run, .is-moving .bot-stand, .is-moving .bot-free, .is-moving .bot-lift, .is-moving .bot-sheet, .is-moving .bot-mails, .is-moving .bot-winner, .is-moving .bot-pencil, .is-moving .bot-horn, .is-moving .bot-lens { animation: 20s step-end infinite; }
+  .is-moving .bot-run { animation-name: bot-run; }
+  .is-moving .bot-stand { animation-name: bot-stand; }
+  .is-moving .bot-free { animation-name: bot-free; }
+  .is-moving .bot-lift { animation-name: bot-lift; }
+  .is-moving .bot-sheet { animation-name: bot-sheet; }
+  .is-moving .bot-mails { animation-name: bot-mails; }
+  .is-moving .bot-winner { animation-name: bot-winner; }
+  .is-moving .bot-pencil { animation-name: bot-pencil; }
+  .is-moving .bot-horn { animation-name: bot-horn; }
+  .is-moving .bot-lens { animation-name: bot-lens; }
+  .is-moving .bot-arm { animation: bot-arm 20s ease-in-out infinite; }
+  .is-moving .bot-left { animation: bot-left 20s ease-in-out infinite; }
+  .is-moving .bot-hop { animation: bot-hop 20s ease-in-out infinite; }
+  .is-moving .bot-eyes { animation: bot-eyes 3.1s linear infinite; }
+  .is-moving .bot-aerial { animation: bot-aerial .5s ease-in-out infinite alternate; }
+  .is-moving .bot-bob { animation: bot-bob .24s ease-in-out infinite alternate; }
+  .is-moving .bot-thigh { animation: bot-thigh .48s ease-in-out infinite; }
+  .is-moving .bot-shin { animation: bot-shin .48s ease-in-out infinite; }
+  .is-moving .bot-pump { animation: bot-pump .48s ease-in-out infinite; }
+  .is-moving .is-back { animation-delay: -.24s; }
+  .is-moving .bot-dust { animation: bot-dust .48s ease-out infinite; }
+  .is-moving .bot-dust2 { animation-delay: -.16s; }
+  .is-moving .bot-dust3 { animation-delay: -.32s; }
   .is-still *, .is-away * { animation-play-state: paused !important; }
 }
-@media (prefers-reduced-motion: no-preference) and (max-width: 999px) {
-  .is-moving .flow-line { animation: flow-pan 12.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: no-preference) and (min-width: 1000px) {
+  .is-moving .flow-bot { animation: bot-go 20s linear infinite; }
 }
-@keyframes flow-num { 0%, 19% { background: #dff532; color: #0d0f0e; } 21%, 99% { background: #272b29; color: #ffffff; } }
-@keyframes flow-grow { 0% { opacity: 0; transform: scaleX(0); } 1% { opacity: 1; } 4%, 97% { opacity: 1; transform: none; } 99%, 100% { opacity: 0; transform: scaleX(0); } }
-@keyframes flow-pop { 0% { opacity: 0; transform: scale(.3); } 3% { opacity: 1; transform: scale(1.15); } 5%, 97% { opacity: 1; transform: none; } 99%, 100% { opacity: 0; transform: scale(.3); } }
-@keyframes flow-fade { 0% { opacity: 0; } 3%, 97% { opacity: 1; } 99%, 100% { opacity: 0; } }
-@keyframes flow-left { 0% { opacity: 0; transform: translateX(-60px); } 4%, 97% { opacity: 1; transform: none; } 99%, 100% { opacity: 0; transform: translateX(-60px); } }
-@keyframes flow-right { 0% { opacity: 0; transform: translateX(60px); } 4%, 97% { opacity: 1; transform: none; } 99%, 100% { opacity: 0; transform: translateX(60px); } }
-@keyframes flow-up { 0% { opacity: 0; transform: translateY(50px); } 4%, 97% { opacity: 1; transform: none; } 99%, 100% { opacity: 0; transform: translateY(50px); } }
-@keyframes flow-press { 0%, 1% { transform: none; } 2.5% { transform: scale(.88); } 5%, 100% { transform: none; } }
-@keyframes flow-cursor { 0% { transform: translate(46px, 26px); } 9% { transform: none; } 11% { transform: scale(.85); } 13%, 97% { transform: none; } 100% { transform: translate(46px, 26px); } }
-@keyframes flow-scan { 0% { transform: translate(-56px, -14px); } 5% { transform: translate(-6px, 4px); } 9% { transform: translate(-60px, 44px); } 14%, 97% { transform: none; } 100% { transform: translate(-56px, -14px); } }
-@keyframes flow-ride { 0% { transform: translateX(-40px); } 100% { transform: translateX(100%); } }
-@keyframes flow-pan { 0%, 16% { transform: none; } 20%, 36% { transform: translateX(-100%); } 40%, 56% { transform: translateX(-200%); } 60%, 76% { transform: translateX(-300%); } 80%, 96% { transform: translateX(-400%); } 100% { transform: translateX(-500%); } }
+@media (prefers-reduced-motion: no-preference) and (max-width: 999px) {
+  .is-moving .flow-line { animation: flow-pan 20s linear infinite; }
+}
+@keyframes flow-num { 0%, 5% { background: #ffffff; color: #0d0f0e; } 6%, 20% { background: #0d0f0e; color: #dff532; } 22%, 100% { background: #ffffff; color: #0d0f0e; } }
+@keyframes flow-grow { 0% { opacity: 0; transform: scaleX(0); } .5% { opacity: 1; } 2%, 80% { opacity: 1; transform: none; } 82%, 100% { opacity: 0; transform: scaleX(0); } }
+@keyframes flow-pop { 0% { opacity: 0; transform: scale(.2) rotate(-20deg); } 1.6% { opacity: 1; transform: scale(1.25) rotate(6deg); } 2.6% { transform: scale(.94); } 3.4%, 80% { opacity: 1; transform: none; } 82%, 100% { opacity: 0; transform: scale(.2); } }
+@keyframes flow-clasp { 0% { opacity: 0; transform: scale(.2); } 1.6% { opacity: 1; transform: scale(1.25); } 3%, 74% { opacity: 1; transform: none; } 75%, 100% { opacity: 0; transform: scale(.2); } }
+@keyframes flow-fade { 0% { opacity: 0; } 1.5%, 80% { opacity: 1; } 82%, 100% { opacity: 0; } }
+@keyframes flow-fly { 0% { opacity: 0; transform: translate(110px, -70px) rotate(14deg); } 1% { opacity: 1; } 4% { transform: translate(-7px, 4px) rotate(-5deg); } 5.5%, 78% { opacity: 1; transform: none; } 82%, 100% { opacity: 0; transform: translate(60px, -90px); } }
+@keyframes flow-up { 0% { opacity: 0; transform: translateY(70px) scaleY(.7); } 2% { opacity: 1; transform: translateY(-9px) scaleY(1.06); } 3.4%, 80% { opacity: 1; transform: none; } 82%, 100% { opacity: 0; transform: translateY(70px); } }
+@keyframes flow-drop { 0% { opacity: 0; transform: translate(-54px, -60px) rotate(-30deg); } 1% { opacity: 1; } 2.6%, 80% { opacity: 1; transform: none; } 82%, 100% { opacity: 0; transform: translateY(-20px); } }
+@keyframes flow-stamp { 0% { opacity: 0; transform: translate(20px, -60px); } 1.4% { opacity: 1; transform: translate(0, -34px); } 2.2% { transform: none; } 3% { transform: scaleY(.86); } 4%, 80% { opacity: 1; transform: translate(83px, 13px); } 82%, 100% { opacity: 0; transform: translate(83px, -10px); } }
+@keyframes flow-press { 0%, .5% { transform: none; } 1.5% { transform: scale(.88); } 3%, 100% { transform: none; } }
+@keyframes flow-rise { 0% { transform: none; } 1.6% { transform: translateY(-16px); } 2.6%, 80% { transform: translateY(-11px); } 82%, 100% { transform: none; } }
+@keyframes flow-burst { 0% { opacity: 0; transform: translateY(70px) scale(.3); } 1.6% { opacity: 1; transform: translateY(-12px) rotate(120deg); } 5%, 78% { opacity: 1; transform: none; } 82%, 100% { opacity: 0; transform: translateY(80px) rotate(160deg); } }
+@keyframes flow-shout { 0%, 7.5% { opacity: 0; } 8% { opacity: 1; } 9% { opacity: .15; } 10% { opacity: 1; } 11% { opacity: .15; } 12% { opacity: 1; } 13.5%, 100% { opacity: 0; } }
+@keyframes flow-hover { 0% { transform: translateY(-3px); } 100% { transform: translateY(3px); } }
+@keyframes flow-spin { 0% { transform: none; } 100% { transform: scaleX(.25); } }
+@keyframes flow-read { 0% { transform: translateX(-2px); } 100% { transform: translateX(2.5px); } }
+@keyframes flow-sky { 0% { transform: none; } 100% { transform: translateX(-100%); } }
+@keyframes flow-pan { 0% { transform: translateX(-50%); } 6%, 20% { transform: translateX(-100%); } 26%, 40% { transform: translateX(-200%); } 46%, 60% { transform: translateX(-300%); } 66%, 80% { transform: translateX(-400%); } 86%, 94% { transform: translateX(-500%); } 100% { transform: translateX(-550%); } }
+@keyframes bot-go { 0% { transform: translateX(-60%); } 6%, 20% { transform: none; } 26%, 40% { transform: translateX(100%); } 46%, 60% { transform: translateX(200%); } 66%, 80% { transform: translateX(300%); } 86%, 94% { transform: translateX(400%); } 100% { transform: translateX(505%); } }
+@keyframes bot-run { 0% { opacity: 1; } 6% { opacity: 0; } 20% { opacity: 1; } 26% { opacity: 0; } 40% { opacity: 1; } 46% { opacity: 0; } 60% { opacity: 1; } 66% { opacity: 0; } 80% { opacity: 1; } 86% { opacity: 0; } 94% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes bot-stand { 0% { opacity: 0; } 6% { opacity: 1; } 20% { opacity: 0; } 26% { opacity: 1; } 40% { opacity: 0; } 46% { opacity: 1; } 60% { opacity: 0; } 66% { opacity: 1; } 80% { opacity: 0; } 86% { opacity: 1; } 94% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-free { 0% { opacity: 1; } 20% { opacity: 0; } 40% { opacity: 1; } 60% { opacity: 0; } 94% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes bot-lift { 0% { opacity: 0; } 20% { opacity: 1; } 26% { opacity: 0; } 60% { opacity: 1; } 66% { opacity: 0; } 80% { opacity: 1; } 86% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-sheet { 0% { opacity: 0; } 20% { opacity: 1; } 26% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-mails { 0% { opacity: 0; } 60% { opacity: 1; } 66% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-winner { 0% { opacity: 0; } 80% { opacity: 1; } 86% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-pencil { 0% { opacity: 0; } 6% { opacity: 1; } 17% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-horn { 0% { opacity: 0; } 46% { opacity: 1; } 54% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-lens { 0% { opacity: 0; } 66% { opacity: 1; } 75% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes bot-arm { 0%, 6% { transform: rotate(60deg); } 7.5% { transform: rotate(-35deg); } 8.5% { transform: rotate(-12deg); } 9.5% { transform: rotate(-32deg); } 10.5% { transform: rotate(-4deg); } 11.5% { transform: rotate(-22deg); } 12.5% { transform: rotate(4deg); } 14% { transform: rotate(-8deg); } 15.6% { transform: rotate(14deg); } 17%, 26% { transform: rotate(60deg); } 27% { transform: rotate(-10deg); } 28.5%, 36% { transform: rotate(60deg); } 37.5%, 39% { transform: rotate(-100deg); } 40%, 46% { transform: rotate(60deg); } 47% { transform: rotate(-14deg); } 48.5% { transform: rotate(-20deg); } 50% { transform: rotate(-10deg); } 51.5% { transform: rotate(-20deg); } 53.5% { transform: rotate(-12deg); } 55.5% { transform: rotate(-70deg); } 57.5% { transform: rotate(-40deg); } 59% { transform: rotate(-75deg); } 60%, 66% { transform: rotate(60deg); } 67.5% { transform: rotate(-34deg); } 69% { transform: rotate(-4deg); } 70.5% { transform: rotate(-30deg); } 72% { transform: rotate(2deg); } 74% { transform: rotate(-26deg); } 78.5% { transform: rotate(-26deg); } 80%, 88% { transform: rotate(60deg); } 89.5% { transform: rotate(-100deg); } 90.8% { transform: rotate(-70deg); } 92% { transform: rotate(-105deg); } 93% { transform: rotate(-75deg); } 94% { transform: rotate(-100deg); } 100% { transform: rotate(60deg); } }
+@keyframes bot-left { 0%, 36% { transform: rotate(0deg); } 37.5%, 39% { transform: rotate(105deg); } 40%, 54% { transform: rotate(0deg); } 55.5% { transform: rotate(80deg); } 57.5% { transform: rotate(45deg); } 59% { transform: rotate(85deg); } 60%, 88% { transform: rotate(0deg); } 89.5% { transform: rotate(110deg); } 90.8% { transform: rotate(80deg); } 92% { transform: rotate(115deg); } 94% { transform: rotate(100deg); } 100% { transform: rotate(0deg); } }
+@keyframes bot-hop { 0%, 14.8% { transform: none; } 15.6% { transform: translateY(3px); } 16.4%, 36.4% { transform: none; } 37.3% { transform: translateY(-15px); } 38.2% { transform: none; } 39.1% { transform: translateY(-11px); } 40%, 54.6% { transform: none; } 55.8% { transform: translateY(-13px); } 57% { transform: none; } 58.4% { transform: translateY(-13px); } 59.6%, 88.4% { transform: none; } 89.5% { transform: translateY(-19px); } 90.6% { transform: none; } 91.6% { transform: translateY(-19px); } 92.7% { transform: none; } 93.4% { transform: translateY(-9px); } 94%, 100% { transform: none; } }
+@keyframes bot-eyes { 0%, 90% { transform: none; } 94% { transform: scaleY(.1); } 98%, 100% { transform: none; } }
+@keyframes bot-aerial { 0% { transform: rotate(-9deg); } 100% { transform: rotate(9deg); } }
+@keyframes bot-bob { 0% { transform: translateY(2px); } 100% { transform: translateY(-6px); } }
+@keyframes bot-thigh { 0%, 100% { transform: rotate(-48deg); } 50% { transform: rotate(40deg); } }
+@keyframes bot-shin { 0%, 100% { transform: rotate(14deg); } 50% { transform: rotate(30deg); } 75% { transform: rotate(88deg); } }
+@keyframes bot-pump { 0%, 100% { transform: rotate(38deg); } 50% { transform: rotate(-38deg); } }
+@keyframes bot-dust { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: translate(-26px, -8px) scale(1.4); } }
 /* flow: end */
 
 .block { padding: 48px 0; }

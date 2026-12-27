@@ -1,6 +1,6 @@
 // TAP-110: an equivalent against what the buyer asked for. The supplier answers point by point, the buyer sees the answers side
 // by side. The site neither checks the goods nor names the best: what is not answered is shown as not stated.
-import { check, field, h, input, money, select, state, t } from './app.js';
+import { button, check, dateText, field, h, input, money, select, state, t } from './app.js';
 import { answerTo, markPoint, pointState, specPoints, tally } from './specs.js';
 
 const BADGE = { meets: 'badge badge-ok', differs: 'badge badge-warn', check: 'badge badge-warn', unknown: 'badge' };
@@ -72,6 +72,86 @@ export function readAnalog(block, errors, lineNo) {
   }
   const analogDocument = box.querySelector('[name="analogDocument"]').value.trim();
   return { ...(analogParams.length ? { analogParams } : {}), ...(analogDocument ? { analogDocument } : {}) };
+}
+
+// ---------- Inside a market research (TAP-115) ----------
+// The buyer writes down what a data sheet says about each equivalent; the server compares (src/research/equivalents.ts).
+const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+const of = (block, name) => block.querySelector(`[name="${name}"]`);
+/** One equivalent; its answers follow the lines of the specification above and are drawn by syncEquivalents. */
+export function equivalentBlock(x) {
+  const block = h('fieldset', { class: 'item-block', 'data-equivalent': '' }, h('legend', null), field(t('rsEqName'), input('eqName', 'text', x?.name, { maxlength: 200 })),
+    h('div', { class: 'grid2' }, field(t('rsSource'), input('eqSource', 'text', x?.source, { maxlength: 500 }), { optional: true, hint: t('rsEqSourceHint') }), field(t('rsCheckedOn'), input('eqChecked', 'date', x?.checkedOn, { max: today() }), { optional: true })),
+    h('div', { 'data-answers': '' }), h('p', { class: 'hint', 'data-no-lines': '' }, t('rsEqNoLines')), button(t('rsEqRemove'), { class: 'btn btn-quiet', 'data-remove': '' }));
+  block.prior = x?.answers ?? [];
+  return block;
+}
+/** Every named line of the specification has its row in every equivalent; a removed line takes its answers away. */
+export function syncEquivalents(lines, list) {
+  const named = [...lines.children].filter((x) => of(x, 'lineName').value.trim());
+  [...list.children].forEach((block, n) => {
+    block.querySelector('legend').textContent = t('rsEqNo', { n: n + 1 });
+    block.querySelector('[data-remove]').setAttribute('aria-label', `${t('rsEqRemove')} ${n + 1}`);
+    const box = block.querySelector('[data-answers]'), rows = new Map([...box.children].map((row) => [row.spec, row]));
+    named.forEach((spec, i) => {
+      let row = rows.get(spec);
+      if (!row) {
+        const was = block.prior.find((x) => x.line === i + 1);
+        const title = h('span'), answer = select('eqAnswer', [['', t('eq_unknown')], ['meets', t('eq_meets')], ['differs', t('eq_differs')]], was ? (was.meets ? 'meets' : 'differs') : '');
+        const value = field(t('eqValue'), input('eqValue', 'text', was?.value, { maxlength: 200 })), sync = () => { value.hidden = !answer.value; };
+        answer.addEventListener('change', sync);
+        sync();
+        row = h('div', { class: 'grid2' }, field(title, answer), value);
+        row.spec = spec;
+        row.title2 = title;
+      }
+      rows.delete(spec);
+      const name = of(spec, 'lineName').value.trim(), wanted = [of(spec, 'lineValue').value.trim(), of(spec, 'lineUnit').value.trim()].filter(Boolean).join(' ');
+      const words = `${name}${wanted ? `: ${wanted}` : ''} (${rank(!of(spec, 'lineMust').checked)})`;
+      if (row.title2.textContent !== words) { row.title2.textContent = words; of(row, 'eqValue').setAttribute('aria-label', `${t('eqValue')}: ${name}`); }
+      if (box.children[i] !== row) box.insertBefore(row, box.children[i] ?? null);
+    });
+    for (const row of rows.values()) row.remove();
+    block.prior = []; // the saved answers are in the rows now; a new line starts without one
+    block.querySelector('[data-no-lines]').hidden = named.length > 0;
+  });
+}
+/** What stands in the form. `lineNo`: the block of a line - its number in the saved specification. */
+export function readEquivalents(list, lineNo, errors) {
+  return [...list.children].map((block, n) => {
+    const at = t('rsEqNo', { n: n + 1 }), one = { name: of(block, 'eqName').value.trim(), answers: [] };
+    if (one.name.length < 2) errors.push({ control: of(block, 'eqName'), label: at, message: t('errRequired') });
+    for (const [to, from] of [['source', 'eqSource'], ['checkedOn', 'eqChecked']]) if (of(block, from).value.trim()) one[to] = of(block, from).value.trim();
+    for (const row of block.querySelector('[data-answers]').children) {
+      const answer = of(row, 'eqAnswer').value, control = of(row, 'eqValue'), value = control.value.trim();
+      if (!answer || !lineNo.has(row.spec)) continue;
+      if (answer === 'differs' && !value) errors.push({ control, label: `${at}, ${of(row.spec, 'lineName').value.trim()}`, message: t('errRequired') });
+      one.answers.push({ line: lineNo.get(row.spec), meets: answer === 'meets', ...(value ? { value } : {}) });
+    }
+    return one;
+  });
+}
+/** The table of a saved research or of a fixed version: the states come from the server. */
+export function equivalentsPanel(body, result) {
+  const all = body.equivalents, states = result.equivalents;
+  if (!all?.length || !states) return null;
+  const lines = body.spec.lines.map((line, i) => ({ line, i }));
+  const row = (title, cell) => h('tr', null, h('th', { scope: 'row' }, title), all.map((x, n) => h('td', null, cell(x, n))));
+  const total = (must) => (_, n) => {
+    const count = {};
+    for (const { line, i } of lines) if (line.must === must && states[n][i] !== 'unasked') count[states[n][i]] = (count[states[n][i]] ?? 0) + 1;
+    return ['meets', 'differs', 'check', 'unknown'].filter((x) => count[x]).map((x) => `${stateText(x, !must)}: ${count[x]}`).join(', ') || '-';
+  };
+  return h('section', { 'aria-labelledby': 'rs-eq' }, h('h2', { id: 'rs-eq' }, t('eqTitle')), h('p', { class: 'hint' }, t('rsEqNotice')),
+    h('div', { class: 'panel scroll-x', role: 'region', tabindex: '0', 'aria-label': t('eqTitle'), 'data-equivalents': '' }, h('table', { class: 'price-grid analog-grid' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('rsSpec')), all.map((x) => h('th', { scope: 'col' }, x.name)))),
+      h('tbody', null,
+        [...lines.filter((x) => x.line.must), ...lines.filter((x) => !x.line.must)].map(({ line, i }) => row([line.name, h('div', { class: 'hint' }, `${line.value ? `${line.value}${line.unit ? ` ${line.unit}` : ''}` : t('rsNotGiven')} · ${rank(!line.must)}`)], (x, n) => {
+          const is = states[n][i], value = x.answers.find((a) => a.line === i + 1)?.value;
+          return [h('span', { class: is === 'unasked' ? 'badge' : is === 'unknown' && line.must ? 'badge badge-warn' : BADGE[is] }, is === 'unasked' ? t('rsEqUnasked') : stateText(is, !line.must)), value ? h('div', null, value) : null, is === 'check' ? h('div', { class: 'hint' }, t('rsEqCheckWhy')) : null];
+        })),
+        lines.some((x) => x.line.must) ? row(t('eqTotalMust'), total(true)) : null, lines.some((x) => !x.line.must) ? row(t('eqTotalWish'), total(false)) : null,
+        row(t('rsSource'), (x) => [x.source ?? t('rsNotGiven'), x.checkedOn ? `, ${dateText(x.checkedOn)}` : '', x.source && x.checkedOn ? null : h('div', null, h('span', { class: 'badge badge-warn' }, t('rsOrigin_unverified')))])))));
 }
 
 // ---------- The buyer's comparison ----------

@@ -107,6 +107,11 @@
     again.classList.add('flow-again');
     again.setAttribute('aria-hidden', 'true');
     flow.querySelector('.flow-line').appendChild(again);
+    // On a phone the robot runs on from the last step to the first one, so the last one stands before the first, too.
+    var before = flow.querySelector('.flow-at5').cloneNode(true);
+    before.classList.add('flow-again');
+    before.setAttribute('aria-hidden', 'true');
+    flow.querySelector('.flow-line').insertBefore(before, flow.querySelector('.flow-step'));
     flow.classList.add('is-moving');
     new IntersectionObserver(function (entries) { flow.classList.toggle('is-away', !entries[entries.length - 1].isIntersecting); }).observe(flow);
     stop.hidden = false;

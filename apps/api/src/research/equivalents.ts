@@ -1,0 +1,37 @@
+// TAP-115: equivalents inside a research, point by point against the draft specification. The buyer enters what a data sheet or a
+// price list says; nothing is guessed: a point without an answer is "not stated" and never counts as a match, no equivalent is
+// called the best. The comparison of numbers is the one of apps/rfq-web/specs.js; test/research.mjs keeps the two the same.
+export interface EquivalentAnswer { line: number; meets: boolean; value?: string }
+export interface Equivalent { name: string; source?: string; checkedOn?: string; answers: EquivalentAnswer[] }
+/** 'unasked': the specification has no value for this line, so there is nothing to compare with. */
+export type PointState = 'meets' | 'differs' | 'check' | 'unknown' | 'unasked';
+
+export const MAX_EQUIVALENTS = 10;
+
+const plain = (text: string) => text.toLowerCase().replaceAll('ё', 'е').replaceAll('²', '2').replaceAll('³', '3').replace(/\s+/g, ' ').replace(/[.\s]+$/, '').trim();
+const LOW = /не менее|не ниже|кемінде|at least|minimum|мин\.|>=|≥/, HIGH = /не более|не выше|аспайтын|at most|up to|maximum|макс\.|<=|≤/;
+/** One number with a unit and nothing else. Anything less plain is left to people. */
+function amount(text: string) {
+  const found = /^(\d+(?:[ \u00a0]\d{3})*(?:[.,]\d+)?)\s*([^\d\s][^\d]*[23]?)$/u.exec(plain(text));
+  return found ? { n: Number(found[1].replace(/\s/g, '').replace(',', '.')), unit: found[2].trim() } : null;
+}
+/** true: the numbers fit, false: they do not, null: cannot be told from the words. */
+export function fits(asked: string, given: string): boolean | null {
+  const text = plain(asked), low = LOW.test(text), high = HIGH.test(text);
+  const wanted = amount(text.slice(text.indexOf(':') + 1).replace(low ? LOW : high ? HIGH : /$^/, '').replace(/\(.*\)$/, '').trim()), have = amount(given);
+  if (!wanted || !have || wanted.unit !== have.unit || (low && high)) return null;
+  return low ? have.n >= wanted.n : high ? have.n <= wanted.n : have.n === wanted.n;
+}
+
+/** The state of every line of the specification for every equivalent, in the order of the lines. */
+export function compareEquivalents(lines: Array<{ value: string; unit?: string }>, equivalents: Equivalent[] = []): PointState[][] {
+  return equivalents.map(({ answers }) => lines.map((line, i): PointState => {
+    if (!line.value) return 'unasked';
+    const answer = answers.find((x) => x.line === i + 1);
+    if (!answer) return 'unknown';
+    if (!answer.meets) return 'differs';
+    // The unit stands in its own field, so a bare number of the equivalent is taken in the same unit.
+    const given = answer.value && line.unit && /^[\d\s.,]+$/.test(answer.value) ? `${answer.value.trim()} ${line.unit}` : (answer.value ?? '');
+    return fits(`: ${line.value}${line.unit ? ` ${line.unit}` : ''}`, given) === false ? 'check' : 'meets';
+  }));
+}
