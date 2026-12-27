@@ -5,6 +5,7 @@ import {
   api, ApiError, base, button, can, check, companyName, dateText, dateTimeText, errorText, field, go, h, input, main, moderatorOnly, modTabs, page,
   radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
 } from './app.js';
+import { outcomeChoices, outcomeText, resultText } from './deals.js';
 
 export const strict = () => Boolean(state.legal?.strict);
 /** The current release and the operator's details. A failure keeps what was known. */
@@ -526,10 +527,10 @@ function talksCard(x, right) {
       } catch (error) { out.replaceChildren(problem(error)); }
       event.target.disabled = false;
     } }));
-    if (x.side === 'buyer' && !x.selfReported) {
-      actions.append(doing(t('outcomePurchased'), {}, finish({ outcome: 'purchased' }, 'outcomeSaved')), doing(t('outcomeNotPurchased'), {}, finish({ outcome: 'not_purchased' }, 'outcomeSaved')));
-    }
   }
+  // How it ended can be told while the contacts are open; with TAP-106 also later, and by either side.
+  const choices = right && (state.deals ? x.openedAt : x.status === 'CONTACTS_OPENED' && x.side === 'buyer') ? outcomeChoices(x.selfReported, x.result) : [];
+  actions.append(...choices.map((outcome) => doing(outcomeText(x.side, outcome), {}, finish({ outcome }, 'outcomeSaved'))));
   if (live && right) {
     actions.append(doing(t(x.status === 'CONTACTS_OPENED' ? 'lgFinish' : 'cancel'), { class: 'btn btn-quiet', 'aria-label': `${t('lgFinish')}: ${x.alias}` }, async () => {
       if (confirm(t('lgFinishAsk'))) await finish({ end: true }, 'lgFinished')();
@@ -541,7 +542,8 @@ function talksCard(x, right) {
     h('p', null, badge(t(`lgDl_${x.status}`), x.status === 'CONTACTS_OPENED' ? 'badge-ok' : x.status === 'PENDING_CONSENT' ? 'badge-warn' : ''), wait ? [' ', wait] : null),
     h('p', { class: 'meta' }, h('span', null, `${t('lgLines')}: ${lineList(x.lines)}`), h('span', null, dateTimeText(x.openedAt ?? x.requestedAt)),
       x.expiresAt && live ? h('span', null, `${t('lgUntil')}: ${dateTimeText(x.expiresAt)}`) : null,
-      x.selfReported ? h('span', null, `${t('lgSelf')}: ${t(x.selfReported === 'purchased' ? 'outcomePurchased' : 'outcomeNotPurchased')}`) : null),
+      x.selfReported ? h('span', null, `${t(state.deals ? 'tmYouSaid' : 'lgSelf')}: ${outcomeText(x.side, x.selfReported)}`) : null),
+    x.selfReported && x.result ? h('p', { class: 'hint' }, resultText(x.result), choices.length ? ` ${t('tmFix')}` : null) : null,
     out, actions.childElementCount ? actions : null);
 }
 export async function talksPanel(requestId, right) {

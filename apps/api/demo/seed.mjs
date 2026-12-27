@@ -68,6 +68,7 @@ export async function refresh(ownerUrl) {
       WHERE status = 'open' AND offers_due_at < now() + interval '3 days' AND created_by IN (SELECT id FROM users WHERE email = ANY($1))`, [[demoEmail('buyer'), demoEmail('plant')]]);
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
+    await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106; offers made before say "not stated"
   } finally { await owner.end(); }
 }
 
@@ -150,10 +151,11 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
         items: prices.map((unitPriceMinor, n) => ({ lineNo: n + 1, availability: 'in_stock', unitPriceMinor })), ...extra });
       return (await owner.query('SELECT id FROM offers WHERE request_id = $1 AND supplier_company_id = $2', [id, who.company])).rows[0].id;
     }
+    await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106
     const main = await request(buyer, 'Кабель и автоматы для нового склада', 'cables', [['Кабель ВВГнг-LS 3x2,5', '600', 'm'], ['Кабель ВВГнг-LS 5x6', '120', 'm'], ['Автоматический выключатель 16 А', '40', 'pcs']],
       { description: 'Нужна доставка на склад в Актобе. Аналоги рассмотрим, если марка указана в предложении.' });
-    const best = await offer(electro, main, ['41500', '189000', '165000'], { comment: 'Вся продукция на складе, сертификаты приложим к отгрузке.' });
-    await offer(cable, main, ['39800', '196000', '172000'], { leadDays: 7, deliveryCostMinor: '1500000' });
+    const best = await offer(electro, main, ['41500', '189000', '165000'], { comment: 'Вся продукция на складе, сертификаты приложим к отгрузке.', paymentTerms: 'on_delivery', warrantyMonths: 12 });
+    await offer(cable, main, ['39800', '196000', '172000'], { leadDays: 7, deliveryCostMinor: '1500000', paymentTerms: 'partial', prepayPercent: 30, warrantyMonths: 24 });
     // Two conversations (TAP-099): one has an unread message for the buyer.
     await buyer.do('POST', `messages/${best}`, { body: 'Добрый день! Сертификаты на кабель приложите к отгрузке или пришлёте раньше?' });
     await electro.do('POST', `messages/${best}`, { body: 'Здравствуйте! Приложим к отгрузке. Весь кабель уже на складе, отгрузим за три дня.' });
