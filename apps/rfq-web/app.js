@@ -7,6 +7,8 @@ import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQu
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { analyticsPage } from './analytics.js';
 import { researchListPage, researchPage, researchVersionPage } from './research.js';
+import { researchDocumentPage } from './research-docs.js';
+import { researchStartPage } from './research-start.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
@@ -22,7 +24,7 @@ import {
 
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
-  input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
+  input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
   act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, T, toMinor, unitName,
 };
 
@@ -144,8 +146,8 @@ async function api(method, path, body, headers = {}) {
   try {
     response = await ask(method, path, {
       method, credentials: 'same-origin',
-      headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-      body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
+      headers: { Accept: 'application/json', ...(body === undefined || body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : body instanceof Blob || body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     if (left()) return never;
@@ -185,6 +187,7 @@ function errorText(error) {
   if (status === 409 && /already recorded/.test(body?.message ?? '')) return t('errPlanPaid');
   if (status === 409 && /changed by a colleague/.test(body?.message ?? '')) return t('rsConflict');
   if (status === 409) return t('errState');
+  if (status === 429 && /^intelligence_/.test(body?.quota ?? '')) return t('rsLimit');
   if (status === 429) return t(body?.quota === 'plan' ? 'errPlan' : 'errRate');
   return t('errServer');
 }
@@ -852,7 +855,8 @@ const routes = [
   [/^\/analytics$/, () => analyticsPage()],
   [/^\/company$/, () => companyPage()],
   [/^\/research$/, () => researchListPage()],
-  [/^\/research\/new$/, () => researchPage(null)],
+  [/^\/research\/new$/, () => researchStartPage()],
+  [/^\/research\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, (m) => researchDocumentPage(m[1], m[2])],
   [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
   [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
   [/^\/requests$/, () => requestsPage()],

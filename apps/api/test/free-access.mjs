@@ -109,6 +109,8 @@ GET /v1/companies/:companyId/inviting-buyers|DELETE /v1/companies/:companyId/inv
 GET /v1/companies/:companyId/research|POST /v1/companies/:companyId/research|GET /v1/companies/:companyId/research/:id|PUT /v1/companies/:companyId/research/:id
 PUT /v1/companies/:companyId/research/:id/archive|POST /v1/companies/:companyId/research/:id/versions|GET /v1/companies/:companyId/research/:id/versions/:no
 POST /v1/companies/:companyId/research/:id/versions/:no/remarks|GET /v1/companies/:companyId/research/:id/versions/:no/table.csv|GET /v1/companies/:companyId/research/:id/versions/:no/report.pdf
+GET /v1/companies/:companyId/research/about|GET /v1/companies/:companyId/research/:id/journal|GET /v1/companies/:companyId/research/:id/past|POST /v1/companies/:companyId/research/:id/versions/:no/carry|GET /v1/companies/:companyId/research/:id/versions/:no/passport.xlsx|GET /v1/companies/:companyId/research/:id/versions/:no/passport.docx
+POST /v1/companies/:companyId/research/:id/documents|GET /v1/companies/:companyId/research/:id/documents/:document|DELETE /v1/companies/:companyId/research/:id/documents/:document|GET /v1/companies/:companyId/research/:id/documents/:document/file|POST /v1/companies/:companyId/research/:id/documents/:document/confirm
 GET /v1/companies/:companyId/requests|POST /v1/companies/:companyId/requests|GET /v1/companies/:companyId/requests/:id
 PUT /v1/companies/:companyId/requests/:id|POST /v1/companies/:companyId/requests/:id/publish
 POST /v1/companies/:companyId/requests/:id/revisions|POST /v1/companies/:companyId/requests/:id/cancel

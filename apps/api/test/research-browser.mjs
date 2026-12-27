@@ -116,6 +116,9 @@ try {
     await set('categoryCode', 'cables');
     await set('qty', '600');
     await set('unit', 'm');
+    await press('Начать исследование');
+    await waitFor("/^#\\/research\\/[0-9a-f-]{36}$/.test(location.hash) && document.querySelector('#main [name=purpose]')", 'the research');
+    await press('Профессионально');
     await set('purpose', 'Освещение нового склада');
     await press('Добавить характеристики раздела');
     assert.equal(await evaluate("document.querySelectorAll('[data-spec]').length"), 7);
@@ -133,7 +136,6 @@ try {
     await says('Добавьте вставленный список');
     await press('Добавить цены: 6');
     await press('Сохранить и посчитать');
-    await waitFor("/^#\\/research\\/[0-9a-f-]{36}$/.test(location.hash)", 'the saved research');
     id = (await evaluate('location.hash')).split('/')[2];
     await says('сопоставимых цен - 5');
     const text = await evaluate("document.getElementById('main').innerText.replace(/\\u00a0/g, ' ')");
@@ -144,13 +146,15 @@ try {
   await check('a wrong price is named by its number and opened', async () => {
     await press('Добавить цену');
     await press('Сохранить и посчитать');
-    await says('Цена 7: Источник цены, Дата цены, Цена, тенге');
+    await says('Цена 7: Источник цены, Дата цены, Цена');
     assert.equal(await evaluate("document.querySelectorAll('[data-price]')[6].open"), true);
     await look('research-errors-1280-ru');
   });
 
+  const professional = () => press('Профессионально');
   await check('equivalents follow the characteristics and are compared point by point; the best one is not named', async () => {
     await open(`#/research/${id}`);
+    await professional();
     await press('Добавить аналог');
     await press('Добавить аналог');
     const rows = () => evaluate("[...document.querySelectorAll('[data-equivalent]')].map((x) => x.querySelectorAll('[data-answers] > *').length)");
@@ -168,8 +172,8 @@ try {
     assert.deepEqual(await rows(), [6, 6]);
     await press('Сохранить и посчитать');
     await waitFor("document.querySelector('[data-equivalents] table')", 'the comparison');
-    const row = await evaluate("[...document.querySelectorAll('[data-equivalents] tbody tr')].map((x) => [...x.children].map((y) => y.innerText.replace(/\\s+/g, ' ')).join(' | ')).filter((x) => x.startsWith('Сечение') || x.startsWith('Итого'))");
-    assert.deepEqual(row, ['Сечение жилы 2,5 мм² · обязательно | Соответствует 2,5 | Требует уточнения 1,5 Отмечено совпадение, но число не подходит', 'Итого по обязательным | Соответствует: 1 | Требует уточнения: 1']);
+    const row = await evaluate("[...document.querySelectorAll('[data-equivalents] tbody tr')].map((x) => [...x.children].map((y) => y.innerText.replace(/\\s+/g, ' ')).join(' | ')).filter((x) => x.startsWith('Сечение') || x.startsWith('Итог'))");
+    assert.deepEqual(row, ['Сечение жилы 2,5 мм² · обязательно | Соответствует 2,5 | Требуется подтверждение 1,5 Отмечено совпадение, но число не подходит', 'Итого по обязательным | Соответствует: 1 | Требуется подтверждение: 1', 'Итог | Соответствие не подтверждено | Соответствие не подтверждено']);
     assert.equal(await evaluate("document.querySelectorAll('[data-equivalent] [name=eqAnswer]')[1].value"), 'meets', 'the saved answer stands beside its line');
     await look('equivalents-1280-ru');
   });
@@ -186,7 +190,10 @@ try {
     await says('Утверждена в компании');
     await look('research-version-1280-ru');
     const files = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then((r) => r.status + ' ' + r.headers.get('content-type'))))");
-    assert.deepEqual(files, ['200 application/pdf', '200 text/csv; charset=utf-8']);
+    assert.deepEqual(files, ['200 application/pdf', '200 application/vnd.openxmlformats-officedocument.wordprocessingml.document', '200 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '200 text/csv; charset=utf-8']);
+    await press('Перенести в заявку');
+    await waitFor("document.querySelector('#main [name=carryConfirmed]').getAttribute('aria-invalid') === 'true'", 'the confirmation');
+    await evaluate("document.querySelector('#main [name=carryConfirmed]').click(); true");
     await press('Перенести в заявку');
     await waitFor("location.hash === '#/requests/new' && document.querySelector('#main [name=title]')?.value === 'Кабель ВВГнг-LS 3x2,5'", 'the request form');
     assert.deepEqual(await evaluate("['qty', 'unit', 'specs'].map((x) => document.querySelector(`[data-item] [name=${x}]`).value)"), ['600', 'm', 'Сечение жилы: 2,5 мм²']);
@@ -198,7 +205,8 @@ try {
 
   await check('a regulated research has no way into a request', async () => {
     await open('#/research/new');
-    for (const [name, value] of [['title', 'Кабель для школы'], ['categoryCode', 'cables'], ['unit', 'm'], ['context', 'state']]) await set(name, value);
+    for (const [name, value] of [['title', 'Кабель для школы'], ['categoryCode', 'cables'], ['qty', '5'], ['unit', 'm'], ['context', 'state']]) await set(name, value);
+    await press('Начать исследование');
     await press('Зафиксировать версию');
     await waitFor("location.hash.endsWith('/v/1')", 'the version');
     await press('Утвердить');
