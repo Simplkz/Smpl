@@ -946,3 +946,10 @@ main h1 { margin-bottom: .7em; }
 .file-wrong { color: var(--warn-ink); font-weight: 500; overflow-wrap: anywhere; }
 input[type="file"] { width: 100%; max-width: 100%; font: inherit; font-size: .95rem; }
 input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }
+/* TAP-109: hints for the category */
+.cat-find > [role="status"]:empty, .cat-hints:empty { display: none; }
+.cat-hints { order: 2; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; list-style: none; }
+.cat-hints > li { max-width: 100%; margin: 0; }
+.cat-hint { min-height: 44px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cat-hint:hover { background: var(--brand-soft); }
+.cat-hint > .hint { display: block; font-size: .8rem; }

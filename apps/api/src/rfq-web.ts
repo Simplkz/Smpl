@@ -26,6 +26,8 @@ const types: Record<string, string> = {
   'prices.js': 'text/javascript; charset=utf-8',
   'sheet.js': 'text/javascript; charset=utf-8',
   'offerfile.js': 'text/javascript; charset=utf-8',
+  'categories.js': 'text/javascript; charset=utf-8',
+  'unfinished.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
   'chevron.svg': 'image/svg+xml',
 };

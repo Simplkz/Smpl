@@ -10,6 +10,7 @@ import { researchListPage, researchPage, researchVersionPage } from './research.
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { dealPanel, declinePanel, declinesNote, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
+import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -790,6 +791,7 @@ function setLang(code) {
 }
 export async function signOut() {
   try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
+  dropAllUnfinished();
   state.me = null;
   state.companies = [];
   state.access = null;
@@ -1174,6 +1176,7 @@ async function securityPage() {
           if (error instanceof ApiError && error.status === 409) { setFlash(t('deleteBlocked'), 'warn'); return route(); }
           throw error;
         }
+        dropAllUnfinished();
         state.me = null;
         state.companies = [];
         state.access = null;
@@ -1634,7 +1637,13 @@ async function requestFormPage(id, fromId = null) {
   const [ref, current] = await Promise.all([loadReference(), id ? api('GET', `${base()}/requests/${id}`) : null]);
   const revising = ['open', 'pending_moderation'].includes(current?.status);
   if (current && current.status !== 'draft' && !revising) return go(`#/requests/${id}`);
-  const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : ready?.source ?? null);
+  const origin = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : ready?.source ?? null);
+  // TAP-109: what was typed here before and never saved comes back; a form opened filled in (from a research) starts with its own text.
+  const place = unfinished(id ?? (fromId ? `repeat-${fromId}` : 'new'), current?.updatedAt ?? '');
+  const kept = ready ? null : place.kept;
+  const source = kept ? { ...origin, ...kept.form } : origin;
+  const keptDue = kept?.form.offersDueAt > aktobeLocal(new Date(Date.now() + 3600_000).toISOString()) ? kept.form.offersDueAt : null;
+  const keptNeeded = kept?.form.neededBy >= aktobeToday(0) ? kept.form.neededBy : null;
   const groups = ref.categories.filter((x) => !x.parentCode);
   const category = h('select', { name: 'categoryCode', required: true, disabled: revising },
     h('option', { value: '' }, t('chooseCategory')),
@@ -1657,24 +1666,42 @@ async function requestFormPage(id, fromId = null) {
     ...[...terms.querySelectorAll('input:checked')].map((x) => x.closest('.check').textContent)].join('; '); };
   terms.addEventListener('change', say);
   say();
+  const finder = revising ? null : categoryFinder(ref.categories, category, () => [...list.querySelectorAll('[name="name"]')].slice(0, 10).map((x) => x.value).join(' '));
+  const saved = h('p', { class: 'hint', 'data-kept': '' });
   const form = h('form', { novalidate: true },
-    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secMain')), list, h('div', { class: 'actions' }, add), paste,
+    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secMain')), list, h('div', { class: 'actions' }, add), paste, finder?.node,
       field(t('category'), category, { hint: revising ? t('reviseCategory') : null })),
     h('fieldset', null, h('legend', null, t('secWhen')),
       revising ? h('p', null, `${t('city')}: ${cityName(source.cityCode)}`) : cityPicker('cityCode', source?.cityCode ?? company().cityCode, { hint: t('requestCityHint') }),
       h('div', { class: 'grid2' },
-        field(t('neededBy'), input('neededBy', 'date', current?.neededBy ?? (ready?.source.neededBy >= aktobeToday(0) ? ready.source.neededBy : aktobeToday(14)), { required: true, min: aktobeToday(0) })),
-        field(t('offersDueAt'), input('offersDueAt', 'datetime-local', current ? aktobeLocal(current.offersDueAt) : defaultDue, { required: true }), { hint: t('offersDueHint') }))),
-    h('details', { class: 'panel more-fields', open: Boolean(source) }, h('summary', null, h('span', null, t('requestMore'), chosen)),
+        field(t('neededBy'), input('neededBy', 'date', keptNeeded ?? current?.neededBy ?? (ready?.source.neededBy >= aktobeToday(0) ? ready.source.neededBy : aktobeToday(14)), { required: true, min: aktobeToday(0) })),
+        field(t('offersDueAt'), input('offersDueAt', 'datetime-local', keptDue ?? (current ? aktobeLocal(current.offersDueAt) : defaultDue), { required: true }), { hint: t('offersDueHint') }))),
+    h('details', { class: 'panel more-fields', open: Boolean(origin || source?.title || source?.description) }, h('summary', null, h('span', null, t('requestMore'), chosen)),
       field(t('title'), input('title', 'text', source?.title, { maxlength: 200 }), { hint: t('titleAuto'), optional: true }),
       field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, source?.description ?? ''), { optional: true }),
       terms),
     audience(source, revising),
+    saved,
     h('div', { class: 'actions' },
       revising ? h('button', { type: 'submit', class: 'btn', value: 'revise' }, t('reviseSave'))
         : [h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft'))],
       h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
   renumber(list);
+  const typedForm = () => {
+    const get = (name) => form.elements.namedItem(name)?.value ?? undefined;
+    return { items: [...list.querySelectorAll('[data-item]')].map((block) => ({ ...Object.fromEntries(['name', 'qty', 'unit', 'brand', 'model', 'specs'].map((name) => [name, block.querySelector(`[name="${name}"]`).value])),
+      analogsAllowed: block.querySelector('[name="analogsAllowed"]').checked })), ...(revising ? {} : { categoryCode: get('categoryCode'), cityCode: get('cityCode') }),
+    title: get('title'), description: get('description'), neededBy: get('neededBy'), offersDueAt: get('offersDueAt'), deliveryMode: get('deliveryMode'), paymentTerms: get('paymentTerms'),
+    vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, ...(form.visibility ? { visibility: form.visibility.value } : {}), ...(form.purpose ? { purpose: form.purpose.value } : {}) };
+  };
+  const say2 = (at) => { saved.textContent = at ? t('kfSaved', { time: aktobeLocal(new Date(at).toISOString()).slice(11) }) : ''; };
+  const keeping = autosave(form, list, () => {
+    // An untouched or emptied new form is nothing to keep.
+    if (!origin && [...list.children].every(isBlankItem) && !form.title.value.trim() && !form.description.value.trim()) { place.drop(); return say2(null); }
+    say2(place.keep(typedForm()));
+  });
+  if (kept) say2(kept.at);
+  list.addEventListener('input', () => finder?.refresh());
   add.addEventListener('click', () => {
     if (list.children.length >= MAX_ITEMS) return;
     const block = itemBlock(null, list.children.length, ref.units);
@@ -1721,14 +1748,18 @@ async function requestFormPage(id, fromId = null) {
     submitting(form, async () => {
       if (revising) {
         const revised = await api('POST', `${base()}/requests/${id}/revisions`, body);
+        keeping.stop();
+        place.drop();
         setFlash(t(revised?.status === 'pending_moderation' ? 'revisedCheck' : 'revisedDone'));
         return go(`#/requests/${id}`);
       }
-      const saved = id ? await api('PUT', `${base()}/requests/${id}`, body) : await api('POST', `${base()}/requests`, body);
+      const stored = id ? await api('PUT', `${base()}/requests/${id}`, body) : await api('POST', `${base()}/requests`, body);
+      keeping.stop();
+      place.drop();
       if (action === 'publish') {
         // The draft is saved already: a failed publish leaves the user on the draft, not on a new form.
         try {
-          const published = await api('POST', `${base()}/requests/${saved.id}/publish`);
+          const published = await api('POST', `${base()}/requests/${stored.id}/publish`);
           setFlash(published?.status === 'open' ? t(state.invites && isClosed(published) ? 'ivPublished' : 'published') : t('sentToModeration'));
         } catch (error) {
           setFlash(errorText(error), 'warn');
@@ -1736,10 +1767,12 @@ async function requestFormPage(id, fromId = null) {
       } else {
         setFlash(t('draftSaved'));
       }
-      go(`#/requests/${saved.id}`);
+      go(`#/requests/${stored.id}`);
     });
   });
   page(id ? t('editRequest') : t('newRequest'),
+    kept ? h('div', { class: 'notice notice-ok', 'data-restored': '' }, h('p', null, t('kfBack', { time: dateTimeText(new Date(kept.at).toISOString()) }), keptDue ? '' : ` ${t('kfDue')}`),
+      h('div', { class: 'actions' }, button(t(id ? 'kfUndo' : 'kfFresh'), { class: 'btn btn-secondary', onclick: () => { keeping.stop(); place.drop(); route(); } }))) : null,
     fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
     ready ? h('p', { class: 'notice notice-ok' }, t(ready.cut ? 'rsCarriedCut' : 'rsCarried')) : null,
     revising ? h('p', { class: 'notice notice-warn' }, t('reviseLead')) : null,
