@@ -30,10 +30,27 @@ const types: Record<string, string> = {
   'unfinished.js': 'text/javascript; charset=utf-8',
   'analogs.js': 'text/javascript; charset=utf-8',
   'specs.js': 'text/javascript; charset=utf-8',
+  'install.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
   'chevron.svg': 'image/svg+xml',
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
+// TAP-111: what a phone needs to keep Klick on its screen: the description, the icons, the worker and the "no connection" page.
+// They have plain addresses: the browser comes back to exactly these.
+const shellTypes: Record<string, string> = {
+  'manifest.webmanifest': 'application/manifest+json; charset=utf-8',
+  'sw.js': 'text/javascript; charset=utf-8',
+  'offline.html': 'text/html; charset=utf-8',
+  'offline.css': 'text/css; charset=utf-8',
+  'offline.js': 'text/javascript; charset=utf-8',
+  'icon.svg': 'image/svg+xml',
+  'icon-180.png': 'image/png',
+  'icon-192.png': 'image/png',
+  'icon-512.png': 'image/png',
+  'icon-mask-512.png': 'image/png',
+};
+export const shellFiles = Object.keys(shellTypes);
+const shell = new Map(shellFiles.map((name) => [name, readFileSync(join(root, name))]));
 // TAP-081: on the closed site the forms for personal data ask for invented details, and the sign-in leads to the ready accounts.
 const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body ', () => (process.env.DEMO_MODE === 'on' ? '<body data-trial ' : '<body '));
 // Local interface work: RFQ_WEB_DEV=on re-reads the files on every request (never in production).
@@ -54,7 +71,7 @@ const openedInside = opened.replace('<body ', '<body data-in ')
   .replace('  <script type="module"', '  <link rel="preload" as="fetch" href="/v1/companies" crossorigin>\n  <script type="module"');
 
 export const rfqWebPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
-  + "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  + "connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 interface HeaderResponse {
   setHeader(name: string, value: string): void;
@@ -100,6 +117,12 @@ export class RfqWebController {
   @Header('Cache-Control', 'no-cache')
   @Header('X-Content-Type-Options', 'nosniff')
   asset(@Param('name') name: string, @Res({ passthrough: true }) response: HeaderResponse) {
+    const kept = shell.get(name);
+    if (kept) {
+      if (name.endsWith('.png')) response.setHeader('Cache-Control', 'public, max-age=604800');
+      if (name.endsWith('.html')) response.setHeader('Content-Security-Policy', rfqWebPolicy);
+      return new StreamableFile(kept, { type: shellTypes[name], length: kept.length });
+    }
     if (!files.has(name)) throw new NotFoundException();
     const body = read(name);
     response.setHeader('Content-Type', types[name]);

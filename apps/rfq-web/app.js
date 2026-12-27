@@ -13,6 +13,7 @@ import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
+import { installed, installPage, setupInstall } from './install.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
@@ -640,6 +641,7 @@ function companySwitch() {
 let accOpen = false;
 let langOpen = false;
 const ICONS = {
+  phone: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3Zm3 15h2',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
   chevron: 'm6 9 6 6 6-6',
   plus: 'M12 5v14M5 12h14',
@@ -725,8 +727,9 @@ function renderAccount() {
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
-  const out = state.me ? h('ul', { class: 'acc-list' }, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), h('li', null,
-    h('button', { type: 'button', onclick: () => signOut() }, icon('exit'), t('logout')))) : null;
+  const phone = installed() ? null : item('#/install', 'phone', t('inMenu'));
+  const out = state.me ? h('ul', { class: 'acc-list' }, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), phone, h('li', null,
+    h('button', { type: 'button', onclick: () => signOut() }, icon('exit'), t('logout')))) : phone ? h('ul', { class: 'acc-list' }, phone) : null;
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
     top, links, out);
   accountBox().replaceChildren(toggle, panel);
@@ -886,6 +889,7 @@ const routes = [
   [/^\/moderation\/risk$/, () => riskQueuePage(), { anyUser: true }],
   [/^\/moderation\/appeals$/, () => appealQueuePage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
+  [/^\/install$/, () => installPage(), { open: true }],
   [/^\/docs\/([a-z_]+)(?:\/([a-z0-9.-]{1,40}))?$/, (m) => docPage(m[1], m[2]), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
@@ -3820,6 +3824,7 @@ async function start() {
   setupAccount();
   setupSide();
   setupDock();
+  setupInstall();
   renderAccount();
   renderLangPicker();
   let ready = false; // a link pressed before the session is known waits for it

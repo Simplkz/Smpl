@@ -1,0 +1,9 @@
+/* TAP-111: the page shown without a connection. It is kept on the device, so it uses no other file, not even the font. */
+body { margin: 0; background: #fff; color: #0d0f0e; font: 400 1.0625rem/1.5 Inter, system-ui, sans-serif; }
+main { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 24px; text-align: center; }
+.logo { width: 132px; height: auto; margin-bottom: 36px; }
+h1 { margin: 0 0 10px; font-size: 1.75rem; font-weight: 500; line-height: 1.2; }
+p { max-width: 24rem; margin: 0 0 26px; color: #4d534f; }
+button { min-height: 48px; padding: 0 26px; border: 1px solid #dff532; border-radius: 12px; background: #dff532; color: #0d0f0e; font: inherit; font-weight: 500; cursor: pointer; }
+button:hover { background: #cfe61c; border-color: #cfe61c; }
+button:focus-visible { outline: 3px solid #0d0f0e; outline-offset: 3px; }

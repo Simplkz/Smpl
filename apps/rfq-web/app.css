@@ -961,3 +961,6 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 .analog-grid th, .analog-grid td { vertical-align: top; text-align: left; }
 .analog-grid td { min-width: 150px; max-width: 280px; overflow-wrap: anywhere; }
 .analog-grid th[scope="row"] { overflow-wrap: anywhere; }
+
+/* The steps of putting Klick on a phone (TAP-111). */
+.install-steps { display: grid; gap: 8px; margin: 0; padding-left: 1.3em; }

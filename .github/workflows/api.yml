@@ -188,6 +188,8 @@ jobs:
         run: npm run test:unfinished-browser
       - name: Equivalents point by point TAP-110 in a browser (synthetic data; the test starts its own API)
         run: npm run test:analogs-browser
+      - name: Klick on the screen of a phone TAP-111 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:install-browser
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

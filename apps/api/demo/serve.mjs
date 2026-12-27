@@ -6,7 +6,7 @@ import { extname, join, resolve } from 'node:path';
 const out = resolve(process.env.DEMO_OUTPUT || '.vercel/output');
 const { routes } = JSON.parse(readFileSync(join(out, 'config.json'), 'utf8'));
 const handler = createRequire(import.meta.url)(join(out, 'functions/api.func/apps/api/dist/demo/handler.js'));
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 createServer((request, response) => {
   let { pathname } = new URL(request.url, 'http://x');
   for (const route of routes) {

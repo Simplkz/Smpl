@@ -7,6 +7,11 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>Klick</title>
+  <!-- Klick on the screen of a phone (TAP-111). -->
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/app/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Klick">
   <link rel="stylesheet" href="/app/app.css">
   <!-- Everything the first page needs is asked for at once, not file after file (TAP-098). -->
   <link rel="modulepreload" href="/app/i18n.js">
@@ -27,6 +32,7 @@
   <link rel="modulepreload" href="/app/categories.js">
   <link rel="modulepreload" href="/app/analogs.js">
   <link rel="modulepreload" href="/app/specs.js">
+  <link rel="modulepreload" href="/app/install.js">
   <link rel="preload" as="fetch" href="/v1/public/legal" crossorigin>
   <link rel="preload" as="fetch" href="/v1/auth/me" crossorigin>
   <script type="module" src="/app/app.js"></script>

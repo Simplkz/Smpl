@@ -54,7 +54,7 @@ async function startApi(env) {
 
 async function stopApi(api) {
   api.child.kill();
-  await new Promise((resolve) => (api.child.exitCode !== null ? resolve() : api.child.once('exit', resolve)));
+  await new Promise((resolve) => (api.child.exitCode !== null || api.child.signalCode !== null ? resolve() : api.child.once('exit', resolve)));
 }
 
 async function post(body, headers = {}) {
