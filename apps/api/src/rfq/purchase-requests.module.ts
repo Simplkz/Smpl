@@ -43,7 +43,7 @@ function readForm(input: unknown) {
   }
   // Only known fields reach the database; it checks every value.
   const allowed = ['title', 'categoryCode', 'description', 'neededBy', 'offersDueAt', 'budgetMinor', 'budgetVisible',
-    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility', 'purpose'];
+    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility', 'purpose', 'cityCode'];
   const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
   if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
   return JSON.stringify(input);
@@ -441,7 +441,8 @@ export class PurchaseRequestsService {
   }
 
   private async visibility(client: PoolClient, request: string, form: string) {
-    const { visibility, purpose } = JSON.parse(form) as Record<string, unknown>;
+    const { visibility, purpose, cityCode } = JSON.parse(form) as Record<string, unknown>;
+    if (cityCode !== undefined) await client.query('SELECT public.rfq_set_request_city($1, $2)', [request, typeof cityCode === 'string' ? cityCode : null]);
     if (visibility !== undefined) await client.query('SELECT public.rfq_set_request_visibility($1, $2)', [request, typeof visibility === 'string' ? visibility : null]);
     if (purpose !== undefined) await client.query('SELECT public.rfq_set_request_purpose($1, $2)', [request, typeof purpose === 'string' ? purpose : null]);
   }

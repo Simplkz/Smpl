@@ -311,7 +311,12 @@ function showErrors(form, errors) {
   }
   const summary = h('div', { class: 'error-summary', role: 'alert', tabindex: '-1' }, h('h2', null, t('errorsTitle')), list);
   form.prepend(summary);
+  unfold(form);
   summary.focus();
+}
+/** A mistake is never left inside a folded part. */
+function unfold(form) {
+  for (const part of form.querySelectorAll('details.more-fields')) if (part.querySelector('[aria-invalid="true"]')) part.open = true;
 }
 function apiErrors(form, error) {
   const name = error instanceof ApiError && error.status === 400 ? error.body.field : null;
@@ -1534,10 +1539,11 @@ function itemBlock(item, index, units) {
     h('div', { class: 'grid2' },
       field(t('qty'), input('qty', 'text', item?.qty, { inputmode: 'decimal', required: true, maxlength: 20 }), { hint: item?.qtyNote ? t('pasteWas', { text: item.qtyNote }) : null }),
       field(t('unit'), select('unit', units.map((u) => [u.code, named(u.name)]), item?.unit ?? units[0]?.code, { placeholder: item?.unit === '' ? t('pasteChooseUnit') : null }), { hint: item?.unitNote ? t('pasteWas', { text: item.unitNote }) : null })),
-    h('div', { class: 'grid2' },
-      field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
-      field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
-    field(t('specs'), h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? ''), { optional: true }),
+    h('details', { class: 'more-fields', open: Boolean(item?.brand || item?.model || item?.specs) }, h('summary', null, t('itemMore')),
+      h('div', { class: 'grid2' },
+        field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
+        field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
+      field(t('specs'), h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? ''), { optional: true })),
     check(t('analogsAllowed'), h('input', { name: 'analogsAllowed', checked: item ? item.analogsAllowed : true })),
     button(t('removeItem'), { class: 'btn btn-quiet', 'data-remove': '' }));
   return block;
@@ -1637,22 +1643,31 @@ async function requestFormPage(id, fromId = null) {
   const paste = pastePanel(list, ref.units);
   const add = button(t('addItem'), { class: 'btn btn-secondary' });
   const defaultDue = aktobeLocal(new Date(Date.now() + 3 * 86400_000).toISOString()).slice(0, 11) + '18:00';
+  // TAP-107: one form for a quick request and a detailed one. In sight: the lines, the category, the city and the dates; the rest
+  // is folded with a line that says what is chosen there, and is open when the form comes filled in.
+  const chosen = h('span', { class: 'hint' });
+  const terms = h('fieldset', null, h('legend', null, t('secTerms')),
+    h('div', { class: 'grid2' },
+      field(t('deliveryMode'), select('deliveryMode', [['to_buyer', t('dmToBuyer')], ['pickup', t('dmPickup')], ['any', t('dmAny')]], source?.deliveryMode ?? 'any')),
+      field(t('paymentTerms'), select('paymentTerms', [['any', t('ptAny')], ['prepay', t('ptPrepay')], ['postpay', t('ptPostpay')], ['on_delivery', t('ptOnDelivery')]], source?.paymentTerms ?? 'any'))),
+    check(t('vatRequired'), h('input', { name: 'vatRequired', checked: source?.vatRequired })),
+    check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: source?.partialAllowed ?? true })));
+  const say = () => { chosen.textContent = [...[...terms.querySelectorAll('select')].map((x) => `${x.closest('.field').querySelector('label').textContent}: ${x.selectedOptions[0].textContent}`),
+    ...[...terms.querySelectorAll('input:checked')].map((x) => x.closest('.check').textContent)].join('; '); };
+  terms.addEventListener('change', say);
+  say();
   const form = h('form', { novalidate: true },
-    h('fieldset', null, h('legend', null, t('secMain')),
-      field(t('title'), input('title', 'text', source?.title, { required: true, maxlength: 200 }), { hint: t('titleHint') }),
-      field(t('category'), category, { hint: revising ? t('reviseCategory') : null }),
-      field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, source?.description ?? ''), { optional: true })),
-    h('fieldset', null, h('legend', null, t('secDates')),
+    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secMain')), list, h('div', { class: 'actions' }, add), paste,
+      field(t('category'), category, { hint: revising ? t('reviseCategory') : null })),
+    h('fieldset', null, h('legend', null, t('secWhen')),
+      revising ? h('p', null, `${t('city')}: ${cityName(source.cityCode)}`) : cityPicker('cityCode', source?.cityCode ?? company().cityCode, { hint: t('requestCityHint') }),
       h('div', { class: 'grid2' },
         field(t('neededBy'), input('neededBy', 'date', current?.neededBy ?? (ready?.source.neededBy >= aktobeToday(0) ? ready.source.neededBy : aktobeToday(14)), { required: true, min: aktobeToday(0) })),
         field(t('offersDueAt'), input('offersDueAt', 'datetime-local', current ? aktobeLocal(current.offersDueAt) : defaultDue, { required: true }), { hint: t('offersDueHint') }))),
-    h('fieldset', null, h('legend', null, t('secTerms')),
-      h('div', { class: 'grid2' },
-        field(t('deliveryMode'), select('deliveryMode', [['to_buyer', t('dmToBuyer')], ['pickup', t('dmPickup')], ['any', t('dmAny')]], source?.deliveryMode ?? 'any')),
-        field(t('paymentTerms'), select('paymentTerms', [['any', t('ptAny')], ['prepay', t('ptPrepay')], ['postpay', t('ptPostpay')], ['on_delivery', t('ptOnDelivery')]], source?.paymentTerms ?? 'any'))),
-      check(t('vatRequired'), h('input', { name: 'vatRequired', checked: source?.vatRequired })),
-      check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: source?.partialAllowed ?? true }))),
-    h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), paste, list, h('div', { class: 'actions' }, add)),
+    h('details', { class: 'panel more-fields', open: Boolean(source) }, h('summary', null, h('span', null, t('requestMore'), chosen)),
+      field(t('title'), input('title', 'text', source?.title, { maxlength: 200 }), { hint: t('titleAuto'), optional: true }),
+      field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, source?.description ?? ''), { optional: true }),
+      terms),
     audience(source, revising),
     h('div', { class: 'actions' },
       revising ? h('button', { type: 'submit', class: 'btn', value: 'revise' }, t('reviseSave'))
@@ -1678,7 +1693,7 @@ async function requestFormPage(id, fromId = null) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const action = event.submitter?.value ?? 'draft';
-    const errors = required(form, ['title', 'categoryCode', 'neededBy', 'offersDueAt']);
+    const errors = required(form, ['categoryCode', 'neededBy', 'offersDueAt']).map(({ name, message }) => ({ control: form.elements.namedItem(name), message, label: t(FIELD_LABELS[name] ?? name) }));
     const pasted = paste.querySelector('textarea');
     if (pasted.value.trim()) { paste.open = true; errors.push({ control: pasted, message: t('pasteLeft'), label: t('pasteTitle') }); }
     const items = [...list.querySelectorAll('[data-item]')].map((block) => {
@@ -1691,8 +1706,12 @@ async function requestFormPage(id, fromId = null) {
       for (const name of ['brand', 'model', 'specs']) if (get(name).value.trim()) item[name] = get(name).value.trim();
       return item;
     });
+    // The list of mistakes goes in the order of the page.
+    errors.sort((a, b) => (a.control.compareDocumentPosition(b.control) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     if (errors.length) return showItemErrors(form, errors);
-    const body = { title: form.title.value.trim(), categoryCode: form.categoryCode.value, neededBy: form.neededBy.value,
+    // Without a title of its own a request is called by its first line.
+    const rest = items.length > 1 ? ` ${t('titleRest', { n: items.length - 1 })}` : '';
+    const body = { title: form.title.value.trim() || items[0].name.slice(0, 200 - rest.length) + rest, ...(form.cityCode ? { cityCode: form.cityCode.value } : {}), categoryCode: form.categoryCode.value, neededBy: form.neededBy.value,
       offersDueAt: aktobeIso(form.offersDueAt.value), deliveryMode: form.deliveryMode.value, paymentTerms: form.paymentTerms.value,
       vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, items, ...audienceBody(form, source, revising) };
     if (form.description.value.trim()) body.description = form.description.value.trim();
@@ -1742,6 +1761,7 @@ function showItemErrors(form, errors) {
     control.closest('.field, .check').querySelector('label').after(h('span', { class: 'error-text', id: errorId }, message));
     summary.querySelector('ul').append(h('li', null, h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, `${label}: ${message}`)));
   }
+  unfold(form);
   summary.focus();
 }
 
@@ -1803,6 +1823,7 @@ async function requestPage(id) {
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
+      h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
       state.invites && r.purpose ? [h('dt', null, t('ivPurpose')), h('dd', null, t(`ivPurpose_${r.purpose}`))] : null,
       h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
       h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),

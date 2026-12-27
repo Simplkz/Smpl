@@ -82,6 +82,14 @@ for (const [name, source] of Object.entries(pages)) {
   check([...source.matchAll(/<h1\b/g)].length === 1, `${name}.html: one main heading`);
 }
 check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|көтерме/i.test(html + i18nJs + appJs), 'price requests only: no platform for distributors, no retail (TAP-074)');
+// TAP-107: two ways in, the second one only where the server has it; the example is called an example and its figures are right.
+check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && count('research') === 1 && [...pages.index.matchAll(/ data-research>/g)].length === 2 && /legal\.research === false/.test(appJs), 'two ways in: find a supplier and prepare a purchase');
+{
+  const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
+  const prices = (/sample-prices">([^<]*)</.exec(sample)?.[1] ?? '').split('·').map((x) => parseInt(x, 10));
+  const said = [...sample.matchAll(/<dd>([^<]*)<\/dd>/g)].map((m) => m[1]).join('|');
+  check(/prep\.example/.test(sample) && said === `${prices.length}|${Math.min(...prices)}-${Math.max(...prices)} ₸|${[...prices].sort((a, b) => a - b)[2]} ₸`, 'the example must be marked and add up');
+}
 check([...pages.index.matchAll(/<li class="flow-step flow-at(\d)"><svg class="flow-pic"/g)].map((m) => m[1]).join('') === '12345', 'the banner shows the five steps in their order (TAP-093)');
 check(!/бета-тест|class="map|data-by=/i.test(html + i18nJs), 'no map, no beta line and no sorting example on the front page (TAP-093)');
 for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-img" viewBox="0 1 104 36"/.test(source) && !/<rect/.test(/<svg class="logo-img"[\s\S]*?<\/svg>/.exec(source)[0]), `${name}.html: the logo is the word alone (TAP-093)`);

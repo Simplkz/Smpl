@@ -274,7 +274,7 @@ function formAdvice() {
   const empty = (name) => items.filter((x) => x.querySelector('[name="name"]').value.trim() && !x.querySelector(`[name="${name}"]`).value.trim()).length;
   const due = new Date(`${get('offersDueAt')}:00+05:00`), need = new Date(`${get('neededBy')}T23:59:00+05:00`);
   return [
-    [...get('title')].length < 10 && t('asF_title'), !get('categoryCode') && t('asF_category'), !get('description') && t('asF_description'),
+    get('title') && [...get('title')].length < 10 && t('asF_title'), !get('categoryCode') && t('asF_category'), !get('description') && t('asF_description'),
     due - Date.now() < 2 * 86400_000 && t('asF_due'), need < due && t('asF_dates'),
     !items.some((x) => x.querySelector('[name="name"]').value.trim()) && t('asF_items'), empty('qty') > 0 && t('asF_qty', { n: empty('qty') }), empty('specs') > 0 && t('asF_specs', { n: empty('specs') }),
   ].filter(Boolean);

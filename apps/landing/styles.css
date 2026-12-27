@@ -112,7 +112,29 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .hero { padding: 36px 0 16px; }
 .hero h1 { max-width: none; margin: 0 0 14px; font-size: clamp(1.7rem, 7.6vw, 4.3rem); line-height: 1.08; letter-spacing: -.035em; text-align: center; white-space: pre-line; }
 .hero .lead { max-width: 40em; margin: 0 auto; text-align: center; color: var(--ink-2); }
-.hero .cta-row { justify-content: center; }
+/* Two ways in: equal cards, the buttons on one line (TAP-107) */
+.entries { display: grid; gap: 14px; max-width: 920px; margin: 30px auto 0; }
+.entry { display: flex; flex-direction: column; align-items: flex-start; padding: 26px; border: 1px solid var(--line); border-radius: 24px; }
+.entry[hidden] { display: none; }
+.entry-find { background: var(--brand-soft); border-color: var(--brand-soft-2); }
+.entry h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); letter-spacing: -.025em; }
+.entry p { margin: 0 0 22px; color: var(--ink-2); }
+.entry .btn { width: 100%; margin-top: auto; }
+.entry-sell { margin: 18px 0 0; text-align: center; color: var(--ink-2); }
+.entry-sell a { display: inline-block; padding: 10px 4px; color: var(--ink); font-weight: 500; }
+@media (min-width: 700px) { .entries:not(:has([hidden])) { grid-template-columns: 1fr 1fr; } }
+/* Preparing a purchase: the steps beside an example that says it is one */
+.prep { display: grid; gap: 20px; }
+.prep-steps { list-style: none; counter-reset: prep; margin: 0; padding: 0; }
+.prep-steps li { counter-increment: prep; position: relative; padding: 18px 0 18px 48px; border-top: 1px solid var(--line); }
+.prep-steps li::before { content: counter(prep); position: absolute; left: 0; top: 17px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--fill); color: var(--on-fill); }
+.prep-steps p { margin: 0; color: var(--ink-2); }
+.sample { align-self: start; padding: 26px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface-3); }
+.sample-prices { color: var(--ink-2); }
+.sample dl { margin: 0; }
+.sample dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.sample dd { margin: 0; font-size: 1.25rem; font-weight: 500; white-space: nowrap; }
+@media (min-width: 860px) { .prep { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 48px; } }
 /* The way of a request: five pictures on one dark banner (TAP-093) */
 .flow { position: relative; overflow: hidden; margin-top: 44px; padding: 18px 0 0; border-radius: 28px; background: var(--dark); color: var(--on-dark); }
 .flow-line { list-style: none; margin: 0; padding: 0; display: grid; }
