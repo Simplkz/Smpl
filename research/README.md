@@ -18,6 +18,7 @@
 | Файл | Что это |
 |---|---|
 | [interviews-short.md](interviews-short.md) | **Действующий:** короткие разговоры с 5 покупателями и 5 поставщиками |
+| [synthetic-scenarios.md](synthetic-scenarios.md) | Разбор десяти **выдуманных** сценариев: гипотезы, FAQ, тесты помощника, план интервью. Не доказательство спроса |
 | [interview-buyer.md](interview-buyer.md) | Сценарий интервью покупателя |
 | [interview-supplier.md](interview-supplier.md) | Сценарий интервью поставщика |
 | [interview-record-template.md](interview-record-template.md) | Шаблон обезличенной записи интервью |
