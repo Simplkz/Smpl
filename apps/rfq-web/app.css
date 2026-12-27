@@ -921,3 +921,18 @@ main h1 { margin-bottom: .7em; }
 @media (max-width: 359px) { .tiles.figures { grid-template-columns: 1fr; } }
 @media (max-width: 767px) { .figures > li:last-child:nth-child(odd) { grid-column: 1 / -1; } .an-group:first-child:nth-last-child(n+7) ~ .an-group:nth-child(odd) .an-x, .an-group:first-child:nth-last-child(n+7) .an-x { visibility: hidden; } }
 @media (min-width: 768px) { body:has(.dock:not([hidden])) .foot .wrap { padding-right: 92px; } }
+
+/* TAP-104: market research */
+.rs-all { margin: 0; padding: 0; border: 0; min-width: 0; }
+.rs-price { margin: 0 0 10px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.rs-price[open] { padding-bottom: 12px; border-color: var(--control); }
+.rs-price > summary { min-height: 48px; padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; }
+.rs-price > summary .hint { display: block; }
+.rs-versions, .rs-lines { margin: 0; padding: 0; list-style: none; }
+.rs-versions > li, .rs-lines > li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.rs-versions > li:first-child, .rs-lines > li:first-child { border-top: 0; }
+.rs-versions a { display: inline-block; padding: 8px 0; }
+.rs-lines p { margin: 6px 0 0; }
+.rs-facts { margin: 0; }
+.rs-facts dt { color: var(--muted); font-size: .9rem; }
+.rs-facts dd { margin: 0 0 12px; overflow-wrap: anywhere; white-space: pre-line; }

@@ -20,6 +20,8 @@ const types: Record<string, string> = {
   'plans.js': 'text/javascript; charset=utf-8',
   'dock.js': 'text/javascript; charset=utf-8',
   'analytics.js': 'text/javascript; charset=utf-8',
+  'research.js': 'text/javascript; charset=utf-8',
+  'prices.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
   'chevron.svg': 'image/svg+xml',
 };

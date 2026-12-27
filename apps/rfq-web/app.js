@@ -6,6 +6,7 @@ import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { analyticsPage } from './analytics.js';
+import { researchListPage, researchPage, researchVersionPage } from './research.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -16,7 +17,7 @@ import {
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
-  act, FIELD_LABELS, fromMinor, loadCompanies, money, named, T, toMinor, unitName,
+  act, FIELD_LABELS, fromMinor, startRequest, loadCompanies, money, named, T, toMinor, unitName,
 };
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
@@ -176,6 +177,7 @@ function errorText(error) {
   if (status === 409 && /left on the line/.test(body?.message ?? '')) return t('errAllocLeft');
   if (status === 409 && /supplier offered/.test(body?.message ?? '')) return t('errAllocOffered');
   if (status === 409 && /already recorded/.test(body?.message ?? '')) return t('errPlanPaid');
+  if (status === 409 && /changed by a colleague/.test(body?.message ?? '')) return t('rsConflict');
   if (status === 409) return t('errState');
   if (status === 429) return t(body?.quota === 'plan' ? 'errPlan' : 'errRate');
   return t('errServer');
@@ -438,6 +440,7 @@ async function loadCompanies(asked = api('GET', '/v1/companies')) {
   const saved = safeGet('klick-company');
   state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
   loadPlans(found.plans);
+  state.research = Boolean(found.research);
 }
 /** Cities, categories and units: asked for once, at the start of the site; whoever needs them waits for the same answer. */
 let reference = null;
@@ -831,6 +834,10 @@ const routes = [
   [/^\/saved$/, () => savedPage()],
   [/^\/analytics$/, () => analyticsPage()],
   [/^\/company$/, () => companyPage()],
+  [/^\/research$/, () => researchListPage()],
+  [/^\/research\/new$/, () => researchPage(null)],
+  [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
+  [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
   [/^\/requests$/, () => requestsPage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],
   [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
@@ -1602,13 +1609,18 @@ function pastePanel(list, units) {
 
 // P1 (TAP-042): "repeat" opens a new request form filled from an earlier one. Nothing is stored until the buyer
 // saves; the dates start fresh because the old ones have passed.
+// TAP-104: an approved commercial research opens the same form filled in. It lives in the page only, for one opening.
+let prepared = null;
+function startRequest(source, cut) { prepared = { source, cut }; go('#/requests/new'); }
 async function requestFormPage(id, fromId = null) {
+  const ready = id || fromId ? null : prepared;
+  prepared = null;
   if (!company().isBuyer) return page(t('newRequest'), h('p', null, t('buyerOnly')));
   if (!can('buy')) return page(t('newRequest'), h('p', { class: 'panel' }, t('roleCannot')));
   const [ref, current] = await Promise.all([loadReference(), id ? api('GET', `${base()}/requests/${id}`) : null]);
   const revising = ['open', 'pending_moderation'].includes(current?.status);
   if (current && current.status !== 'draft' && !revising) return go(`#/requests/${id}`);
-  const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
+  const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : ready?.source ?? null);
   const groups = ref.categories.filter((x) => !x.parentCode);
   const category = h('select', { name: 'categoryCode', required: true, disabled: revising },
     h('option', { value: '' }, t('chooseCategory')),
@@ -1625,7 +1637,7 @@ async function requestFormPage(id, fromId = null) {
       field(t('requestDescription'), h('textarea', { name: 'description', maxlength: 4000 }, source?.description ?? ''), { optional: true })),
     h('fieldset', null, h('legend', null, t('secDates')),
       h('div', { class: 'grid2' },
-        field(t('neededBy'), input('neededBy', 'date', current?.neededBy ?? aktobeToday(14), { required: true, min: aktobeToday(0) })),
+        field(t('neededBy'), input('neededBy', 'date', current?.neededBy ?? (ready?.source.neededBy >= aktobeToday(0) ? ready.source.neededBy : aktobeToday(14)), { required: true, min: aktobeToday(0) })),
         field(t('offersDueAt'), input('offersDueAt', 'datetime-local', current ? aktobeLocal(current.offersDueAt) : defaultDue, { required: true }), { hint: t('offersDueHint') }))),
     h('fieldset', null, h('legend', null, t('secTerms')),
       h('div', { class: 'grid2' },
@@ -1701,6 +1713,7 @@ async function requestFormPage(id, fromId = null) {
   });
   page(id ? t('editRequest') : t('newRequest'),
     fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
+    ready ? h('p', { class: 'notice notice-ok' }, t(ready.cut ? 'rsCarriedCut' : 'rsCarried')) : null,
     revising ? h('p', { class: 'notice notice-warn' }, t('reviseLead')) : null,
     form);
 }
