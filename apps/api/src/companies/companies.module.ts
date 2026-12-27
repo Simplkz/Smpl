@@ -100,8 +100,8 @@ class CompaniesController {
   @Header('Cache-Control', 'no-store')
   async list(@Req() request: AuthenticatedRequest) {
     // Whether this server has plans at all goes with the list: the site need not ask for it separately (TAP-103).
-    const [items, plans, research, invites] = await Promise.all([this.companies.list(request.auth.userId), this.companies.plansEnabled(), this.companies.researchEnabled(), this.companies.invitesEnabled()]);
-    return { items, plans, research, invites };
+    const [items, plans, research, invites, deals] = await Promise.all([this.companies.list(request.auth.userId), this.companies.plansEnabled(), this.companies.researchEnabled(), this.companies.invitesEnabled(), this.companies.dealsEnabled()]);
+    return { items, plans, research, invites, deals };
   }
 
   @Post()

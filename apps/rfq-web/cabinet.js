@@ -7,6 +7,7 @@ import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
 import { hasResearch } from './research.js';
 import { hasInvites, purposeBadge } from './invites.js';
+import { declinedBadge } from './deals.js';
 import { dockTodo, renderDock } from './dock.js';
 
 // ---------- The side of a company that both buys and supplies (TAP-099) ----------
@@ -244,7 +245,7 @@ export function feedCard(r, onSave, heading = 'h2') {
     h('p', { class: 'badges' },
       open ? dueBadge(r.offersDueAt) : h('span', { class: 'badge' }, t(`st_${r.status}`)),
       r.invited ? h('span', { class: 'badge badge-brand' }, t('invited')) : null, purposeBadge(r),
-      r.answered ? h('span', { class: 'badge badge-ok' }, t('answered')) : null),
+      r.answered ? h('span', { class: 'badge badge-ok' }, t('answered')) : declinedBadge(r)),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${r.publicNo}`),
       h('span', null, categoryName(r.categoryCode)),
@@ -252,7 +253,7 @@ export function feedCard(r, onSave, heading = 'h2') {
       r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
       h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)),
     can('sell') ? h('div', { class: 'actions card-actions' },
-      open && !r.answered ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
+      open && !r.answered && !r.declined ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
 }
 
 // ---------- Saved requests ----------
@@ -324,7 +325,7 @@ export async function homePage() {
   // Work that needs no step today, but should not be looked for: my requests in progress and new requests to answer.
   const named = new Set(jobs.map((x) => x.requestId));
   const going = mine.filter((r) => ['open', 'pending_moderation', 'draft', 'expired'].includes(r.status) && !named.has(r.id)).slice(0, 4);
-  const fresh = feed.filter((r) => !r.answered && !named.has(r.id)).slice(0, 3);
+  const fresh = feed.filter((r) => !r.answered && !r.declined && !named.has(r.id)).slice(0, 3);
   const more = (id, title, cards, href, all) => (cards.length ? h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'cards' }, cards), h('p', { class: 'more' }, h('a', { href }, t(all)))) : null);
   const goingCard = (r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
     h('p', { class: 'badges' }, h('span', { class: `badge ${r.status === 'open' ? 'badge-ok' : 'badge-warn'}` }, t(`st_${r.status}`)), r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null),

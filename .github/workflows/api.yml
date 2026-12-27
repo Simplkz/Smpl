@@ -176,6 +176,10 @@ jobs:
         run: npm run test:invites
       - name: Closed requests TAP-105 in a browser (synthetic data; the test starts its own API)
         run: npm run test:invites-browser
+      - name: Offer terms, refusals and the outcome from both sides TAP-106, rights and the rollback of 099 (synthetic data; the test starts its own API)
+        run: npm run test:deals
+      - name: Offer terms TAP-106 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:deals-browser
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

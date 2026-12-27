@@ -8,6 +8,7 @@ import { connection, connectionBody, connectionErrors, connectPage, inCabinet, j
 import { analyticsPage } from './analytics.js';
 import { researchListPage, researchPage, researchVersionPage } from './research.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
+import { dealPanel, declinePanel, declinesNote, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -443,6 +444,7 @@ async function loadCompanies(asked = api('GET', '/v1/companies')) {
   loadPlans(found.plans);
   state.research = Boolean(found.research);
   state.invites = Boolean(found.invites);
+  state.deals = Boolean(found.deals);
 }
 /** Cities, categories and units: asked for once, at the start of the site; whoever needs them waits for the same answer. */
 let reference = null;
@@ -1749,7 +1751,7 @@ async function requestPage(id) {
     const deciding = status === 'open' || status === 'expired', offered = deciding || status === 'closed';
     const part = (allowed, name) => (allowed ? api('GET', `${base()}/requests/${id}/${name}`).catch(() => null) : null);
     return Promise.all([part(offered, 'comparison'), part(deciding, 'offers'), part(offered, 'selection')?.then((x) => x?.selection ?? x) ?? null, part(offered, 'allocations'),
-      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach')]);
+      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines')]);
   };
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
@@ -1757,7 +1759,7 @@ async function requestPage(id) {
   const [ref, r] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`)]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const [comparison, offerList, selection, split, contact, reached] = await (r.status === expected ? early : parts(r.status));
+  const [comparison, offerList, selection, split, contact, reached, declines] = await (r.status === expected ? early : parts(r.status));
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1795,6 +1797,7 @@ async function requestPage(id) {
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
     await audiencePanel(r),
+    declinesNote(declines),
     offers,
     h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
@@ -1905,7 +1908,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
         h('dt', null, t('itemsTotal')), h('dd', null, money(o.itemsTotalMinor)),
         h('dt', null, t('deliveryCost')), h('dd', null, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
         h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })),
-        h('dt', null, t('validUntil')), h('dd', null, dateTimeText(o.validUntil)),
+        h('dt', null, t('validUntil')), h('dd', null, dateTimeText(o.validUntil)), termFacts(o, r),
         o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null),
       rows.length ? h('details', { class: 'offer-lines', open: !onPhone() }, h('summary', null, `${t('secItems')} (${rows.length})`), h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
@@ -1939,6 +1942,7 @@ function compareTables(offers, lines, needsUpdate, reorder) {
     h('td', { 'data-label': t('leadDays'), class: 'num' }, h('div', { class: o.fastest ? 'is-best' : null }, t('leadDaysShort', { n: o.leadDays }), o.fastest ? h('div', { class: 'hint' }, t('fastest')) : null)),
     h('td', { 'data-label': t('deliveryCost'), class: 'num' }, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
     h('td', { 'data-label': t('linesOffered'), class: 'num' }, o.offeredLines === null ? '-' : t('linesOf', { n: o.offeredLines, all: lines.size })),
+    state.deals ? [h('td', { 'data-label': t('tmPayment') }, paymentText(o)), h('td', { 'data-label': t('tmWarranty') }, warrantyText(o))] : null,
     h('td', { 'data-label': t('validUntil') }, dateText(o.validUntil)));
   const terms = h('tbody');
   const prices = h('table', { class: 'price-grid' });
@@ -1966,7 +1970,7 @@ function compareTables(offers, lines, needsUpdate, reorder) {
   draw('no');
   return [h('div', { class: 'tabs comparison-sort', role: 'group', 'aria-label': t('sortBy') }, sorts),
     h('div', { class: 'panel' }, h('table', { class: 'stack', 'aria-label': t('compareTerms') },
-      h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
+      h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ...(state.deals ? [['tmPayment'], ['tmWarranty']] : []), ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
     h('h3', { id: 'prices-h' }, t('pricesByLine')),
     h('div', { class: 'panel scroll-x', role: 'region', 'aria-labelledby': 'prices-h', tabindex: '0' }, prices),
     h('h3', null, t('offersFull'))];
@@ -1989,10 +1993,10 @@ function downloadComparison(r, offers, lines) {
     return `"${text.replaceAll('"', '""')}"`;
   };
   const rows = [[t('supplierCol'), t('lineNoCol'), t('itemName'), t('availability'), t('analog'), t('analogNoteCol'), t('qty'), t('unit'),
-    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil')]];
+    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty')] : [])]];
   for (const o of offers) {
     const common = [amount(o.itemsTotalMinor), o.deliveryMode === 'pickup' ? t('odPickup') : amount(o.deliveryCostMinor),
-      amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil)];
+      amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil), ...(state.deals ? [paymentText(o), warrantyText(o)] : [])];
     for (const [lineNo, line] of lines) {
       const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
       if (!mine) continue;
@@ -2044,9 +2048,10 @@ function contactText({ contact, contactWithdrawn }) {
 function selectionPanel(id, s) {
   const supplier = s.supplier ?? {};
   const outcome = h('div', { class: 'actions' });
-  if (!s.purchaseOutcome) {
-    for (const [value, key] of [['purchased', 'outcomePurchased'], ['not_purchased', 'outcomeNotPurchased']]) {
-      outcome.append(button(t(key), { class: 'btn btn-secondary', onclick: (event) => act(event.target, async () => {
+  const choices = outcomeChoices(s.purchaseOutcome, s.result);
+  if (choices.length) {
+    for (const value of choices) {
+      outcome.append(button(outcomeText('buyer', value), { class: 'btn btn-secondary', onclick: (event) => act(event.target, async () => {
         await api('POST', `${base()}/requests/${id}/selection/outcome`, { outcome: value });
         setFlash(t('outcomeSaved'));
       }) }));
@@ -2060,8 +2065,8 @@ function selectionPanel(id, s) {
       h('dt', null, t('contactOf')), h('dd', null, contactText(supplier)),
       h('dt', null, t('total')), h('dd', null, money(s.totalMinor)),
       h('dt', null, t('selectedAt')), h('dd', null, dateTimeText(s.selectedAt)),
-      s.purchaseOutcome ? [h('dt', null, t('outcomeTitle')), h('dd', null, t(s.purchaseOutcome === 'purchased' ? 'outcomePurchased' : 'outcomeNotPurchased'))] : null),
-    s.purchaseOutcome || !can('buy') ? null : [h('h3', null, t('outcomeTitle')), outcome]);
+      s.purchaseOutcome ? [h('dt', null, t('outcomeTitle')), h('dd', null, outcomeText('buyer', s.purchaseOutcome), s.result ? h('div', { class: 'hint' }, resultText(s.result)) : null)] : null),
+    !choices.length || !can('buy') ? null : [s.purchaseOutcome ? h('p', { class: 'hint' }, t('tmFix')) : h('h3', null, t('outcomeTitle')), outcome]);
 }
 // C9 in the interface: the buyer gives a line, or part of its quantity, to one supplier at the price of its offer.
 // Allowed while the request is open; an allocation can be cancelled with a reason until the buyer finishes the
@@ -2228,7 +2233,8 @@ async function feedPage(scope) {
     append(root, [inviting]);
     return;
   }
-  const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items, { groups: [['new', t('tabNew'), (r) => !r.answered], ['answered', t('answered'), (r) => r.answered]] });
+  const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items, { groups: [['new', t('tabNew'), (r) => !r.answered && !r.declined], ['answered', t('answered'), (r) => r.answered],
+    ...(state.deals ? [['declined', t('tmDeclined'), (r) => r.declined]] : [])] });
   root.append(...filtered.nodes);
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
   append(root, [inviting]);
@@ -2263,7 +2269,7 @@ async function feedItemPage(id, draft = null) {
     root.append(h('p', { class: 'badges' }, dueBadge(r.offersDueAt)), h('div', { class: 'request-top' },
       can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
   }
-  if (r) append(root, [purposeNote(r)]);
+  if (r) append(root, [purposeNote(r), r.declined ? declinePanel(id, r, offer) : null]);
   if (offer) root.append(myOfferPanel(id, offer));
   if (offer?.outcome === 'selected') {
     const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
@@ -2288,6 +2294,7 @@ async function feedItemPage(id, draft = null) {
         h('p', null, h('strong', null, `${t('total')}: ${money(contacts.totalMinor)}`))));
     }
   }
+  if (offer?.outcome === 'selected' && !strict()) append(root, [await dealPanel(id)]);
   if (offer && strict()) append(root, [await talksPanel(id, can('sell'))]);
   if (offer) await reviewsPanel(root, id);
   if (!r) {
@@ -2310,7 +2317,7 @@ async function feedItemPage(id, draft = null) {
     itemsTable(r.items ?? []));
   const plan = can('sell') && !offer ? await loadPlan() : null;
   if (left(heading)) return;
-  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot'))]);
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot')), r.declined ? null : declinePanel(id, r, offer)]);
   append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
@@ -2331,7 +2338,7 @@ function myOfferPanel(id, offer) {
       h('dt', null, t('total')), h('dd', null, money(offer.totalMinor)),
       h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: offer.leadDays })),
       h('dt', null, t('validUntil')), h('dd', null, dateTimeText(offer.validUntil)),
-      null),
+      termFacts(offer)),
     offer.outdated && offer.status === 'active' && !offer.outcome ? h('p', { class: 'notice notice-warn' }, t('outdatedMine')) : null,
     actions);
 }
@@ -2377,7 +2384,8 @@ function offerForm(id, r, offer, contact, draft) {
   const typed = new Map((draft?.items ?? []).map((x) => [x.lineNo, x]));
   // Draft recovery only carries line entries. General terms start fresh on the revised request.
   const start = !reopened && offer ? { deliveryMode: offer.deliveryMode, deliveryCost: fromMinor(offer.deliveryCostMinor), leadDays: offer.leadDays,
-    validUntil: aktobeLocal(offer.validUntil).slice(0, 10), vatIncluded: offer.vatIncluded, comment: offer.comment } : null;
+    validUntil: aktobeLocal(offer.validUntil).slice(0, 10), vatIncluded: offer.vatIncluded, comment: offer.comment,
+    paymentTerms: offer.paymentTerms, prepayPercent: offer.prepayPercent, paymentDays: offer.paymentDays, warrantyMonths: offer.warrantyMonths } : null;
   // Fields that lose their value because the buyer changed what they were about: empty, marked and listed above the form.
   const refill = [];
   const again = (label, control, group) => {
@@ -2423,6 +2431,7 @@ function offerForm(id, r, offer, contact, draft) {
   const redo = (label, control) => (reopened ? again(label, Object.assign(control, { value: '' }), t('secTerms')) : field(label, control));
   const list = h('ul');
   const todo = h('div', { class: 'notice notice-warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
+  const terms = termFields(r, start, reopened ? draft.terms : null, again);
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
     todo,
@@ -2437,6 +2446,7 @@ function offerForm(id, r, offer, contact, draft) {
         redo(t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
         redo(t('leadDays'),
           input('leadDays', 'number', start?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
+      terms?.node,
       field(t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
       check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (start?.vatIncluded ?? true), disabled: r.vatRequired })),
       r.vatRequired ? h('p', { class: 'hint' }, t('vatMust')) : null,
@@ -2518,9 +2528,10 @@ function offerForm(id, r, offer, contact, draft) {
     if (!form.validUntil.value) errors.push({ control: form.validUntil, message: t('errRequired'), label: t('validUntil') });
     // An empty lead time would be sent as 0 days and an empty delivery cost as free delivery.
     for (const { control, label, group } of missing()) if (!errors.some((x) => x.control === control)) errors.push({ control, message: t('errRequired'), label: `${group}, ${label}` });
+    const named = terms?.body(errors);
     if (legal) errors.push(...legal.errors(form));
     if (errors.length) return showItemErrors(form, errors);
-    const body = { ...legal?.body(), requestRevision: r.revision, deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
+    const body = { ...legal?.body(), ...named, requestRevision: r.revision, deliveryMode: form.deliveryMode.value, deliveryCostMinor: deliveryCost, leadDays: Number(form.leadDays.value),
       vatIncluded: form.vatIncluded.checked, validUntil: `${form.validUntil.value}T23:59:00+05:00`, items };
     if (form.comment.value.trim()) body.comment = form.comment.value.trim();
     const send = () => api('PUT', `${base()}/feed/${id}/offer`, body);
@@ -2540,7 +2551,7 @@ function offerForm(id, r, offer, contact, draft) {
               analog: at('analog')?.checked, analogNote: at('analogNote')?.value };
           });
           try {
-            await feedItemPage(id, { request: r, items: typedNow, form, companyId });
+            await feedItemPage(id, { request: r, items: typedNow, terms: terms?.typed(), form, companyId });
             const title = document.getElementById('offer-form-h');
             if (title) {
               title.tabIndex = -1;
@@ -3456,7 +3467,7 @@ function offerAccessForm(r) {
       out.replaceChildren(h('dl', { class: 'facts' },
         h('dt', null, t('myOfferStatus')), h('dd', null, t(`of_${o.status}`)),
         h('dt', null, t('total')), h('dd', null, money(o.totalMinor)),
-        h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })),
+        h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })), termFacts(o),
         o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null),
       h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x) => h('th', { scope: 'col' }, x)))),
@@ -3530,6 +3541,7 @@ async function metricsPage() {
     group(t('metricsOffers'), [['mWithOffer', num(m.offers?.requestsWithOffer)], ['mWith3', num(m.offers?.requestsWith3Offers)], ['mShare', share(m.offers?.shareWithOffer)],
       ['mAverage', num(m.offers?.averagePerRequest)], ['mMedianHours', num(m.offers?.medianHoursToFirstOffer)]]),
     group(t('metricsOutcomes'), [['mSelected', num(m.outcomes?.selected)], ['mPurchased', num(m.outcomes?.purchased)], ['mNotPurchased', num(m.outcomes?.notPurchased)],
+      ...(state.deals ? [['mConfirmed', num(m.outcomes?.confirmed)], ['mDiffers', num(m.outcomes?.differs)]] : []),
       ['mClosedNoSelection', num(m.outcomes?.closedWithoutSelection)]]),
     group(t('metricsCompanies'), [['mBuyers', num(m.companies?.buyers)], ['mSuppliers', num(m.companies?.suppliers)], ['mActiveSuppliers', num(m.companies?.suppliersActive30Days)],
       ['mBlocked', num(m.companies?.blocked)], ['mOpenReports', num(m.reports?.open)]]));

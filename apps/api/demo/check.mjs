@@ -71,6 +71,7 @@ try {
     // TAP-105: an own supplier to invite.
     assert.ok((await data('buyer', `/v1/companies/${buyer}/suppliers`)).items.length >= 1);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/inviting-buyers`)).items.length >= 1);
+    assert.equal((await data('buyer', '/v1/companies')).deals, true); // TAP-106
   });
   await check('without the key nobody signs up, asks for a code or files a request', async () => {
     const buyer = await company('buyer');

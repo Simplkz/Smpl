@@ -103,6 +103,8 @@ GET /v1/cities|GET /v1/rfq/categories|GET /v1/units
 GET /v1/companies/:companyId/suppliers|DELETE /v1/companies/:companyId/suppliers/:id|GET /v1/companies/:companyId/requests/:requestId/invitations
 POST /v1/companies/:companyId/requests/:requestId/links|DELETE /v1/companies/:companyId/request-links/:id|PUT /v1/companies/:companyId/requests/:requestId/invitations/:id
 DELETE /v1/companies/:companyId/requests/:requestId/invitations/:id|POST /v1/companies/:companyId/request-links/accept|POST /v1/request-links/look
+PUT /v1/companies/:companyId/feed/:id/decline|DELETE /v1/companies/:companyId/feed/:id/decline|GET /v1/companies/:companyId/requests/:id/declines
+GET /v1/companies/:companyId/feed/:id/deal|POST /v1/companies/:companyId/feed/:id/deal
 GET /v1/companies/:companyId/inviting-buyers|DELETE /v1/companies/:companyId/inviting-buyers/:id
 GET /v1/companies/:companyId/research|POST /v1/companies/:companyId/research|GET /v1/companies/:companyId/research/:id|PUT /v1/companies/:companyId/research/:id
 PUT /v1/companies/:companyId/research/:id/archive|POST /v1/companies/:companyId/research/:id/versions|GET /v1/companies/:companyId/research/:id/versions/:no
@@ -253,8 +255,8 @@ try {
       'SELECT count(*)::int FROM company_subscriptions WHERE company_id = ANY($1)', [[buyerCompany, supplierCompany]]);
     assert.equal(count, 0, 'the path did not need or create a subscription');
     assert.deepEqual(statuses.filter((s) => s.startsWith('402 ')), [], 'no payment required, ever');
-    // paymentTerms: the buyer's terms for paying the supplier, agreed between them; the platform takes nothing.
-    const keys = [...keysOf(bodies)].filter((key) => moneyKeys.test(key) && key !== 'paymentTerms');
+    // paymentTerms and paymentDays (deferral, TAP-106): the terms for paying the supplier, agreed between them; the platform takes nothing.
+    const keys = [...keysOf(bodies)].filter((key) => moneyKeys.test(key) && !['paymentTerms', 'paymentDays'].includes(key));
     assert.deepEqual(keys, [], 'no subscription, plan, fee or payment field in any answer');
   });
 

@@ -57,7 +57,7 @@ export async function audiencePanel(r) {
       lists.focus({ preventScroll: true }); // the pressed button is gone
       announce(done);
     }, { stay: true }) });
-    const own = board.suppliers.map((s) => h('li', { class: 'card' }, h('h3', null, s.name), h('p', { class: 'badges' }, h('span', { class: `badge ${s.state === 'answered' ? 'badge-ok' : ''}` }, t(`ivState_${s.state}`))),
+    const own = board.suppliers.map((s) => h('li', { class: 'card' }, h('h3', null, s.name), h('p', { class: 'badges' }, h('span', { class: `badge ${s.state === 'answered' ? 'badge-ok' : ''}` }, t(`ivState_${s.state}`), s.reason ? `: ${t(`tmWhy_${s.reason}`)}` : '')),
       works && s.state === 'none' ? h('div', { class: 'actions' }, change(t('matchInvite'), s.name, async () => {
         if (!confirm(t('ivInviteConfirm', { name: s.name }))) return false;
         return api('PUT', `${at}/invitations/${s.id}`);

@@ -1,0 +1,112 @@
+// TAP-106: warranty and payment terms of an offer, a supplier's refusal with a reason, the outcome from both sides.
+// Payment terms are only words to compare: Klick takes no money between the sides.
+import { act, api, base, button, can, field, h, input, route, select, setFlash, showErrors, state, submitting, t } from './app.js';
+
+const REASONS = ['no_goods', 'quantity', 'deadline', 'place', 'payment', 'other'];
+const PAYMENTS = ['prepay', 'partial', 'on_delivery', 'postpay'];
+const MONTHS = [0, 1, 3, 6, 12, 18, 24, 36, 60];
+const NONE = 'none'; // "not stated" is an answer of its own: it is shown, never guessed
+
+// ---------- Terms of an offer ----------
+export const warrantyText = (o) => (o.warrantyMonths == null ? t('tmUnknown') : o.warrantyMonths ? t('tmMonths', { n: o.warrantyMonths }) : t('tmNoWarranty'));
+export const paymentText = (o) => (!o.paymentTerms ? t('tmUnknown') : t(`tmPay_${o.paymentTerms}`)
+  + (o.prepayPercent ? ` ${o.prepayPercent}%` : o.paymentDays ? ` ${t('leadDaysShort', { n: o.paymentDays })}` : ''));
+const asked = (code) => t({ prepay: 'ptPrepay', postpay: 'ptPostpay', on_delivery: 'ptOnDelivery' }[code]);
+/** Facts for a card. With the request: the buyer named one way and the offer another - said plainly, nothing is advised. */
+export function termFacts(o, r) {
+  if (!state.deals) return null;
+  const differs = r?.paymentTerms && r.paymentTerms !== 'any' && o.paymentTerms && o.paymentTerms !== r.paymentTerms;
+  return [h('dt', null, t('tmPayment')), h('dd', null, paymentText(o), differs ? h('div', { class: 'hint' }, t('tmAsked', { way: asked(r.paymentTerms) })) : null),
+    h('dt', null, t('tmWarranty')), h('dd', null, warrantyText(o))];
+}
+/**
+ * The two choices of the offer form with what depends on them. `typed`: chosen for a revision that has changed since -
+ * such a choice is not carried over but asked for again (`again`), so that it is not lost without a word.
+ */
+export function termFields(r, start, typed, again) {
+  if (!state.deals) return null;
+  const pick = (label, name, options, value, was, hint) => {
+    const redo = was && was !== NONE;
+    const control = select(name, [[NONE, t('tmUnknown')], ...options], redo ? '' : value, { placeholder: redo ? t('refillChoose') : null });
+    return redo ? again(label, control, t('secTerms')) : field(label, control, { hint });
+  };
+  const months = [...new Set([...MONTHS, start?.warrantyMonths ?? 0])].sort((a, b) => a - b);
+  const payment = pick(t('tmPayment'), 'paymentTerms', PAYMENTS.map((x) => [x, t(`tmPay_${x}`)]), start?.paymentTerms ?? NONE, typed?.paymentTerms,
+    r.paymentTerms && r.paymentTerms !== 'any' ? t('tmBuyerAsks', { way: asked(r.paymentTerms) }) : null);
+  const warranty = pick(t('tmWarranty'), 'warrantyMonths', months.map((n) => [String(n), warrantyText({ warrantyMonths: n })]), String(start?.warrantyMonths ?? NONE), typed?.warrantyMonths);
+  const percent = field(t('tmPercent'), input('prepayPercent', 'number', start?.prepayPercent ?? '', { min: 1, max: 99, inputmode: 'numeric' }));
+  const days = field(t('tmDays'), input('paymentDays', 'number', start?.paymentDays ?? '', { min: 1, max: 180, inputmode: 'numeric' }), { optional: true });
+  const way = payment.querySelector('select'), months12 = warranty.querySelector('select');
+  const sync = () => { percent.hidden = way.value !== 'partial'; days.hidden = way.value !== 'postpay'; };
+  way.addEventListener('change', sync);
+  sync();
+  const number = (holder, label, high, needed, errors) => {
+    const control = holder.querySelector('input'), value = control.value.trim();
+    if (holder.hidden || (!value && !needed && !control.validity.badInput)) return null;
+    if (/^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= high) return Number(value);
+    errors.push({ control, message: t('errField'), label });
+    return null;
+  };
+  return {
+    node: h('div', { class: 'grid2' }, payment, warranty, percent, days),
+    typed: () => ({ paymentTerms: way.value, warrantyMonths: months12.value }),
+    /** What goes to the server; mistakes are added to `errors`. */
+    body(errors) {
+      const prepayPercent = number(percent, t('tmPercent'), 99, true, errors), paymentDays = number(days, t('tmDays'), 180, false, errors);
+      return { ...(way.value && way.value !== NONE ? { paymentTerms: way.value } : {}), ...(prepayPercent ? { prepayPercent } : {}), ...(paymentDays ? { paymentDays } : {}),
+        ...(months12.value && months12.value !== NONE ? { warrantyMonths: Number(months12.value) } : {}) };
+    },
+  };
+}
+
+// ---------- A refusal ----------
+export const declinedBadge = (r) => (state.deals && r.declined ? h('span', { class: 'badge' }, t('tmDeclined')) : null);
+/** Instead of silence: one choice and nothing to write. It costs no answer of the free plan. */
+export function declinePanel(id, r, offer) {
+  if (!state.deals || offer?.status === 'active') return null;
+  if (r.declined) {
+    return h('div', { class: 'notice', 'data-declined': r.declined }, h('p', null, `${t('tmDeclined')}: ${t(`tmWhy_${r.declined}`)}. ${t('tmDeclinedHint')}`),
+      can('sell') ? h('div', { class: 'actions' }, button(t('tmUndo'), { class: 'btn btn-secondary', onclick: (event) => act(event.target, async () => {
+        await api('DELETE', `${base()}/feed/${id}/decline`);
+        setFlash(t('tmUndone'));
+      }) })) : null);
+  }
+  if (!can('sell')) return null;
+  const form = h('form', { novalidate: true }, h('p', { class: 'hint' }, t(state.invites && r.invited ? 'tmDeclineInvited' : 'tmDeclineLead')),
+    field(t('tmWhy'), select('reason', REASONS.map((x) => [x, t(`tmWhy_${x}`)]), '', { placeholder: t('refillChoose') })),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('tmDecline'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!form.reason.value) return showErrors(form, [{ name: 'reason', message: t('errRequired') }]);
+    submitting(form, async () => {
+      await api('PUT', `${base()}/feed/${id}/decline`, { reason: form.reason.value });
+      setFlash(t('tmDeclineDone'));
+      route();
+    });
+  });
+  return h('details', { class: 'panel' }, h('summary', null, t('tmCannot')), form);
+}
+/** For the buyer: how many refused and why. Who it was is shown only in the list of own suppliers. */
+export const declinesNote = (d) => (d?.total ? h('div', { class: 'panel', 'data-declines': d.total }, h('p', null, h('strong', null, t('tmRefusals', { n: d.total }))),
+  h('ul', null, d.reasons.map((x) => h('li', null, `${t(`tmWhy_${x.reason}`)}: ${x.count}`)))) : null);
+
+// ---------- The outcome ----------
+const WORDS = { buyer: { purchased: 'outcomePurchased', not_purchased: 'outcomeNotPurchased' }, supplier: { purchased: 'tmSold', not_purchased: 'tmNotSold' } };
+export const outcomeText = (side, value) => t(WORDS[side][value]);
+export const resultText = (result) => (state.deals && result ? t(`tmResult_${result}`) : null);
+/** What can be answered now: both answers at first; the other one while the sides do not agree. */
+export const outcomeChoices = (mine, result) => (!mine ? ['purchased', 'not_purchased'] : state.deals && result === 'differs' ? [mine === 'purchased' ? 'not_purchased' : 'purchased'] : []);
+/** The supplier's side after it was chosen; under a legal release the same is told on the card of the opened contacts. */
+export async function dealPanel(id) {
+  if (!state.deals) return null;
+  const { deal } = await api('GET', `${base()}/feed/${id}/deal`);
+  if (!deal) return null;
+  const choices = can('sell') ? outcomeChoices(deal.mine, deal.result) : [];
+  return h('section', { class: 'panel', 'aria-labelledby': 'deal-h' }, h('h2', { id: 'deal-h' }, t('outcomeTitle')),
+    deal.mine ? h('p', null, `${t('tmYouSaid')}: ${outcomeText('supplier', deal.mine)}. ${resultText(deal.result)}`) : h('p', { class: 'hint' }, t('tmOutcomeLead')),
+    deal.mine && choices.length ? h('p', { class: 'hint' }, t('tmFix')) : null,
+    choices.length ? h('div', { class: 'actions' }, choices.map((outcome) => button(outcomeText('supplier', outcome), { class: 'btn btn-secondary', onclick: (event) => act(event.target, async () => {
+      await api('POST', `${base()}/feed/${id}/deal`, { outcome });
+      setFlash(t('outcomeSaved'));
+    }) }))) : null);
+}
