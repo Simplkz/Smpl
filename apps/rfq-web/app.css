@@ -940,7 +940,7 @@ main h1 { margin-bottom: .7em; }
 /* The folded parts of the request form (TAP-107): the line under the name says what is chosen inside. */
 .more-fields > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .more-fields > summary > span > .hint { display: block; margin-top: 2px; font-weight: 400; }
-.item-block > .more-fields { margin: 4px 0 8px; }
+.item-block > .more-fields { margin: 4px 0 8px; } .more-fields > summary + .field { margin-top: 8px; }
 .item-block > .more-fields > summary { color: var(--brand); }
 /* TAP-108: a file with prices */
 .file-wrong { color: var(--warn-ink); font-weight: 500; overflow-wrap: anywhere; }

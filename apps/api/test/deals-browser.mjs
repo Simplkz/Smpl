@@ -120,7 +120,7 @@ try {
   await check('switched off: the form, the page and the comparison are as before', async () => {
     await signIn(first);
     await open(`#/feed/${id}`);
-    assert.deepEqual([await shown('paymentTerms'), await shown('warrantyMonths')], [false, false]);
+    assert.deepEqual([await shown('paymentTerms'), await shown('warrantyMonths'), await shown('kit'), await shown('returnDays')], [false, false, false, false]);
     assert.equal(await evaluate("document.getElementById('main').innerText.includes('Не можем ответить')"), false);
     await owner.query('UPDATE deal_settings SET enabled = true');
   });
@@ -138,6 +138,12 @@ try {
     await look('advance-missing-360-ru');
     await set('prepayPercent', '30');
     await set('warrantyMonths', '12');
+    assert.equal(await evaluate("document.querySelector('#main [name=kit]').closest('details').open"), false, 'optional things are folded');
+    await evaluate("document.querySelector('#main [name=kit]').closest('details').open = true; true");
+    assert.deepEqual(await evaluate("[document.querySelector('#main [name=returnDays]').value, document.querySelectorAll('#main [name=documents]:checked').length]"), ['none', 0]);
+    await set('kit', 'Кабель и бирка');
+    await set('returnDays', '14');
+    await evaluate("document.querySelector('#main [name=documents][value=passport]').click(), true");
     await look('form-360-ru');
   });
 
@@ -146,15 +152,17 @@ try {
     await send_();
     await press('Открыть актуальную редакцию');
     await waitFor("document.querySelector('[data-refill]') && !document.querySelector('[data-refill]').hidden && document.querySelector('#main [name=paymentTerms]')?.value === ''", 'the terms are empty');
-    assert.match(await evaluate("document.querySelector('[data-refill]').innerText"), /Условия оплаты, Гарантия/);
+    assert.match(await evaluate("document.querySelector('[data-refill]').innerText"), /Условия оплаты, Гарантия, Возврат исправного товара/);
+    assert.deepEqual(await evaluate("(() => { const x = document.querySelector('#main [name=kit]'), d = x.closest('details'); return [x.value, d.open, d.innerText.includes('у вас было: Кабель и бирка'), d.innerText.includes('у вас было: Паспорт изделия'), d.querySelectorAll(':checked[type=checkbox]').length]; })()"), ['', true, true, true, 0]);
     await look('again-360-ru');
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM offers WHERE request_id = $1', [id])).rows[0].n, 0);
-    for (const [name, value] of [['availability', 'in_stock'], ['price', '450'], ['qty', '120'], ['deliveryCost', '0'], ['leadDays', '4'], ['paymentTerms', 'partial'], ['prepayPercent', '30'], ['warrantyMonths', '12']]) await set(name, value);
+    for (const [name, value] of [['availability', 'in_stock'], ['price', '450'], ['qty', '120'], ['deliveryCost', '0'], ['leadDays', '4'], ['paymentTerms', 'partial'], ['prepayPercent', '30'], ['warrantyMonths', '12'], ['returnDays', '0'], ['kit', 'Кабель в бухте']]) await set(name, value);
+    await evaluate("document.querySelectorAll('#main [name=documents]').forEach((x, i) => { if (i < 2) x.click(); }), true");
     await send_();
     await says('Аванс 30%');
     await says('12 мес.');
-    const { rows: [v] } = await owner.query('SELECT payment_terms, prepay_percent, warranty_months FROM offer_versions v JOIN offers o ON o.id = v.offer_id WHERE o.request_id = $1', [id]);
-    assert.deepEqual(v, { payment_terms: 'partial', prepay_percent: 30, warranty_months: 12 });
+    const { rows: [v] } = await owner.query('SELECT payment_terms, prepay_percent, warranty_months, kit, return_days, documents FROM offer_versions v JOIN offers o ON o.id = v.offer_id WHERE o.request_id = $1', [id]);
+    assert.deepEqual(v, { payment_terms: 'partial', prepay_percent: 30, warranty_months: 12, kit: 'Кабель в бухте', return_days: 0, documents: ['certificate', 'passport'] });
     await waitFor("document.querySelector('#main [name=prepayPercent]')?.value === '30'", 'the next version starts from the sent terms');
   });
 
@@ -198,7 +206,16 @@ try {
     await open(`#/requests/${id}`);
     await waitFor("document.querySelectorAll('#main table[aria-label] tbody tr').length >= 2", 'two offers side by side');
     assert.equal(await evaluate("document.getElementById('main').innerText.includes('Отказались ответить')"), false, 'the offer took the refusal back');
+    const rest = "[...document.querySelectorAll('#main [data-completeness] tbody tr')].map((x) => [...x.children].map((y) => y.innerText.trim()))";
+    assert.deepEqual(await evaluate(rest), [['Поставщик 1', 'Кабель в бухте', 'Не принимаем', 'Сертификат или декларация соответствия, Паспорт изделия'], ['Поставщик 2', 'Не указано', 'Не указано', 'Не указано']]);
+    assert.ok(await evaluate("document.getElementById('main').innerText.includes('Документы Klick не проверял')"));
+    await press('Сначала дешевле');
+    assert.equal((await evaluate(rest))[0][0], 'Поставщик 2', 'the same order as the terms above');
+    const csv = await evaluate("(async () => { let made; const real = URL.createObjectURL; URL.createObjectURL = (b) => { made = b; return real.call(URL, b); }; [...document.querySelectorAll('#main button')].find((x) => x.textContent === 'Скачать сравнение (CSV)').click(); URL.createObjectURL = real; return made.text(); })()");
+    assert.ok(csv.includes('"Комплектность";"Возврат исправного товара";"Документы с товаром"') && csv.includes('"Кабель в бухте";"Не принимаем";"Сертификат или декларация соответствия, Паспорт изделия"'), csv.slice(0, 900));
     await look('two-1280-ru');
+    await open(`#/requests/${id}`, { width: 360 });
+    await look('two-360-ru');
   });
 
   await check('the outcome: the answers differ, then agree', async () => {
