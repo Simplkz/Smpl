@@ -1,6 +1,8 @@
-import { Controller, Get, Header, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Headers, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { readSessionCookie } from './auth/auth-tokens';
 
 // D1 / TAP-031: the request interface (apps/rfq-web) is served by the API itself, so it shares the origin and the
 // session cookie and runs in Kazakhstan with the API: no client data reaches the mock-up hosting (Vercel).
@@ -31,6 +33,16 @@ const fonts = new Map(existsSync(fontRoot)
   ? readdirSync(fontRoot).filter((name) => /^inter-[a-z-]+\.woff2$/.test(name)).map((name) => [name, readFileSync(join(fontRoot, name))])
   : []);
 
+// TAP-103: the page asks for its files at an address with their fingerprint, /app/v/<version>/app.js. The browser keeps such a
+// file for good and asks for nothing on the next visit; a changed file has a new address. The plain addresses stay as they were.
+export const webVersion = createHash('sha256').update([...files].map(([name, body]) => name + '\0' + body).join('\0')).digest('hex').slice(0, 12);
+export const webFiles = [...files.keys()];
+const versioned = (html: string) => (devReload ? html : html.replace(/"\/app\/([a-z0-9]+\.(?:js|css))"/g, (whole, name: string) => (files.has(name) ? `"/app/v/${webVersion}/${name}"` : whole)));
+const opened = versioned(page);
+// A visitor with a session cookie: the page asks for the session, the companies and the rights together, not one after another.
+const openedInside = opened.replace('<body ', '<body data-in ')
+  .replace('  <script type="module"', '  <link rel="preload" as="fetch" href="/v1/companies" crossorigin>\n  <script type="module"');
+
 export const rfqWebPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
   + "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -48,8 +60,19 @@ export class RfqWebController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('X-Frame-Options', 'DENY')
   @Header('X-Robots-Tag', 'noindex, nofollow')
-  index() {
-    return read('index.html');
+  index(@Headers('cookie') cookie: string | undefined) {
+    if (devReload) return read('index.html');
+    return readSessionCookie(cookie) ? openedInside : opened;
+  }
+
+  @Get('v/:version/:name')
+  @Header('X-Content-Type-Options', 'nosniff')
+  versionedAsset(@Param('version') version: string, @Param('name') name: string, @Res({ passthrough: true }) response: HeaderResponse) {
+    if (!files.has(name) || !/^[0-9a-f]{12}$/.test(version)) throw new NotFoundException();
+    // A page opened before an update may ask for the old address: it gets today's file, but does not keep it under that name.
+    response.setHeader('Cache-Control', version === webVersion ? 'public, max-age=31536000, immutable' : 'no-store');
+    response.setHeader('Content-Type', types[name]);
+    return files.get(name);
   }
 
   @Get('fonts/:name')

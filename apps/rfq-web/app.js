@@ -81,6 +81,7 @@ function page(title, ...content) {
   const heading = h('h1', { tabindex: '-1' }, title);
   const root = main();
   document.body.classList.remove('is-login', 'is-starting');
+  waiting(false);
   root.replaceChildren();
   if (flash) {
     root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
@@ -95,6 +96,13 @@ function page(title, ...content) {
   scrollTo(0, 0); // a new page starts at its top
   return root;
 }
+/** A page that does not come at once says so (TAP-103): a pressed link must never look dead. */
+let waitTimer = 0;
+function waiting(on) {
+  clearTimeout(waitTimer);
+  const show = (yes) => { document.getElementById('waiting').hidden = !yes; if (yes) main().setAttribute('aria-busy', 'true'); else main().removeAttribute('aria-busy'); };
+  if (on) waitTimer = setTimeout(show, 150, true); else show(false);
+}
 function head(title, action) {
   const heading = h('h1', { tabindex: '-1' }, title);
   return { node: h('div', { class: 'head' }, heading, action), heading };
@@ -107,7 +115,19 @@ class ApiError extends Error {
 /** A page that was left must not draw itself over the next one (TAP-098): what it asked for is dropped. The session, the
     company, its plan and the legal texts belong to the whole site, so they always arrive. */
 let turn = 0;
-const ALWAYS = /^\/v1\/(auth\/(me|person)$|companies$|companies\/[^/]+\/plan$|moderation\/access$|public\/legal$|public\/consents\?)/;
+const ALWAYS = /^\/v1\/(auth\/(me|person)$|companies$|companies\/[^/]+\/plan$|moderation\/access$|public\/legal$|public\/consents\?|cities$|rfq\/categories$|units$)/;
+let started = false; // before the first page a refused answer only means "not signed in"
+/** The same question asked twice at once (the home page and the counts of the menu) goes to the server once. */
+const asking = new Map();
+async function ask(method, path, options) {
+  const send = async () => { const response = await fetch(path, options); return { ok: response.ok, status: response.status, text: await response.text() }; };
+  if (method !== 'GET') { asking.clear(); try { return await send(); } finally { asking.clear(); } }
+  const known = asking.get(path);
+  if (known) return known;
+  const answer = send().finally(() => { if (asking.get(path) === answer) asking.delete(path); });
+  asking.set(path, answer);
+  return answer;
+}
 const never = new Promise(() => {});
 async function api(method, path, body, headers = {}) {
   const asked = turn;
@@ -115,7 +135,7 @@ async function api(method, path, body, headers = {}) {
   if (body === undefined && method !== 'GET') body = {};
   let response;
   try {
-    response = await fetch(path, {
+    response = await ask(method, path, {
       method, credentials: 'same-origin',
       headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
@@ -124,11 +144,11 @@ async function api(method, path, body, headers = {}) {
     if (left()) return never;
     throw new ApiError(0, { message: 'network' });
   }
-  const text = await response.text();
+  const { text } = response;
   let data;
   try { data = text ? JSON.parse(text) : undefined; } catch { data = undefined; }
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/v1/auth/')) {
+    if (response.status === 401 && started && !path.startsWith('/v1/auth/')) {
       state.me = null;
       setFlash(t('errSession'), 'warn');
       go('#/login');
@@ -401,25 +421,32 @@ const placeName = (code) => {
 };
 
 // ---------- Session, company, reference data ----------
-async function loadSession(asked = api('GET', '/v1/auth/me')) {
+/** `inside`: a session is expected, so what belongs to it is asked for together with it, not after it. */
+async function loadSession(asked = api('GET', '/v1/auth/me'), inside = true, companies = null) {
+  const ahead = inside ? { companies: companies ?? api('GET', '/v1/companies'), access: api('GET', '/v1/moderation/access'), person: strict() ? api('GET', '/v1/auth/person') : undefined } : {};
+  for (const answer of Object.values(ahead)) answer?.catch(() => {}); // read below, if there is a session
   try {
     state.me = (await asked).user;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) state.me = null; else throw error;
   }
-  if (state.me) await Promise.all([loadCompanies(), loadAccess(), loadPerson()]);
+  if (state.me) await Promise.all([loadCompanies(ahead.companies), loadAccess(ahead.access), loadPerson(ahead.person)]);
 }
-async function loadCompanies() {
-  state.companies = (await api('GET', '/v1/companies')).items ?? [];
+async function loadCompanies(asked = api('GET', '/v1/companies')) {
+  const found = await asked;
+  state.companies = found.items ?? [];
   const saved = safeGet('klick-company');
   state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
-  await loadPlans();
+  loadPlans(found.plans);
 }
-async function loadReference() {
-  if (state.ref) return state.ref;
-  const [cities, categories, units] = await Promise.all([api('GET', '/v1/cities'), api('GET', '/v1/rfq/categories'), api('GET', '/v1/units')]);
-  state.ref = { cities: cities.items, regions: cities.regions ?? [], categories: categories.items, units: units.items };
-  return state.ref;
+/** Cities, categories and units: asked for once, at the start of the site; whoever needs them waits for the same answer. */
+let reference = null;
+function loadReference() {
+  reference ??= Promise.all([api('GET', '/v1/cities'), api('GET', '/v1/rfq/categories'), api('GET', '/v1/units')]).then(([cities, categories, units]) => {
+    state.ref = { cities: cities.items, regions: cities.regions ?? [], categories: categories.items, units: units.items };
+    return state.ref;
+  }).catch((error) => { reference = null; throw error; });
+  return reference;
 }
 /** The company with what it does in the price requests and the person's role there. */
 const company = () => {
@@ -852,6 +879,8 @@ async function route() {
   renderNav(path);
   if (path !== '/login') afterLogin = null;
   if (path === '/') return go(home());
+  if (!document.body.classList.contains('is-starting')) waiting(true);
+  const mine = turn;
   for (const [pattern, render, options = {}] of routes) {
     const match = pattern.exec(path);
     if (!match) continue;
@@ -871,6 +900,7 @@ async function route() {
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
     }
+    if (mine === turn) waiting(false);
     return;
   }
   page(t('notFoundTitle'), h('p', null, t('notFoundText')), h('p', null, h('a', { href: '#/' }, t('toHome'))));
@@ -1462,8 +1492,8 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
 
 async function requestsPage() {
   if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
-  const { items } = await api('GET', `${base()}/requests`);
-  await loadReference();
+  const [{ items }] = await Promise.all([api('GET', `${base()}/requests`), loadReference()]);
+  for (const r of items) lastStatus.set(r.id, r.status);
   const { node } = head(t('requestsTitle'), can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null);
   const root = page(t('requestsTitle'));
   root.querySelector('h1').replaceWith(node);
@@ -1575,8 +1605,7 @@ function pastePanel(list, units) {
 async function requestFormPage(id, fromId = null) {
   if (!company().isBuyer) return page(t('newRequest'), h('p', null, t('buyerOnly')));
   if (!can('buy')) return page(t('newRequest'), h('p', { class: 'panel' }, t('roleCannot')));
-  const ref = await loadReference();
-  const current = id ? await api('GET', `${base()}/requests/${id}`) : null;
+  const [ref, current] = await Promise.all([loadReference(), id ? api('GET', `${base()}/requests/${id}`) : null]);
   const revising = ['open', 'pending_moderation'].includes(current?.status);
   if (current && current.status !== 'draft' && !revising) return go(`#/requests/${id}`);
   const source = current ?? (fromId ? await api('GET', `${base()}/requests/${fromId}`) : null);
@@ -1695,18 +1724,21 @@ function showItemErrors(form, errors) {
   summary.focus();
 }
 
+const lastStatus = new Map(); // of the requests already seen: their page asks for all its parts at once
 async function requestPage(id) {
-  const ref = await loadReference();
-  const r = await api('GET', `${base()}/requests/${id}`);
+  const parts = (status) => {
+    const deciding = status === 'open' || status === 'expired', offered = deciding || status === 'closed';
+    const part = (allowed, name) => (allowed ? api('GET', `${base()}/requests/${id}/${name}`).catch(() => null) : null);
+    return Promise.all([part(offered, 'comparison'), part(deciding, 'offers'), part(offered, 'selection')?.then((x) => x?.selection ?? x) ?? null, part(offered, 'allocations'),
+      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach')]);
+  };
+  const expected = lastStatus.get(id);
+  const early = expected ? parts(expected) : null;
+  early?.catch(() => {}); // read below, if the request itself has come
+  const [ref, r] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`)]);
+  lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const decided = r.closeReason === 'supplier_selected' || r.status === 'closed';
-  const [comparison, offerList, selection, split] = await Promise.all([
-    deciding || decided ? api('GET', `${base()}/requests/${id}/comparison`).catch(() => null) : null,
-    deciding ? api('GET', `${base()}/requests/${id}/offers`).catch(() => null) : null,
-    decided || deciding ? api('GET', `${base()}/requests/${id}/selection`).then((x) => x.selection ?? x).catch(() => null) : null,
-    decided || deciding ? api('GET', `${base()}/requests/${id}/allocations`).catch(() => null) : null,
-  ]);
-  const contact = strict() && deciding && can('buy') ? await loadContact() : null;
+  const [comparison, offerList, selection, split, contact, reached] = await (r.status === expected ? early : parts(r.status));
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1730,8 +1762,7 @@ async function requestPage(id) {
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
     } }));
   }
-  const reach = ['draft', 'pending_moderation', 'open'].includes(r.status)
-    ? await api('GET', `${base()}/requests/${id}/reach`).then((x) => x.suppliers).catch(() => null) : null;
+  const reach = reached?.suppliers ?? null;
   const offers = h('div', null);
   const root = page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null),
@@ -2165,8 +2196,7 @@ function closePanel(id) {
 // ---------- Supplier ----------
 async function feedPage(scope) {
   if (!company().isSupplier) return page(t('feedTitle'), h('p', null, t('supplierOnly')));
-  await loadReference();
-  const { items } = await api('GET', `${base()}/feed?scope=${scope}`);
+  const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=${scope}`), loadReference()]);
   const tabs = h('nav', { class: 'tabs', 'aria-label': t('feedTitle') },
     h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-current': scope === 'matching' ? 'page' : null }, t('feedMatching')),
     h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-current': scope === 'invited' ? 'page' : null }, t('feedInvited')));
@@ -2547,8 +2577,7 @@ function noticeTarget(n) {
 }
 async function notificationsPage() {
   const box = '/v1/rfq/notifications';
-  const data = await api('GET', box);
-  const settings = await api('GET', `${box}/settings`);
+  const [data, settings] = await Promise.all([api('GET', box), api('GET', `${box}/settings`)]);
   refreshUnread(data.unread);
   const list = h('ul', { class: 'cards' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
@@ -2737,10 +2766,9 @@ async function publicFeedPage() {
     strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null);
 }
 async function publicRequestPage(publicNo) {
-  await loadReference();
   let r;
   try {
-    r = await api('GET', `/v1/public/requests/${publicNo}`);
+    [r] = await Promise.all([api('GET', `/v1/public/requests/${publicNo}`), loadReference()]);
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404)) throw error;
     return page(t('notFoundTitle'), h('p', null, t('publicNotFound')), h('p', null, h('a', { href: '#/public' }, t('toPublic'))));
@@ -3585,8 +3613,8 @@ function transferPreview(token, p, ref, c) {
 // The same API as the operator cabinet: a one-time connection (or recovery) code from the administrator gives a key
 // for an authenticator app; a 6-digit code from the app confirms it and starts a moderator session. Recovery codes
 // are shown once, right after the first confirmation.
-async function loadAccess() {
-  state.access = state.me ? await api('GET', '/v1/moderation/access').catch(() => null) : null;
+async function loadAccess(asked) {
+  state.access = state.me ? await (asked ?? api('GET', '/v1/moderation/access')).catch(() => null) : null;
 }
 async function factorPage() {
   await loadAccess();
@@ -3693,16 +3721,17 @@ async function start() {
   // The skip link moves focus without changing the route (WCAG 2.4.1).
   document.querySelector('.skip').addEventListener('click', (event) => { event.preventDefault(); main().focus(); });
   try {
-    const me = api('GET', '/v1/auth/me');
-    me.catch(() => {}); // read below, after the legal settings
+    const inside = document.body.dataset.in !== undefined; // said by the server when the browser has a session
+    const me = api('GET', '/v1/auth/me'), companies = inside ? api('GET', '/v1/companies') : null;
+    for (const early of [me, companies, loadReference()]) early?.catch(() => {}); // read below, after the legal settings
     await loadLegal();
     renderFooter();
-    await loadSession(me);
+    await loadSession(me, inside, companies);
   } catch (error) {
     page(t('errServer'), h('p', null, errorText(error)));
     return;
   }
-  ready = true;
+  ready = started = true;
   route();
 }
 start();

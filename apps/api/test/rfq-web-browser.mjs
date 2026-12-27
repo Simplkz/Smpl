@@ -224,7 +224,20 @@ try {
     const page = await (await fetch(`${origin}/app/`)).text();
     assert.match(page, /<body [^>]*class="is-starting">/, 'the page starts with the logo alone');
     assert.equal(await evaluate("document.body.classList.contains('is-starting')"), false);
-    for (const name of ['i18n', 'paste', 'plans', 'service', 'cabinet', 'legal']) assert.ok(page.includes(`<link rel="modulepreload" href="/app/${name}.js">`), name);
+    for (const name of ['i18n', 'paste', 'plans', 'service', 'cabinet', 'legal']) assert.match(page, new RegExp(`<link rel="modulepreload" href="/app/v/[0-9a-f]{12}/${name}\\.js">`), name);
+  });
+
+  await check('TAP-103: a slow page says it is loading at once; nothing is asked for twice while the site opens', async () => {
+    await signIn(buyer);
+    await open('#/home');
+    const asked = await evaluate("performance.getEntriesByType('resource').map((x) => new URL(x.name)).filter((x) => x.pathname.startsWith('/v1/')).map((x) => x.pathname + x.search)");
+    assert.deepEqual(asked.filter((path, i) => asked.indexOf(path) !== i), [], 'asked for twice');
+    assert.ok(!asked.some((path) => path.endsWith('/plan')) , 'whether there are plans comes with the companies');
+    await evaluate("(() => { const real = window.fetch; window.fetch = async (path, ...rest) => { const answer = await real(path, ...rest); if (String(path).endsWith('/requests')) await new Promise((r) => setTimeout(r, 900)); return answer; }; location.hash = '#/requests'; return true; })()");
+    await waitFor("!document.getElementById('waiting').hidden && document.getElementById('main').getAttribute('aria-busy') === 'true'", 'the loading note');
+    assert.ok((await evaluate("document.getElementById('waiting').textContent")).trim().length > 3);
+    await waitFor("document.querySelector('#main h1').textContent === 'Мои заявки'", 'the page');
+    assert.deepEqual(await evaluate("[document.getElementById('waiting').hidden, document.getElementById('main').hasAttribute('aria-busy')]"), [true, false]);
   });
 
   await check('the request search in the header: words open the public feed, the field keeps them, a phone keeps the names', async () => {
@@ -1427,7 +1440,7 @@ try {
     // TAP-083: the footer names the owner and the contact; the operator's details stand there only when they are real.
     assert.equal(await evaluate("document.getElementById('foot-contact').textContent"), '© 2026, Simpl Labs. По вопросам работы сайта пишите: simplkz@yahoo.com');
     assert.equal(await evaluate("document.getElementById('foot-operator').hidden"), true, 'invented details are not shown');
-    assert.match(await evaluate("(async () => { const { state } = await import('/app/app.js'); const { renderFooter } = await import('/app/legal.js'); const e = document.getElementById('foot-operator'); state.legal.sample = false; renderFooter(); const text = e.hidden ? '' : e.textContent; state.legal.sample = true; renderFooter(); return text; })()"), /^Klick · Оператор: /);
+    assert.match(await evaluate("(async () => { const { state } = await import(document.querySelector('script[type=module]').src); const { renderFooter } = await import(document.querySelector('script[type=module]').src.replace('app.js', 'legal.js')); const e = document.getElementById('foot-operator'); state.legal.sample = false; renderFooter(); const text = e.hidden ? '' : e.textContent; state.legal.sample = true; renderFooter(); return text; })()"), /^Klick · Оператор: /);
     await waitFor("document.querySelectorAll('#main .cards h2').length > 0", 'the public list');
     const cards = await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)");
     assert.ok(cards.length && !cards.some((x) => x.includes(runId)), 'a guest sees the category, not the title');

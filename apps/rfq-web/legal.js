@@ -12,8 +12,8 @@ export async function loadLegal() {
   const found = await api('GET', '/v1/public/legal').catch(() => null);
   if (found) state.legal = found;
 }
-export async function loadPerson() {
-  state.person = state.me && strict() ? await api('GET', '/v1/auth/person').catch(() => null) : null;
+export async function loadPerson(asked) {
+  state.person = state.me && strict() ? await (asked ?? api('GET', '/v1/auth/person')).catch(() => null) : null;
 }
 
 // ---------- Texts ----------

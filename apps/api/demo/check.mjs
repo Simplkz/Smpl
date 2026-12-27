@@ -31,6 +31,14 @@ try {
     assert.match(opened.headers.get('location'), /^\/app\//);
     const site = await (await ask('/app/', { cookie: visitor })).text();
     assert.match(site, /<body data-trial[ >]/); assert.doesNotMatch(site, /demo-note|Демонстрация/);
+    // TAP-103: the files are kept by the browser for good, and come as files, not through the function.
+    const files = [...new Set([...site.matchAll(/"(\/app\/v\/[0-9a-f]{12}\/[a-z0-9]+\.(?:js|css))"/g)].map((m) => m[1]))];
+    assert.ok(files.length >= 10, files.join());
+    for (const path of files) {
+      const file = await ask(path);
+      assert.equal(file.status, 200, path); assert.match(file.headers.get('cache-control'), /max-age=31536000, immutable/);
+      assert.equal(file.headers.get('etag'), null, path + ' comes as a file');
+    }
   });
   const who = {};
   await check('every role enters, the moderator with a second factor, twice in a row too', async () => {
