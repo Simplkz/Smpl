@@ -1880,6 +1880,26 @@ export const T = {
   ivLeaveConfirm: ['Отказаться от приглашений этого покупателя? Его заявки без вашего ответа закроются. Отправленные предложения останутся.', 'Осы сатып алушының шақыруларынан бас тартасыз ба? Сіз жауап бермеген өтінімдері жабылады. Жіберілген ұсыныстар қалады.', 'Stop invitations from this buyer? Requests you have not answered will close. Sent offers stay.'],
   ivLeft: ['Этот покупатель больше не сможет вас приглашать.', 'Бұл сатып алушы сізді енді шақыра алмайды.', 'This buyer can no longer invite you.'],
   ivOperator: ['Закрытая заявка: поставщиков приглашает сам покупатель.', 'Жабық өтінім: жеткізушілерді сатып алушының өзі шақырады.', 'A closed request: the buyer invites suppliers.'],
+  // Klick on the screen of a phone (TAP-111)
+  inMenu: ['Klick на телефоне', 'Телефондағы Klick', 'Klick on your phone'],
+  inTitle: ['Klick на экране телефона', 'Телефон экранындағы Klick', 'Klick on your phone screen'],
+  inLead: ['Добавьте значок, и Klick будет открываться одним нажатием, без строки браузера. Магазин приложений не нужен: это тот же сайт.', 'Белгіше қосыңыз, сонда Klick бір басумен, браузер жолағынсыз ашылады. Қолданбалар дүкені қажет емес: бұл сол сайттың өзі.', 'Add the icon and Klick opens with one tap, without the browser bar. No app store is needed: it is the same site.'],
+  inNow: ['Установить', 'Орнату', 'Install'],
+  inDone: ['Klick установлен.', 'Klick орнатылды.', 'Klick is installed.'],
+  inAlready: ['Вы открыли Klick со значка: он уже установлен.', 'Сіз Klick-ті белгішеден аштыңыз: ол орнатылған.', 'You opened Klick from its icon: it is already installed.'],
+  inAndroid: ['Телефон на Android', 'Android телефоны', 'Android phone'],
+  inAndroid1: ['Откройте Klick в браузере Chrome.', 'Klick-ті Chrome браузерінде ашыңыз.', 'Open Klick in the Chrome browser.'],
+  inAndroid2: ['Нажмите меню браузера, три точки справа вверху.', 'Жоғарғы оң жақтағы үш нүктені, браузер мәзірін басыңыз.', 'Tap the browser menu, the three dots at the top right.'],
+  inAndroid3: ['Выберите «Установить приложение» или «Добавить на главный экран» и подтвердите.', '«Қолданбаны орнату» немесе «Негізгі экранға қосу» тармағын таңдап, растаңыз.', 'Choose "Install app" or "Add to Home screen" and confirm.'],
+  inIphone: ['iPhone', 'iPhone', 'iPhone'],
+  inIphone1: ['Откройте Klick в браузере Safari.', 'Klick-ті Safari браузерінде ашыңыз.', 'Open Klick in the Safari browser.'],
+  inIphone2: ['Нажмите «Поделиться», квадрат со стрелкой вверх.', '«Бөлісу» батырмасын, жоғары көрсеткісі бар шаршыны басыңыз.', 'Tap Share, the square with an arrow pointing up.'],
+  inIphone3: ['Выберите «На экран Домой» и нажмите «Добавить».', '«Басты экранға қосу» тармағын таңдап, «Қосу» батырмасын басыңыз.', 'Choose "Add to Home Screen" and tap "Add".'],
+  inComputer: ['На компьютере в Chrome и Edge значок установки находится справа в адресной строке.', 'Компьютерде Chrome мен Edge браузерлерінде орнату белгішесі мекенжай жолағының оң жағында.', 'On a computer, Chrome and Edge show the install icon at the right of the address bar.'],
+  inKnow: ['Что нужно знать', 'Нені білу керек', 'Good to know'],
+  inKnow1: ['Нужен интернет. Без связи Klick покажет только сообщение об этом: отправленные заявки, цены и переписка на телефоне не хранятся.', 'Интернет қажет. Байланыссыз Klick тек осы туралы хабар көрсетеді: жіберілген өтінімдер, бағалар және хат алмасу телефонда сақталмайды.', 'You need the internet. Without it Klick only says so: requests you sent, prices and messages are not kept on the phone.'],
+  inKnow2: ['После установки, возможно, понадобится войти ещё раз.', 'Орнатқаннан кейін қайта кіру қажет болуы мүмкін.', 'You may have to sign in again after installing.'],
+  inKnow3: ['Удалить Klick можно так же, как любое приложение. Аккаунт и заявки при этом останутся.', 'Klick-ті кез келген қолданба сияқты жоюға болады. Аккаунт пен өтінімдер сақталады.', 'You can remove Klick like any other app. Your account and requests stay.'],
 };
 
 /** Field names of API errors to label keys. */
