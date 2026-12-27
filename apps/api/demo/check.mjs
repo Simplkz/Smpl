@@ -63,11 +63,20 @@ try {
     const fixed = await ask(`${at}/${example.id}/versions`, { cookie: who.buyer, json: { revision: research.revision } });
     assert.ok(fixed.ok, 'version ' + fixed.status);
     const { no } = await fixed.json();
-    for (const [file, type] of [['report.pdf', 'application/pdf'], ['table.csv', 'text/csv; charset=utf-8']]) {
+    for (const [file, type] of [['report.pdf', 'application/pdf'], ['table.csv', 'text/csv; charset=utf-8'],
+      ['passport.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], ['passport.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']]) {
       const got = await ask(`${at}/${example.id}/versions/${no}/${file}?lang=ru`, { cookie: who.buyer });
       assert.deepEqual([got.status, got.headers.get('content-type')], [200, type]);
     }
     assert.equal((await ask(at, { cookie: who.supplier })).status, 404, 'another company');
+    // TAP-118: an invented offer goes through the built function, is read there and is taken away again.
+    const form = new FormData();
+    form.set('file', new Blob([`Поставщик: ТОО «Проверка» ${Date.now()};;;\nНаименование;Ед. изм.;Кол-во;Цена с НДС, тенге\nКабель;м;10;400\nГофра;м;5;90\n`]), 'Проверка.csv');
+    const added = await fetch(`${origin}${at}/${example.id}/documents?kind=offer`, { method: 'POST', headers: { Cookie: who.buyer, Origin: origin }, body: form });
+    const document = await added.json();
+    assert.deepEqual([added.status, document.found?.items.length], [201, 2], JSON.stringify(document).slice(0, 300));
+    assert.equal((await ask(`${at}/${example.id}/documents/${document.id}`, { cookie: who.supplier })).status, 404, 'a document of another company');
+    assert.equal((await ask(`${at}/${example.id}/documents/${document.id}`, { cookie: who.buyer, method: 'DELETE', from: origin, json: {} })).status, 200);
     // TAP-105: an own supplier to invite.
     assert.ok((await data('buyer', `/v1/companies/${buyer}/suppliers`)).items.length >= 1);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/inviting-buyers`)).items.length >= 1);

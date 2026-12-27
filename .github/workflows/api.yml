@@ -172,6 +172,10 @@ jobs:
         run: npm run test:research
       - name: Market research TAP-104 in a browser (synthetic data; the test starts its own API)
         run: npm run test:research-browser
+      - name: Documents of a research TAP-118, reading, confirming, the passport, rights and limits (synthetic data; the test starts its own API)
+        run: npm run test:research-documents
+      - name: Documents and the quick start of a research TAP-118 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:research-documents-browser
       - name: Closed requests TAP-105, own suppliers, one-time links, rights and the rollback of 098 (synthetic data; the test starts its own API)
         run: npm run test:invites
       - name: Closed requests TAP-105 in a browser (synthetic data; the test starts its own API)

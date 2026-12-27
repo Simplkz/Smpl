@@ -27,13 +27,14 @@ function readEntry(zip: ZipFile, entry: Entry): Promise<Readable> {
   });
 }
 
-async function checkedZip(buffer: Buffer, limits: WorkbookLimits) {
+/** The XML parts of an archive, each checked: size when unpacked, number and names of entries, no DTD or entities. */
+export async function readArchive(buffer: Buffer, maxExpandedSize: number, check?: (name: string, xml: string) => void) {
   const zip = await openZip(buffer);
   try {
     const parts: Record<string, Uint8Array> = Object.create(null);
     const names = new Set<string>();
     let bytes = 0;
-    if (zip.entryCount > 128) throw new Error('Too many archive entries');
+    if (zip.entryCount > 400) throw new Error('Too many archive entries');
     await new Promise<void>((resolve, reject) => {
       zip.once('end', resolve);
       zip.once('error', reject);
@@ -42,7 +43,7 @@ async function checkedZip(buffer: Buffer, limits: WorkbookLimits) {
           if (names.has(entry.fileName)) throw new Error('Duplicate archive entry');
           names.add(entry.fileName);
           bytes += entry.uncompressedSize;
-          if (bytes > limits.maxExpandedSize) throw new Error('Archive is too large');
+          if (bytes > maxExpandedSize) throw new Error('Archive is too large');
           if (/\.(xml|rels)$/i.test(entry.fileName)) {
             const stream = await readEntry(zip, entry);
             const chunks: Buffer[] = [];
@@ -52,21 +53,26 @@ async function checkedZip(buffer: Buffer, limits: WorkbookLimits) {
             if (xml.includes('\0') || /<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) {
               throw new Error('Unsupported XML');
             }
-            if (/^xl\/worksheets\/[^/]+\.xml$/i.test(entry.fileName)) {
-              checkWorksheet(xml, limits);
-            }
+            check?.(entry.fileName, xml);
             parts[entry.fileName] = content;
-          }
+          } else if (/vbaProject/i.test(entry.fileName)) parts[entry.fileName] = Buffer.alloc(0); // only that it is there
           zip.readEntry();
         })().catch(reject);
       });
       zip.readEntry();
     });
-    if (!parts['xl/workbook.xml'] || !parts['[Content_Types].xml']) throw new Error('Not an XLSX workbook');
-    return zipSync(parts, { level: 0 });
+    return parts;
   } finally {
     zip.close();
   }
+}
+
+async function checkedZip(buffer: Buffer, limits: WorkbookLimits) {
+  const parts = await readArchive(buffer, limits.maxExpandedSize, (name, xml) => {
+    if (/^xl\/worksheets\/[^/]+\.xml$/i.test(name)) checkWorksheet(xml, limits);
+  });
+  if (!parts['xl/workbook.xml'] || !parts['[Content_Types].xml']) throw new Error('Not an XLSX workbook');
+  return zipSync(parts, { level: 0 });
 }
 
 function checkWorksheet(xml: string, { maxRows, maxColumns }: WorkbookLimits) {
@@ -83,6 +89,18 @@ function checkWorksheet(xml: string, { maxRows, maxColumns }: WorkbookLimits) {
       const column = [...(match[1] ?? '')].reduce((index, char) => index * 26 + char.charCodeAt(0) - 64, 0);
       if (column > maxColumns) throw new Error('Too many columns');
     }
+  }
+}
+
+/** Every sheet with its name; the same checks as for one. */
+export async function readWorkbookSheets(buffer: Buffer, limits: WorkbookLimits): Promise<Array<{ sheet: string; data: unknown[][] }>> {
+  if (activeParses >= 2) throw new ServiceUnavailableException('Повторите импорт через несколько секунд.');
+  activeParses++;
+  try {
+    const { default: readFile } = await import('read-excel-file/node');
+    return (await readFile(Buffer.from(await checkedZip(buffer, limits)))) as Array<{ sheet: string; data: unknown[][] }>;
+  } finally {
+    activeParses--;
   }
 }
 

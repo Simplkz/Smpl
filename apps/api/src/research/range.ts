@@ -6,12 +6,18 @@ export type Sided = 'included' | 'excluded' | 'unknown';
 export interface Observation {
   kind: PriceKind; source: string; date: string; priceMinor: string; qty: string; unit: string;
   vat: Sided; delivery: Sided; match: 'same' | 'analog' | 'unknown'; note?: string; skip?: string;
+  /** TAP-118; absent in what was saved before: tenge, no date of the end, no place, not looked at by a person. */
+  currency?: Currency; validUntil?: string; region?: string; offered?: string; deliveryMinor?: string; checked?: true;
+  /** The document this price came from and the place in it. */
+  doc?: { id: string; name: string; page?: number; sheet?: string; row?: number };
 }
+export const currencies = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'] as const;
+export type Currency = (typeof currencies)[number];
 export interface Basis { vat: 'included' | 'excluded'; delivery: 'included' | 'excluded'; maxAgeDays: number }
-export type Reason = 'manual' | 'unit' | 'match_unknown' | 'analog' | 'vat' | 'delivery' | 'old' | 'duplicate';
+export type Reason = 'manual' | 'currency' | 'unit' | 'match_unknown' | 'analog' | 'vat' | 'delivery' | 'expired' | 'old' | 'duplicate';
 export interface Row { unitMinor: string; used: boolean; reason?: Reason; outlier?: true }
 export interface Range {
-  kind: PriceKind; count: number; enough: boolean; minMinor: string; medianMinor: string | null; maxMinor: string; from: string; to: string;
+  kind: PriceKind; count: number; enough: boolean; minMinor: string; meanMinor: string | null; medianMinor: string | null; maxMinor: string; from: string; to: string;
   outliers: number; budget: { minMinor: string; medianMinor: string | null; maxMinor: string };
 }
 
@@ -36,8 +42,8 @@ export function countRange(prices: Observation[], basis: Basis, need: { qty: str
   const rows = prices.map((x): Row => {
     const unitMinor = unitPrice(x.priceMinor, x.qty);
     // The first rule that applies is the reason shown. An unknown condition is never taken for a suitable one.
-    let reason: Reason | undefined = x.skip ? 'manual' : x.unit !== need.unit ? 'unit' : x.match === 'unknown' ? 'match_unknown' : x.match === 'analog' ? 'analog'
-      : x.vat !== basis.vat ? 'vat' : x.delivery !== basis.delivery ? 'delivery' : days(x.date, today) > basis.maxAgeDays ? 'old' : undefined;
+    let reason: Reason | undefined = x.skip ? 'manual' : x.currency && x.currency !== 'KZT' ? 'currency' : x.unit !== need.unit ? 'unit' : x.match === 'unknown' ? 'match_unknown' : x.match === 'analog' ? 'analog'
+      : x.vat !== basis.vat ? 'vat' : x.delivery !== basis.delivery ? 'delivery' : x.kind === 'offer' && x.validUntil && x.validUntil < today ? 'expired' : days(x.date, today) > basis.maxAgeDays ? 'old' : undefined;
     if (!reason) {
       const key = [x.kind, x.source.toLowerCase().replace(/\s+/g, ' '), x.date, unitMinor].join('|');
       if (seen.has(key)) reason = 'duplicate';
@@ -64,15 +70,16 @@ export function countRange(prices: Observation[], basis: Basis, need: { qty: str
     }
     const dates = used.map(({ x }) => x.date).sort();
     const [min, median, max] = [sorted[0], enough ? middle(sorted) : null, sorted[sorted.length - 1]];
-    return [{ kind, count: sorted.length, enough, minMinor: min.toString(), medianMinor: median?.toString() ?? null, maxMinor: max.toString(), from: dates[0], to: dates[dates.length - 1], outliers,
+    return [{ kind, count: sorted.length, enough, minMinor: min.toString(), meanMinor: sorted.length > 1 ? divide(sorted.reduce((sum, x) => sum + x, 0n), BigInt(sorted.length)).toString() : null, medianMinor: median?.toString() ?? null, maxMinor: max.toString(), from: dates[0], to: dates[dates.length - 1], outliers,
       budget: { minMinor: amount(min), medianMinor: median === null ? null : amount(median), maxMinor: amount(max) } }];
   });
   return { asOf: today, rows, ranges };
 }
 
 export type Origin = 'need' | 'system' | 'source' | 'unverified';
-export interface SpecLine { name: string; value: string; unit?: string; must: boolean; origin: Origin; source?: string; checkedOn?: string }
-export type Warning = { code: 'no_purpose' | 'no_needed_by' | 'no_spec' | 'no_prices' } | { code: 'empty' | 'unverified' | 'standard' | 'brand'; line: number };
+export interface SpecLine { name: string; value: string; unit?: string; must: boolean; origin: Origin; source?: string; checkedOn?: string; doc?: Observation['doc'] }
+export type Warning = { code: 'no_purpose' | 'no_needed_by' | 'no_spec' | 'no_prices' } | { code: 'empty' | 'unverified' | 'standard' | 'brand' | 'narrow'; line: number } | { code: 'conflict' | 'twice'; line: number; with: number }
+  | { code: 'missing'; at: number; name: { ru: string; kk: string; en: string } };
 
 // A named standard or a named make in a requirement. \b does not know Cyrillic letters, so the borders are spelled out.
 const standard = /(^|[^\p{L}])(ГОСТ|СТ РК|ҚР СТ|МЕМСТ|ТР ТС|ТР ЕАЭС|КО ТР|ISO|IEC|EN)[^\d]{0,12}\d/iu;

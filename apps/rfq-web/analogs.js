@@ -77,6 +77,9 @@ export function readAnalog(block, errors, lineNo) {
 // ---------- Inside a market research (TAP-115) ----------
 // The buyer writes down what a data sheet says about each equivalent; the server compares (src/research/equivalents.ts).
 const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+/** The five answers of a research, and what they say together. */
+const ANSWERS = { meets: 'badge badge-ok', differs: 'badge badge-warn', check: 'badge badge-warn', unknown: 'badge', na: 'badge', unasked: 'badge' };
+const VERDICT = { full: 'badge badge-ok', no: 'badge badge-warn', unconfirmed: 'badge badge-warn' };
 const of = (block, name) => block.querySelector(`[name="${name}"]`);
 /** One equivalent; its answers follow the lines of the specification above and are drawn by syncEquivalents. */
 export function equivalentBlock(x) {
@@ -97,8 +100,8 @@ export function syncEquivalents(lines, list) {
       let row = rows.get(spec);
       if (!row) {
         const was = block.prior.find((x) => x.line === i + 1);
-        const title = h('span'), answer = select('eqAnswer', [['', t('eq_unknown')], ['meets', t('eq_meets')], ['differs', t('eq_differs')]], was ? (was.meets ? 'meets' : 'differs') : '');
-        const value = field(t('eqValue'), input('eqValue', 'text', was?.value, { maxlength: 200 })), sync = () => { value.hidden = !answer.value; };
+        const title = h('span'), answer = select('eqAnswer', [['', t('rsSt_unknown')], ['meets', t('rsSt_meets')], ['differs', t('rsSt_differs')], ['na', t('rsSt_na')]], was ? (was.na ? 'na' : was.meets ? 'meets' : 'differs') : '');
+        const value = field(t('eqValue'), input('eqValue', 'text', was?.value, { maxlength: 200 })), sync = () => { value.hidden = !answer.value || answer.value === 'na'; };
         answer.addEventListener('change', sync);
         sync();
         row = h('div', { class: 'grid2' }, field(title, answer), value);
@@ -126,7 +129,7 @@ export function readEquivalents(list, lineNo, errors) {
       const answer = of(row, 'eqAnswer').value, control = of(row, 'eqValue'), value = control.value.trim();
       if (!answer || !lineNo.has(row.spec)) continue;
       if (answer === 'differs' && !value) errors.push({ control, label: `${at}, ${of(row.spec, 'lineName').value.trim()}`, message: t('errRequired') });
-      one.answers.push({ line: lineNo.get(row.spec), meets: answer === 'meets', ...(value ? { value } : {}) });
+      one.answers.push({ line: lineNo.get(row.spec), meets: answer === 'meets', ...(answer === 'na' ? { na: true } : value ? { value } : {}) });
     }
     return one;
   });
@@ -140,7 +143,7 @@ export function equivalentsPanel(body, result) {
   const total = (must) => (_, n) => {
     const count = {};
     for (const { line, i } of lines) if (line.must === must && states[n][i] !== 'unasked') count[states[n][i]] = (count[states[n][i]] ?? 0) + 1;
-    return ['meets', 'differs', 'check', 'unknown'].filter((x) => count[x]).map((x) => `${stateText(x, !must)}: ${count[x]}`).join(', ') || '-';
+    return ['meets', 'differs', 'check', 'unknown', 'na'].filter((x) => count[x]).map((x) => `${t(`rsSt_${x}`)}: ${count[x]}`).join(', ') || '-';
   };
   return h('section', { 'aria-labelledby': 'rs-eq' }, h('h2', { id: 'rs-eq' }, t('eqTitle')), h('p', { class: 'hint' }, t('rsEqNotice')),
     h('div', { class: 'panel scroll-x', role: 'region', tabindex: '0', 'aria-label': t('eqTitle'), 'data-equivalents': '' }, h('table', { class: 'price-grid analog-grid' },
@@ -148,9 +151,10 @@ export function equivalentsPanel(body, result) {
       h('tbody', null,
         [...lines.filter((x) => x.line.must), ...lines.filter((x) => !x.line.must)].map(({ line, i }) => row([line.name, h('div', { class: 'hint' }, `${line.value ? `${line.value}${line.unit ? ` ${line.unit}` : ''}` : t('rsNotGiven')} · ${rank(!line.must)}`)], (x, n) => {
           const is = states[n][i], value = x.answers.find((a) => a.line === i + 1)?.value;
-          return [h('span', { class: is === 'unasked' ? 'badge' : is === 'unknown' && line.must ? 'badge badge-warn' : BADGE[is] }, is === 'unasked' ? t('rsEqUnasked') : stateText(is, !line.must)), value ? h('div', null, value) : null, is === 'check' ? h('div', { class: 'hint' }, t('rsEqCheckWhy')) : null];
+          return [h('span', { class: is === 'unknown' && line.must ? 'badge badge-warn' : ANSWERS[is] }, is === 'unasked' ? t('rsEqUnasked') : t(`rsSt_${is}`)), value ? h('div', null, value) : null, is === 'check' ? h('div', { class: 'hint' }, t('rsEqCheckWhy')) : null];
         })),
         lines.some((x) => x.line.must) ? row(t('eqTotalMust'), total(true)) : null, lines.some((x) => !x.line.must) ? row(t('eqTotalWish'), total(false)) : null,
+        result.verdicts ? row(t('rsVerdict'), (_, n) => h('span', { class: VERDICT[result.verdicts[n]] }, t(`rsVerdict_${result.verdicts[n]}`))) : null,
         row(t('rsSource'), (x) => [x.source ?? t('rsNotGiven'), x.checkedOn ? `, ${dateText(x.checkedOn)}` : '', x.source && x.checkedOn ? null : h('div', null, h('span', { class: 'badge badge-warn' }, t('rsOrigin_unverified')))])))));
 }
 

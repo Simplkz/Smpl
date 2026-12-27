@@ -152,7 +152,8 @@ try {
     const [range] = made.result.ranges;
     assert.deepEqual([range.count, range.minMinor, range.medianMinor, range.maxMinor, range.budget.medianMinor], [5, '39800', '41500', '43000', '24900000']);
     assert.equal(made.result.rows[5].reason, 'vat');
-    assert.deepEqual(made.result.warnings.map((x) => x.code), ['no_needed_by', 'standard']);
+    assert.deepEqual(made.result.warnings.filter((x) => x.code !== 'missing').map((x) => x.code), ['no_needed_by', 'standard']);
+    assert.equal(made.result.warnings.filter((x) => x.code === 'missing').length, 7, 'what is usually asked for in this section');
     for (const [change, field] of [[{ title: 'x' }, 'title'], [{ context: 'other' }, 'context'], [{ categoryCode: 'nothing' }, 'categoryCode'], [{ need: { qty: '0', unit: 'm' } }, 'qty'], [{ need: { qty: '1', unit: 'zz' } }, 'unit'],
       [{ prices: [now(1, { date: '2999-01-01' })] }, 'prices.1.date'], [{ prices: [now(1, { priceMinor: '0' })] }, 'prices.1.priceMinor'], [{ prices: Array(201).fill(now(1)) }, 'prices'], [{ extra: 1 }, 'body.extra'],
       [{ spec: { lines: [{ name: 'x', value: '1', must: true, origin: 'approved' }] } }, 'spec.1.origin']]) {
@@ -252,7 +253,7 @@ try {
     assert.deepEqual((await buyer.do('GET', `/${made2.id}/versions/1`)).body.result.equivalents, [['check', 'unknown'], ['differs', 'meets']]);
     const path = `${buyer.path}/${made2.id}/versions/1`;
     const table = await (await raw(viewer, 'GET', `${path}/table.csv?lang=ru`)).text();
-    assert.match(table, /Сечение;2,5 мм²;обязательно;требует уточнения: 1,5;отличается: 4/); assert.match(table, /Стандарт;ГОСТ 31996;обязательно;не подтверждено;соответствует/); assert.match(table, /не проверено/);
+    assert.match(table, /Сечение;2,5 мм²;обязательно;требуется подтверждение: 1,5;не соответствует: 4/); assert.match(table, /Стандарт;ГОСТ 31996;обязательно;недостаточно данных;соответствует/); assert.match(table, /не проверено/);
     for (const lang of ['ru', 'kk']) assert.equal((await raw(viewer, 'GET', `${path}/report.pdf?lang=${lang}`)).status, 200);
     assert.equal((await other.do('GET', `/${made2.id}`)).status, 404);
     for (const [bad, field] of [[{ name: 'x', answers: [] }, 'equivalents.1.name'], [{ name: 'Марка', answers: [{ line: 3, meets: true }] }, 'equivalents.1.answers'], [{ name: 'Марка', answers: [{ line: 1, meets: true }, { line: 1, meets: true }] }, 'equivalents.1.answers'],
@@ -273,10 +274,13 @@ try {
   await check('the rollback of 096 and the migration again both work; the price requests stay', async () => {
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/103_research_documents.down.sql', 'utf8'));
+      assert.equal((await owner.query('SELECT count(*)::int AS n FROM research_versions')).rows[0].n > 0, true, 'the rollback of 103 leaves the researches');
       await owner.query(readFileSync('migrations/rollback/096_research.down.sql', 'utf8'));
       assert.equal((await owner.query("SELECT to_regclass('researches') AS x")).rows[0].x, null);
       assert.equal((await owner.query("SELECT to_regclass('purchase_requests') IS NOT NULL AS x")).rows[0].x, true);
       await owner.query(readFileSync('migrations/096_research.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/103_research_documents.sql', 'utf8'));
       assert.equal((await owner.query('SELECT research_enabled() AS x')).rows[0].x, false);
     } finally { await owner.query('ROLLBACK'); }
   });

@@ -939,6 +939,16 @@ main h1 { margin-bottom: .7em; }
 .rs-versions > li:first-child, .rs-lines > li:first-child { border-top: 0; }
 .rs-versions a { display: inline-block; padding: 8px 0; }
 .rs-lines p { margin: 6px 0 0; }
+/* TAP-118: a quick look hides the professional parts; a doubtful value of a document is marked, not only by its colour. */
+.rs-quick [data-pro], .rs-quick[data-pro] { display: none; }
+.rs-mode { display: inline-flex; gap: 4px; margin: 0 0 16px; padding: 4px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--surface); }
+.rs-mode button { min-height: 44px; padding: 6px 18px; border: 0; border-radius: var(--pill); background: none; color: var(--ink-2); font: inherit; cursor: pointer; }
+.rs-mode button[aria-pressed="true"] { background: var(--brand-soft-2); color: var(--ink); }
+.is-unsure > input, .is-unsure > select, .item-block.is-unsure { border-color: var(--warn-ink); }
+.read-from { overflow-wrap: anywhere; } .read-from b { color: var(--warn-ink); font-weight: 500; }
+.doc-image { display: block; max-width: 100%; max-height: 80vh; margin: 0 0 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.rq-read p { margin: 0 0 8px; }
+.rs-lines + .rd-files { margin-top: 14px; align-items: start; }
 .rs-facts { margin: 0; }
 .rs-facts dt { color: var(--muted); font-size: .9rem; }
 .rs-facts dd { margin: 0 0 12px; overflow-wrap: anywhere; white-space: pre-line; }

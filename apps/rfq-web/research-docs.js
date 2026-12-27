@@ -1,0 +1,196 @@
+// TAP-118: documents of a research - added, read by the rules of the server, and checked by a person field by field. Nothing read
+// from a file is in the research before "Confirm". A doubtful value is marked and says why; every value shows its place.
+import { act, api, ApiError, button, can, check, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, named, page, required, select, setFlash, showItemErrors, state, submitting, t, unitName } from './app.js';
+import { likeNeed } from './need.js';
+import { readMinor, readQty } from './prices.js';
+import { closed, hasResearch, path, today } from './research.js';
+
+const MAX_FILE = 4 * 1024 * 1024;
+const ACCEPT = '.pdf,.xlsx,.csv,.docx,.jpg,.jpeg,.png,.webp';
+const CURRENCIES = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'];
+const LABEL = { supplier: 'rdSupplier', date: 'rdDate', offerVat: 'rsVat', offerDelivery: 'rsDelivery', deliveryCost: 'rdDeliveryCost' };
+/** Every error stands at its field and in the list above the form. */
+const complain = (form, errors) => showItemErrors(form, errors.map((x) => (x.name ? { control: form[x.name], label: t(LABEL[x.name]), message: x.message } : x)));
+const comma = (value) => (state.lang === 'en' ? value ?? '' : String(value ?? '').replace('.', ','));
+
+export function documentError(error) {
+  if (!(error instanceof ApiError)) return errorText(error);
+  if (error.status === 422) return t(`rdBad_${error.body?.problem ?? 'broken'}`);
+  if (error.status === 413) return t('rdBad_big');
+  const known = { 'Document already added': 'rdTwice', 'Too many documents': 'rdMany', 'No room for documents': 'rdRoom', 'Document already confirmed': 'rdDone' }[error.body?.message];
+  if (known) return t(known);
+  return errorText(error);
+}
+/** The open demo stands outside Kazakhstan: only invented documents may go there. */
+export const trialFiles = () => (document.body.hasAttribute('data-trial') ? h('p', { class: 'notice notice-warn' }, t('rdTrial')) : null);
+/** Sends the files one after another; returns the names that did not go, each with its reason. */
+export async function sendDocuments(id, files, kind, tell = () => {}) {
+  const failed = [];
+  for (const [i, file] of files.entries()) {
+    tell(t('rdSending', { n: i + 1, all: files.length }));
+    try {
+      if (file.size > MAX_FILE) throw new ApiError(413, {});
+      const form = new FormData();
+      form.append('file', file, file.name);
+      await api('POST', `${path(id)}/documents?kind=${kind}`, form);
+    } catch (error) { failed.push(`${file.name}: ${documentError(error)}`); }
+  }
+  return failed;
+}
+export const fileField = (name, label, hint) => field(t(label), h('input', { type: 'file', name, accept: ACCEPT, multiple: true }), { hint: hint && t(hint), optional: true });
+const placeText = (at) => [at?.page && t('rdPage', { n: at.page }), at?.sheet && t('rdSheet', { n: at.sheet }), at?.row && t('rdRow', { n: at.row })].filter(Boolean).join(', ');
+export const docText = (doc) => (doc ? [doc.name, placeText(doc)].filter(Boolean).join(', ') : null);
+
+export function documentsPanel(id, documents, may) {
+  const list = h('ul', { class: 'rs-lines' }), status = h('p', { role: 'status' }), offers = fileField('offerFiles', 'rdOffers'), technical = fileField('technicalFiles', 'rdTechnical');
+  const box = h('section', { class: 'panel', 'aria-labelledby': 'rs-docs' }, h('h2', { id: 'rs-docs' }, t('rdTitle')), list,
+    may ? [trialFiles(), h('div', { class: 'grid2 rd-files' }, offers, technical), h('p', { class: 'hint' }, t('rdFormats'))] : null, status);
+  const show = (items) => {
+    list.replaceChildren(...items.map((x) => h('li', null, h('a', { href: `#/research/${id}/doc/${x.id}` }, x.name), ' ', h('span', { class: `badge ${x.confirmedAt ? 'badge-ok' : 'badge-warn'}` }, t(x.confirmedAt ? 'rdConfirmed' : 'rdToCheck')), ' ',
+      h('span', { class: 'hint' }, [t(`rdKind_${x.kind}`), x.items ? t('rdItems', { n: x.items }) : x.lines ? t('rdLines', { n: x.lines }) : null, dateText(x.createdAt)].filter(Boolean).join(' · ')))));
+    if (!items.length) list.replaceChildren(h('li', null, t('rdNone')));
+  };
+  show(documents);
+  for (const [node, kind] of [[offers, 'offer'], [technical, 'technical']]) {
+    const control = node.querySelector('input');
+    control.addEventListener('change', async () => {
+      const files = [...control.files];
+      if (!files.length) return;
+      control.disabled = true;
+      const failed = await sendDocuments(id, files, kind, (text) => { status.textContent = text; });
+      control.value = '';
+      control.disabled = false;
+      // Only this list is drawn again: what is typed in the form below stays.
+      try { show((await api('GET', path(id))).documents); } catch (error) { failed.push(documentError(error)); }
+      status.className = failed.length ? 'notice notice-warn' : '';
+      status.textContent = failed.length ? failed.join('\n') : t('rdSent', { n: files.length });
+    });
+  }
+  return box;
+}
+
+/** A control with what the rules say about it: where it was read, the words of the document, and why to look closer. */
+function known(label, control, fact, more = {}) {
+  const node = field(t(label), control, more);
+  if (!fact) return node;
+  if (!fact.sure) node.classList.add('is-unsure');
+  const id = `${control.id}-from`;
+  node.append(h('span', { class: 'hint read-from', id }, fact.sure ? null : h('b', null, `${t(`rdWhy_${fact.why ?? 'no_label'}`)} `), [placeText(fact.at), fact.quote && `«${fact.quote}»`].filter(Boolean).join(': ')));
+  control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), id].filter(Boolean).join(' '));
+  return node;
+}
+const choose = [['', 'rdChoose'], ['included', 'rsSide_included'], ['excluded', 'rsSide_excluded'], ['unknown', 'rsSide_unknown']];
+
+function itemBlock(x, units, take) {
+  // A line with only a sum: the sum is for the whole quantity.
+  const whole = x && !x.priceMinor && x.sumMinor && x.qty;
+  const tick = h('input', { name: 'take', checked: take });
+  const block = h('fieldset', { class: `item-block${x && !x.sure ? ' is-unsure' : ''}`, 'data-item': '' }, h('legend', null, x ? t('rdItem', { n: placeText(x.at) }) : t('rdOwnItem')),
+    x ? h('p', null, h('b', null, x.name), [x.model, x.article, x.maker].filter(Boolean).length ? ` (${[x.model, x.article, x.maker].filter(Boolean).join(', ')})` : '') : field(t('rdItemName'), input('itemName', 'text', '', { maxlength: 300 })),
+    x && !x.sure ? h('p', { class: 'read-from' }, h('b', null, t(`rdWhy_${x.why ?? 'no_label'}`))) : null,
+    check(t('rdTake'), tick),
+    h('div', { 'data-values': '' },
+      h('div', { class: 'grid2' }, field(t('rdMatch'), select('match', [['', t('rdChoose')], ['same', t('rsMatch_same')], ['analog', t('rsMatch_analog')], ['unknown', t('rsMatch_unknown')]], '')), field(t('unit'), select('unit', [['', t('rdChoose')], ...units.map((u) => [u.code, named(u.name)])], x?.unit ?? ''), { hint: x?.unitText && !x.unit ? t('rdUnitWas', { x: x.unitText }) : null })),
+      h('div', { class: 'grid2' }, field(t('rdPrice'), input('price', 'text', comma(fromMinor(x?.priceMinor ?? (whole ? x.sumMinor : undefined))), { inputmode: 'decimal', maxlength: 20 })), field(t('rsPer'), input('per', 'text', comma(whole ? x.qty : '1'), { inputmode: 'decimal', maxlength: 20 }))),
+      field(t('rdOffered'), input('offered', 'text', comma(x?.qty), { inputmode: 'decimal', maxlength: 20 }), { optional: true })));
+  const values = block.querySelector('[data-values]'), sync = () => { values.hidden = !tick.checked; };
+  tick.addEventListener('change', sync);
+  sync();
+  block.found = x;
+  return block;
+}
+
+function offerForm(id, doc, research, ref) {
+  const { facts, items } = doc.found, value = (name) => facts[name]?.value ?? '';
+  const fits = items.map((x) => likeNeed(research.title, x.name)), top = Math.max(0, ...fits);
+  const rows = h('div', null, (items.length ? items : [null]).map((x, i) => itemBlock(x, ref.units, items.length < 2 || (top >= 0.5 && fits[i] === top))));
+  const side = (name) => select(name, choose.map(([code, key]) => [code, t(key)]), value(name === 'offerVat' ? 'vat' : 'delivery'));
+  const add = button(t('rdAddItem'), { class: 'btn btn-secondary' });
+  add.addEventListener('click', () => { rows.append(itemBlock(null, ref.units, true)); rows.lastElementChild.querySelector('input').focus(); });
+  const form = h('form', { novalidate: true },
+    h('fieldset', null, h('legend', null, t('rdWho')),
+      h('div', { class: 'grid2' }, known('rdSupplier', input('supplier', 'text', value('supplier'), { required: true, maxlength: 200 }), facts.supplier), known('rdNumber', input('number', 'text', value('number'), { maxlength: 60 }), facts.number, { optional: true })),
+      facts.bin ? h('p', { class: facts.bin.sure ? 'hint' : 'read-from' }, facts.bin.value ? `${t('rdBin')}: ${facts.bin.value}. ` : '', facts.bin.sure ? placeText(facts.bin.at) : h('b', null, t(`rdWhy_${facts.bin.why}`))) : null,
+      h('div', { class: 'grid2' }, known('rdDate', input('date', 'date', value('date') <= today() ? value('date') : '', { required: true, max: today() }), facts.date), known('rdValid', input('validUntil', 'date', value('validUntil')), facts.validUntil, { optional: true }))),
+    h('fieldset', null, h('legend', null, t('rdTerms')),
+      h('div', { class: 'grid2' }, known('rdCurrency', select('currency', CURRENCIES.map((x) => [x, x]), value('currency') || 'KZT'), facts.currency ?? { sure: false, why: 'absent' }, { hint: t('rdCurrencyHint') }), field(t('rdRegion'), input('region', 'text', research.body.need.place, { maxlength: 100 }), { optional: true, hint: t('rdRegionHint') })),
+      h('div', { class: 'grid2' }, known('rsVat', side('offerVat'), facts.vat ?? { sure: false, why: 'absent' }), known('rsDelivery', side('offerDelivery'), facts.delivery ?? { sure: false, why: 'absent' })),
+      known('rdDeliveryCost', input('deliveryCost', 'text', comma(fromMinor(facts.deliveryCost?.value)), { inputmode: 'decimal', maxlength: 20 }), facts.deliveryCost, { optional: true }),
+      [['payment', 'rdPayment'], ['leadTime', 'eqLeadTime'], ['warranty', 'rsWarranty']].map(([name, label]) => known(label, input(name, 'text', value(name), { maxlength: 150 }), facts[name], { optional: true }))),
+    h('fieldset', null, h('legend', null, t('rdGoods')), h('p', { class: 'hint' }, t(items.length ? 'rdGoodsHint' : 'rdGoodsNone', { title: research.title })), rows, h('div', { class: 'actions' }, add)),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('rdConfirm')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('cancel'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, ['supplier', 'date', 'offerVat', 'offerDelivery']), chosen = [...rows.children].filter((x) => x.querySelector('[name="take"]').checked);
+    const cost = form.deliveryCost.value.trim(), deliveryMinor = cost ? readMinor(cost) : undefined;
+    if (cost && !deliveryMinor) errors.push({ name: 'deliveryCost', message: t('errField') });
+    if (form.date.value > today()) errors.push({ name: 'date', message: t('errField') });
+    if (!chosen.length) errors.push({ message: t('rdNoneChosen') });
+    const text = (name) => form[name].value.trim(), terms = [['rdPayment', 'payment'], ['eqLeadTime', 'leadTime'], ['rsWarranty', 'warranty']].filter(([, name]) => text(name)).map(([label, name]) => `${t(label)}: ${text(name)}`);
+    const prices = chosen.map((block) => {
+      const of = (name) => block.querySelector(`[name="${name}"]`), x = block.found, name = x?.name ?? of('itemName').value.trim(), at = name || t('rdOwnItem');
+      const priceMinor = readMinor(of('price').value.trim()), qty = readQty(of('per').value), offered = of('offered').value.trim();
+      const need = (control, ok, message = 'errRequired') => { if (!ok) errors.push({ control, label: at, message: t(message) }); };
+      if (!x) need(of('itemName'), name);
+      need(of('match'), of('match').value); need(of('unit'), of('unit').value); need(of('price'), priceMinor); need(of('per'), qty); need(of('offered'), !offered || readQty(offered), 'errField');
+      return { kind: 'offer', source: [text('supplier'), text('number') && `№ ${text('number')}`].filter(Boolean).join(', '), date: text('date'), priceMinor, qty, unit: of('unit').value, vat: form.offerVat.value, delivery: form.offerDelivery.value, match: of('match').value,
+        note: [name, ...terms].join('; ').slice(0, 500), ...(form.currency.value === 'KZT' ? {} : { currency: form.currency.value }), ...(text('validUntil') ? { validUntil: text('validUntil') } : {}), ...(text('region') ? { region: text('region') } : {}),
+        ...(offered ? { offered: readQty(offered) } : {}), ...(deliveryMinor ? { deliveryMinor } : {}), doc: { id: doc.id, name: doc.name, ...(x?.at ?? {}) } };
+    });
+    if (errors.length) return complain(form, errors);
+    confirm(form, id, doc, research, { prices, lines: [] });
+  });
+  return form;
+}
+
+function technicalForm(id, doc, research) {
+  const rows = h('div', null, doc.found.lines.map((x) => {
+    const block = h('fieldset', { class: `item-block${x.sure ? '' : ' is-unsure'}`, 'data-item': '' }, h('legend', null, t('rdItem', { n: placeText(x.at) })), x.sure ? null : h('p', { class: 'read-from' }, h('b', null, t('rdWhy_no_label'))),
+      check(t('rdTake'), h('input', { name: 'take', checked: x.sure })),
+      h('div', { class: 'grid2' }, field(t('rsLineName'), input('lineName', 'text', x.name, { maxlength: 200 })), field(t('rsLineValue'), input('lineValue', 'text', x.value, { maxlength: 500 }))),
+      h('div', { class: 'grid2' }, field(t('unit'), input('lineUnit', 'text', x.unit, { maxlength: 30 }), { optional: true }), check(t('rsMust'), h('input', { name: 'lineMust' }))));
+    block.found = x;
+    return block;
+  }));
+  const form = h('form', { novalidate: true }, h('fieldset', null, h('legend', null, t('rdPoints')), h('p', { class: 'hint' }, t(rows.children.length ? 'rdPointsHint' : 'rdPointsNone')), rows),
+    h('div', { class: 'actions' }, rows.children.length ? h('button', { type: 'submit', class: 'btn' }, t('rdConfirm')) : null, h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = [], lines = [...rows.children].filter((x) => x.querySelector('[name="take"]').checked).map((block) => {
+      const of = (name) => block.querySelector(`[name="${name}"]`), name = of('lineName').value.trim(), value = of('lineValue').value.trim(), unit = of('lineUnit').value.trim();
+      if (!name) errors.push({ control: of('lineName'), message: t('errRequired') });
+      if (!value) errors.push({ control: of('lineValue'), label: name, message: t('errRequired') });
+      return { name, value, ...(unit ? { unit } : {}), must: of('lineMust').checked, origin: 'source', source: doc.name, checkedOn: today(), doc: { id: doc.id, name: doc.name, ...block.found.at } };
+    });
+    if (!lines.length) errors.push({ message: t('rdNoneChosen') });
+    if (errors.length) return complain(form, errors);
+    confirm(form, id, doc, research, { prices: [], lines });
+  });
+  return form;
+}
+const confirm = (form, id, doc, research, body) => submitting(form, async () => {
+  try { await api('POST', `${path(id)}/documents/${doc.id}/confirm`, { revision: research.revision, ...body }); } catch (error) {
+    if (error instanceof ApiError && error.status === 409) return complain(form, [{ message: documentError(error) }]);
+    throw error;
+  }
+  setFlash(t('rdAccepted', { n: body.prices.length + body.lines.length }));
+  go(`#/research/${id}`);
+});
+
+export async function researchDocumentPage(id, docId) {
+  if (!hasResearch(company())) return closed();
+  const [ref, research, doc] = await Promise.all([loadReference(), api('GET', path(id)), api('GET', `${path(id)}/documents/${docId}`)]);
+  const url = `${path(id)}/documents/${docId}/file`, may = can('buy') && !research.archived, notes = doc.found.notes ?? [];
+  const remove = may ? button(t('rdRemove'), { class: 'btn btn-quiet' }) : null;
+  remove?.addEventListener('click', () => act(remove, async () => { await api('DELETE', `${path(id)}/documents/${docId}`); setFlash(t('rdRemoved')); go(`#/research/${id}`); }));
+  const read = [...Object.entries(doc.found.facts).filter(([, x]) => x.value).map(([name, x]) => [t(`rdFact_${name}`), ['total', 'deliveryCost'].includes(name) ? comma(fromMinor(x.value)) : ['vat', 'delivery'].includes(name) ? t(`rsSide_${x.value}`) : /^\d{4}-\d{2}-\d{2}$/.test(x.value) ? dateText(x.value) : x.value]),
+    ...doc.found.items.map((x) => [x.name, [x.qty && `${comma(x.qty)} ${x.unit ? unitName(x.unit) : x.unitText ?? ''}`, x.priceMinor && comma(fromMinor(x.priceMinor))].filter(Boolean).join(' · ')]), ...doc.found.lines.map((x) => [x.name, `${x.value}${x.unit ? ` ${x.unit}` : ''}`])];
+  page(t('rdCheckTitle'),
+    h('p', null, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`)),
+    doc.confirmedAt ? h('p', { class: 'notice notice-ok' }, t('rdIsConfirmed', { date: dateText(doc.confirmedAt) })) : h('p', { class: 'notice' }, t('rdLead')),
+    ['scan', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => h('p', { class: 'notice notice-warn' }, t(`rdNote_${x}`))),
+    h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: url, download: '' }, t('rdOpen')), remove),
+    doc.type === 'image' ? h('img', { class: 'doc-image', src: url, alt: t('rdImage', { name: doc.name }) }) : null,
+    doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: `#/research/${id}` }, t('rsBack')))
+      : doc.kind === 'offer' ? offerForm(id, doc, research, ref) : technicalForm(id, doc, research));
+}

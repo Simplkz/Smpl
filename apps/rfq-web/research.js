@@ -3,34 +3,26 @@
 // which the buyer checks and publishes by hand.
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { categoryFinder } from './unfinished.js';
+import { docText, documentsPanel } from './research-docs.js';
 import {
-  act, api, ApiError, base, button, can, categoryName, check, company, dateText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
-  showErrors, startRequest, state, submitting, t, unitName,
+  act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
+  showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
 import { parsePrices, readMinor, readQty } from './prices.js';
 
 const CONTEXTS = ['commercial', 'state', 'quasi', 'subsoil', 'internal'];
 const KINDS = ['offer', 'contract', 'catalog', 'own', 'plan'];
 const MAX_PRICES = 200, MAX_LINES = 60, MAX_EQUIVALENTS = 10;
-const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+export const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
 const options = (prefix, codes) => codes.map((code) => [code, t(prefix + code)]);
 const sided = () => options('rsSide_', ['included', 'excluded', 'unknown']);
 const number = (value) => (state.lang === 'en' ? value : String(value).replace('.', ','));
 const statusBadge = (status) => h('span', { class: `badge ${status === 'approved' ? 'badge-ok' : 'badge-warn'}` }, t(`rsStatus_${status}`));
-/** What to ask for in the first sections: names only, the values belong to the buyer. [ru, kk, en, unit] */
-const TEMPLATES = {
-  cables: [['Тип и назначение кабеля', 'Кабель түрі мен мақсаты', 'Cable type and purpose'], ['Число жил', 'Талсым саны', 'Number of cores'], ['Сечение жилы', 'Талсым қимасы', 'Core cross-section', 'мм²'], ['Материал жилы', 'Талсым материалы', 'Core material'],
-    ['Номинальное напряжение', 'Номинал кернеу', 'Rated voltage', 'В'], ['Требования по пожарной безопасности', 'Өрт қауіпсіздігі талаптары', 'Fire safety requirements'], ['Условия прокладки', 'Төсеу шарттары', 'Laying conditions']],
-  breakers: [['Номинальный ток', 'Номинал ток', 'Rated current', 'А'], ['Число полюсов', 'Полюс саны', 'Number of poles'], ['Характеристика срабатывания', 'Іске қосылу сипаттамасы', 'Tripping characteristic'], ['Отключающая способность', 'Ажырату қабілеті', 'Breaking capacity', 'кА'], ['Напряжение', 'Кернеу', 'Voltage', 'В']],
-  power_tools: [['Вид инструмента', 'Құрал түрі', 'Kind of tool'], ['Питание: сеть или аккумулятор', 'Қуаты: желі немесе аккумулятор', 'Power: mains or battery'], ['Мощность', 'Қуаты', 'Power rating', 'Вт'], ['Рабочий диаметр', 'Жұмыс диаметрі', 'Working diameter', 'мм'],
-    ['Частота вращения', 'Айналу жиілігі', 'Rotation speed', 'об/мин'], ['Масса', 'Массасы', 'Weight', 'кг'], ['Режим работы', 'Жұмыс режимі', 'Duty']],
-  tool_accessories: [['Вид оснастки', 'Жабдық түрі', 'Kind of accessory'], ['Обрабатываемый материал', 'Өңделетін материал', 'Material to be worked'], ['Диаметр', 'Диаметрі', 'Diameter', 'мм'], ['Рабочая длина', 'Жұмыс ұзындығы', 'Working length', 'мм'], ['Посадка или хвостовик', 'Отырғызу немесе құйрықша', 'Fitting or shank']],
-};
-const templateOf = (code) => (TEMPLATES[code] ?? []).map((x) => ({ name: x[{ ru: 0, kk: 1, en: 2 }[state.lang]], value: '', unit: x[3], must: true, origin: 'system' }));
-const path = (id = '') => `${base()}/research${id && `/${id}`}`;
+const CURRENCIES = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'];
+export const path = (id = '') => `${base()}/research${id && `/${id}`}`;
 /** The section exists only where the server has it and the role may see it. */
 export const hasResearch = (c) => Boolean(state.research && c?.isBuyer && c.serviceRole !== 'sales');
-const closed = () => page(t('navResearch'), h('p', { class: 'panel' }, t(state.research ? 'roleCannot' : 'errNotFound')));
+export const closed = () => page(t('navResearch'), h('p', { class: 'panel' }, t(state.research ? 'roleCannot' : 'errNotFound')));
 
 export async function researchListPage() {
   if (!hasResearch(company())) return closed();
@@ -45,18 +37,42 @@ export async function researchListPage() {
     old.length ? h('details', { class: 'panel' }, h('summary', null, t('rsArchived', { n: old.length })), h('ul', { class: 'cards' }, old.map(card))) : null);
 }
 
+export const categorySelect = (ref, value) => h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
+  ref.categories.filter((x) => !x.parentCode).map((g) => h('optgroup', { label: named(g.name) }, ref.categories.filter((x) => x.parentCode === g.code).map((x) => h('option', { value: x.code, selected: x.code === value }, named(x.name))))));
+/** Once regulated, always inside: the way to a commercial request stays closed (the server refuses it too). */
+export const contextOptions = (now) => options('rsContext_', !now || now === 'commercial' ? CONTEXTS : CONTEXTS.slice(1));
+
 // ---------- The figures ----------
-function resultPanel(result, body) {
+const tenth = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${number((Math.abs(n) / 10).toFixed(1))}%`;
+/** A version fixed before TAP-118 has no summary: its own figures stay as they were. */
+function summaryTiles({ estimate, past, quality }, body, tile) {
+  const amount = `${number(body.need.qty)} ${unitName(body.need.unit)}`;
+  return h('ul', { class: 'tiles figures' },
+    tile(t('rsBudget', { qty: number(body.need.qty), unit: unitName(body.need.unit) }), estimate ? money(estimate.midMinor) : '-', estimate ? (estimate.count > 1 ? `${money(estimate.minMinor)} - ${money(estimate.maxMinor)}` : t('rsOnePrice')) : t('rsNoEstimate', { amount })),
+    estimate ? tile(t('rsUnitPrice'), money(estimate.unitMinor), t(`rsBy_${estimate.by}`, { n: estimate.count })) : null,
+    past ? tile(t('rsPast'), past.shift === null ? money(past.meanMinor) : tenth(past.shift), t('rsPastWhy', { price: money(past.meanMinor), n: past.count, from: dateText(past.from), to: dateText(past.to) })) : null,
+    tile(t('rsQuality'), t(`rsQ_${quality.level}`), t('rsQScore', { n: quality.score })));
+}
+function warningsList(warnings, body) {
+  const missing = warnings.filter((x) => x.code === 'missing'), rest = warnings.filter((x) => x.code !== 'missing');
+  const lines = rest.map((w) => h('li', null, w.line ? `${body.spec.lines[w.line - 1].name}: ` : '', t(`rsWarn_${w.code}`, { n: w.with })));
+  if (missing.length) lines.push(h('li', null, t('rsWarn_missing', { names: missing.map((x) => named(x.name)).join(', ') })));
+  return lines.length ? h('details', { open: true }, h('summary', null, t('rsWarnings', { n: lines.length })), h('ul', null, lines)) : null;
+}
+function resultPanel(result, body, open = true) {
   const tile = (name, value, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), why ? h('span', { class: 'hint' }, why) : null);
+  const s = result.summary, out = s ? Object.values(s.excluded).reduce((a, b) => a + b, 0) : 0;
   return h('section', { class: 'panel', 'aria-labelledby': 'rs-result' }, h('h2', { id: 'rs-result' }, t('rsResult')),
     h('p', { class: 'hint' }, t('rsResultLead', { date: dateText(result.asOf), vat: t(`rsSide_${body.basis.vat}`), delivery: t(`rsSide_${body.basis.delivery}`), n: body.basis.maxAgeDays })),
-    result.ranges.length ? result.ranges.map((r) => [h('h3', null, `${t(`rsKind_${r.kind}`)}: ${t('rsComparable', { n: r.count })}`),
-      h('ul', { class: 'tiles figures' }, tile(t('rsMin'), money(r.minMinor)), r.enough ? tile(t('rsMedian'), money(r.medianMinor)) : null, tile(t('rsMax'), money(r.maxMinor)),
+    s ? summaryTiles(s, body, tile) : null,
+    result.ranges.length ? h('details', { open: open || !s }, h('summary', null, t('rsInDetail')), result.ranges.map((r) => [h('h3', null, `${t(`rsKind_${r.kind}`)}: ${t('rsComparable', { n: r.count })}`),
+      h('ul', { class: 'tiles figures' }, tile(t('rsMin'), money(r.minMinor)), r.meanMinor ? tile(t('rsMean'), money(r.meanMinor)) : null, r.enough ? tile(t('rsMedian'), money(r.medianMinor)) : null, tile(t('rsMax'), money(r.maxMinor)),
         tile(t('rsBudget', { qty: number(body.need.qty), unit: unitName(body.need.unit) }), r.enough ? money(r.budget.medianMinor) : `${money(r.budget.minMinor)} - ${money(r.budget.maxMinor)}`, r.enough ? `${money(r.budget.minMinor)} - ${money(r.budget.maxMinor)}` : null)),
       r.enough ? null : h('p', { class: 'notice notice-warn' }, t('rsFew')), r.outliers ? h('p', { class: 'hint' }, t('rsOutliers', { n: r.outliers })) : null,
-      h('p', { class: 'hint' }, t('rsPeriod', { from: dateText(r.from), to: dateText(r.to) }))]) : h('p', null, t(body.prices.length ? 'rsNoneComparable' : 'rsNoPrices')),
-    result.warnings.length ? h('details', { open: true }, h('summary', null, t('rsWarnings', { n: result.warnings.length })),
-      h('ul', null, result.warnings.map((w) => h('li', null, w.line ? `${body.spec.lines[w.line - 1].name}: ` : '', t(`rsWarn_${w.code}`))))) : null,
+      h('p', { class: 'hint' }, t('rsPeriod', { from: dateText(r.from), to: dateText(r.to) }))])) : h('p', null, t(body.prices.length ? 'rsNoneComparable' : 'rsNoPrices')),
+    out ? h('p', { class: 'hint' }, `${t('rsExcluded', { n: out })} ${Object.entries(s.excluded).map(([code, n]) => `${t(`rsReason_${code}`)} - ${n}`).join(', ')}.`) : null,
+    s ? h('details', null, h('summary', null, t('rsQWhy')), h('ul', null, s.quality.parts.map((x) => h('li', null, `${t(`rsQPart_${x.code}`, { have: x.have, of: x.of })} ${t('rsQPoints', { n: x.points, most: x.most })}`))), h('p', { class: 'hint' }, t('rsQNote'))) : null,
+    warningsList(result.warnings, body),
     h('p', { class: 'hint' }, t('rsDisclaimer')));
 }
 const rowState = (row) => (!row ? t('rsNotCounted') : row.used ? (row.outlier ? t('rsOutlier') : t('rsUsed')) : `${t('rsOut')}: ${t(`rsReason_${row.reason}`)}`);
@@ -64,16 +80,28 @@ const rowState = (row) => (!row ? t('rsNotCounted') : row.used ? (row.outlier ? 
 // ---------- The form ----------
 const removeButton = (label) => button(label, { class: 'btn btn-quiet', 'data-remove': '' });
 function specBlock(x) {
-  return h('fieldset', { class: 'item-block', 'data-spec': '' }, h('legend', null),
+  const block = h('fieldset', { class: 'item-block', 'data-spec': '' }, h('legend', null),
     h('div', { class: 'grid2' }, field(t('rsLineName'), input('lineName', 'text', x?.name, { maxlength: 200 })), field(t('rsLineValue'), input('lineValue', 'text', x?.value, { maxlength: 500 }))),
     h('div', { class: 'grid2' }, field(t('unit'), input('lineUnit', 'text', x?.unit, { maxlength: 30 }), { optional: true }),
-      field(t('rsOrigin'), select('lineOrigin', options('rsOrigin_', ['need', 'system', 'source', 'unverified']), x?.origin ?? 'need'))),
-    h('details', { open: Boolean(x?.source || x?.checkedOn || x?.origin === 'source') }, h('summary', null, t('rsSourceCheck')), h('div', { class: 'grid2' }, field(t('rsSource'), input('lineSource', 'text', x?.source, { maxlength: 500 }), { optional: true }), field(t('rsCheckedOn'), input('lineChecked', 'date', x?.checkedOn, { max: today() }), { optional: true }))),
+      h('div', { 'data-pro': '' }, field(t('rsOrigin'), select('lineOrigin', options('rsOrigin_', ['need', 'system', 'source', 'unverified']), x?.origin ?? 'need')))),
+    x?.doc ? h('p', { class: 'hint', 'data-from': '' }, `${t('rsFromDoc')}: ${docText(x.doc)}`) : null,
+    h('details', { 'data-pro': '', open: Boolean(x?.source || x?.checkedOn || x?.origin === 'source') }, h('summary', null, t('rsSourceCheck')), h('div', { class: 'grid2' }, field(t('rsSource'), input('lineSource', 'text', x?.source, { maxlength: 500 }), { optional: true }), field(t('rsCheckedOn'), input('lineChecked', 'date', x?.checkedOn, { max: today() }), { optional: true }))),
     check(t('rsMust'), h('input', { name: 'lineMust', checked: x?.must ?? true })), removeButton(t('rsRemoveLine')));
+  block.saved = x;
+  // A value changed by hand is not what the document says: it is unchecked until its own source is named.
+  if (x?.doc) block.addEventListener('input', (event) => {
+    if (!['lineName', 'lineValue', 'lineUnit'].includes(event.target.name)) return;
+    const of = (name) => block.querySelector(`[name="${name}"]`);
+    if (of('lineSource').value === (x.source ?? '')) { of('lineOrigin').value = 'unverified'; of('lineSource').value = ''; of('lineChecked').value = ''; }
+    block.querySelector('[data-from]')?.remove();
+  });
+  return block;
 }
+const priceText = (x, row) => (x.currency ? `${number(fromMinor(x.priceMinor))} ${x.currency} / ${number(x.qty)}` : `${money(row?.unitMinor ?? null)} /`);
 function priceBlock(x, row, units, open) {
-  return h('details', { class: 'item-block rs-price', 'data-price': '', open },
-    h('summary', null, h('b', null, x?.source || t('rsNewPrice')), ' ', x ? h('span', null, `${money(row?.unitMinor ?? null)} / ${unitName(x.unit)}, ${dateText(x.date)}`) : null, ' ', h('span', { class: 'hint' }, rowState(row))),
+  const checked = h('input', { name: 'checked', checked: x?.checked });
+  const block = h('details', { class: 'item-block rs-price', 'data-price': '', open },
+    h('summary', null, h('b', null, x?.source || t('rsNewPrice')), ' ', x ? h('span', null, `${priceText(x, row)} ${unitName(x.unit)}, ${dateText(x.date)}`) : null, ' ', h('span', { class: 'hint' }, rowState(row))),
     field(t('rsPriceSource'), input('source', 'text', x?.source, { maxlength: 300 }), { hint: t('rsPriceSourceHint') }),
     h('div', { class: 'grid2' }, field(t('rsKind'), select('kind', options('rsKind_', KINDS), x?.kind ?? 'offer')), field(t('rsDate'), input('date', 'date', x?.date, { max: today() }))),
     h('div', { class: 'grid2' }, field(t('rsPrice'), input('price', 'text', number(fromMinor(x?.priceMinor)), { inputmode: 'decimal', maxlength: 20 })),
@@ -81,7 +109,16 @@ function priceBlock(x, row, units, open) {
     h('div', { class: 'grid2' }, field(t('unit'), select('priceUnit', units.map((u) => [u.code, named(u.name)]), x?.unit)), field(t('rsMatch'), select('match', options('rsMatch_', ['same', 'analog', 'unknown']), x?.match ?? 'unknown'))),
     h('div', { class: 'grid2' }, field(t('rsVat'), select('priceVat', sided(), x?.vat ?? 'unknown')), field(t('rsDelivery'), select('priceDelivery', sided(), x?.delivery ?? 'unknown'))),
     field(t('rsNote'), input('note', 'text', x?.note, { maxlength: 500 }), { optional: true }), field(t('rsSkip'), input('skip', 'text', x?.skip, { maxlength: 300 }), { hint: t('rsSkipHint'), optional: true }),
+    h('details', { open: Boolean(x?.currency || x?.region || x?.offered || x?.deliveryMinor || x?.validUntil) }, h('summary', null, t('rsPriceMore')),
+      h('div', { class: 'grid2' }, field(t('rdCurrency'), select('currency', CURRENCIES.map((c) => [c, c]), x?.currency ?? 'KZT'), { hint: t('rsCurrencyHint') }), field(t('rdRegion'), input('region', 'text', x?.region, { maxlength: 100 }), { optional: true })),
+      h('div', { class: 'grid2' }, field(t('rdOffered'), input('offered', 'text', number(x?.offered ?? ''), { inputmode: 'decimal', maxlength: 20 }), { optional: true }), field(t('rdDeliveryCost'), input('deliveryCost', 'text', number(fromMinor(x?.deliveryMinor)), { inputmode: 'decimal', maxlength: 20 }), { optional: true })),
+      field(t('rdValid'), input('validUntil', 'date', x?.validUntil), { optional: true })),
+    x?.doc ? h('p', { class: 'hint' }, `${t('rsFromDoc')}: ${docText(x.doc)}`) : null, check(t('rsChecked'), checked),
     removeButton(t('rsRemovePrice')));
+  block.saved = x;
+  // A changed figure is not the one that was checked.
+  block.addEventListener('input', (event) => { if (['price', 'per', 'priceUnit', 'date', 'currency'].includes(event.target.name)) checked.checked = false; });
+  return block;
 }
 function pricePaste(list, units, unit) {
   const area = h('textarea', { name: 'pastedPrices', rows: 6, spellcheck: 'false' });
@@ -127,6 +164,8 @@ function pricePaste(list, units, unit) {
 const renumber = (list) => [...list.children].forEach((x, i) => { x.querySelector('legend').textContent = `${t('rsLine')} ${i + 1}`; x.querySelector('[data-remove]').setAttribute('aria-label', `${t('rsRemoveLine')} ${i + 1}`); });
 
 /** Reads the form; wrong places are returned with their controls' numbers, so the person sees which row to mend. */
+/** The place in a document stays while the value is the one that was read there. */
+const sameDoc = (saved, now, names) => (saved?.doc && names.every((x) => (saved[x] ?? '') === (now[x] ?? '')) ? saved.doc : null);
 function readForm(form, lines, prices, equivalents) {
   const lineNo = new Map();
   const errors = required(form, ['title', 'categoryCode', 'qty']);
@@ -143,36 +182,84 @@ function readForm(form, lines, prices, equivalents) {
     if (!name) { if (value(x, 'lineValue')) errors.push({ message: `${t('rsLine')} ${i + 1}, ${t('rsLineName')}: ${t('errRequired')}` }); return; }
     const line = { name, value: value(x, 'lineValue'), must: x.querySelector('[name="lineMust"]').checked, origin: value(x, 'lineOrigin') };
     for (const [to, from] of [['unit', 'lineUnit'], ['source', 'lineSource'], ['checkedOn', 'lineChecked']]) put(line, to, value(x, from));
+    put(line, 'doc', sameDoc(x.saved, line, ['name', 'value', 'unit']));
     lineNo.set(x, body.spec.lines.push(line));
   });
   const own = readEquivalents(equivalents, lineNo, errors);
   if (own.length) body.equivalents = own;
   [...prices.children].forEach((x, i) => {
     const row = { kind: value(x, 'kind'), source: value(x, 'source'), date: value(x, 'date'), priceMinor: readMinor(value(x, 'price')), qty: readQty(value(x, 'per')), unit: value(x, 'priceUnit'), vat: value(x, 'priceVat'), delivery: value(x, 'priceDelivery'), match: value(x, 'match') };
-    for (const name of ['note', 'skip']) put(row, name, value(x, name));
-    const wrong = [[row.source.length > 1, 'rsPriceSource'], [row.date && row.date <= today(), 'rsDate'], [row.priceMinor, 'rsPrice'], [row.qty, 'rsPer']].filter(([ok]) => !ok).map(([, name]) => t(name));
+    for (const name of ['note', 'skip', 'region', 'validUntil']) put(row, name, value(x, name));
+    const offered = value(x, 'offered'), cost = value(x, 'deliveryCost');
+    if (value(x, 'currency') !== 'KZT') row.currency = value(x, 'currency');
+    put(row, 'offered', offered && readQty(offered));
+    put(row, 'deliveryMinor', cost && readMinor(cost));
+    if (x.querySelector('[name="checked"]').checked) row.checked = true;
+    put(row, 'doc', sameDoc(x.saved, row, ['priceMinor', 'qty', 'unit', 'date', 'currency']));
+    const wrong = [[row.source.length > 1, 'rsPriceSource'], [row.date && row.date <= today(), 'rsDate'], [row.priceMinor, 'rsPrice'], [row.qty, 'rsPer'], [!offered || row.offered, 'rdOffered'], [!cost || row.deliveryMinor, 'rdDeliveryCost']].filter(([ok]) => !ok).map(([, name]) => t(name));
     if (wrong.length) { x.open = true; errors.push({ message: `${t('rsPriceNo', { n: i + 1 })}: ${wrong.join(', ')}` }); }
     body.prices.push(row);
   });
   return { body, errors };
 }
 
+/** Quick or professional: the same research, only how much of it is on the screen. Kept while the site is open. */
+let pro = false;
+function modeSwitch(parts) {
+  const box = h('div', { class: 'rs-mode', role: 'group', 'aria-label': t('rsMode') }, [false, true].map((x) => button(t(x ? 'rsModePro' : 'rsModeQuick'), { class: null, onclick: () => set(x) })));
+  const set = (x) => { pro = x; parts().forEach((part) => part.classList.toggle('rs-quick', !pro)); [...box.children].forEach((b, i) => b.setAttribute('aria-pressed', String(Boolean(i) === pro))); };
+  return { node: box, set };
+}
+const STATE_BADGE = { works: 'badge badge-ok', needs_key: 'badge badge-warn', needs_permission: 'badge badge-warn', not_connected: 'badge' };
+function sourcesPanel({ sources, plan }) {
+  const used = ['researches', 'documents', 'exports'].map((x) => `${t(`rsUse_${x}`)}: ${plan.used[x] ?? 0}${plan.enforced && plan.limits[x] !== null ? ` / ${plan.limits[x]}` : ''}`).join(', ');
+  return h('details', { class: 'panel', 'data-pro': '' }, h('summary', null, t('rsSources')), h('ul', { class: 'rs-lines' }, sources.map((x) => h('li', null, t(`rsSrc_${x.code}`), ' ', h('span', { class: STATE_BADGE[x.state] }, t(`rsSrcState_${x.state}`))))),
+    h('p', { class: 'hint' }, t('rsSourcesNote')), h('p', { class: 'hint' }, `${t('rsMonth')} ${used}. ${plan.enforced ? '' : t('rsNoLimits')}`));
+}
+function journalPanel(id) {
+  const list = h('ul', { class: 'rs-lines' });
+  const box = h('details', { class: 'panel', 'data-pro': '' }, h('summary', null, t('rsJournal')), list);
+  box.addEventListener('toggle', async () => {
+    if (!box.open || list.children.length) return;
+    try {
+      const { items } = await api('GET', `${path(id)}/journal`);
+      list.replaceChildren(...items.map((x) => h('li', null, h('b', null, t(`rsAct_${x.action}`)), x.detail && x.action !== 'saved' ? `: ${x.detail}` : '', h('span', { class: 'hint' }, ` ${x.mine ? t('rsYou') : t(`role_${x.role}`)} · ${dateTimeText(x.at)}`))));
+    } catch (error) { list.replaceChildren(h('li', null, errorText(error))); }
+  });
+  return box;
+}
+/** Prices of the earlier researches of the company, each added by hand. */
+function pastPrices(id, add) {
+  const list = h('ul', { class: 'rs-lines' }), status = h('p', { role: 'status' }), show = button(t('rsPastPrices'), { class: 'btn btn-secondary' });
+  show.addEventListener('click', async () => {
+    show.disabled = true;
+    try {
+      const { items } = await api('GET', `${path(id)}/past`);
+      status.textContent = t(items.length ? 'rsPastFound' : 'rsPastNone', { n: items.length });
+      list.replaceChildren(...items.map(({ research, price }) => {
+        const take = button(t('rsTakePrice'), { class: 'btn btn-quiet', 'aria-label': `${t('rsTakePrice')}: ${price.source}, ${dateText(price.date)}` });
+        const row = h('li', null, h('b', null, price.source), `, ${t(`rsKind_${price.kind}`)}, ${dateText(price.date)}: ${number(fromMinor(price.priceMinor))} ${price.currency ?? '₸'} / ${number(price.qty)} ${unitName(price.unit)} `, h('span', { class: 'hint' }, research), ' ', take);
+        take.addEventListener('click', () => { if (!add(price)) return; const next = (row.nextElementSibling ?? row.previousElementSibling)?.querySelector('button') ?? show; row.remove(); status.textContent = t('rsPasteDone', { n: 1 }); next.focus(); });
+        return row;
+      }));
+    } catch (error) { status.textContent = errorText(error); }
+    show.disabled = false;
+  });
+  return { show, list: h('div', null, status, list) };
+}
+
 export async function researchPage(id) {
   if (!hasResearch(company())) return closed();
-  const [ref, found] = await Promise.all([loadReference(), id ? api('GET', path(id)) : null]);
-  const may = can('buy') && !found?.archived;
-  if (!id && !may) return closed();
-  const { need, spec, basis, prices, equivalents: known = [] } = found?.body ?? { need: { qty: '1' }, spec: { lines: [] }, basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 }, prices: [] };
-  const category = h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
-    ref.categories.filter((x) => !x.parentCode).map((g) => h('optgroup', { label: named(g.name) }, ref.categories.filter((x) => x.parentCode === g.code).map((x) => h('option', { value: x.code, selected: x.code === found?.categoryCode }, named(x.name))))));
+  const [ref, found, about] = await Promise.all([loadReference(), api('GET', path(id)), api('GET', path('about'))]);
+  const may = can('buy') && !found.archived;
+  const { need, spec, basis, prices, equivalents: known = [] } = found.body;
+  const category = categorySelect(ref, found.categoryCode);
   const unit = select('unit', ref.units.map((u) => [u.code, named(u.name)]), need.unit ?? ref.units[0]?.code);
   const lines = h('div', null, spec.lines.map(specBlock));
   const priceList = h('div', { class: 'rs-prices' }, prices.map((x, i) => priceBlock(x, found.result.rows[i], ref.units, false)));
   const equivalents = h('div', null, known.map(equivalentBlock));
-  // Once regulated, always inside: the way to a commercial request stays closed (the server refuses it too).
-  const contexts = !found || found.context === 'commercial' ? CONTEXTS : CONTEXTS.slice(1);
   const template = button(t('rsTemplate'), { class: 'btn btn-secondary', hidden: true });
-  const showTemplate = () => { template.hidden = !TEMPLATES[category.value]; };
+  const showTemplate = () => { template.hidden = !about.templates[category.value]; };
   category.addEventListener('change', showTemplate);
   const title = input('title', 'text', found?.title, { required: true, maxlength: 200 });
   const finder = categoryFinder(ref.categories, category, () => title.value);
@@ -180,22 +267,24 @@ export async function researchPage(id) {
   showTemplate();
   const more = (name, label, value) => field(t(label), h('textarea', { name, maxlength: 1000, rows: 2 }, value ?? ''), { optional: true });
   const addLine = button(t('rsAddLine'), { class: 'btn btn-secondary' }), addPrice = button(t('rsAddPrice'), { class: 'btn btn-secondary' }), addEquivalent = button(t('rsEqAdd'), { class: 'btn btn-secondary' });
+  const past = pastPrices(id, (x) => priceList.children.length < MAX_PRICES && (priceList.append(priceBlock(x, null, ref.units, false)), true));
+  const mode = modeSwitch(() => [form, ...document.querySelectorAll('#main > details[data-pro]')]);
   const form = h('form', { novalidate: true, class: 'rs-form' }, h('fieldset', { disabled: !may, class: 'rs-all' },
     h('fieldset', null, h('legend', null, t('rsNeed')),
       field(t('rsTitle'), title),
       may ? finder.node : null,
-      h('div', { class: 'grid2' }, field(t('category'), category), field(t('rsContext'), select('context', options('rsContext_', contexts), found?.context ?? 'commercial'), { hint: t('rsContextHint') })),
+      h('div', { class: 'grid2' }, field(t('category'), category), field(t('rsContext'), select('context', contextOptions(found.context), found.context), { hint: t('rsContextHint') })),
       h('div', { class: 'grid2' }, field(t('qty'), input('qty', 'text', number(need.qty), { inputmode: 'decimal', required: true, maxlength: 20 })), field(t('unit'), unit)),
       field(t('rsPurpose'), h('textarea', { name: 'purpose', maxlength: 2000, rows: 2 }, need.purpose ?? ''), { optional: true, hint: t('rsPurposeHint') }),
-      field(t('rsConditions'), h('textarea', { name: 'conditions', maxlength: 2000, rows: 2 }, need.conditions ?? ''), { optional: true }),
+      h('div', { 'data-pro': '' }, field(t('rsConditions'), h('textarea', { name: 'conditions', maxlength: 2000, rows: 2 }, need.conditions ?? ''), { optional: true })),
       h('div', { class: 'grid2' }, field(t('neededBy'), input('neededBy', 'date', need.neededBy), { optional: true }), field(t('rsPlace'), input('place', 'text', need.place, { maxlength: 200 }), { optional: true }))),
     h('fieldset', null, h('legend', null, t('rsSpec')), h('p', { class: 'hint' }, t('rsSpecHint')), lines, h('div', { class: 'actions' }, template, addLine),
-      more('specDelivery', 'rsSpecDelivery', spec.delivery), more('specKit', 'rsKit', spec.kit), more('specWarranty', 'rsWarranty', spec.warranty), more('specDocuments', 'rsDocuments', spec.documents)),
-    h('fieldset', null, h('legend', null, t('rsEquivalents')), h('p', { class: 'hint' }, t('rsEqHint')), equivalents, h('div', { class: 'actions' }, addEquivalent)),
+      h('div', { 'data-pro': '' }, more('specDelivery', 'rsSpecDelivery', spec.delivery), more('specKit', 'rsKit', spec.kit), more('specWarranty', 'rsWarranty', spec.warranty), more('specDocuments', 'rsDocuments', spec.documents))),
+    h('fieldset', { 'data-pro': '' }, h('legend', null, t('rsEquivalents')), h('p', { class: 'hint' }, t('rsEqHint')), equivalents, h('div', { class: 'actions' }, addEquivalent)),
     h('fieldset', null, h('legend', null, t('rsPrices')), h('p', { class: 'hint' }, t('rsPricesHint')),
-      h('div', { class: 'grid2' }, field(t('rsBasisVat'), select('basisVat', sided().slice(0, 2), basis.vat)), field(t('rsBasisDelivery'), select('basisDelivery', sided().slice(0, 2), basis.delivery))),
-      field(t('rsMaxAge'), select('maxAge', [30, 90, 180, 365, 730].map((n) => [String(n), t('rsDays', { n })]), String(basis.maxAgeDays))),
-      pricePaste(priceList, ref.units, unit), priceList, h('div', { class: 'actions' }, addPrice)),
+      h('div', { 'data-pro': '' }, h('div', { class: 'grid2' }, field(t('rsBasisVat'), select('basisVat', sided().slice(0, 2), basis.vat)), field(t('rsBasisDelivery'), select('basisDelivery', sided().slice(0, 2), basis.delivery))),
+      field(t('rsMaxAge'), select('maxAge', [30, 90, 180, 365, 730].map((n) => [String(n), t('rsDays', { n })]), String(basis.maxAgeDays)))),
+      pricePaste(priceList, ref.units, unit), priceList, h('div', { class: 'actions' }, addPrice, past.show), past.list),
     may ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn', value: 'save' }, t('rsSave')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'fix' }, t('rsFix')), h('a', { class: 'btn btn-quiet', href: '#/research' }, t('cancel'))) : null));
   const sync = () => syncEquivalents(lines, equivalents);
   renumber(lines);
@@ -211,7 +300,7 @@ export async function researchPage(id) {
   addLine.addEventListener('click', () => { appendLines([null]); lines.lastElementChild?.querySelector('input').focus(); });
   template.addEventListener('click', () => {
     const known = new Set([...lines.querySelectorAll('[name="lineName"]')].map((x) => x.value.trim().toLowerCase()));
-    appendLines(templateOf(category.value).filter((x) => !known.has(x.name.toLowerCase())));
+    appendLines(about.templates[category.value].filter((x) => ![x.ru, x.kk, x.en].some((y) => known.has(y.toLowerCase()))).map((x) => ({ name: named(x), value: '', unit: x.unit, must: true, origin: 'system' })));
   });
   addPrice.addEventListener('click', () => {
     if (priceList.children.length >= MAX_PRICES) return;
@@ -235,11 +324,14 @@ export async function researchPage(id) {
     const fix = event.submitter?.value === 'fix';
     const { body, errors } = readForm(form, lines, priceList, equivalents);
     const left = form.pastedPrices;
-    if (left.value.trim()) { left.closest('details').open = true; errors.push({ name: 'pastedPrices', message: t('pasteLeft') }); }
-    if (errors.length) return showErrors(form, errors);
+    if (left.value.trim()) { left.closest('details').open = true; errors.push({ control: left, label: t('rsPasteLabel'), message: t('pasteLeft') }); }
+    if (errors.length) {
+      if (errors.some((x) => x.control?.closest('[data-pro]'))) mode.set(true);
+      return showItemErrors(form, errors);
+    }
     submitting(form, async () => {
       try {
-        const saved = id ? await api('PUT', path(id), { ...body, revision: found.revision }) : await api('POST', path(), body);
+        const saved = await api('PUT', path(id), { ...body, revision: found.revision });
         const { no } = fix ? await api('POST', `${path(saved.id)}/versions`, { revision: saved.revision }) : {};
         setFlash(t(fix ? 'rsFixed' : 'rsSaved', { n: no }));
         const next = `#/research/${saved.id}${fix ? `/v/${no}` : ''}`;
@@ -253,14 +345,15 @@ export async function researchPage(id) {
   });
   const archive = found && can('buy') ? button(t(found.archived ? 'rsUnarchive' : 'rsArchive'), { class: 'btn btn-quiet' }) : null;
   archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', `${path(id)}/archive`, { archived: !found.archived }); setFlash(t(found.archived ? 'rsUnarchived' : 'rsArchivedDone')); go('#/research'); }));
-  page(found ? found.title : t('rsNew'),
-    found ? null : h('p', { class: 'notice' }, t('rsPrivate')),
+  page(found.title, mode.node,
     found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : null,
-    found ? resultPanel(found.result, found.body) : null,
+    resultPanel(found.result, found.body, pro),
+    documentsPanel(id, found.documents, may),
     found ? equivalentsPanel(found.body, found.result) : null,
     found?.versions.length ? h('section', { class: 'panel', 'aria-labelledby': 'rs-versions' }, h('h2', { id: 'rs-versions' }, t('rsVersions')), h('ul', { class: 'rs-versions' },
       found.versions.map((v) => h('li', null, h('a', { href: `#/research/${id}/v/${v.no}` }, t('rsVersionNo', { n: v.no })), ' ', statusBadge(v.status), ' ', h('span', { class: 'hint' }, dateText(v.createdAt) + (v.current ? '' : `, ${t('rsChangedAfter')}`)))))) : null,
-    form, archive ? h('div', { class: 'actions' }, archive) : null);
+    form, sourcesPanel(about), journalPanel(id), archive ? h('div', { class: 'actions' }, archive) : null);
+  mode.set(pro);
 }
 
 export async function researchVersionPage(id, no) {
@@ -285,28 +378,37 @@ export async function researchVersionPage(id, no) {
       await researchVersionPage(id, no);
     });
   });
-  const carry = v.context === 'commercial' && v.status === 'approved' && can('buy') ? button(t('rsToRequest'), { class: 'btn' }) : null;
-  carry?.addEventListener('click', () => {
-    const specs = spec.lines.filter((x) => x.value).map((x) => `${x.name}: ${x.value}${x.unit ? ` ${x.unit}` : ''}${x.must ? '' : ` (${t('rsWish')})`}`).join('; ');
-    startRequest({ title: v.title, categoryCode: v.categoryCode, neededBy: need.neededBy, partialAllowed: true, deliveryMode: 'any', paymentTerms: 'any',
-      items: [{ name: v.title, qty: number(need.qty), unit: need.unit, specs: specs.slice(0, 1000), analogsAllowed: true }] }, specs.length > 1000);
+  const carry = v.context === 'commercial' && v.status === 'approved' && can('buy') ? h('button', { type: 'submit', class: 'btn' }, t('rsToRequest')) : null;
+  const sure = h('input', { name: 'carryConfirmed' });
+  const carryForm = carry ? h('form', { novalidate: true, class: 'panel' }, h('h2', null, t('rsToRequest')), h('p', null, t('rsCarryLead')), check(t('rsCarrySure'), sure), h('div', { class: 'actions' }, carry)) : null;
+  carryForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!sure.checked) return showItemErrors(carryForm, [{ control: sure, label: t('rsCarrySure'), message: t('errRequired') }]);
+    submitting(carryForm, async () => {
+      // The server gives only an approved commercial version, and writes down who carried it.
+      const x = await api('POST', `${path(id)}/versions/${v.no}/carry`, { confirmed: true });
+      const specs = x.lines.filter((y) => y.value).map((y) => `${y.name}: ${y.value}${y.unit ? ` ${y.unit}` : ''}${y.must ? '' : ` (${t('rsWish')})`}`).join('; ');
+      startRequest({ title: x.title, categoryCode: x.categoryCode, neededBy: x.need.neededBy, partialAllowed: true, deliveryMode: 'any', paymentTerms: 'any',
+        items: [{ name: x.title, qty: number(x.need.qty), unit: x.need.unit, specs: specs.slice(0, 1000), analogsAllowed: true }] }, specs.length > 1000);
+    });
   });
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`,
     h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rsVersionOld')),
-    h('div', { class: 'actions' }, carry, file('report.pdf', t('rsPdf')), file('table.csv', t('rsCsv')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))),
+    h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), file('table.csv', t('rsCsv')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))),
     state.lang === 'en' ? h('p', { class: 'hint' }, t('rsFilesRu')) : null,
     v.context === 'commercial' ? null : h('p', { class: 'hint' }, t('rsRegulated')),
+    h('p', { class: 'hint' }, t('rsPassportNote')),
     resultPanel(v.result, v.body),
     h('section', { class: 'panel' }, h('h2', null, t('rsNeed')), h('dl', { class: 'rs-facts' }, pair(t('category'), categoryName(v.categoryCode)), pair(t('qty'), `${number(need.qty)} ${unitName(need.unit)}`), pair(t('rsPurpose'), need.purpose), pair(t('rsConditions'), need.conditions),
       pair(t('neededBy'), need.neededBy && dateText(need.neededBy)), pair(t('rsPlace'), need.place))),
     h('section', { class: 'panel' }, h('h2', null, t('rsSpec')), spec.lines.length ? h('ol', { class: 'rs-lines' }, spec.lines.map((x, i) => h('li', null, h('b', null, x.name), `: ${x.value ? `${x.value}${x.unit ? ` ${x.unit}` : ''}` : t('rsNotGiven')} `,
       h('span', { class: `badge ${v.result.lines[i] === 'unverified' ? 'badge-warn' : ''}` }, t(`rsOrigin_${v.result.lines[i]}`)),
-      h('span', { class: 'hint' }, ` ${[t(x.must ? 'rsMustShort' : 'rsWish'), x.source, x.checkedOn && dateText(x.checkedOn)].filter(Boolean).join(' · ')}`)))) : h('p', null, t('rsNotGiven')),
+      h('span', { class: 'hint' }, ` ${[t(x.must ? 'rsMustShort' : 'rsWish'), x.source, x.checkedOn && dateText(x.checkedOn), x.doc && docText(x.doc)].filter(Boolean).join(' · ')}`)))) : h('p', null, t('rsNotGiven')),
       h('dl', { class: 'rs-facts' }, [['rsSpecDelivery', spec.delivery], ['rsKit', spec.kit], ['rsWarranty', spec.warranty], ['rsDocuments', spec.documents]].filter(([, x]) => x).map(([name, x]) => pair(t(name), x)))),
     equivalentsPanel(v.body, v.result),
-    h('details', { class: 'panel' }, h('summary', null, t('rsAllPrices', { n: prices.length })), h('ol', { class: 'rs-lines' }, prices.map((x, i) => h('li', null, h('b', null, x.source), `, ${t(`rsKind_${x.kind}`)}, ${dateText(x.date)}: ${money(x.priceMinor)} / ${number(x.qty)} ${unitName(x.unit)} `,
-      h('span', { class: 'hint' }, [rowState(v.result.rows[i]), x.note, x.skip].filter(Boolean).join(' · ')))))),
+    h('details', { class: 'panel' }, h('summary', null, t('rsAllPrices', { n: prices.length })), h('ol', { class: 'rs-lines' }, prices.map((x, i) => h('li', null, h('b', null, x.source), `, ${t(`rsKind_${x.kind}`)}, ${dateText(x.date)}: ${x.currency ? `${number(fromMinor(x.priceMinor))} ${x.currency}` : money(x.priceMinor)} / ${number(x.qty)} ${unitName(x.unit)} `,
+      h('span', { class: 'hint' }, [rowState(v.result.rows[i]), x.region, x.checked ? t('rsCheckedShort') : t('rsUncheckedShort'), docText(x.doc), x.note, x.skip].filter(Boolean).join(' · ')))))),
     v.remarks.length ? h('section', { class: 'panel' }, h('h2', null, t('rsRemarks')), h('ul', { class: 'rs-lines' }, v.remarks.map((x) => h('li', null, h('b', null, t(`rsDid_${x.kind}`)), h('span', { class: 'hint' }, ` ${[x.mine ? t('rsYou') : t(`role_${x.role}`), dateText(x.at), x.kind === 'approved' && x.ownVersion ? t('rsOwnVersion') : null].filter(Boolean).join(' · ')}`), x.body ? h('p', null, x.body) : null)))) : null,
-    form);
+    form, carryForm);
 }

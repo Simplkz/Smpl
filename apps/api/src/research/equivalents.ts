@@ -1,10 +1,12 @@
 // TAP-115: equivalents inside a research, point by point against the draft specification. The buyer enters what a data sheet or a
 // price list says; nothing is guessed: a point without an answer is "not stated" and never counts as a match, no equivalent is
 // called the best. The comparison of numbers is the one of apps/rfq-web/specs.js; test/research.mjs keeps the two the same.
-export interface EquivalentAnswer { line: number; meets: boolean; value?: string }
+export interface EquivalentAnswer { line: number; meets: boolean; value?: string; /** the point does not concern this equivalent */ na?: true }
 export interface Equivalent { name: string; source?: string; checkedOn?: string; answers: EquivalentAnswer[] }
+/** What the points say together. 'full' only when every mandatory one is met by a named and dated source. */
+export type Verdict = 'full' | 'no' | 'unconfirmed';
 /** 'unasked': the specification has no value for this line, so there is nothing to compare with. */
-export type PointState = 'meets' | 'differs' | 'check' | 'unknown' | 'unasked';
+export type PointState = 'meets' | 'differs' | 'check' | 'unknown' | 'unasked' | 'na';
 
 export const MAX_EQUIVALENTS = 10;
 
@@ -29,9 +31,19 @@ export function compareEquivalents(lines: Array<{ value: string; unit?: string }
     if (!line.value) return 'unasked';
     const answer = answers.find((x) => x.line === i + 1);
     if (!answer) return 'unknown';
+    if (answer.na) return 'na';
     if (!answer.meets) return 'differs';
     // The unit stands in its own field, so a bare number of the equivalent is taken in the same unit.
     const given = answer.value && line.unit && /^[\d\s.,]+$/.test(answer.value) ? `${answer.value.trim()} ${line.unit}` : (answer.value ?? '');
     return fits(`: ${line.value}${line.unit ? ` ${line.unit}` : ''}`, given) === false ? 'check' : 'meets';
   }));
+}
+
+/** One mandatory point that is not confirmed is enough: there is no overall match. "Not applicable" to a mandatory point is not a confirmation. */
+export function equivalentVerdicts(lines: Array<{ must: boolean }>, equivalents: Equivalent[], states: PointState[][]): Verdict[] {
+  return equivalents.map((x, n) => {
+    const must = states[n].filter((_, i) => lines[i].must);
+    if (must.includes('differs')) return 'no';
+    return must.length > 0 && must.every((state) => state === 'meets') && Boolean(x.source && x.checkedOn) ? 'full' : 'unconfirmed';
+  });
 }

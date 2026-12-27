@@ -25,7 +25,13 @@
 	}
 
 	# Forms are small: a request with all its lines is far below this.
-	request_body {
+	# TAP-118: a document of a research may be 4 MB, the API checks it again; everything else stays small.
+	@documents path_regexp ^/v1/companies/[0-9a-f-]+/research/[0-9a-f-]+/documents$
+	request_body @documents {
+		max_size 5MB
+	}
+	@small not path_regexp ^/v1/companies/[0-9a-f-]+/research/[0-9a-f-]+/documents$
+	request_body @small {
 		max_size 1MB
 	}
 

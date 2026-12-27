@@ -85,3 +85,9 @@ export function hintCategories(index, text, most = 3) {
   }), most);
 }
 export const knownCodes = Object.keys(WORDS);
+const plainWords = [...new Set(Object.values(WORDS).flatMap((x) => x.split(' ')))].filter((x) => x.length > 3 && /^[а-я]+$/.test(x));
+/** "кабеля" - "кабель": the plain form of a name of goods, if there is exactly that name here; adjectives are left as they are. */
+export function baseWord(word) {
+  const found = plainWords.filter((x) => word.startsWith(root(x)) && word.length <= x.length + 3).sort((a, b) => root(b).length - root(a).length)[0];
+  return found && !/(?:ый|ий|ой|ая|ые|ие|ное|кое|ых|их)$/.test(found) && !/(?:ых|их)$/.test(word) ? found : null;
+}

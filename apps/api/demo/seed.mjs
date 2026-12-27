@@ -26,6 +26,20 @@ const publish = (ownerUrl, version) => execFileSync(process.execPath, ['dist/leg
 
 /** TAP-104: market research is on in the demo; the ready buyer gets one invented example, named as an example, if there is none yet. */
 async function showResearch(owner, email) {
+  await showExample(owner, email);
+  // TAP-118: one invented offer waits to be checked, once: a person who has added or removed documents there is not disturbed.
+  const { rows: [at] } = await owner.query(`SELECT r.id, r.company_id, r.created_by FROM researches r JOIN users u ON u.id = r.created_by AND u.email = $1
+    WHERE r.title = 'ПРИМЕР: кабель 3x2,5 для нового склада' AND r.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM research_journal j WHERE j.research_id = r.id AND j.action IN ('uploaded', 'removed'))
+      AND NOT EXISTS (SELECT 1 FROM research_documents d WHERE d.research_id = r.id) ORDER BY r.created_at LIMIT 1`, [email]);
+  if (!at) return;
+  const { readDocument } = require('../dist/research/documents/read-document.js'), { readFacts } = require('../dist/research/documents/facts.js');
+  const dotted = (iso) => iso.split('-').reverse().join('.');
+  const bytes = Buffer.from(`Поставщик: ТОО «ПРИМЕР К» (выдуманная компания);;;;\nКоммерческое предложение № 15 от ${dotted(date(-2))};;;;\nНаименование;Ед. изм.;Кол-во;Цена с НДС, тенге;Сумма, тенге\nКабель ВВГнг-LS 3x2,5;м;600;409,00;245400,00\nГофра 20 мм;м;300;95,50;28650,00\nИтого;;;;274050,00\nСрок поставки: 7 дней;;;;\nДоставка за счет покупателя;;;;\nПредложение действительно до ${dotted(date(28))};;;;\n`);
+  const units = (await owner.query('SELECT code, ARRAY[lower(name_ru), lower(name_kk), lower(name_en)] AS names FROM rfq_units')).rows, read = await readDocument(bytes);
+  await owner.query("INSERT INTO research_documents (research_id, company_id, kind, name, type, content, sha256, found, created_by) VALUES ($1, $2, 'offer', 'ПРИМЕР: предложение поставщика К.csv', 'csv', $3, $4, $5, $6)",
+    [at.id, at.company_id, bytes, createHash('sha256').update(bytes).digest(), JSON.stringify(readFacts(read.lines, units, 'offer')), at.created_by]);
+}
+async function showExample(owner, email) {
   await owner.query('UPDATE research_settings SET enabled = true');
   const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
     WHERE u.email = $1 AND c.is_buyer ORDER BY c.created_at LIMIT 1`, [email]);
