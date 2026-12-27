@@ -12,6 +12,8 @@ import { categoryPages, faq, guides } from '../lib/content.ts';
 import { catalog, catalogItemCount, catalogOf, findCatalogItem, findSection, isService } from '../lib/catalog.ts';
 import { cities, citiesOf, defaultCity, regions } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
+import { priceRange, researchModels, researchPrices, researchSpec } from '../lib/research.ts';
+import { flowBot, flowPics, flowSky, flowStop } from '../lib/flow.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -149,6 +151,23 @@ assert.ok(fewer.reasons.includes('qty_differs'));
 // A single comparable offer is not labelled "cheapest": there is nothing to compare with.
 assert.equal(compareOffers(r101.items, [offersFor('r101')[0]])[0].assessment.cheapest, false);
 
+// The research (TAP-116): the median only from five prices on; every line has an answer or says that there is none.
+assert.deepEqual(priceRange(researchPrices.map((x) => x.priceMinor)), { count: 5, minMinor: 43_000, maxMinor: 49_000, medianMinor: 45_500 });
+assert.equal(priceRange([3, 1, 2]).medianMinor, null);
+for (const row of researchSpec) {
+  assert.equal(row.answers.length, researchModels.length);
+  for (const answer of row.answers) assert.equal(answer.state === 'unknown', !answer.value, `${row.name.en}: no value without an answer`);
+}
+// The banner and the two entries are the site's own: the same drawing, the same rules.
+{
+  const site = (file) => readFileSync(join(root, '..', 'landing', file), 'utf8').replaceAll('\r\n', '\n');
+  const front = site('index.html'), rules = site('styles.css');
+  assert.equal(flowPics.length, 5);
+  for (const drawing of [...flowPics, flowSky, flowBot, flowStop]) assert.ok(front.includes(drawing), 'lib/flow.ts differs from apps/landing/index.html');
+  const copy = readFileSync(join(root, 'app', 'site.css'), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(copy.slice(copy.indexOf('/* Two ways in')).trim(), rules.slice(rules.indexOf('/* Two ways in'), rules.indexOf('/* flow: end */') + 15).trim(), 'app/site.css differs from apps/landing/styles.css');
+}
+
 // 4. Visibility in the fixture: the demo supplier sees only its own offers; contacts are fictional.
 for (const id of demoSupplierOfferIds) assert.match(offers.find((offer) => offer.id === id).supplier.ru, /Альфа/);
 for (const offer of offers) {
@@ -237,19 +256,23 @@ if (existsSync(out)) {
     assert.ok(existsSync(join(out, lang, 'login', 'reset', 'index.html')), `${lang}/login/reset is built`);
     // The bar of a cabinet (TAP-048) says which one is open and leads to notifications, settings, the other cabinet and sign-out.
     for (const cabinet of ['buyer', 'supplier']) {
+      assert.match(readFileSync(join(out, lang, cabinet, 'analytics', 'index.html'), 'utf8'), /class="bars"/, `${lang}/${cabinet}/analytics is built`);
       const cabinetHtml = readFileSync(join(out, lang, cabinet, 'index.html'), 'utf8');
       const other = cabinet === 'buyer' ? 'supplier' : 'buyer';
       const start = cabinetHtml.indexOf('class="cabinet-bar"');
       assert.ok(start > cabinetHtml.indexOf('</header>'), `${lang}/${cabinet}: the cabinet bar is under the header`);
       const bar = cabinetHtml.slice(start, cabinetHtml.indexOf('<h1', start));
       assert.ok(bar.includes(dictionaries[lang][cabinet === 'buyer' ? 'cabBuyer' : 'cabSupplier']), `${lang}/${cabinet}: the open cabinet in the bar`);
-      for (const to of [`${cabinet}/notifications/`, `${cabinet}/settings/`, `${other}/home/`, `login/?role=${cabinet}`]) {
+      for (const to of [`${cabinet}/notifications/`, `${cabinet}/analytics/`, `${cabinet}/settings/`, `${other}/home/`, `login/?role=${cabinet}`]) {
         assert.ok(bar.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the cabinet bar`);
       }
+      // The switch of cabinets (TAP-116): two keys, the open cabinet is pressed.
+      assert.match(bar, new RegExp(`class="side-switch" role="group"[\\s\\S]*href="/${lang}/${cabinet}/home/" aria-current="true"`), `${lang}/${cabinet}: the open cabinet in the switch`);
+      assert.equal(bar.split('aria-current="true"').length, 2, `${lang}/${cabinet}: one cabinet is open`);
       // The cabinet of /app (TAP-056): sections with the current one marked, the home page with things to do.
       const menuOf = (html) => html.slice(html.indexOf('class="cabinet-menu"'), html.indexOf('</nav>', html.indexOf('class="cabinet-menu"')));
       const first = readFileSync(join(out, lang, cabinet, 'home', 'index.html'), 'utf8');
-      for (const to of cabinet === 'buyer' ? ['home/', '', 'new/'] : ['home/', '', 'saved/', 'offers/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
+      for (const to of cabinet === 'buyer' ? ['home/', '', 'new/', 'research/', 'suppliers/'] : ['home/', '', 'saved/', 'offers/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
       assert.match(menuOf(first), new RegExp(`href="/${lang}/${cabinet}/home/" aria-current="page"`), `${lang}/${cabinet}: home is current`);
       assert.equal(menuOf(first).split('aria-current').length, 2, `${lang}/${cabinet}: one current section`);
       assert.match(first, /<li class="todo">/, `${lang}/${cabinet}: something to do`);
@@ -268,6 +291,14 @@ if (existsSync(out)) {
     assert.ok(!/<nav[^>]*class="nav[\s\S]*?href="\/${lang}\/"[^>]*>[^<]/.test(home.split('</nav>')[0]), `${lang}/: no Home link in the menu`);
     assert.ok(home.includes(dictionaries[lang].regionOnly), `${lang}/: the footer says where the service works`);
     assert.match(readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8'), /aria-current="step"[\s\S]*href="#offers"[\s\S]*id="offers"/, `${lang}: the way of a request leads to the offers`);
+    // The site of today (TAP-116): two ways in, the banner, a finished picture without scripts, the research and the terms.
+    assert.equal((home.match(/class="entry[ "]/g) ?? []).length, 2, `${lang}/: two ways in`);
+    assert.equal((home.match(/class="flow-pic"/g) ?? []).length, 5, `${lang}/: five steps of the banner`);
+    assert.ok(!home.includes('is-moving') && !home.includes('flow-stop'), `${lang}/: the banner starts only in the browser`);
+    const research = readFileSync(join(out, lang, 'buyer', 'research', 'index.html'), 'utf8');
+    for (const key of ['rsMedian', 'eq_unconfirmed', 'eq_unknown', 'rsEqNotice']) assert.ok(research.includes(dictionaries[lang][key].replaceAll('"', '&quot;')), `${lang}/buyer/research: ${key}`);
+    const compared = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
+    for (const key of ['tmWarranty', 'tmKit', 'tmReturn', 'tmDocuments', 'eqTitle', 'eq_unconfirmed']) assert.ok(compared.includes(dictionaries[lang][key]), `${lang}/buyer/r101: ${key}`);
     // Photos and analogs on the built pages.
     const buyerR101 = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
     assert.ok(buyerR101.includes('/demo/breaker-request.svg') && buyerR101.includes('/demo/breaker-analog.svg'), `${lang}/buyer/r101: buyer photo and analog photo`);

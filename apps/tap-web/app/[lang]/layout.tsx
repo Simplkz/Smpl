@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import '../globals.css';
+import '../site.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';

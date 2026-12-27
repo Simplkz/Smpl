@@ -49,6 +49,10 @@ export interface DemoRequest {
   mine: boolean; // belongs to the demo buyer company
 }
 
+export const documentKinds = ['certificate', 'passport', 'manual', 'warranty_card'] as const;
+/** Optional terms (TAP-106, TAP-114 on the site): what is not named is shown as "not stated". */
+export interface OfferTerms { warrantyMonths?: number; kit?: Text; returnDays?: number; documents?: ReadonlyArray<(typeof documentKinds)[number]> }
+
 export interface DemoOffer {
   id: string;
   requestId: string;
@@ -63,8 +67,9 @@ export interface DemoOffer {
   comment: Text;
   version: OfferVersion & { vatStatus: VatStatus };
   contact: { person: Text; phone: string; email: string };
-  // For each line offered as an analog: what exactly is offered instead, and optional photos.
-  analogs?: Partial<Record<string, { name: Text; photos: string[] }>>;
+  terms?: OfferTerms;
+  // For each line offered as an analog: what exactly is offered instead, optional photos, the answers point by point.
+  analogs?: Partial<Record<string, { name: Text; photos: string[]; points?: Array<{ name: Text; asked: Text; state: 'meets' | 'differs' | 'check' | 'unknown'; value?: Text }> }>>;
 }
 
 const aktobe: Text = { ru: 'Актобе', kk: 'Ақтөбе', en: 'Aktobe' };
@@ -440,6 +445,7 @@ export const offers: DemoOffer[] = [
     supplier: { ru: 'Поставщик «Альфа» (демо)', kk: '«Альфа» жеткізушісі (демо)', en: 'Supplier “Alfa” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T05:40:00Z', validUntil: '2026-12-29', leadTimeDays: 3, inStock: true,
     paymentTerms: { ru: '50 % предоплата, остаток после поставки', kk: '50 % алдын ала төлем, қалғаны жеткізгеннен кейін', en: '50% prepayment, balance after delivery' },
+    terms: { warrantyMonths: 24, returnDays: 14, documents: ['certificate', 'passport'], kit: { ru: 'Кабель в бухтах, автоматы в заводской упаковке', kk: 'Кабель орамда, ажыратқыштар зауыт қаптамасында', en: 'Cable in coils, breakers in factory packing' } },
     comment: { ru: 'Сертификаты приложим к поставке.', kk: 'Сертификаттарды жеткізілімге қоса береміз.', en: 'Certificates will come with the delivery.' },
     version: {
       vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: 1_500_000,
@@ -455,6 +461,7 @@ export const offers: DemoOffer[] = [
     supplier: { ru: 'Поставщик «Бета» (демо)', kk: '«Бета» жеткізушісі (демо)', en: 'Supplier “Beta” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T07:05:00Z', validUntil: '2026-12-24', leadTimeDays: 5, inStock: true,
     paymentTerms: { ru: 'Оплата по факту поставки', kk: 'Жеткізу фактісі бойынша төлем', en: 'Payment on delivery' },
+    terms: { warrantyMonths: 12, documents: ['certificate'] },
     comment: { ru: 'Не плательщик НДС. Автоматы - аналог другого бренда.', kk: 'ҚҚС төлеушісі емес. Ажыратқыштар - басқа брендтің баламасы.', en: 'Not a VAT payer. The breakers are an equivalent from another brand.' },
     version: {
       vatStatus: 'non_payer', deliveryMode: 'to_buyer', deliveryMinor: 0,
@@ -472,6 +479,11 @@ export const offers: DemoOffer[] = [
           en: 'Circuit breaker 1P C16, 6 kA, another manufacturer',
         },
         photos: ['/demo/breaker-analog.svg'],
+        points: [
+          { name: { ru: 'Номинальный ток', kk: 'Номиналды ток', en: 'Rated current' }, asked: { ru: '16 А', kk: '16 А', en: '16 A' }, state: 'meets', value: { ru: '16 А', kk: '16 А', en: '16 A' } },
+          { name: { ru: 'Отключающая способность', kk: 'Ажырату қабілеті', en: 'Breaking capacity' }, asked: { ru: 'не менее 4,5 кА', kk: 'кемінде 4,5 кА', en: 'at least 4.5 kA' }, state: 'meets', value: { ru: '6 кА', kk: '6 кА', en: '6 kA' } },
+          { name: { ru: 'Характеристика срабатывания', kk: 'Іске қосылу сипаттамасы', en: 'Tripping curve' }, asked: { ru: 'C', kk: 'C', en: 'C' }, state: 'unknown' },
+        ],
       },
     },
   },
@@ -480,6 +492,7 @@ export const offers: DemoOffer[] = [
     supplier: { ru: 'Поставщик «Гамма» (демо)', kk: '«Гамма» жеткізушісі (демо)', en: 'Supplier “Gamma” (demo)' }, supplierCity: aktobe,
     submittedAt: '2026-12-15T08:15:00Z', validUntil: '2026-12-22', leadTimeDays: 2, inStock: true,
     paymentTerms: { ru: '100 % предоплата', kk: '100 % алдын ала төлем', en: '100% prepayment' },
+    terms: { returnDays: 7 },
     comment: { ru: 'Есть только кабель.', kk: 'Тек кабель бар.', en: 'Only the cable is available.' },
     version: {
       vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: 800_000,

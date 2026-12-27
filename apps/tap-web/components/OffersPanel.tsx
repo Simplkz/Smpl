@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react';
 import { compareOffers, lineNetMinor } from '@/lib/compare.ts';
 import type { Assessment } from '@/lib/compare.ts';
 import type { DemoOffer, Lang, RequestStatus } from '@/lib/data.ts';
+import { PointTable } from '@/components/PointTable.tsx';
 import { findRequest, offersFor, units } from '@/lib/data.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { formatDate, formatMoney, formatQty, translator } from '@/lib/i18n.ts';
@@ -33,6 +34,17 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
   const full = ranked.filter((offer) => offer.assessment.coverage === 'full');
   const partial = ranked.filter((offer) => offer.assessment.coverage === 'partial');
   const isOpen = status === 'open';
+  const termRows: Array<[Key, (offer: DemoOffer) => string | undefined]> = [
+    ['payment', (offer) => offer.paymentTerms[lang] || undefined],
+    ['tmWarranty', ({ terms }) => (terms?.warrantyMonths ? t('tmMonths', { n: terms.warrantyMonths }) : undefined)],
+    ['tmKit', ({ terms }) => terms?.kit?.[lang]],
+    ['tmReturn', ({ terms }) => (terms?.returnDays ? `${terms.returnDays} ${t('days')}` : undefined)],
+    ['tmDocuments', ({ terms }) => terms?.documents?.map((kind) => t(`tmDoc_${kind}`)).join(', ')],
+  ];
+  const compared = ranked.flatMap((offer) => request.items.flatMap((item) => {
+    const analog = offer.analogs?.[item.id];
+    return analog?.points ? [{ item, offer, analog }] : [];
+  }));
   const toggle = (offerId: string) =>
     setSelected((list) => (list.includes(offerId) ? list.filter((item) => item !== offerId) : [...list, offerId]));
 
@@ -147,6 +159,25 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
                 </table>
               </div>
             )}
+            {ranked.length > 1 && (
+              <>
+                <h3 className="group-title">{t('tmTitle')}</h3>
+                <p className="small muted">{t('tmNotice')}</p>
+                <div className="table-wrap" role="region" aria-label={t('tmTitle')} tabIndex={0}>
+                  <table className="side-by-side">
+                    <thead><tr><th scope="col">{t('tmTerm')}</th>{ranked.map((offer) => <th key={offer.id} scope="col">{offer.supplier[lang]}</th>)}</tr></thead>
+                    <tbody>{termRows.map(([label, cell]) => <tr key={label}><th scope="row">{t(label)}</th>{ranked.map((offer) => <td key={offer.id} className="term">{cell(offer) ?? <span className="muted">{t('eq_unknown')}</span>}</td>)}</tr>)}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            {compared.map(({ item, offer, analog }) => (
+              <div key={offer.id + item.id}>
+                <h3 className="group-title">{t('eqTitle')}: {item.title[lang]}</h3>
+                <p className="small muted">{t('eqNotice')}</p>
+                <PointTable lang={lang} models={[analog.name]} rows={(analog.points ?? []).map((point) => ({ ...point, must: true, answers: [{ state: point.state, value: point.value }] }))} />
+              </div>
+            ))}
             {full.map(renderOffer)}
             {partial.length > 0 && (
               <>

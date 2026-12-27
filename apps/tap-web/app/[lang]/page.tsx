@@ -1,20 +1,17 @@
 import type { Lang } from '@/lib/data.ts';
-import { offers, requests } from '@/lib/data.ts';
+import { requests } from '@/lib/data.ts';
+import { priceRange, researchPrices } from '@/lib/research.ts';
 import { faq, guides } from '@/lib/content.ts';
 import { catalog, catalogItemCount } from '@/lib/catalog.ts';
 import { formatMoney, createHref, href, translator } from '@/lib/i18n.ts';
+import { FlowBanner } from '@/components/FlowBanner.tsx';
 import { GuideCard } from '@/components/GuideCard.tsx';
 import { Icon, type IconName } from '@/components/Icons.tsx';
 
 export default async function Home({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
   const t = translator(lang);
-  // Only totals are public: no request titles, buyers or prices leave the cabinets.
-  const activity: ReadonlyArray<readonly [number, string, IconName]> = [
-    [requests.filter((request) => request.status === 'open').length, t('actOpen'), 'file'],
-    [offers.length, t('actOffers'), 'inbox'],
-    [catalog.length, t('actCategories'), 'grid'],
-  ];
+  const range = priceRange(researchPrices.map((x) => x.priceMinor));
   const values: ReadonlyArray<readonly [string, string, IconName]> = [
     [t('valBuyerTitle'), t('valBuyerText'), 'search'],
     [t('valSupplierTitle'), t('valSupplierText'), 'inbox'],
@@ -26,8 +23,6 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     [t('priceMonth'), t('priceMonthSum'), [t('priceMonthText'), t('priceAny')], t('priceMonthFor'), [t('priceMonthPay'), t('priceOnce'), t('priceKeep')]],
     [t('priceYear'), t('priceYearSum'), [t('priceYearText'), t('priceAny')], t('priceYearFor'), [t('priceYearPay'), t('priceYearLess'), t('priceOnce'), t('priceKeep')]],
   ];
-  // The title has two parts around the dash; the second one is in the action colour.
-  const [titleLead, ...titleRest] = t('homeTitle').split(' - ');
   // Home catalogue block: the sections with the most open requests first, catalogue order otherwise; counts only.
   const openIn = new Map<string, number>();
   for (const request of requests) if (request.status === 'open') openIn.set(request.category, (openIn.get(request.category) ?? 0) + 1);
@@ -35,69 +30,32 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     .map((section, index) => ({ section, index, open: section.items.reduce((sum, item) => sum + (openIn.get(item.code) ?? 0), 0) }))
     .sort((a, b) => b.open - a.open || a.index - b.index)
     .slice(0, 7);
-  // Illustration only (TAP-036): one request fans out to three suppliers whose quotes line up for comparison.
-  // Invented round figures, no company names; not demo data.
-  const sample: ReadonlyArray<readonly [string, number, number, string, boolean]> = [
-    ['A', 41_200_000, 3, t('heroStock'), false],
-    ['B', 39_850_000, 5, t('heroBest'), true],
-    ['C', 45_500_000, 1, t('heroFast'), false],
-  ];
   return (
     <>
       <div className="band band-hero">
-        <div className="hero-grid">
-          <section className="hero-copy" aria-labelledby="home-title">
-            <p className="eyebrow">{t('eyebrow')}</p>
-            <h1 id="home-title">{titleLead}{titleRest.length > 0 && <>{'\u00a0- '}<span className="grad-text">{titleRest.join(' - ')}</span></>}</h1>
-            <p className="lead">{t('homeLead')}</p>
-            <div className="actions">
-              <a className="btn btn-primary btn-lg" href={createHref(lang)}>{t('ctaBuyer')} <Icon name="arrow" /></a>
-              <a className="btn btn-secondary btn-lg" href={href(lang, 'supplier')}><Icon name="search" />{t('ctaSupplier')}</a>
-            </div>
-            <h2 className="visually-hidden">{t('activityTitle')}</h2>
-            <ul className="hero-stats" aria-label={t('activityNote')}>
-              {activity.map(([value, label, icon]) => (
-                <li key={label}><Icon name={icon} /><b>{value}</b>{label}</li>
-              ))}
-            </ul>
-            <p className="note"><Icon name="info" />{t('homeNote')}</p>
-          </section>
-          {/* Decorative: the same story is told by the heading and the lead, so screen readers skip it. */}
-          <div className="hero-visual hv" aria-hidden="true">
-            <div className="hv-request">
-              <span className="hv-label"><Icon name="file" />{t('heroReq')} · OM-0142</span>
-              <b className="hv-item">{t('heroReqItem')}</b>
-              <span className="hv-meta"><Icon name="inbox" />{t('heroReqMeta')}</span>
-            </div>
-            <svg className="hv-fan" viewBox="0 0 300 44" preserveAspectRatio="none" focusable="false">
-              <path d="M150 0V18M50 44V26Q50 18 58 18H242Q250 18 250 26V44M150 18V44" fill="none" stroke="currentColor" strokeWidth="2"
-                vectorEffect="non-scaling-stroke" strokeLinecap="round" />
-            </svg>
-            <ol className="hv-offers">
-              {sample.map(([letter, price, days, tag, best]) => (
-                <li key={letter} className={best ? 'hv-offer is-best' : 'hv-offer'}>
-                  {best && <span className="hv-check"><Icon name="check" /></span>}
-                  <span className="hv-who"><span className="hv-avatar">{letter}</span>{t('heroSupplier', { x: letter })}</span>
-                  <b className="hv-price">{formatMoney(lang, price)}</b>
-                  <span className="hv-days"><Icon name="truck" />{t('heroDays', { n: days })}</span>
-                  <span className="hv-tag">{tag}</span>
-                  {best && <span className="hv-pick">{t('heroPick')}</span>}
-                </li>
-              ))}
-            </ol>
-            <ul className="hv-foot">
-              <li><Icon name="phone" />{t('heroCalls')}</li>
-              <li><Icon name="percent" />{t('heroChipFree')}</li>
-              <li><Icon name="lock" />{t('heroChipConsent')}</li>
-            </ul>
-          </div>
+        <section className="hero-copy" aria-labelledby="home-title">
+          <h1 id="home-title">{t('homeTitle')}</h1>
+          <p className="lead">{t('homeLead')}</p>
+        </section>
+        {/* Two ways in, as on the site (TAP-107): ask suppliers, or prepare a purchase first. */}
+        <div className="entries">
+          <article className="entry entry-find">
+            <h2>{t('entryFind')}</h2>
+            <p>{t('entryFindText')}</p>
+            <a className="btn btn-primary btn-lg" href={createHref(lang)}>{t('ctaBuyer')}</a>
+          </article>
+          <article className="entry">
+            <h2>{t('entryPrep')}</h2>
+            <p>{t('entryPrepText')}</p>
+            <a className="btn btn-secondary btn-lg" href={href(lang, 'login') + '?role=buyer'}>{t('entryPrepGo')}</a>
+          </article>
         </div>
+        <p className="entry-sell">{t('entrySellAsk')} <a href={href(lang, 'supplier')}>{t('entrySell')}</a></p>
+        <FlowBanner lang={lang} />
       </div>
-
 
       <section className="section reveal" aria-labelledby="values-title">
         <div className="section-head">
-          <p className="kicker">01 · Klick</p>
           <h2 id="values-title">{t('valuesTitle')}</h2>
           <p>{t('valuesLead')}</p>
         </div>
@@ -115,7 +73,6 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
       <div className="band band-white section">
         <section className="reveal" aria-labelledby="how">
           <div className="section-head">
-            <p className="kicker">02 · RFQ</p>
             <h2 id="how">{t('howTitle')}</h2>
             <p>{t('howLead')}</p>
           </div>
@@ -127,6 +84,29 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
           <p className="callout"><Icon name="shield" />{t('notPlatform')}</p>
         </section>
       </div>
+
+      <section className="section reveal" id="prepare" aria-labelledby="prep-title">
+        <div className="section-head">
+          <h2 id="prep-title">{t('prepTitle')}</h2>
+          <p>{t('prepLead')}</p>
+        </div>
+        <div className="prep">
+          <ol className="prep-steps">
+            {([['prep1', 'prep1t'], ['prep2', 'prep2t'], ['prep3', 'prep3t']] as const).map(([title, text]) => <li key={title}><h3>{t(title)}</h3><p>{t(text)}</p></li>)}
+          </ol>
+          <div className="sample">
+            <p className="small muted">{t('rsExample')}</p>
+            <h3>{t('prepItem')}</h3>
+            <p className="sample-prices">{researchPrices.map((x) => formatMoney(lang, x.priceMinor)).join(' · ')}</p>
+            <dl>
+              <div><dt>{t('rsCount')}</dt><dd>{range.count}</dd></div>
+              <div><dt>{t('rsRange')}</dt><dd>{formatMoney(lang, range.minMinor)} - {formatMoney(lang, range.maxMinor)}</dd></div>
+              {range.medianMinor !== null && <div><dt>{t('rsMedian')}</dt><dd>{formatMoney(lang, range.medianMinor)}</dd></div>}
+            </dl>
+          </div>
+        </div>
+        <p className="note">{t('prepNote')}</p>
+      </section>
 
       <section className="section reveal" id="prices" aria-labelledby="price-title">
         <div className="section-head">
@@ -153,7 +133,6 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
 
       <section className="section reveal" aria-labelledby="categories-title">
         <div className="section-head">
-          <p className="kicker">03 · Catalog</p>
           <h2 id="categories-title">{t('catalogTitle')}</h2>
           <p>{t('catalogHomeLead')}</p>
         </div>
