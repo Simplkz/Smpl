@@ -270,7 +270,7 @@ export async function researchVersionPage(id, no) {
   });
   const carry = v.context === 'commercial' && v.status === 'approved' && can('buy') ? button(t('rsToRequest'), { class: 'btn' }) : null;
   carry?.addEventListener('click', () => {
-    const specs = spec.lines.filter((x) => x.value).map((x) => `${x.name}: ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join('; ');
+    const specs = spec.lines.filter((x) => x.value).map((x) => `${x.name}: ${x.value}${x.unit ? ` ${x.unit}` : ''}${x.must ? '' : ` (${t('rsWish')})`}`).join('; ');
     startRequest({ title: v.title, categoryCode: v.categoryCode, neededBy: need.neededBy, partialAllowed: true, deliveryMode: 'any', paymentTerms: 'any',
       items: [{ name: v.title, qty: number(need.qty), unit: need.unit, specs: specs.slice(0, 1000), analogsAllowed: true }] }, specs.length > 1000);
   });

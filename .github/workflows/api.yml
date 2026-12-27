@@ -186,6 +186,8 @@ jobs:
         run: npm run test:offer-file-browser
       - name: A category by a word and an unfinished request TAP-109 in a browser (synthetic data; the test starts its own API)
         run: npm run test:unfinished-browser
+      - name: Equivalents point by point TAP-110 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:analogs-browser
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

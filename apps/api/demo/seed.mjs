@@ -139,7 +139,7 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
 
     // ---------- Price requests ----------
     async function request(who, title, categoryCode, items, extra = {}, stop) {
-      const { id } = await who.do('POST', 'requests', { title, categoryCode, neededBy: date(25), partialAllowed: true, offersDueAt: moment(14), items: items.map(([name, qty, unit]) => ({ name, qty, unit })), ...extra });
+      const { id } = await who.do('POST', 'requests', { title, categoryCode, neededBy: date(25), partialAllowed: true, offersDueAt: moment(14), items: items.map(([name, qty, unit, specs]) => ({ name, qty, unit, ...(specs ? { specs } : {}) })), ...extra });
       if (stop === 'draft') return id;
       const { status } = await who.do('POST', `requests/${id}/publish`);
       if (stop !== 'moderation' && status !== 'open') await call(moderator, 'POST', `/v1/moderation/requests/${id}/decision`, { decision: 'approve' });
@@ -152,10 +152,12 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
       return (await owner.query('SELECT id FROM offers WHERE request_id = $1 AND supplier_company_id = $2', [id, who.company])).rows[0].id;
     }
     await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106
-    const main = await request(buyer, 'Кабель и автоматы для нового склада', 'cables', [['Кабель ВВГнг-LS 3x2,5', '600', 'm'], ['Кабель ВВГнг-LS 5x6', '120', 'm'], ['Автоматический выключатель 16 А', '40', 'pcs']],
+    const main = await request(buyer, 'Кабель и автоматы для нового склада', 'cables', [['Кабель ВВГнг-LS 3x2,5', '600', 'm'], ['Кабель ВВГнг-LS 5x6', '120', 'm'], ['Автоматический выключатель 16 А', '40', 'pcs', 'номинальный ток: 16 А; число полюсов: 1 шт; напряжение: не менее 230 В; крепление на DIN-рейку']],
       { description: 'Нужна доставка на склад в Актобе. Аналоги рассмотрим, если марка указана в предложении.' });
     const best = await offer(electro, main, ['41500', '189000', '165000'], { comment: 'Вся продукция на складе, сертификаты приложим к отгрузке.', paymentTerms: 'on_delivery', warrantyMonths: 12 });
-    await offer(cable, main, ['39800', '196000', '172000'], { leadDays: 7, deliveryCostMinor: '1500000', paymentTerms: 'partial', prepayPercent: 30, warrantyMonths: 24 });
+    await offer(cable, main, ['39800', '196000', '172000'], { leadDays: 7, deliveryCostMinor: '1500000', paymentTerms: 'partial', prepayPercent: 30, warrantyMonths: 24,
+      items: ['39800', '196000', '172000'].map((unitPriceMinor, n) => ({ lineNo: n + 1, availability: 'in_stock', unitPriceMinor, ...(n === 2 ? { analog: true, analogNote: 'Выключатель другой марки (пример)', analogDocument: 'Паспорт изделия, 2026 (пример)',
+        analogParams: [{ asked: 'номинальный ток: 16 А', meets: true, value: '16 А' }, { asked: 'число полюсов: 1 шт', meets: false, value: '2 шт' }, { asked: 'напряжение: не менее 230 В', meets: true, value: '400 В' }] } : {}) })) });
     // Two conversations (TAP-099): one has an unread message for the buyer.
     await buyer.do('POST', `messages/${best}`, { body: 'Добрый день! Сертификаты на кабель приложите к отгрузке или пришлёте раньше?' });
     await electro.do('POST', `messages/${best}`, { body: 'Здравствуйте! Приложим к отгрузке. Весь кабель уже на складе, отгрузим за три дня.' });
