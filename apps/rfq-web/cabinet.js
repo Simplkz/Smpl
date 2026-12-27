@@ -6,6 +6,7 @@ import {
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
 import { hasResearch } from './research.js';
+import { hasInvites, purposeBadge } from './invites.js';
 import { dockTodo, renderDock } from './dock.js';
 
 // ---------- The side of a company that both buys and supplies (TAP-099) ----------
@@ -31,7 +32,7 @@ function sideSwitch(c, attrs = {}) {
 function groups(c) {
   return tidy([
     [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
-    c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus']]],
+    c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus'], hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users']]],
     c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
@@ -48,7 +49,7 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const own = state.me ? company() : null;
   // A page of the other cabinet opens that cabinet.
-  const of = /^\/(requests|research)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  const of = /^\/(requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.classList.toggle('with-side', Boolean(c));
@@ -178,7 +179,7 @@ export function steps(label, names, current) {
 export function requestTrack(r, offers, toOffers) {
   const at = { draft: 0, pending_moderation: 1, open: 2, expired: 3, closed: 5 }[r.status];
   if (at === undefined) return null;
-  const now = r.status === 'open' ? (offers ? 'now_open_offers' : 'now_open') : `now_${r.status}`;
+  const now = r.status === 'open' ? (offers ? 'now_open_offers' : state.invites && r.visibility === 'invited' ? 'ivNowOpen' : 'now_open') : `now_${r.status}`;
   return h('section', { class: 'panel track', 'aria-labelledby': 'track-h' }, h('h2', { id: 'track-h', class: 'sr-only' }, t('trackTitle')),
     steps(t('trackTitle'), ['trackDraft', 'trackCheck', 'trackOffers', 'trackChoice', 'trackDone'].map((key) => t(key)), at),
     h('p', null, t(now, { n: offers })),
@@ -242,7 +243,7 @@ export function feedCard(r, onSave, heading = 'h2') {
     h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
     h('p', { class: 'badges' },
       open ? dueBadge(r.offersDueAt) : h('span', { class: 'badge' }, t(`st_${r.status}`)),
-      r.invited ? h('span', { class: 'badge badge-brand' }, t('invited')) : null,
+      r.invited ? h('span', { class: 'badge badge-brand' }, t('invited')) : null, purposeBadge(r),
       r.answered ? h('span', { class: 'badge badge-ok' }, t('answered')) : null),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${r.publicNo}`),

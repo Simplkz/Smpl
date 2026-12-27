@@ -43,7 +43,7 @@ function readForm(input: unknown) {
   }
   // Only known fields reach the database; it checks every value.
   const allowed = ['title', 'categoryCode', 'description', 'neededBy', 'offersDueAt', 'budgetMinor', 'budgetVisible',
-    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility'];
+    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility', 'purpose'];
   const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
   if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
   return JSON.stringify(input);
@@ -64,7 +64,7 @@ export class PurchaseRequestsService {
            ORDER BY created_at DESC, id DESC LIMIT 200)
          SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
            p.needed_by::text AS "neededBy", p.offers_due_at AS "offersDueAt", p.current_revision AS revision,
-           p.visibility, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
+           p.visibility, p.purpose, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
            coalesce(c.offers, 0) AS "offerCount", p.created_at AS "createdAt", p.updated_at AS "updatedAt"
          FROM p LEFT JOIN public.rfq_offer_counts(ARRAY(SELECT id FROM p)) c ON c.request_id = p.id
          ORDER BY p.created_at DESC, p.id DESC`,
@@ -440,9 +440,9 @@ export class PurchaseRequestsService {
   }
 
   private async visibility(client: PoolClient, request: string, form: string) {
-    const value = (JSON.parse(form) as Record<string, unknown>).visibility;
-    if (value === undefined) return;
-    await client.query('SELECT public.rfq_set_request_visibility($1, $2)', [request, typeof value === 'string' ? value : null]);
+    const { visibility, purpose } = JSON.parse(form) as Record<string, unknown>;
+    if (visibility !== undefined) await client.query('SELECT public.rfq_set_request_visibility($1, $2)', [request, typeof visibility === 'string' ? visibility : null]);
+    if (purpose !== undefined) await client.query('SELECT public.rfq_set_request_purpose($1, $2)', [request, typeof purpose === 'string' ? purpose : null]);
   }
 
   decide(auth: AuthSession, id: string, decision: 'approve' | 'reject', reason: string | null) {
@@ -456,7 +456,7 @@ export class PurchaseRequestsService {
 
   private async read(client: PoolClient, companyId: string, id: string) {
     const { rows: [request] } = await client.query(
-      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status, p.visibility,
+      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status, p.visibility, p.purpose,
          p.current_revision AS revision, p.moderation_reason AS "moderationReason", p.close_reason AS "closeReason",
          p.created_at AS "createdAt", p.updated_at AS "updatedAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt",
          r.title, r.description, r.needed_by::text AS "neededBy", r.offers_due_at AS "offersDueAt",
