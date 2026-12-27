@@ -38,6 +38,8 @@
     "test:speed": "node test/speed.mjs",
     "test:research": "node test/research.mjs",
     "test:research-browser": "node test/research-browser.mjs",
+    "test:invites": "node test/invites.mjs",
+    "test:invites-browser": "node test/invites-browser.mjs",
     "test:service": "node test/company-service.mjs",
     "test:legal": "node test/legal-acceptance.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",

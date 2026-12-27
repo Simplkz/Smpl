@@ -172,6 +172,10 @@ jobs:
         run: npm run test:research
       - name: Market research TAP-104 in a browser (synthetic data; the test starts its own API)
         run: npm run test:research-browser
+      - name: Closed requests TAP-105, own suppliers, one-time links, rights and the rollback of 098 (synthetic data; the test starts its own API)
+        run: npm run test:invites
+      - name: Closed requests TAP-105 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:invites-browser
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

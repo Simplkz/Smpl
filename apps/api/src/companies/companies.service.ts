@@ -58,6 +58,11 @@ const selectCompanies = `
 export class CompaniesService {
   constructor(private readonly database: Database) {}
 
+  async invitesEnabled() {
+    const { rows: [{ enabled }] } = await this.database.pool.query<{ enabled: boolean }>('SELECT public.invites_enabled() AS enabled');
+    return enabled;
+  }
+
   async researchEnabled() {
     const { rows: [{ enabled }] } = await this.database.pool.query<{ enabled: boolean }>('SELECT public.research_enabled() AS enabled');
     return enabled;

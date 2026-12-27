@@ -100,6 +100,10 @@ GET /v1/companies/:companyId/supplier-profile|PUT /v1/companies/:companyId/suppl
 GET /v1/companies/:id/verification|POST /v1/companies/:id/verification
 GET /v1/moderation/access|GET /v1/moderation/company-verifications|PATCH /v1/moderation/company-verifications/:id
 GET /v1/cities|GET /v1/rfq/categories|GET /v1/units
+GET /v1/companies/:companyId/suppliers|DELETE /v1/companies/:companyId/suppliers/:id|GET /v1/companies/:companyId/requests/:requestId/invitations
+POST /v1/companies/:companyId/requests/:requestId/links|DELETE /v1/companies/:companyId/request-links/:id|PUT /v1/companies/:companyId/requests/:requestId/invitations/:id
+DELETE /v1/companies/:companyId/requests/:requestId/invitations/:id|POST /v1/companies/:companyId/request-links/accept|POST /v1/request-links/look
+GET /v1/companies/:companyId/inviting-buyers|DELETE /v1/companies/:companyId/inviting-buyers/:id
 GET /v1/companies/:companyId/research|POST /v1/companies/:companyId/research|GET /v1/companies/:companyId/research/:id|PUT /v1/companies/:companyId/research/:id
 PUT /v1/companies/:companyId/research/:id/archive|POST /v1/companies/:companyId/research/:id/versions|GET /v1/companies/:companyId/research/:id/versions/:no
 POST /v1/companies/:companyId/research/:id/versions/:no/remarks|GET /v1/companies/:companyId/research/:id/versions/:no/table.csv|GET /v1/companies/:companyId/research/:id/versions/:no/report.pdf

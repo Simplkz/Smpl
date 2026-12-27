@@ -7,6 +7,7 @@ import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQu
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { analyticsPage } from './analytics.js';
 import { researchListPage, researchPage, researchVersionPage } from './research.js';
+import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -17,7 +18,7 @@ import {
 export {
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
-  act, FIELD_LABELS, fromMinor, startRequest, loadCompanies, money, named, T, toMinor, unitName,
+  act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, T, toMinor, unitName,
 };
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
@@ -441,6 +442,7 @@ async function loadCompanies(asked = api('GET', '/v1/companies')) {
   state.companyId = state.companies.find((c) => c.id === saved)?.id ?? state.companies[0]?.id ?? null;
   loadPlans(found.plans);
   state.research = Boolean(found.research);
+  state.invites = Boolean(found.invites);
 }
 /** Cities, categories and units: asked for once, at the start of the site; whoever needs them waits for the same answer. */
 let reference = null;
@@ -805,12 +807,13 @@ function setupAccount() {
 function go(hash) {
   if (location.hash === hash) route(); else location.hash = hash;
 }
-let pendingInvite = null;
+let pendingInvite = null; // an invitation opened before the person had an account or a company
+function keepInvite(hash) { pendingInvite = hash; }
 let pendingPlan = null; // picked on the front page before the person had an account or a company
 function home() {
   if (!state.me) return '#/public';
   if (pendingInvite) {
-    const hash = `#/invite/${pendingInvite}`;
+    const hash = pendingInvite;
     pendingInvite = null;
     return hash;
   }
@@ -839,6 +842,8 @@ const routes = [
   [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
   [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
   [/^\/requests$/, () => requestsPage()],
+  [/^\/suppliers$/, () => suppliersPage()],
+  [/^\/request-invite\/([A-Za-z0-9_-]{43})$/, (m) => requestInvitePage(m[1]), { open: true }],
   [/^\/requests\/new$/, () => requestFormPage(null)],
   [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
   [/^\/requests\/([0-9a-f-]{36})\/repeat$/, (m) => requestFormPage(null, m[1])],
@@ -1301,7 +1306,7 @@ async function companyNewPage() {
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
     cityPicker('cityCode', ref.cities[0]?.code, { hint: t('cityHint') }),
-    connection({ isBuyer: true, isSupplier: Boolean(pendingPlan) }),
+    connection({ isBuyer: true, isSupplier: Boolean(pendingPlan || pendingInvite) }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1316,7 +1321,7 @@ async function companyNewPage() {
       state.companyId = created.id;
       safeSet('klick-company', created.id);
       setFlash(t('companyCreated'));
-      go(pendingPlan ? home() : '#/home');
+      go(pendingPlan || pendingInvite ? home() : '#/home');
     });
   });
   page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), trialNote(), form);
@@ -1512,7 +1517,7 @@ async function requestsPage() {
     h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)),
       r.offerCount ? h('li', null, h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount }))) : null,
-      r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null),
+      r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${r.publicNo}`),
       h('span', null, categoryName(r.categoryCode)),
@@ -1646,6 +1651,7 @@ async function requestFormPage(id, fromId = null) {
       check(t('vatRequired'), h('input', { name: 'vatRequired', checked: source?.vatRequired })),
       check(t('partialAllowed'), h('input', { name: 'partialAllowed', checked: source?.partialAllowed ?? true }))),
     h('fieldset', { 'data-field': 'items' }, h('legend', null, t('secItems')), paste, list, h('div', { class: 'actions' }, add)),
+    audience(source, revising),
     h('div', { class: 'actions' },
       revising ? h('button', { type: 'submit', class: 'btn', value: 'revise' }, t('reviseSave'))
         : [h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft'))],
@@ -1686,7 +1692,7 @@ async function requestFormPage(id, fromId = null) {
     if (errors.length) return showItemErrors(form, errors);
     const body = { title: form.title.value.trim(), categoryCode: form.categoryCode.value, neededBy: form.neededBy.value,
       offersDueAt: aktobeIso(form.offersDueAt.value), deliveryMode: form.deliveryMode.value, paymentTerms: form.paymentTerms.value,
-      vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, items };
+      vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, items, ...audienceBody(form, source, revising) };
     if (form.description.value.trim()) body.description = form.description.value.trim();
     // The form has no budget: one set earlier stays as it was.
     if (current?.budgetMinor) Object.assign(body, { budgetMinor: String(current.budgetMinor), budgetVisible: Boolean(current.budgetVisible) });
@@ -1701,7 +1707,7 @@ async function requestFormPage(id, fromId = null) {
         // The draft is saved already: a failed publish leaves the user on the draft, not on a new form.
         try {
           const published = await api('POST', `${base()}/requests/${saved.id}/publish`);
-          setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
+          setFlash(published?.status === 'open' ? t(state.invites && isClosed(published) ? 'ivPublished' : 'published') : t('sentToModeration'));
         } catch (error) {
           setFlash(errorText(error), 'warn');
         }
@@ -1760,7 +1766,7 @@ async function requestPage(id) {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
     actions.append(button(t('publish'), { onclick: (event) => act(event.target, async () => {
       const published = await api('POST', `${base()}/requests/${id}/publish`);
-      setFlash(published?.status === 'open' ? t('published') : t('sentToModeration'));
+      setFlash(published?.status === 'open' ? t(state.invites && isClosed(published) ? 'ivPublished' : 'published') : t('sentToModeration'));
     }) }));
   }
   if (['open', 'pending_moderation'].includes(r.status) && !selection && !allocated && buys) {
@@ -1775,10 +1781,10 @@ async function requestPage(id) {
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
     } }));
   }
-  const reach = reached?.suppliers ?? null;
+  const reach = isClosed(r) ? null : reached?.suppliers ?? null;
   const offers = h('div', null);
   const root = page(r.title,
-    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null),
+    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
     requestTrack(r, comparison?.offers?.length ?? 0, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
       const title = document.getElementById('offers-h');
       title.tabIndex = -1;
@@ -1788,11 +1794,13 @@ async function requestPage(id) {
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
+    await audiencePanel(r),
     offers,
     h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
+      state.invites && r.purpose ? [h('dt', null, t('ivPurpose')), h('dd', null, t(`ivPurpose_${r.purpose}`))] : null,
       h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
       h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),
       h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny')),
@@ -1822,14 +1830,14 @@ async function requestPage(id) {
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
 }
-async function act(control, work) {
+async function act(control, work, { stay = false } = {}) {
   if (control.disabled) return;
   control.disabled = true;
   try {
     const at = location.hash;
     await work();
     // Work that went to another page has it drawn by the address change: twice would lose the message.
-    if (location.hash === at) route();
+    if (location.hash === at && !stay) route();
   } catch (error) {
     control.disabled = false;
     if (!(error instanceof ApiError && error.status === 401)) {
@@ -2214,13 +2222,16 @@ async function feedPage(scope) {
     h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-current': scope === 'matching' ? 'page' : null }, t('feedMatching')),
     h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-current': scope === 'invited' ? 'page' : null }, t('feedInvited')));
   const root = page(t('feedTitle'), tabs);
+  const inviting = scope === 'invited' ? await invitingPanel() : null;
   if (!items.length) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
+    append(root, [inviting]);
     return;
   }
   const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items, { groups: [['new', t('tabNew'), (r) => !r.answered], ['answered', t('answered'), (r) => r.answered]] });
   root.append(...filtered.nodes);
   root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
+  append(root, [inviting]);
 }
 
 /** `draft`: line entries typed for an earlier revision that the server refused (TAP-089). */
@@ -2252,6 +2263,7 @@ async function feedItemPage(id, draft = null) {
     root.append(h('p', { class: 'badges' }, dueBadge(r.offersDueAt)), h('div', { class: 'request-top' },
       can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
   }
+  if (r) append(root, [purposeNote(r)]);
   if (offer) root.append(myOfferPanel(id, offer));
   if (offer?.outcome === 'selected') {
     const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
@@ -2414,7 +2426,7 @@ function offerForm(id, r, offer, contact, draft) {
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
     todo,
-    h('p', { class: 'hint' }, t('offerLead')),
+    h('p', { class: 'hint' }, t(state.invites && r.invited ? 'ivOfferLead' : 'offerLead')),
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
     (revision || reopened) && !changes.size && !removed.length ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
@@ -3060,7 +3072,7 @@ function blockPanel(block) {
 }
 async function invitePage(token) {
   if (!state.me) {
-    pendingInvite = token;
+    keepInvite(`#/invite/${token}`);
     return page(t('inviteAcceptTitle'), h('p', { class: 'panel' }, t('inviteSignIn')),
       h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
   }
@@ -3243,7 +3255,7 @@ async function matchingPage() {
       h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, r.company), h('span', null, categoryName(r.categoryCode)),
         h('span', null, cityName(r.cityCode)), h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`),
         h('span', null, `${t('matchInvitations')}: ${r.invitations}`)),
-      h('div', { class: 'actions' }, load), holder));
+      state.invites && isClosed(r) ? h('p', { class: 'hint' }, t('ivOperator')) : [h('div', { class: 'actions' }, load), holder]));
   }
 }
 function matchCard(r, s) {

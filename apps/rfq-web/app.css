@@ -923,6 +923,7 @@ main h1 { margin-bottom: .7em; }
 @media (min-width: 768px) { body:has(.dock:not([hidden])) .foot .wrap { padding-right: 92px; } }
 
 /* TAP-104: market research */
+.iv-part:not(:empty) { margin-top: 20px; }
 .rs-all { margin: 0; padding: 0; border: 0; min-width: 0; }
 .rs-price { margin: 0 0 10px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .rs-price[open] { padding-bottom: 12px; border-color: var(--control); }

@@ -43,6 +43,15 @@ async function showResearch(owner, email) {
   await owner.query("INSERT INTO researches (company_id, title, category_code, context, body, created_by) VALUES ($1, 'ПРИМЕР: кабель 3x2,5 для нового склада', 'cables', 'commercial', $2, $3)", [buyer.company_id, JSON.stringify(body), buyer.user_id]);
 }
 
+/** TAP-105: closed requests are on in the demo; the ready buyer has one own supplier, the ready supplier company, if the list is empty. */
+async function showInvites(owner, buyer, supplier) {
+  await owner.query('UPDATE invite_settings SET enabled = true');
+  await owner.query(`INSERT INTO company_suppliers (buyer_company_id, supplier_company_id, request_id, added_by)
+    SELECT p.buyer_company_id, s.id, p.id, p.created_by FROM purchase_requests p JOIN users u ON u.id = p.created_by AND u.email = $1
+      CROSS JOIN LATERAL (SELECT c.id FROM company_members m JOIN users x ON x.id = m.user_id AND x.email = $2 JOIN companies c ON c.id = m.company_id AND c.is_supplier AND c.id <> p.buyer_company_id ORDER BY c.created_at LIMIT 1) s
+    WHERE p.published_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM company_suppliers o WHERE o.buyer_company_id = p.buyer_company_id) ORDER BY p.created_at LIMIT 1`, [buyer, supplier]);
+}
+
 /** A later build keeps what people have done here. Only the ready part is looked after: texts, the moderator's key, deadlines. */
 export async function refresh(ownerUrl) {
   const { demoEmail, demoFactor } = require('../dist/demo/demo-mode.js');
@@ -58,6 +67,7 @@ export async function refresh(ownerUrl) {
     await owner.query(`UPDATE purchase_requests SET offers_due_at = now() + interval '10 days', needed_by = greatest(needed_by, current_date + 25)
       WHERE status = 'open' AND offers_due_at < now() + interval '3 days' AND created_by IN (SELECT id FROM users WHERE email = ANY($1))`, [[demoEmail('buyer'), demoEmail('plant')]]);
     await showResearch(owner, demoEmail('buyer'));
+    await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
   } finally { await owner.end(); }
 }
 
@@ -164,6 +174,7 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
     await wear.do('PUT', 'plan', { period: 'year' });
 
     await showResearch(owner, demoEmail('buyer'));
+    await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
 
     // The sessions made here are not needed any more.
     await owner.query('DELETE FROM sessions');
