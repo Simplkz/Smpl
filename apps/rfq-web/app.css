@@ -942,3 +942,7 @@ main h1 { margin-bottom: .7em; }
 .more-fields > summary > span > .hint { display: block; margin-top: 2px; font-weight: 400; }
 .item-block > .more-fields { margin: 4px 0 8px; }
 .item-block > .more-fields > summary { color: var(--brand); }
+/* TAP-108: a file with prices */
+.file-wrong { color: var(--warn-ink); font-weight: 500; overflow-wrap: anywhere; }
+input[type="file"] { width: 100%; max-width: 100%; font: inherit; font-size: .95rem; }
+input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 500; cursor: pointer; }

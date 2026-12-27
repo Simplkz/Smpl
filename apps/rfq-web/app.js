@@ -9,6 +9,7 @@ import { analyticsPage } from './analytics.js';
 import { researchListPage, researchPage, researchVersionPage } from './research.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { dealPanel, declinePanel, declinesNote, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
+import { offerFilePanel } from './offerfile.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
@@ -2453,6 +2454,8 @@ function offerForm(id, r, offer, contact, draft) {
   const list = h('ul');
   const todo = h('div', { class: 'notice notice-warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
   const terms = termFields(r, start, reopened ? draft.terms : null, again);
+  // One line is quicker to type than to download.
+  const fromFile = lines.length > 1 ? offerFilePanel(r, lines, () => form.dispatchEvent(new Event('change'))) : null;
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
     todo,
@@ -2460,6 +2463,7 @@ function offerForm(id, r, offer, contact, draft) {
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
     (revision || reopened) && !changes.size && !removed.length ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
+    fromFile?.node,
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
@@ -2530,6 +2534,8 @@ function offerForm(id, r, offer, contact, draft) {
     event.preventDefault();
     if (stale) return;
     const errors = [];
+    const left = fromFile?.waiting();
+    if (left) errors.push(left);
     const items = lines.map((block) => {
       const lineNo = Number(block.dataset.line);
       const get = (name) => block.querySelector(`[name="${name}"]`);

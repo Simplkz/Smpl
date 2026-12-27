@@ -182,6 +182,8 @@ jobs:
         run: npm run test:deals-browser
       - name: Quick request TAP-107 - the short form in a browser, the city of a request, the rollback of 100 (synthetic data; the test starts its own API)
         run: npm run test:quick-request
+      - name: An answer from Excel TAP-108 in a browser - download, preview, move into the form (synthetic data; the test starts its own API)
+        run: npm run test:offer-file-browser
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

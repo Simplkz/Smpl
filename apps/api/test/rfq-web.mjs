@@ -20,7 +20,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -64,6 +64,66 @@ await check('the interface uses only defined texts and builds no markup from str
   }
   const weights = [...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]));
   assert.ok(Math.max(...weights) <= 500, 'weights of 500 at most');
+});
+
+await check('TAP-108: an answer from Excel or CSV: our file comes back in three languages, a foreign one is never guessed', async () => {
+  const { askedText, readOffer, readSheet, writeSheet } = await import(pathToFileURL(join(root, 'sheet.js')).href);
+  const { deflateRawSync } = await import('node:zlib');
+  const units = [{ code: 'm', scale: 3, name: { ru: 'м', kk: 'м', en: 'm' } }, { code: 'pcs', scale: 0, name: { ru: 'шт', kk: 'дана', en: 'pcs' } }];
+  const lines = [{ lineNo: 1, name: 'Кабель "А" <3x1,5> & Ко', qty: '100.000', unit: 'm', brand: 'Бренд', specs: '=1+1; 1/2', analogsAllowed: true }, { lineNo: 2, name: 'Автомат 16А', qty: '20.000', unit: 'pcs', analogsAllowed: false },
+    { lineNo: 3, name: 'Гофра', qty: '50', unit: 'm', analogsAllowed: true }, { lineNo: 4, name: 'Гофра', qty: '70', unit: 'm', analogsAllowed: true }];
+  const buffer = (bytes) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const csv = (text) => readSheet(buffer(new TextEncoder().encode(text)));
+  for (const i of [0, 1, 2]) {
+    const s = (key) => T[key][i];
+    const columns = [['№'], [s('itemName')], [s('ofAsked')], [s('ofAskedQty'), 1], [s('unit')], [s('availability'), 0, [s('av_in_stock'), s('av_to_order'), s('av_unavailable')]], [s('priceTenge'), 1], [s('ofOffered'), 1], [s('analog')], [s('analogNote')]]
+      .map(([title, number, choices]) => ({ title, width: 10, number: Boolean(number), choices, fill: Boolean(choices) }));
+    const unit = (item) => units.find((x) => x.code === item.unit).name[['ru', 'kk', 'en'][i]];
+    const given = [[s('av_to_order'), '1250.5', '40.5', s('yes'), 'Кабель Б'], [s('av_unavailable'), '', '', '', ''], [s('av_in_stock'), '90', '', s('no'), ''], [s('av_in_stock'), '', '', '', '']];
+    const tables = await readSheet(buffer(writeSheet('OM/1', columns, lines.map((x, n) => [String(x.lineNo), x.name, askedText(x), String(Number(x.qty)), unit(x), ...given[n]]))));
+    const found = readOffer(tables, lines, units, { partial: true });
+    assert.deepEqual(found.ignored, [], LANGS[i]);
+    assert.deepEqual(found.rows.map(({ lineNo, take, empty, wrong }) => ({ lineNo, take, empty, wrong })), [
+      { lineNo: 1, take: { availability: 'to_order', priceMinor: '125050', qty: '40.5', analog: true, analogNote: 'Кабель Б' }, empty: undefined, wrong: undefined },
+      { lineNo: 2, take: { availability: 'unavailable' }, empty: undefined, wrong: undefined },
+      { lineNo: 3, take: { availability: 'in_stock', priceMinor: '9000', analog: false }, empty: undefined, wrong: undefined },
+      { lineNo: 4, take: undefined, empty: true, wrong: undefined }], LANGS[i]);
+  }
+  const wrongs = async (text, options) => readOffer(await csv(text), lines, units, options).rows.map((x) => x.wrong ?? x.take ?? 'empty');
+  assert.deepEqual(await wrongs('Наша фирма;;\nНаименование;Цена, тг;Кол-во\nавтомат  16а;1 200,50;20\nИтого;24010;'), [{ priceMinor: '120050' }], 'a table of their own, a total is not a line');
+  assert.deepEqual(await wrongs('Name,Price\n"Автомат 16А","1200.5"\n'), [{ priceMinor: '120050' }], 'commas of an English Excel');
+  assert.deepEqual(await wrongs('Наименование;Цена\nГофра;10\nЛампа;5\nАвтомат 16А;1,200\nАвтомат 16А;0'), ['which', 'unknown', 'twice', 'twice']);
+  assert.deepEqual(await wrongs('№;Наименование;Количество;Ед.;Цена;Наличие;Аналог;Предлагаемое количество\n4;Гофра;70;м;10;в наличии;;71\n3;Гофра;50;м;10;;возможно;\n2;Автомат 16А;20;шт;10;;да;', { partial: true }), ['more', 'analog', 'noAnalog']);
+  assert.deepEqual(await wrongs('№;Наименование;Количество;Ед.;Цена;Наличие;Предлагаемое количество\n4;Гофра;70;шт;10;;\n3;Гофра;50;м;10;скоро;\n2;Автомат 16А;20;шт;10;;5\n1;Кабель "А" <3x1,5> & Ко;99;м;1;;'), ['differs', 'availability', 'whole', 'differs']);
+  assert.deepEqual(await wrongs('Наименование;Характеристики в заявке;Цена\nАвтомат 16А;другое;5'), ['differs'], 'the request has changed since the download');
+  assert.deepEqual(await wrongs('Наименование;Цена\nАвтомат 16А;12.345'), ['price']);
+  assert.equal(readOffer(await csv('Наименование;Цена, $\nГофра;5'), lines, units).error, 'columns', 'another currency');
+  assert.equal(readOffer(await csv('Наименование;Цена за 100 м\nГофра;5'), lines, units).error, 'columns', 'another quantity');
+  assert.equal(readOffer(await csv('Наименование;Цена с НДС;Цена без НДС\nГофра;5;4'), lines, units).error, 'prices');
+  // A file as Excel writes it: packed, shared texts, a prefix, a formula with its result, a hidden sheet first.
+  const zipped = (parts) => {
+    const all = [], tail = [];
+    let at = 0;
+    for (const [name, text] of parts) {
+      const title = Buffer.from(name), raw = Buffer.from(text), body = deflateRawSync(raw), head = Buffer.alloc(30), entry = Buffer.alloc(46);
+      head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(title.length, 26);
+      entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(body.length, 20); entry.writeUInt32LE(raw.length, 24); entry.writeUInt16LE(title.length, 28); entry.writeUInt32LE(at, 42);
+      all.push(head, title, body); tail.push(entry, title); at += 30 + title.length + body.length;
+    }
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(parts.length, 10); end.writeUInt32LE(at, 16);
+    return buffer(new Uint8Array(Buffer.concat([...all, ...tail, end])));
+  };
+  const book = (sheet) => [['xl/workbook.xml', '<x:workbook><x:sheets><x:sheet name="a" r:id="r1" state="hidden"/><x:sheet name="b" r:id="r2"/></x:sheets></x:workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="r1" Target="worksheets/no.xml"/><Relationship Id="r2" Target="/xl/worksheets/yes.xml"/></Relationships>'],
+    ['xl/sharedStrings.xml', '<sst><si><t>Наименование</t></si><si><r><t>Авто</t></r><r><t>мат 16А</t></r><rPh sb="0" eb="1"><t>x</t></rPh></si><si><t>Цена</t></si></sst>'], ['xl/worksheets/yes.xml', sheet]];
+  assert.deepEqual(readOffer(await readSheet(zipped(book('<x:worksheet><x:sheetData><x:row r="1"><x:c r="B1" t="s"><x:v>0</x:v></x:c><x:c r="D1" t="s"><x:v>2</x:v></x:c></x:row><x:row r="2"><x:c r="A2" s="1"/><x:c r="B2" t="s"><x:v>1</x:v></x:c><x:c r="D2"><x:f>1250*1.12</x:f><x:v>1400.0000000000002</x:v></x:c></x:row></x:sheetData></x:worksheet>'))), lines, units).rows,
+    [{ row: 2, name: 'Автомат 16А', lineNo: 2, take: { priceMinor: '140000' } }]);
+  const refused = (bytes, code) => assert.rejects(readSheet(buffer(new Uint8Array(bytes))), (error) => error.message === code, code);
+  await refused([0xd0, 0xcf, 0x11, 0xe0], 'old');
+  await refused([0x50, 0x4b, 3, 4, 5], 'broken');
+  await refused(new Uint8Array(2_000_001), 'big');
+  await assert.rejects(readSheet(zipped(book(' '.repeat(13_000_000)))), (error) => error.message === 'big', 'a small file that unpacks into a huge one');
 });
 
 await check('TAP-104: prices from a table: headings in any order, no guesses, unclear rows are named', async () => {
