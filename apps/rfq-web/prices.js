@@ -59,7 +59,7 @@ export function readQty(text) {
   return x && /^\d{1,12}(\.\d{1,3})?$/.test(x) && /[1-9]/.test(x) ? x : null;
 }
 /** undefined - the cell is empty; null - there is something, but not one of the known words. */
-function word(name, text) {
+export function word(name, text) {
   const value = plain(text);
   if (!value) return undefined;
   if (/^(неизвестно|белгісіз|unknown|\?|-)$/.test(value) && name !== 'kind') return 'unknown';

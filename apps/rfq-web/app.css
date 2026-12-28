@@ -923,6 +923,10 @@ main h1 { margin-bottom: .7em; }
 .an-rows b .hint { font-weight: 400; }
 .an-track { grid-column: 1 / -1; height: 12px; border-radius: 0 4px 4px 0; background: var(--surface-3); }
 .an-fill { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+/* TAP-121: the history of purchases; when and from whom stands under the figure. */
+.rh-table td > div > .hint { display: block; }
+/* Many rows, one rare action: a line of text instead of a row of boxes. */
+.an-rows > li > .btn { grid-column: 1 / -1; justify-self: start; padding-inline: 0; border-color: transparent; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 767px) { .figures .tile { grid-template-columns: 1fr; gap: 2px; padding: 14px 16px; } .tiles.figures { grid-template-columns: 1fr 1fr; } .figures .tile b { font-size: 1.25rem; } .figures .tile { font-size: .88rem; } }
 @media (max-width: 359px) { .tiles.figures { grid-template-columns: 1fr; } }
 @media (max-width: 767px) { .figures > li:last-child:nth-child(odd) { grid-column: 1 / -1; } .an-group:first-child:nth-last-child(n+7) ~ .an-group:nth-child(odd) .an-x, .an-group:first-child:nth-last-child(n+7) .an-x { visibility: hidden; } }

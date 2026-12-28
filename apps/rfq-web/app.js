@@ -10,6 +10,7 @@ import { researchListPage, researchPage, researchVersionPage } from './research.
 import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
+import { historyGoodsPage, historyLoadPage, historyPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
@@ -673,6 +674,7 @@ const ICONS = {
   chat: 'M4 5h16v11H9l-5 4V5Zm4 4h8M8 12h5',
   spark: 'm12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z',
   chart: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3.5 2',
   swap: 'M4 8h15l-4-4M20 16H5l4 4',
   close: 'm6 6 12 12M18 6 6 18',
   layers: 'M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
@@ -857,6 +859,9 @@ const routes = [
   [/^\/company$/, () => companyPage()],
   [/^\/research$/, () => researchListPage()],
   [/^\/research\/new$/, () => researchStartPage()],
+  [/^\/research\/history$/, () => historyPage()],
+  [/^\/research\/history\/add$/, () => historyLoadPage()],
+  [/^\/research\/history\/([0-9a-f]{32})$/, (m) => historyGoodsPage(m[1])],
   [/^\/research\/groups\/new$/, () => groupFormPage()],
   [/^\/research\/groups\/([0-9a-f-]{36})$/, (m) => groupPage(m[1])],
   [/^\/research\/groups\/([0-9a-f-]{36})\/add$/, (m) => groupFormPage(m[1])],

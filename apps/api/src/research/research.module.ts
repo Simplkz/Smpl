@@ -7,6 +7,7 @@ import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { DocumentsController } from './documents/documents.controller';
 import { GroupsController } from './groups/groups.controller';
+import { HistoryController, pastOf } from './history/history.controller';
 import { readDocumentLanguage } from '../document-language';
 import { passport } from './passport';
 import { passportDocx, passportPdf, passportXlsx } from './passport-files';
@@ -110,11 +111,14 @@ class ResearchController {
     return this.run(request, company, async (client) => ({ items: await one(client, 'research_history($1)', [id]) }));
   }
 
-  /** The company's own earlier prices of the same section, to be added by hand. */
+  /** The company's own earlier prices, to be added by hand: of the same goods from its history, then of the same section from its researches. */
   @Get(':id/past')
   @Header('Cache-Control', 'no-store, private')
   past(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
-    return this.run(request, company, async (client) => ({ items: await one(client, 'research_past_prices($1)', [id]) }));
+    return this.run(request, company, async (client) => {
+      const found = await readSaved(client, id);
+      return { items: [...(await pastOf(client, found.title, found.body.need.unit)), ...(await one<unknown[]>(client, 'research_past_prices($1)', [id]))] };
+    });
   }
 
   /** What goes into the form of a price request, after the person has confirmed it. No price goes with it and nothing is published. */
@@ -196,5 +200,5 @@ class ResearchController {
   }
 }
 
-@Module({ imports: [AuthModule, DatabaseModule], controllers: [GroupsController, ResearchController, DocumentsController] })
+@Module({ imports: [AuthModule, DatabaseModule], controllers: [GroupsController, HistoryController, ResearchController, DocumentsController] })
 export class ResearchModule {}
