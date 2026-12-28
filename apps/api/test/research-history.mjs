@@ -47,6 +47,31 @@ await check('one goods is one spelling: case, spaces, 3х2,5 and 3x2.5; everythi
   assert.deepEqual([items.length, items[0].name, items[0].names.length, items[0].series[0].change], [1, 'Кабель 3x2,5', 2, 200]);
 });
 
+const { goodGtin, likeness, spelling, spendReport } = createRequire(import.meta.url)('../dist/research/history/goods.js');
+await check('TAP-142 the same goods: a spelling, a barcode, an article are asked about; another size, unit or maker never', () => {
+  for (const same of ['Кабель ВВГнг-LS 3*2,5 мм²', 'кабель ВВГнг-LS 3x2.5мм2', 'ВВГнг-LS 3 х 2,5 кабель']) assert.equal(spelling(same), spelling('Кабель ВВГнг-LS 3×2,5'), same);
+  for (const other of ['Кабель ВВГнг-LS 3×1,5', 'Кабель ВВГнг 3×2,5', 'Кабель ВВГнг-LS 4×2,5']) assert.notEqual(spelling(other), spelling('Кабель ВВГнг-LS 3×2,5'), other);
+  assert.deepEqual([goodGtin('4006381333931'), goodGtin('4006381333932'), goodGtin('12345')], [true, false, false]);
+  const x = (name, card, unit = 'm') => ({ name, unit, card });
+  assert.equal(likeness(x('Кабель 3x2,5'), x('кабель 3*2.5 мм2')), 'spelling');
+  assert.equal(likeness(x('Кабель 3x2,5'), x('Кабель 3x2,5', undefined, 'kg')), null);
+  assert.equal(likeness(x('Кабель', { maker: 'Завод А' }), x('Кабель', { maker: 'Завод Б' })), null, 'the same words, another maker');
+  assert.equal(likeness(x('Кабель', { model: 'А-1' }), x('Кабель', { model: 'А-2' })), null, 'another modification');
+  assert.equal(likeness(x('Один', { gtin: '4006381333931' }), x('Другой', { gtin: '4006381333931' })), 'gtin');
+  assert.equal(likeness(x('Один', { article: 'AB-12' }), x('Другой', { article: 'ab 12' })), null, 'an article without a maker says nothing');
+  assert.equal(likeness(x('Один', { article: 'AB-12', maker: 'Завод' }), x('Другой', { article: 'ab 12', maker: 'завод' })), 'article');
+});
+await check('TAP-144 the summary: only purchases with a quantity, terms apart, a deal of one side is not spending, dearer than usual from three', () => {
+  const list = [bought('2025-01-10', 100, 'А', { qty: '10' }), bought('2025-02-10', 110, 'А', { qty: '10' }), bought('2025-03-10', 120, 'Б', { qty: '10' }), bought('2026-01-10', 150, 'Б', { qty: '2.5' }), bought('2026-02-10', 100, 'Б'), bought('2026-03-10', 100, 'Б', { qty: '1', vat: 'excluded' }),
+    bought('2026-03-11', 900, 'К', { from: 'klick', kind: 'klick', qty: '5', agreed: false }), bought('2026-03-12', 200, 'К', { from: 'klick', kind: 'klick', qty: '5', agreed: true })];
+  const { items } = readHistory(list, {}), x = spendReport(items, { [items[0].key]: { category: 'cables' } }, '2026-01-01', '2026-12-31');
+  assert.deepEqual(x.sums, [{ currency: 'KZT', vat: 'included', minor: '1375', count: 2 }, { currency: 'KZT', vat: 'excluded', minor: '100', count: 1 }]);
+  assert.deepEqual([x.withoutQty, x.oneSide, x.goods[0].qty, x.categories[0].category], [1, 1, '8.5', 'cables']);
+  assert.deepEqual(x.above.map((y) => [y.unitMinor, y.usualMinor, y.overMinor]), [['150', '110', '100']]);
+  assert.deepEqual(x.changes.map((y) => [y.beforeMinor, y.nowMinor, y.change]), [['110', '125', 136]]);
+  assert.deepEqual(spendReport(items, {}, '2020-01-01', '2020-12-31').sums, []);
+});
+
 async function user(label) {
   const token = randomBytes(32).toString('base64url');
   const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`history-${label}-${runId}@example.test`]);
@@ -89,6 +114,29 @@ try {
   const row = (date, priceMinor, supplier = 'ТОО А', more = {}) => ({ name: 'Гофра 20 мм', supplier, kind: 'own', date, priceMinor: String(priceMinor), qty: '300', unit: 'm', currency: 'KZT', vat: 'included', delivery: 'excluded', ...more });
   const recent = (days) => new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
   let key;
+
+  await check('TAP-142 the card belongs to its company; a wrong barcode, a foreign goods and different makers are refused; the summary over the API', async () => {
+    const rows = [row('2026-02-01', 41000, 'ТОО К', { name: 'Кабель 3x2,5' }), row('2026-03-01', 42000, 'ТОО К', { name: 'кабель 3*2,5 мм²' })];
+    assert.equal((await buyer.do('POST', '/history', { rows })).status, 200);
+    const [a, b] = [goodsKey('Кабель 3x2,5', 'm'), goodsKey('кабель 3*2,5 мм²', 'm')], card = (goods, body, by = buyer) => by.do('PUT', `/history/${goods}/card`, body);
+    assert.equal((await buyer.do('GET', `/history/${a}`)).body.others.find((x) => x.key === b).like, 'spelling');
+    assert.equal((await card(a, { maker: 'Завод А', article: 'K-1', gtin: '4006381333931', category: 'no-such', params: [{ name: 'Сечение', value: '2,5 мм²' }] })).status, 400);
+    assert.equal((await card(a, { gtin: '4006381333932' })).body.field, 'gtin');
+    assert.equal((await card(a, { maker: 'Завод А', article: 'K-1', gtin: '4006381333931', params: [{ name: 'Сечение', value: '2,5 мм²' }] })).status, 200);
+    assert.equal((await card(b, { maker: 'Завод Б' })).status, 200);
+    assert.equal((await buyer.do('GET', `/history/${a}`)).body.others.find((x) => x.key === b).like, undefined);
+    assert.equal((await buyer.do('PUT', `/history/${b}/same`, { as: a })).status, 409);
+    assert.equal((await other.do('PUT', `/history/${a}/card`, {})).status, 404);
+    for (const who of [sales, viewer]) assert.ok([403, 404].includes((await buyer.do('PUT', `/history/${a}/card`, {}, who)).status));
+    for (const path of ['/history', `/history/${a}`, '/history/report?from=2026-01-01']) assert.ok([403, 404].includes((await buyer.do('GET', path, undefined, other.who)).status), path);
+    assert.doesNotMatch(JSON.stringify((await other.do('GET', '/history')).body), /Завод/);
+    const x = await buyer.do('GET', '/history/report?from=2026-01-01&to=2026-12-01');
+    assert.deepEqual([x.status, x.body.sums], [200, [{ currency: 'KZT', vat: 'included', minor: '24900000', count: 2 }]]);
+    for (const bad of ['', '?from=2026-02-30', '?from=2026-05-01&to=2026-04-01', '?from=2099-01-01']) assert.equal((await buyer.do('GET', '/history/report' + bad)).status, 400, bad);
+    await assert.rejects(app.query('SELECT * FROM goods_cards'), { code: '42501' });
+    // Left as it was for the checks below.
+    await owner.query('DELETE FROM goods_cards'); await owner.query("DELETE FROM past_purchases WHERE supplier = 'ТОО К'");
+  });
 
   await check('a table is added once, however many times it is sent', async () => {
     const rows = [row('2025-03-01', 9500), row('2025-09-01', 9000, 'ТОО Б'), row('2026-01-15', 9900)];
@@ -196,6 +244,7 @@ try {
     const count = async () => (await owner.query('SELECT (SELECT count(*)::int FROM researches) AS r, (SELECT count(*)::int FROM purchase_requests) AS q')).rows[0], before = await count();
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/111_goods_cards.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/105_purchase_history.down.sql', 'utf8'));
       assert.equal((await owner.query("SELECT to_regclass('past_purchases') AS x")).rows[0].x, null);
       assert.deepEqual(await count(), before);

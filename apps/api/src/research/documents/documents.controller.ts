@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, StreamableFile, UnprocessableEntityException, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, StreamableFile, UnprocessableEntityException, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -10,7 +10,8 @@ import { RequestContentType } from '../../request-origin.guard';
 import { checkDocuments, list, MAX_LINES, MAX_PRICES, object, one, pick, readLine, readPrice, readSaved, refuse, type Saved } from '../research-body';
 import { readFacts, type Unit } from './facts';
 import { DocumentError } from './lines';
-import { MAX_FILE, readDocument } from './read-document';
+import { MAX_FILE, readDocument, scannedPage } from './read-document';
+import { doubt, MAX_PICTURES, readWords } from './recognized';
 
 // TAP-118: documents of a research (migration 103). A file is read by rules, shown to a person, and only what the person has confirmed
 // becomes prices and characteristics. The file goes to no outside service; its text is data and runs nothing.
@@ -41,7 +42,7 @@ export class DocumentsController {
     // Rights and room first, in a short transaction of its own: reading a file holds no connection.
     const units = await this.run(request, company, async (client) => {
       await one(client, 'research_may_upload($1, $2, $3)', [id, Math.min(file.buffer.length, MAX_FILE), digest]);
-      return (await client.query<{ code: string; names: string[] }>('SELECT code, ARRAY[lower(name_ru), lower(name_kk), lower(name_en)] AS names FROM rfq_units')).rows;
+      return unitNames(client);
     });
     let read: Awaited<ReturnType<typeof readDocument>>;
     try { read = await readDocument(file.buffer); } catch (error) {
@@ -49,7 +50,7 @@ export class DocumentsController {
       throw error;
     }
     const found = readFacts(read.lines, units.map(withSpellings), kind);
-    const facts = { ...found, notes: [...read.notes, ...found.notes] };
+    const facts = { ...found, notes: [...read.notes, ...found.notes], ...(read.pages ? { pages: read.pages } : {}) };
     return this.run(request, company, async (client) => {
       const made = await one<string>(client, 'research_add_document($1, $2, $3, $4, $5, $6, $7)', [id, kind, name, read.type, read.content, digest, facts]);
       return one(client, 'research_document($1, $2)', [id, made]);
@@ -71,6 +72,36 @@ export class DocumentsController {
     const { name, type, content } = await this.run(request, company, async (client) => (await client.query<{ name: string; type: string; content: Buffer }>('SELECT * FROM public.research_document_file($1, $2)', [id, document])).rows[0]);
     const image = type === 'image';
     return new StreamableFile(content, { type: image ? 'image/jpeg' : 'application/octet-stream', length: content.length, disposition: `${image ? 'inline' : 'attachment'}; filename="document.${image ? 'jpg' : type}"; filename*=UTF-8''${encodeURIComponent(image ? name.replace(/\.\w+$/, '') + '.jpg' : name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}` });
+  }
+
+  /** A page of a scan as a picture: to be seen beside the values and read in the browser. */
+  @Get(':document/pages/:page')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'; sandbox")
+  async page(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('document', uuid) document: string, @Param('page', ParseIntPipe) page: number) {
+    if (page < 1 || page > MAX_PICTURES) throw new NotFoundException();
+    const { type, content } = await this.run(request, company, async (client) => (await client.query<{ type: string; content: Buffer }>('SELECT type, content FROM public.research_document_file($1, $2)', [id, document])).rows[0]);
+    const picture = type === 'pdf' ? await scannedPage(content, page) : null;
+    if (!picture) throw new NotFoundException('The page has no picture');
+    return new StreamableFile(picture, { type: 'image/jpeg', length: picture.length, disposition: 'inline' });
+  }
+
+  /** The words the browser of the buyer has read from the picture; the same rules make values of them, a person confirms. */
+  @Post(':document/text')
+  @HttpCode(200)
+  @RequestContentType('multipart/form-data')
+  @UseInterceptors(FileInterceptor('words', { limits: { fileSize: 1_500_000, files: 1, fields: 0, parts: 1 } }))
+  @Header('Cache-Control', 'no-store, private')
+  recognized(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('document', uuid) document: string, @UploadedFile() file?: { buffer: Buffer }) {
+    const lines = file ? readWords(file.buffer) : null;
+    if (!lines) return refuse('words');
+    return this.run(request, company, async (client) => {
+      const known = await one<{ kind: 'offer' | 'technical'; found: { pages?: number } }>(client, 'research_document($1, $2)', [id, document]);
+      const found = doubt(readFacts(lines, (await unitNames(client)).map(withSpellings), known.kind), lines);
+      await one(client, 'research_recognize_document($1, $2, $3)', [id, document, { ...found, notes: ['recognized', ...found.notes], ...(known.found.pages ? { pages: known.found.pages } : {}) }]);
+      return one(client, 'research_document($1, $2)', [id, document]);
+    });
   }
 
   /** The person has looked through the values: they go into the research with the place they came from. */
@@ -112,6 +143,7 @@ export class DocumentsController {
   }
 }
 
+const unitNames = async (client: PoolClient) => (await client.query<{ code: string; names: string[] }>('SELECT code, ARRAY[lower(name_ru), lower(name_kk), lower(name_en)] AS names FROM rfq_units')).rows;
 /** How the units are written in offers besides their own names. */
 const SPELLINGS: Record<string, string[]> = { pcs: ['штук', 'штука', 'штуки', 'ед', 'pc', 'piece'], m: ['метр', 'метров', 'пм', 'погм', 'мп', 'погонныйметр'], m2: ['м2', 'квм', 'кв.м'], kg: ['килограмм', 'кгс'], pack: ['упак', 'упаковка', 'уп', 'пачка'], hour: ['час', 'часов'], job: ['усл', 'услуга'] };
 const withSpellings = (x: { code: string; names: string[] }): Unit => ({ code: x.code, names: [...x.names, ...(SPELLINGS[x.code] ?? [])] });

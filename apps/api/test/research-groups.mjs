@@ -31,7 +31,7 @@ await check('the sum: only budgets are added, different terms never go into one 
   assert.deepEqual(mixed.sums.map((x) => [x.vat, x.count, x.midMinor]), [['included', 2, '300'], ['excluded', 1, '50']]);
   const big = total([at(1, 1), { ...at(2, 1), estimate: { kind: 'catalog', count: 1, minMinor: '999999999999999999', midMinor: '999999999999999999', maxMinor: '999999999999999999' } }]);
   assert.deepEqual([big.sums[0].midMinor, big.single, big.catalog], ['1000000000000000000', [2], [2]], 'no rounding of big sums');
-  assert.deepEqual(total([]), { sums: [], positions: 0, priced: 0, without: [], single: [], catalog: [] });
+  assert.deepEqual(total([]), { complete: false, unchecked: [], sums: [], positions: 0, priced: 0, without: [], single: [], catalog: [] });
 });
 
 async function user(label) {

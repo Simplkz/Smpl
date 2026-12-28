@@ -3,6 +3,7 @@
 // Needs MIGRATION_DATABASE_URL (owner role), DATABASE_URL (smpl_app) and MODERATOR_MFA_KEY.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
@@ -134,6 +135,28 @@ try {
   let reportOnA;
   let reportOnRequest;
 
+  await check('TAP-145 the pilot counts only the companies put into it, from that day, without names; plans are one list and charge nobody', async () => {
+    assert.equal((await call(buyer, 'GET', '/v1/moderation/pilot')).status, 403);
+    const before = (await call(op, 'GET', '/v1/moderation/pilot')).body;
+    assert.deepEqual([before.companies, before.requests, before.offers, before.active30Days, before.since], [0, 0, 0, 0, null], 'what tests and a demo have made is not a pilot');
+    assert.deepEqual(before.plans.map((x) => [x.code, x.priceMinor, x.approved]), [['rfq_basic', '0', true], ['supplier_pro', '990000', true], ['intelligence_basic', '0', false],
+      ['intelligence_pro', '2990000', false], ['intelligence_business', '4990000', false], ['enterprise', null, false]]);
+    await assert.rejects(app.query('SELECT * FROM pilot_companies'), /permission denied/);
+    await owner.query('INSERT INTO pilot_companies (company_id) VALUES ($1)', [buyerCompany]);
+    assert.equal((await call(op, 'GET', '/v1/moderation/pilot')).body.requests, 0, 'nothing from before the day of joining');
+    await owner.query("UPDATE pilot_companies SET joined_at = now() - interval '1 day'");
+    const x = (await call(op, 'GET', '/v1/moderation/pilot')).body;
+    assert.ok(x.companies === 1 && x.requests >= 1 && x.offers === 2 && x.active30Days === 1 && x.cameBack === 0 && x.paidCalls === 0, JSON.stringify({ ...x, plans: undefined }));
+    assert.deepEqual(x.requestToDecision, { n: 0, hours: null }, 'no median without cases');
+    assert.ok(!JSON.stringify(x).includes(runId) && !JSON.stringify(x).includes(buyerCompany), 'no names or ids');
+    await owner.query('BEGIN');
+    try {
+      await owner.query(readFileSync('migrations/rollback/112_pilot.down.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/112_pilot.sql', 'utf8'));
+    } finally { await owner.query('ROLLBACK'); }
+    await owner.query('DELETE FROM pilot_companies');
+  });
+
   await check('companies report only what they can see, never naming a company themselves', async () => {
     const filed = await report(buyer, buyerCompany, { offerId: offerA, category: 'contacts', details: 'В пояснении к аналогу оставлен телефон' });
     assert.equal(filed.status, 201, JSON.stringify(filed.body));
@@ -246,6 +269,12 @@ try {
     assert.ok(Array.isArray(m.categories30Days) && m.categories30Days.some((x) => x.code === 'cables'));
     const text = JSON.stringify(m);
     assert.ok(!text.includes(runId) && !text.includes(buyerCompany), 'no company names or ids');
+  });
+
+  await check('TAP-145 an offer hidden by a moderator is no longer counted for the pilot', async () => {
+    await owner.query("INSERT INTO pilot_companies (company_id, joined_at) VALUES ($1, now() - interval '1 day')", [buyerCompany]);
+    assert.equal((await call(op, 'GET', '/v1/moderation/pilot')).body.offers, 0);
+    await owner.query('DELETE FROM pilot_companies');
   });
 
   await check('every moderator action is in the audit log; the new tables are closed to the application role', async () => {

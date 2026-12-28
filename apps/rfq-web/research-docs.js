@@ -1,14 +1,14 @@
 // TAP-118: documents of a research - added, read by the rules of the server, and checked by a person field by field. Nothing read
 // from a file is in the research before "Confirm". A doubtful value is marked and says why; every value shows its place.
-import { act, api, ApiError, button, can, check, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, named, page, required, select, setFlash, showItemErrors, state, submitting, t, unitName } from './app.js';
+import { act, api, ApiError, button, can, check, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash, showItemErrors, state, submitting, t, unitName } from './app.js';
 import { likeNeed } from './need.js';
 import { readMinor, readQty } from './prices.js';
 import { closed, hasResearch, path, today } from './research.js';
 
 const MAX_FILE = 4 * 1024 * 1024;
-const ACCEPT = '.pdf,.xlsx,.csv,.docx,.jpg,.jpeg,.png,.webp';
+const ACCEPT = '.pdf,.xlsx,.csv,.docx,.jpg,.jpeg,.png,.webp,.heic,.heif';
 const CURRENCIES = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'];
-const LABEL = { supplier: 'rdSupplier', date: 'rdDate', offerVat: 'rsVat', offerDelivery: 'rsDelivery', deliveryCost: 'rdDeliveryCost' };
+const LABEL = { currency: 'rdCurrency', supplier: 'rdSupplier', date: 'rdDate', offerVat: 'rsVat', offerDelivery: 'rsDelivery', deliveryCost: 'rdDeliveryCost' };
 /** Every error stands at its field and in the list above the form. */
 const complain = (form, errors) => showItemErrors(form, errors.map((x) => (x.name ? { control: form[x.name], label: t(LABEL[x.name]), message: x.message } : x)));
 const comma = (value) => (state.lang === 'en' ? value ?? '' : String(value ?? '').replace('.', ','));
@@ -23,15 +23,26 @@ export function documentError(error) {
 }
 /** The open demo stands outside Kazakhstan: only invented documents may go there. */
 export const trialFiles = () => (document.body.hasAttribute('data-trial') ? h('p', { class: 'notice notice-warn' }, t('rdTrial')) : null);
+/** A photo of an iPhone: only a browser that shows such pictures can turn it into a usual one; others are told what to do. */
+async function usual(file) {
+  if (!/\.hei[cf]$/i.test(file.name)) return file;
+  try {
+    const picture = await createImageBitmap(file), canvas = h('canvas', { width: picture.width, height: picture.height });
+    canvas.getContext('2d').drawImage(picture, 0, 0);
+    const bytes = await new Promise((done) => { canvas.toBlob(done, 'image/jpeg', 0.9); });
+    return new File([bytes], file.name.replace(/\.hei[cf]$/i, '.jpg'), { type: 'image/jpeg' });
+  } catch { throw new ApiError(422, { problem: 'heic' }); }
+}
 /** Sends the files one after another; returns the names that did not go, each with its reason. */
 export async function sendDocuments(id, files, kind, tell = () => {}) {
   const failed = [];
   for (const [i, file] of files.entries()) {
     tell(t('rdSending', { n: i + 1, all: files.length }));
     try {
-      if (file.size > MAX_FILE) throw new ApiError(413, {});
+      const ready = await usual(file);
+      if (ready.size > MAX_FILE) throw new ApiError(413, {});
       const form = new FormData();
-      form.append('file', file, file.name);
+      form.append('file', ready, ready.name);
       await api('POST', `${path(id)}/documents?kind=${kind}`, form);
     } catch (error) { failed.push(`${file.name}: ${documentError(error)}`); }
   }
@@ -124,7 +135,7 @@ function offerForm(id, doc, research, ref, positions) {
       facts.bin ? h('p', { class: facts.bin.sure ? 'hint' : 'read-from' }, facts.bin.value ? `${t('rdBin')}: ${facts.bin.value}. ` : '', facts.bin.sure ? placeText(facts.bin.at) : h('b', null, t(`rdWhy_${facts.bin.why}`))) : null,
       h('div', { class: 'grid2' }, known('rdDate', input('date', 'date', value('date') <= today() ? value('date') : '', { required: true, max: today() }), facts.date), known('rdValid', input('validUntil', 'date', value('validUntil')), facts.validUntil, { optional: true }))),
     h('fieldset', null, h('legend', null, t('rdTerms')),
-      h('div', { class: 'grid2' }, known('rdCurrency', select('currency', CURRENCIES.map((x) => [x, x]), value('currency') || 'KZT'), facts.currency ?? { sure: false, why: 'absent' }, { hint: t('rdCurrencyHint') }), field(t('rdRegion'), input('region', 'text', positions ? positions[0]?.place : research.body.need.place, { maxlength: 100 }), { optional: true, hint: t('rdRegionHint') })),
+      h('div', { class: 'grid2' }, known('rdCurrency', select('currency', [...(value('currency') ? [] : [['', t('rdChoose')]]), ...CURRENCIES.map((x) => [x, x])], value('currency')), facts.currency ?? { sure: false, why: 'absent' }, { hint: t('rdCurrencyHint') }), field(t('rdRegion'), input('region', 'text', positions ? positions[0]?.place : research.body.need.place, { maxlength: 100 }), { optional: true, hint: t('rdRegionHint') })),
       h('div', { class: 'grid2' }, known('rsVat', side('offerVat'), facts.vat ?? { sure: false, why: 'absent' }), known('rsDelivery', side('offerDelivery'), facts.delivery ?? { sure: false, why: 'absent' })),
       known('rdDeliveryCost', input('deliveryCost', 'text', comma(fromMinor(facts.deliveryCost?.value)), { inputmode: 'decimal', maxlength: 20 }), facts.deliveryCost, { optional: true }),
       [['payment', 'rdPayment'], ['leadTime', 'eqLeadTime'], ['warranty', 'rsWarranty']].map(([name, label]) => known(label, input(name, 'text', value(name), { maxlength: 150 }), facts[name], { optional: true }))),
@@ -132,7 +143,7 @@ function offerForm(id, doc, research, ref, positions) {
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('rdConfirm')), h('a', { class: 'btn btn-quiet', href: `#/research/${positions ? 'groups/' : ''}${id}` }, t('cancel'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const errors = required(form, ['supplier', 'date', 'offerVat', 'offerDelivery']), chosen = [...rows.children].filter((x) => x.taken());
+    const errors = required(form, ['supplier', 'date', 'currency', 'offerVat', 'offerDelivery']), chosen = [...rows.children].filter((x) => x.taken());
     const cost = form.deliveryCost.value.trim(), deliveryMinor = cost ? readMinor(cost) : undefined;
     if (cost && !deliveryMinor) errors.push({ name: 'deliveryCost', message: t('errField') });
     if (form.date.value > today()) errors.push({ name: 'date', message: t('errField') });
@@ -159,7 +170,7 @@ function offerForm(id, doc, research, ref, positions) {
 
 function technicalForm(id, doc, research) {
   const rows = h('div', null, doc.found.lines.map((x) => {
-    const block = h('fieldset', { class: `item-block${x.sure ? '' : ' is-unsure'}`, 'data-item': '' }, h('legend', null, t('rdItem', { n: placeText(x.at) })), x.sure ? null : h('p', { class: 'read-from' }, h('b', null, t('rdWhy_no_label'))),
+    const block = h('fieldset', { class: `item-block${x.sure ? '' : ' is-unsure'}`, 'data-item': '' }, h('legend', null, t('rdItem', { n: placeText(x.at) })), x.sure ? null : h('p', { class: 'read-from' }, h('b', null, t(`rdWhy_${x.why ?? 'no_label'}`))),
       check(t('rdTake'), h('input', { name: 'take', checked: x.sure })),
       h('div', { class: 'grid2' }, field(t('rsLineName'), input('lineName', 'text', x.name, { maxlength: 200 })), field(t('rsLineValue'), input('lineValue', 'text', x.value, { maxlength: 500 }))),
       h('div', { class: 'grid2' }, field(t('unit'), input('lineUnit', 'text', x.unit, { maxlength: 30 }), { optional: true }), check(t('rsMust'), h('input', { name: 'lineMust' }))));
@@ -192,20 +203,44 @@ const confirm = (form, id, doc, research, body) => submitting(form, async () => 
   go(`#/research/${group ? 'groups/' : ''}${id}`);
 });
 
+/** The document itself beside what was read from it, and the button that reads a picture. */
+function documentPictures(id, doc, may, group) {
+  const url = `${path(id)}/documents/${doc.id}`, notes = doc.found.notes ?? [];
+  const pictures = doc.type === 'image' ? [`${url}/file`] : Array.from({ length: doc.found.pages ?? 0 }, (_, i) => `${url}/pages/${i + 1}`);
+  if (!pictures.length) return null;
+  const status = h('p', { role: 'status' }), read = may && !doc.confirmedAt ? button(t(notes.includes('recognized') ? 'rdReadAgain' : 'rdReadPicture'), { class: 'btn', 'data-recognize': '' }) : null;
+  read?.addEventListener('click', async () => {
+    read.disabled = true;
+    status.className = '';
+    status.textContent = t('rdLoadingReader');
+    try {
+      const { recognize } = await import('./ocr.js');
+      const words = await recognize(pictures, (page, all, done) => { status.textContent = t('rdReading', { n: page, all, done }); });
+      const form = new FormData();
+      form.append('words', new Blob([JSON.stringify(words)], { type: 'application/json' }), 'words.json');
+      await api('POST', `${url}/text`, form);
+      setFlash(t(words.length ? 'rdReadDone' : 'rdNothing'));
+      await researchDocumentPage(id, doc.id, group);
+    } catch (error) { read.disabled = false; status.className = 'notice notice-warn'; status.textContent = error instanceof ApiError ? documentError(error) : t('rdReadFailed'); }
+  });
+  return h('div', { class: 'doc-view' }, pictures.map((src, i) => h('img', { class: 'doc-image', src, loading: i ? 'lazy' : null, alt: `${t('rdImage', { name: doc.name })}${pictures.length > 1 ? `, ${t('rdPage', { n: i + 1 })}` : ''}` })), read ? [h('div', { class: 'actions' }, read), h('p', { class: 'hint' }, t('rdReadHint')), status] : null);
+}
+
 export async function researchDocumentPage(id, docId, group = false) {
   if (!hasResearch(company())) return closed();
   const [ref, research, doc] = await Promise.all([loadReference(), api('GET', path(group ? `groups/${id}` : id)), api('GET', `${path(id)}/documents/${docId}`)]), back = `#/research/${group ? 'groups/' : ''}${id}`;
   const url = `${path(id)}/documents/${docId}/file`, may = can('buy') && !research.archived, notes = doc.found.notes ?? [];
   const remove = may ? button(t('rdRemove'), { class: 'btn btn-quiet' }) : null;
   remove?.addEventListener('click', () => act(remove, async () => { await api('DELETE', `${path(id)}/documents/${docId}`); setFlash(t('rdRemoved')); go(back); }));
-  const read = [...Object.entries(doc.found.facts).filter(([, x]) => x.value).map(([name, x]) => [t(`rdFact_${name}`), ['total', 'deliveryCost'].includes(name) ? comma(fromMinor(x.value)) : ['vat', 'delivery'].includes(name) ? t(`rsSide_${x.value}`) : /^\d{4}-\d{2}-\d{2}$/.test(x.value) ? dateText(x.value) : x.value]),
+  const read = [...Object.entries(doc.found.facts).filter(([, x]) => x.value).map(([name, x]) => [t(`rdFact_${name}`), ['total', 'deliveryCost'].includes(name) ? comma(fromMinor(x.value)) : ['vat', 'delivery'].includes(name) ? t(`rsSide_${x.value}`) : name === 'discount' ? `${comma(x.value)}%` : /^\d{4}-\d{2}-\d{2}$/.test(x.value) ? dateText(x.value) : x.value]),
     ...doc.found.items.map((x) => [x.name, [x.qty && `${comma(x.qty)} ${x.unit ? unitName(x.unit) : x.unitText ?? ''}`, x.priceMinor && comma(fromMinor(x.priceMinor))].filter(Boolean).join(' · ')]), ...doc.found.lines.map((x) => [x.name, `${x.value}${x.unit ? ` ${x.unit}` : ''}`])];
   page(t('rdCheckTitle'),
     h('p', null, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${group ? `${t('rgPurchase')}: ${research.title}` : `${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`}`)),
     doc.confirmedAt ? h('p', { class: 'notice notice-ok' }, t('rdIsConfirmed', { date: dateText(doc.confirmedAt) })) : h('p', { class: 'notice' }, t('rdLead')),
-    ['scan', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => h('p', { class: 'notice notice-warn' }, t(`rdNote_${x}`))),
+    doc.found.check && !doc.found.check.same ? h('p', { class: 'notice notice-warn', 'data-sums': '' }, t('rdSums', { lines: money(doc.found.check.linesMinor), total: money(doc.found.check.totalMinor) })) : null,
+    doc.found.facts.discount ? h('p', { class: 'notice notice-warn' }, t('rdDiscountNote', { n: comma(doc.found.facts.discount.value) })) : null,
+    ['scan', 'recognized', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => h('p', { class: 'notice notice-warn' }, t(`rdNote_${x === 'scan' && doc.type === 'pdf' && !doc.found.pages ? 'fax' : x}`))),
     h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: url, download: '' }, t('rdOpen')), remove),
-    doc.type === 'image' ? h('img', { class: 'doc-image', src: url, alt: t('rdImage', { name: doc.name }) }) : null,
-    doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: back }, t(group ? 'rgBack' : 'rsBack')))
-      : doc.kind === 'offer' ? offerForm(id, doc, research, ref, group ? research.positions : null) : technicalForm(id, doc, research));
+    h('div', { class: 'doc-check' }, documentPictures(id, doc, may, group), doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: back }, t(group ? 'rgBack' : 'rsBack')))
+      : doc.kind === 'offer' ? offerForm(id, doc, research, ref, group ? research.positions : null) : technicalForm(id, doc, research)));
 }

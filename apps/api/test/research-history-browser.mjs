@@ -132,7 +132,17 @@ try {
     await press('Кабель ВВГнг-LS 3x2,5');
     await says('По поставщикам');
     for (const part of ['Самая низкая', 'было 385 ₸ / м, 20 августа 2025 г., ТОО «ПРИМЕР Б»', 'Все закупки: 3']) assert.ok((await text()).includes(part), part + ': ' + await text());
-    await evaluate("document.querySelector('#main details summary').click(), true");
+    // TAP-142: the card, filled in by a person.
+    await evaluate("[...document.querySelectorAll('#main details summary')].find((x) => x.textContent === 'Заполнить карточку').click(), true");
+    await set('gtin', '4006381333932');
+    await press('Сохранить');
+    await says('Проверьте штрихкод');
+    await set('gtin', '4006381333931'); await set('maker', 'ПРИМЕР Завод'); await set('params', 'Сечение: 2,5 мм²'); await set('category', 'cables');
+    await press('Сохранить');
+    await says('Карточка сохранена.');
+    for (const part of ['ПРИМЕР Завод', '4006381333931', '2,5 мм²']) assert.ok((await text()).includes(part), part);
+    await look('history-card-1280-ru');
+    await evaluate("[...document.querySelectorAll('#main details summary')].at(-1).click(), true");
     await press('Объединить');
     await says('Выберите товар из списка.');
     await evaluate("(() => { const x = document.querySelector('[name=other]'); x.value = [...x.options].find((o) => o.textContent.startsWith('Кабель силовой')).value; })()");
@@ -143,6 +153,22 @@ try {
     await press('Отделить');
     await says('Название снова отдельно.');
     await says('Все закупки: 1');
+    await open('#/research/history');
+    await press('Кабель ВВГнг-LS 3x2,5');
+    await says('Все закупки: 3');
+  });
+  await check('TAP-144 the summary of a period: sums by terms, suppliers, sections; what looks the same is asked about', async () => {
+    await open('#/research/history/summary?from=2026-01-01&to=2026-12-01');
+    for (const part of ['Сводка закупок', 'По поставщикам', 'По разделам', 'Как изменились цены']) await says(part);
+    assert.ok((await text()).includes('252 900 ₸'), await text());
+    await look('history-summary-1280-ru');
+    await owner.query("INSERT INTO past_purchases (company_id, name, supplier, kind, bought_on, price_minor, unit_code, currency, vat, delivery, mark, created_by) VALUES ($1, 'ВВГнг-LS кабель 3*2,5 мм²', 'ТОО Г', 'own', '2026-07-01', 100, 'm', 'KZT', 'included', 'excluded', decode(repeat('ab', 32), 'hex'), $2)", [own, buyer.id]);
+    await open('#/research/history');
+    await press('Кабель ВВГнг-LS 3x2,5');
+    await says('Похоже, это тот же товар');
+    await says('отличается только запись названия');
+    await look('history-alike-1280-ru');
+    await owner.query("DELETE FROM past_purchases WHERE supplier = 'ТОО Г'");
     await open('#/research/history');
     await press('Кабель ВВГнг-LS 3x2,5');
     await says('Все закупки: 3');
@@ -163,7 +189,7 @@ try {
   });
   await check('a phone, three languages, axe', async () => {
     const goods = await evaluate("[...document.querySelectorAll('#main table a')].find((x) => x.textContent.startsWith('Кабель ВВГнг')).getAttribute('href')");
-    for (const [hash, name] of [['#/research/history', 'history'], [goods, 'history-goods'], ['#/research/history/add', 'history-load']]) for (const [width, lang] of [[360, 'ru'], [320, 'kk'], [768, 'en']]) { await open(hash, { width, lang }); await look(`${name}-${width}-${lang}`); }
+    for (const [hash, name] of [['#/research/history', 'history'], [goods, 'history-goods'], ['#/research/history/summary?from=2025-01-01', 'history-summary'], ['#/research/history/add', 'history-load']]) for (const [width, lang] of [[360, 'ru'], [320, 'kk'], [768, 'en']]) { await open(hash, { width, lang }); await look(`${name}-${width}-${lang}`); }
     assert.deepEqual(problems, []);
   });
 } finally {

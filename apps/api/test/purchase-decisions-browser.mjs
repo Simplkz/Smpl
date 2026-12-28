@@ -137,6 +137,21 @@ try {
     await waitFor("document.querySelectorAll('.dc-way').length === 1", 'the way is back');
     await press('Без предоплаты и аванса');
     await waitFor("document.querySelectorAll('.dc-way').length === 3", 'three ways again');
+    // TAP-143: what the offer has no field for is entered by the buyer, and the count says it is approximate.
+    await evaluate("[...document.querySelectorAll('#main details summary')].find((x) => x.textContent === 'Дополнительные расходы и условия').click(), true");
+    await set('receiving', 'много');
+    await press('Пересчитать');
+    await waitFor("document.querySelector('[name=receiving]').getAttribute('aria-invalid') === 'true'", 'the wrong sum is marked');
+    await set('receiving', '500');
+    await evaluate("(() => { const x = document.querySelector('[name=percent]'); x.value = '50'; return true; })()");
+    await press('Пересчитать');
+    await waitFor("document.querySelector('[data-approx]')", 'approximate');
+    await look('decision-costs-1280-ru');
+    await open(`#/requests/${id}/decision?receivingMinor=50000&extras=1:::50`, { width: 360 });
+    await waitFor("document.querySelector('[data-approx]')", 'the address keeps the rules');
+    await look('decision-costs-360-ru');
+    await open(`#/requests/${id}/decision`);
+    await waitFor("document.querySelectorAll('.dc-way').length === 3", 'three ways without them');
   });
   await check('saved, returned with a remark, saved again and approved; the list of purchases follows', async () => {
     await press('Сохранить решение');

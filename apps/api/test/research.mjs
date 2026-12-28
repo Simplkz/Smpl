@@ -111,7 +111,10 @@ await check('equivalents: silence is not a match, a number that does not fit is 
   assert.deepEqual(states([{ line: 1, meets: true, value: '10 А' }, { line: 2, meets: true, value: '220' }, { line: 3, meets: false, value: 'алюминий' }]), ['check', 'check', 'differs', 'unasked']);
   // The page of requests compares numbers by the same rule.
   const page = await import('data:text/javascript;base64,' + readFileSync('../rfq-web/specs.js').toString('base64'));
-  for (const [asked, given] of [['ток: 16 А', '16 А'], ['ток: 16 А', '10 А'], ['ток: 16 А', '16000 мА'], ['вес: не более 2,5 кг', '2.4 кг'], ['вес: не более 2,5 кг', '3 кг'], ['сечение: 1,5 мм²', '1,5 мм2'], ['цвет: белый', 'белый'], ['масса: 1 200 кг', '1200 кг'], ['ток: ≥ 5 А', '']]) assert.equal(fits(asked, given), page.fits(asked, given), `${asked} / ${given}`);
+  for (const [asked, given] of [['ток: 16 А', '16 А'], ['ток: 16 А', '10 А'], ['ток: 16 А', '16000 мА'], ['вес: не более 2,5 кг', '2.4 кг'], ['вес: не более 2,5 кг', '3 кг'], ['сечение: 1,5 мм²', '1,5 мм2'], ['цвет: белый', 'белый'], ['масса: 1 200 кг', '1200 кг'], ['ток: ≥ 5 А', ''],
+    ['напряжение: 220-240 В', '230 В'], ['напряжение: от 220 до 240 В', '250 В'], ['температура: -40 до 50 °C', '20 °C'], ['вес: 2,5–3 кг', '3 кг'], ['ток: 20-10 А', '15 А'], ['ток: 10-20 А', '15 В']]) assert.equal(fits(asked, given), page.fits(asked, given), `${asked} / ${given}`);
+  // TAP-141: a range is two numbers in order with one unit; what is not one is left to people.
+  assert.deepEqual([fits('U: 220-240 В', '230 В'), fits('U: 220-240 В', '240 В'), fits('U: от 220 до 240 В', '250 В'), fits('t: -40 до 50 °C', '20 °C'), fits('I: 20-10 А', '15 А'), fits('I: 10-20 А', '15 В')], [true, true, false, null, null, null]);
 });
 
 await owner.connect();
@@ -274,6 +277,8 @@ try {
   await check('the rollback of 096 and the migration again both work; the price requests stay', async () => {
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/111_goods_cards.down.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/rollback/110_recognized_documents.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/107_purchase_links.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/106_purchase_approvals.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/105_purchase_history.down.sql', 'utf8'));
@@ -289,6 +294,8 @@ try {
       await owner.query(readFileSync('migrations/105_purchase_history.sql', 'utf8'));
       await owner.query(readFileSync('migrations/106_purchase_approvals.sql', 'utf8'));
       await owner.query(readFileSync('migrations/107_purchase_links.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/110_recognized_documents.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/111_goods_cards.sql', 'utf8'));
       assert.equal((await owner.query('SELECT research_enabled() AS x')).rows[0].x, false);
     } finally { await owner.query('ROLLBACK'); }
   });

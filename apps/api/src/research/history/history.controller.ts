@@ -1,11 +1,12 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard } from '../../auth/auth.guard';
 import type { AuthenticatedRequest } from '../../auth/auth.guard';
 import { Database } from '../../database';
 import { databaseError } from '../../database-error';
 import type { Observation } from '../range';
-import { list, object, one, pick, readPrice, refuse, text } from '../research-body';
+import { day, list, object, one, pick, readPrice, refuse, text, today } from '../research-body';
+import { type Card, likeness, otherMaker, readCard, spendReport } from './goods';
 import { goodsKey, type Purchase, purchaseMark, readHistory } from './history';
 
 // TAP-121: the company's own past purchases (migration 105, ADR 0010). Seen by its buying side only; nothing goes to suppliers.
@@ -20,6 +21,7 @@ function readRow(value: unknown, at: string) {
   const row = { name: text(name, `${at}.name`, 200, 2)!.replace(/\s+/g, ' '), supplier: x.source.replace(/\s+/g, ' '), kind: x.kind, date: x.date, priceMinor: x.priceMinor, qty: x.offered, unit: x.unit, currency: x.currency ?? 'KZT', vat: x.vat, delivery: x.delivery };
   return { ...row, mark: purchaseMark(row) };
 }
+const cardsOf = (client: PoolClient) => one<Record<string, Card>>(client, 'goods_card_list()', []);
 export async function historyOf(client: PoolClient) {
   const { rows, names } = await one<{ rows: Purchase[]; names: Record<string, string> }>(client, 'purchase_history()', []);
   return { ...readHistory(rows, names), names };
@@ -45,9 +47,18 @@ export class HistoryController {
   @Header('Cache-Control', 'no-store, private')
   all(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
     return this.run(request, company, async (client) => {
-      const { items, left } = await historyOf(client);
-      return { left, items: items.map(({ series, ...x }) => { const { entries: _entries, suppliers, ...main } = series[0]; return { ...x, main: { ...main, suppliers: suppliers.length } }; }) };
+      const { items, left } = await historyOf(client), cards = await cardsOf(client);
+      return { left, items: items.map(({ series, ...x }) => { const { entries: _entries, suppliers, ...main } = series[0]; return { ...x, ...(cards[x.key] ? { card: cards[x.key] } : {}), main: { ...main, suppliers: suppliers.length } }; }) };
     });
+  }
+
+  /** What was bought between two days: sums, suppliers, sections, how prices moved, what was dearer than usual. */
+  @Get('report')
+  @Header('Cache-Control', 'no-store, private')
+  report(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query('from') from: unknown, @Query('to') to: unknown) {
+    const [a, b] = [day(from, 'from', true), to === undefined ? today() : day(to, 'to', true)];
+    if (a > b || Date.parse(b) - Date.parse(a) > 3700 * 86400_000) refuse('from');
+    return this.run(request, company, async (client) => spendReport((await historyOf(client)).items, await cardsOf(client), a, b));
   }
 
   @Post()
@@ -72,7 +83,22 @@ export class HistoryController {
       const { items, names } = await historyOf(client), found = items.find((x) => x.key === (names[goods] ?? goods));
       if (!found) throw new NotFoundException('Purchase not found');
       // Which goods of the same unit it could be joined with: the choice is the person's.
-      return { ...found, others: items.filter((x) => x.key !== found.key && x.unit === found.unit).map(({ key: k, name }) => ({ key: k, name })) };
+      const cards = await cardsOf(client), own = { ...found, card: cards[found.key] };
+      return { ...found, card: cards[found.key] ?? null, others: items.filter((x) => x.key !== found.key && x.unit === found.unit).map(({ key: k, name }) => { const like = likeness(own, { name, unit: found.unit, card: cards[k] }); return { key: k, name, ...(like ? { like } : {}) }; }) };
+    });
+  }
+
+  /** The card: maker, model, article, GTIN, the company's own code, section, characteristics. The whole card is sent every time. */
+  @Put(':goods/card')
+  @Header('Cache-Control', 'no-store, private')
+  card(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('goods') goods: string, @Body() input: unknown) {
+    const own = key(goods, 'goods'), card = readCard(input);
+    return this.run(request, company, async (client) => {
+      const { items } = await historyOf(client);
+      if (!items.some((x) => x.key === own)) throw new NotFoundException('Purchase not found');
+      if (card.category && !(await client.query('SELECT 1 FROM rfq_categories WHERE code = $1', [card.category])).rowCount) refuse('category');
+      await one(client, 'goods_card_save($1, $2)', [own, card]);
+      return { card };
     });
   }
 
@@ -85,6 +111,7 @@ export class HistoryController {
       const { items } = await historyOf(client), from = items.find((x) => x.names.some((y) => y.key === own)), to = items.find((x) => x.key === as);
       if (!from || (as !== null && !to)) throw new NotFoundException('Purchase not found');
       if (to && (to.unit !== from.unit || to.key === own)) refuse('as');
+      if (as !== null) { const cards = await cardsOf(client); if (otherMaker(cards[from.key], cards[as])) throw new ConflictException('Different makers'); }
       await one(client, 'past_purchase_same($1, $2)', [own, as]);
       return { key: as ?? own };
     });

@@ -11,7 +11,7 @@ import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
 import { approvalsPage, versionHref } from './approvals.js';
-import { historyGoodsPage, historyLoadPage, historyPage } from './research-history.js';
+import { historyGoodsPage, historyLoadPage, historyPage, historySummaryPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
@@ -872,6 +872,7 @@ const routes = [
   [/^\/research\/new$/, () => researchStartPage()],
   [/^\/research\/approvals$/, () => approvalsPage()],
   [/^\/research\/history$/, () => historyPage()],
+  [/^\/research\/history\/summary$/, () => historySummaryPage()],
   [/^\/research\/history\/add$/, () => historyLoadPage()],
   [/^\/research\/history\/([0-9a-f]{32})$/, (m) => historyGoodsPage(m[1])],
   [/^\/research\/groups\/new$/, () => groupFormPage()],
@@ -3710,6 +3711,20 @@ async function metricsPage() {
       ['mClosedNoSelection', num(m.outcomes?.closedWithoutSelection)]]),
     group(t('metricsCompanies'), [['mBuyers', num(m.companies?.buyers)], ['mSuppliers', num(m.companies?.suppliers)], ['mActiveSuppliers', num(m.companies?.suppliersActive30Days)],
       ['mBlocked', num(m.companies?.blocked)], ['mOpenReports', num(m.reports?.open)]]));
+  const pilot = await safeGet('/v1/moderation/pilot');
+  if (pilot) {
+    const took = (x) => (x.hours === null ? t('plFew', { n: x.n }) : t('plHours', { hours: num(x.hours), n: x.n }));
+    root.append(pilot.companies ? group(t('plTitle'), [['plCompanies', num(pilot.companies)], ['plActive', num(pilot.active30Days)], ['plBack', num(pilot.cameBack)],
+      ['plRequests', num(pilot.requests)], ['plOffers', num(pilot.offers)], ['mWith3', num(pilot.requestsWith3Offers)], ['plToDecision', took(pilot.requestToDecision)],
+      ['plResearches', `${num(pilot.researchesFixed)} / ${num(pilot.researches)}`], ['plToReport', took(pilot.researchToReport)],
+      ['plDocuments', `${num(pilot.documentsConfirmed)} / ${num(pilot.documentsUploaded)}`], ['plPaid', `${num(pilot.suppliersPaid)} / ${num(pilot.suppliers)}`], ['plCalls', num(pilot.paidCalls)]])
+      : h('section', { class: 'panel' }, h('h2', null, t('plTitle')), h('p', null, t('plNone'))));
+    root.append(h('section', { class: 'panel' }, h('h2', null, t('plPlans')), h('p', { class: 'hint' }, t('plPlansHint')),
+      h('table', { class: 'stack' }, h('thead', null, h('tr', null, ...['plPlan', 'plPrice', 'plLimits'].map((x) => h('th', { scope: 'col' }, t(x))))),
+        h('tbody', null, pilot.plans.map((x) => h('tr', null, h('td', { 'data-label': t('plPlan') }, t(`plan_${x.code}`)),
+          h('td', { 'data-label': t('plPrice') }, x.priceMinor === null ? t('plTalk') : money(x.priceMinor), x.approved ? null : h('div', { class: 'hint' }, t('plGuess'))),
+          h('td', { 'data-label': t('plLimits') }, Object.entries(x.limits).map(([key, n]) => `${t(`plLimit_${key}`)}: ${n ?? t('plNoLimit')}`).join(', '))))))));
+  }
   const top = m.categories30Days ?? [];
   if (top.length) {
     root.append(h('section', { class: 'panel' }, h('h2', null, t('metricsCategories')),

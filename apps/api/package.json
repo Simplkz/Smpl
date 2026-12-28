@@ -46,6 +46,7 @@
     "test:research-approvals": "node test/research-approvals.mjs",
     "test:research-approvals-browser": "node test/research-approvals-browser.mjs",
     "test:research-documents-browser": "node test/research-documents-browser.mjs",
+    "test:research-ocr-browser": "node test/research-ocr-browser.mjs",
     "test:quick-request": "node test/quick-request.mjs",
     "test:offer-file-browser": "node test/offer-file-browser.mjs",
     "test:unfinished-browser": "node test/unfinished-browser.mjs",
@@ -72,6 +73,9 @@
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/kaz": "1.0.0",
+    "@tesseract.js-data/rus": "1.0.0",
     "dejavu-fonts-ttf": "2.37.3",
     "fflate": "0.8.4",
     "nodemailer": "^10.6.4",
@@ -81,6 +85,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sharp": "0.35.6",
+    "tesseract.js": "7.0.0",
     "yauzl": "3.3.2"
   },
   "devDependencies": {

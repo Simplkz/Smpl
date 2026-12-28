@@ -106,7 +106,7 @@ class Reader {
 
 /** A drawn border: across - at the height `at`, or down - at the distance `at`. */
 interface Rule { across: boolean; at: number; from: number; to: number }
-interface Run { x: number; end: number; y: number; size: number; text: string }
+interface Run { weak?: boolean; x: number; end: number; y: number; size: number; text: string }
 interface Font { bytes: 1 | 2; text: (code: number) => string; width: (code: number) => number }
 type Matrix = [number, number, number, number, number, number];
 const multiply = (a: Matrix, b: Matrix): Matrix => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
@@ -360,6 +360,42 @@ class Pdf {
     }
   }
 
+  /**
+   * The scanned page as it lies in the file: a JPEG, or plain dots. null: the page has no picture, has several large ones, or its packing
+   * (fax, JPEG 2000) is not read here - then the person is told so and nothing is guessed.
+   */
+  picture(no: number): { jpeg?: Buffer; dots?: { data: Buffer; width: number; height: number; channels: 1 | 3 }; turn: number } | null {
+    const page = this.pages()[no - 1], found: Array<{ dict: Dict; raw: Buffer; area: number }> = [];
+    if (!page) return null;
+    const look = (resources: Value | undefined, depth: number) => {
+      const own = this.open(resources), all = isDict(own) ? this.get(own, 'XObject') : undefined;
+      if (!isDict(all) || depth > 3) return;
+      for (const value of [...all.values()].slice(0, 200)) {
+        this.tick();
+        const stored = isRef(value) ? this.objects.get(value.ref) : undefined;
+        if (!stored?.stream || !isDict(stored.value)) continue;
+        const kind = this.get(stored.value, 'Subtype');
+        if (isName(kind) && kind.name === 'Form') look(stored.value.get('Resources'), depth + 1);
+        else if (isName(kind) && kind.name === 'Image') found.push({ dict: stored.value, raw: stored.stream, area: Number(this.get(stored.value, 'Width') ?? 0) * Number(this.get(stored.value, 'Height') ?? 0) });
+      }
+    };
+    look(page.get('Resources'), 0);
+    found.sort((a, b) => b.area - a.area);
+    const [top, second] = found;
+    if (!top || top.area < 200_000 || top.area > 40_000_000 || (second && second.area > top.area * 0.2)) return null;
+    const turn = ((Number(this.get(page, 'Rotate') ?? 0) % 360) + 360) % 360, width = Number(this.get(top.dict, 'Width')), height = Number(this.get(top.dict, 'Height'));
+    const filters = ([this.get(top.dict, 'Filter') ?? []].flat() as Value[]).map((x) => { const f = this.open(x); return isName(f) ? f.name : ''; });
+    if (/^(DCTDecode|DCT)$/.test(filters.at(-1) ?? '')) {
+      const before = filters.slice(0, -1);
+      return { jpeg: before.length ? this.unpack(new Map<string, Value>([['Filter', before.map((name) => ({ name }))]]), top.raw) : top.raw, turn };
+    }
+    const space = this.get(top.dict, 'ColorSpace'), channels = isName(space) ? ({ DeviceRGB: 3, DeviceGray: 1 } as Record<string, 1 | 3>)[space.name] : undefined;
+    if (!channels || this.get(top.dict, 'BitsPerComponent') !== 8 || top.dict.has('DecodeParms') || !filters.every((x) => /^(FlateDecode|Fl)$/.test(x))) return null;
+    const data = this.unpack(top.dict, top.raw);
+    return data.length >= width * height * channels ? { dots: { data: data.subarray(0, width * height * channels), width, height, channels }, turn } : null;
+  }
+  get size() { return Math.min(this.pages().length, MAX_PAGES); }
+
   lines(): { lines: Line[]; cut: boolean } {
     const pages = this.pages(), lines: Line[] = [];
     pages.slice(0, MAX_PAGES).forEach((page, i) => {
@@ -425,7 +461,7 @@ function arrange(runs: Run[], rules: Rule[]): Array<{ cells: string[]; spans?: A
 }
 
 /** Pieces of text to lines and cells: a narrow gap is a space, a wide one is the border of a column. */
-function group(runs: Run[]): Array<{ cells: string[]; spans: Array<[number, number]> }>;
+function group(runs: Run[]): Array<{ cells: string[]; spans: Array<[number, number]>; weak?: boolean }>;
 function group(runs: Run[], height: true): Array<{ y: number; cells: string[]; spans: Array<[number, number]> }>;
 function group(runs: Run[], height = false): Array<{ y?: number; cells: string[]; spans: Array<[number, number]> }> {
   const sorted = runs.filter((x) => x.text.trim() && Number.isFinite(x.y) && Number.isFinite(x.x)).sort((a, b) => b.y - a.y || a.x - b.x);
@@ -446,9 +482,14 @@ function group(runs: Run[], height = false): Array<{ y?: number; cells: string[]
       } else { cells.push(run.text); spans.push([run.x, run.end]); }
       last = run;
     }
-    return { ...(height ? { y: row[0].y } : {}), cells: cells.map((x) => x.replace(/\s+/g, ' ').trim()), spans };
+    return { ...(height ? { y: row[0].y } : {}), cells: cells.map((x) => x.replace(/\s+/g, ' ').trim()), spans, ...(row.some((x) => x.weak) ? { weak: true } : {}) };
   });
 }
+
+/** Words of a picture to lines and cells, by the same gaps as the text of a PDF. */
+export const arrangeWords = (words: Run[]) => group(words);
+export const pdfPages = (buffer: Buffer) => { try { return new Pdf(buffer).size; } catch { return 0; } };
+export const pdfPicture = (buffer: Buffer, page: number) => { try { return new Pdf(buffer).picture(page); } catch { return null; } };
 
 /** `unreadable`: there are letters in the file, but the file does not say which. */
 export function readPdf(buffer: Buffer): { lines: Line[]; cut: boolean; unreadable: boolean } {

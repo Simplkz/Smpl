@@ -10,28 +10,41 @@ import { goodsKey } from '../research/history/history';
 import { historyOf } from '../research/history/history.controller';
 import { passportDocx, passportPdf, passportXlsx } from '../research/passport-files';
 import { flag, list, object, one, pick, refuse, text } from '../research/research-body';
-import { type Comparison, decide, type Kind, lineTotal, type Option, type Rules } from './decide';
+import { type Comparison, decide, type Extra, KINDS as kinds, type Kind, lineTotal, type Option, type Rules } from './decide';
 import { type DecisionBody, decisionReport, type Saved, type Savings } from './decision-report';
 
 // TAP-131: the decision of a buyer. The server counts the ways and keeps the chosen one; a person chooses, another may approve. No supplier
 // is selected and no contact is opened here. The rules are written down in docs/adr/0012-purchase-decision.md.
 const uuid = new ParseUUIDPipe({ version: '4' });
-const kinds = ['cheapest', 'single', 'fastest'] as const;
 
 function readRules(value: unknown): Rules {
-  const x = object(value, 'rules', ['verified', 'noPrepay', 'pickup', 'maxDays', 'analogs']);
+  const x = object(value, 'rules', ['verified', 'noPrepay', 'pickup', 'maxDays', 'analogs', 'minWarranty', 'documents', 'receivingMinor', 'extras']);
   const days = x.maxDays ?? null;
   if (days !== null && (!Number.isInteger(days) || (days as number) < 0 || (days as number) > 365)) refuse('rules.maxDays');
   const analogs = list(x.analogs ?? [], 'rules.analogs', 200).map((key) => (typeof key === 'string' && /^\d{1,3}:\d{1,4}$/.test(key) ? key : refuse('rules.analogs')));
-  return { verified: flag(x.verified, 'rules.verified'), noPrepay: flag(x.noPrepay, 'rules.noPrepay'), pickup: flag(x.pickup, 'rules.pickup'), maxDays: days as number | null, analogs: [...new Set(analogs)].sort() };
+  const warranty = x.minWarranty ?? null, sum = (value: unknown, field: string) => (value === null || value === undefined ? null : typeof value === 'string' && /^\d{1,15}$/.test(value) ? value : refuse(field));
+  if (warranty !== null && (!Number.isInteger(warranty) || (warranty as number) < 1 || (warranty as number) > 240)) refuse('rules.minWarranty');
+  const extras = list(x.extras ?? [], 'rules.extras', 50).map((row, i): Extra => {
+    const at = `rules.extras.${i + 1}`, y = object(row, at, ['supplierNo', 'minMinor', 'fromMinor', 'percent']), percent = y.percent ?? null;
+    if (!Number.isInteger(y.supplierNo) || (y.supplierNo as number) < 1 || (y.supplierNo as number) > 9999) refuse(at);
+    if (percent !== null && (typeof percent !== 'number' || !(percent > 0 && percent < 100) || Math.round(percent * 100) !== Number((percent * 100).toFixed(6)))) refuse(at);
+    return { supplierNo: y.supplierNo as number, minMinor: sum(y.minMinor, at), fromMinor: sum(y.fromMinor, at), percent: percent as number | null };
+  }).filter((e) => e.minMinor || e.percent);
+  if (new Set(extras.map((e) => e.supplierNo)).size !== extras.length) refuse('rules.extras');
+  const receiving = sum(x.receivingMinor, 'rules.receivingMinor');
+  return { minWarranty: warranty as number | null, documents: x.documents === undefined ? false : flag(x.documents, 'rules.documents'), receivingMinor: receiving && receiving !== '0' ? receiving : null, extras, verified: flag(x.verified, 'rules.verified'), noPrepay: flag(x.noPrepay, 'rules.noPrepay'), pickup: flag(x.pickup, 'rules.pickup'), maxDays: days as number | null, analogs: [...new Set(analogs)].sort() };
 }
-/** The same rules out of an address: ?verified=1&noPrepay=1&pickup=1&maxDays=5&analogs=1:2,3:1 */
+/** The same rules out of an address: ?verified=1&noPrepay=1&pickup=1&maxDays=5&analogs=1:2,3:1&minWarranty=12&documents=1&receivingMinor=500000&extras=supplier:least:from:percent,... */
 function rulesOf(query: Record<string, unknown>): Rules {
   const yes = (name: string) => (query[name] === undefined || query[name] === '0' ? false : query[name] === '1' ? true : refuse(name));
   const { maxDays, analogs } = query;
   if (maxDays !== undefined && (typeof maxDays !== 'string' || !/^\d{1,3}$/.test(maxDays))) refuse('maxDays');
   if (analogs !== undefined && typeof analogs !== 'string') refuse('analogs');
-  return readRules({ verified: yes('verified'), noPrepay: yes('noPrepay'), pickup: yes('pickup'), maxDays: maxDays === undefined ? null : Number(maxDays), analogs: analogs ? (analogs as string).split(',') : [] });
+  const { minWarranty, receivingMinor, extras } = query;
+  if (minWarranty !== undefined && (typeof minWarranty !== 'string' || !/^\d{1,3}$/.test(minWarranty))) refuse('minWarranty');
+  if (extras !== undefined && (typeof extras !== 'string' || (extras && !/^\d{1,4}:\d{0,15}:\d{0,15}:[\d.]{0,5}(,\d{1,4}:\d{0,15}:\d{0,15}:[\d.]{0,5})*$/.test(extras)))) refuse('extras');
+  const more = extras ? (extras as string).split(',').map((row) => { const [no, least, from, percent] = row.split(':'); return { supplierNo: Number(no), minMinor: least || null, fromMinor: from || null, percent: percent ? Number(percent) : null }; }) : [];
+  return readRules({ minWarranty: minWarranty === undefined ? null : Number(minWarranty), documents: yes('documents'), receivingMinor: receivingMinor ?? null, extras: more, verified: yes('verified'), noPrepay: yes('noPrepay'), pickup: yes('pickup'), maxDays: maxDays === undefined ? null : Number(maxDays), analogs: analogs ? (analogs as string).split(',') : [] });
 }
 
 /** What the same goods cost the last time, on the same terms. No table of past purchases, or no right to see it: nothing to compare with. */
@@ -117,7 +130,7 @@ class DecisionsController {
       const { table, found } = await this.count(client, id, rules), option = found.options[kind];
       if (!option || option.totalMinor !== shown) throw new ConflictException('The offers have changed');
       const body: DecisionBody = {
-        request: { publicNo: table.request.publicNo, title: table.request.title }, rules: found.rules, answers: found.answers, considered: found.considered, limited: found.limited, option, excluded: found.excluded, savings: savingsOf(option, id, await past(client)),
+        request: { publicNo: table.request.publicNo, title: table.request.title }, rules: found.rules, answers: found.answers, considered: found.considered, limited: found.limited, approx: found.approx, option, excluded: found.excluded, savings: savingsOf(option, id, await past(client)),
         others: kinds.filter((x) => x !== kind).flatMap((x) => { const y = found.options[x]; return y ? [{ kind: x, totalMinor: y.totalMinor, leadDays: y.leadDays, suppliers: y.suppliers.map((s) => s.supplierNo) }] : []; }),
         prices: table.lines.map((line) => ({ lineNo: line.lineNo, name: [line.name, line.brand, line.model].filter(Boolean).join(' '), offers: line.offers.filter((c) => c.unitPriceMinor !== null && !c.expired).map((c) => ({ supplierNo: c.supplierNo, unitPriceMinor: c.unitPriceMinor!, analog: c.analog, short: c.short })) })),
       };

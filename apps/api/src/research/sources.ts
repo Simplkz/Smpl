@@ -7,6 +7,7 @@ export const sources: readonly SourceEntry[] = [
   { code: 'manual', state: 'works', outside: false },
   { code: 'documents', state: 'works', outside: false },
   { code: 'past', state: 'works', outside: false },
+  { code: 'rates', state: 'not_connected', outside: true },
   { code: 'state_contracts', state: 'needs_key', outside: true },
   { code: 'state_history', state: 'needs_key', outside: true },
   { code: 'makers', state: 'needs_permission', outside: true },

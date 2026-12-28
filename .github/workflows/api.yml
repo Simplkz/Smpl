@@ -176,6 +176,8 @@ jobs:
         run: npm run test:research-documents
       - name: Documents and the quick start of a research TAP-118 in a browser (synthetic data; the test starts its own API)
         run: npm run test:research-documents-browser
+      - name: A photo and a scan are read inside the browser TAP-141, two pages beside the values, a wrong total, rights and limits (synthetic data; the test starts its own API)
+        run: npm run test:research-ocr-browser
       - name: A purchase of many positions TAP-119, the sum, one offer for several positions, versions, rights and the rollback of 104 (synthetic data; the test starts its own API)
         run: npm run test:research-groups
       - name: A purchase of many positions TAP-119 in a browser (synthetic data; the test starts its own API)

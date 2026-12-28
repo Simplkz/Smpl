@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
 import { migrationFiles } from './migration-files';
+import { OcrFilesController } from './ocr-files';
 import { RfqWebController } from './rfq-web';
 import { RfqPublicModule } from './rfq/rfq-public.module';
 import { switchedOnFeatures } from './legal/flags';
@@ -117,7 +118,7 @@ class HealthController {
     // Pilot intake routes exist only when switched on (B1, after GATE 0).
     ...(pilotIntakeEnabled() ? [PilotIntakeModule] : []),
   ],
-  controllers: [HealthController, CabinetController, RfqWebController],
+  controllers: [HealthController, CabinetController, OcrFilesController, RfqWebController],
   providers: [{ provide: APP_GUARD, useClass: RequestOriginGuard }, { provide: APP_GUARD, useExisting: LegalGate }],
 })
 class AppModule {}
