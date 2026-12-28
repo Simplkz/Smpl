@@ -13,6 +13,7 @@ import { catalog, catalogItemCount, catalogOf, findCatalogItem, findSection, isS
 import { cities, citiesOf, defaultCity, regions } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 import { priceRange, researchModels, researchPrices, researchSpec } from '../lib/research.ts';
+import { approvals, guidePrice, listBudget, listItems, offerLines, pastFigures, pastGoods } from '../lib/preparation.ts';
 import { flowBot, flowPics, flowSky, flowStop } from '../lib/flow.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -296,6 +297,15 @@ if (existsSync(out)) {
     assert.ok(!home.includes('is-moving') && !home.includes('flow-stop'), `${lang}/: the banner starts only in the browser`);
     const research = readFileSync(join(out, lang, 'buyer', 'research', 'index.html'), 'utf8');
     for (const key of ['rsMedian', 'eq_unconfirmed', 'eq_unknown', 'rsEqNotice']) assert.ok(research.includes(dictionaries[lang][key].replaceAll('"', '&quot;')), `${lang}/buyer/research: ${key}`);
+    // The purchase preparation (TAP-125): a list, approvals and the history, each in the menu and on a page of its own.
+    for (const key of ['rqPhrase', 'rqMissingWhat', 'rgOpen']) assert.ok(research.includes(dictionaries[lang][key]), `${lang}/buyer/research: ${key}`);
+    const listPage = readFileSync(join(out, lang, 'buyer', 'research', 'list', 'index.html'), 'utf8');
+    assert.ok(listPage.includes(dictionaries[lang].rgWithout.replace('{x}', listItems[2].name[lang])), `${lang}: an item without prices is named beside the sum`);
+    const approvalPage = readFileSync(join(out, lang, 'buyer', 'approvals', 'index.html'), 'utf8');
+    for (const key of ['apApprove', 'apReturn', 'apRemarkHint', 'apInside']) assert.ok(approvalPage.includes(dictionaries[lang][key]), `${lang}/buyer/approvals: ${key}`);
+    const historyPage = readFileSync(join(out, lang, 'buyer', 'history', 'index.html'), 'utf8');
+    for (const key of ['rhPastOnly', 'rhUnknown', 'rhLowest']) assert.ok(historyPage.includes(dictionaries[lang][key]), `${lang}/buyer/history: ${key}`);
+    for (const path of ['approvals', 'history']) assert.match(research, new RegExp(`<li class="wide-only"><a href="/${lang}/buyer/${path}/"`), `${lang}: ${path} in the menu`);
     const compared = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
     for (const key of ['tmWarranty', 'tmKit', 'tmReturn', 'tmDocuments', 'eqTitle', 'eq_unconfirmed']) assert.ok(compared.includes(dictionaries[lang][key]), `${lang}/buyer/r101: ${key}`);
     // Photos and analogs on the built pages.
@@ -344,6 +354,15 @@ if (existsSync(out)) {
 } else {
   console.log('Built pages: NOT CHECKED (run `npm run build` first)');
 }
+
+// 7a. The rules of the preparation are those of the site (TAP-125).
+assert.equal(guidePrice([]), null, 'no price is not zero');
+assert.equal(guidePrice([100, 200, 600]), 300, 'under five prices: the average');
+assert.equal(guidePrice([1, 2, 3, 4, 1000]), 3, 'five prices: the median');
+assert.deepEqual([listBudget(listItems).totalMinor, listBudget(listItems).priced, listBudget(listItems).without.map((x) => x.id)], [45_500 * 600 + 191_000 * 40, 2, ['l3']]);
+assert.ok(offerLines.every((x) => !x.guess || listItems.find((item) => item.id === x.guess).unit === x.unit), 'a line is suggested only for the same unit');
+assert.deepEqual(pastFigures(pastGoods[0].purchases), { lastMinor: 43_600, lowestMinor: 40_000, meanMinor: 41_533, changePct: 9 }, 'a price on unknown terms is not compared');
+assert.equal(approvals.filter((x) => x.outcome === 'returned' && !x.remark).length, 0, 'a return always has a remark');
 
 // 8. Icons and the end of the earlier app (TAP-026).
 const pngSize = (file) => { const b = readFileSync(join(root, 'public', file)); assert.equal(b.toString('hex', 1, 4), '504e47', `${file} is a PNG`); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
