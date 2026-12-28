@@ -195,6 +195,38 @@ try {
     await says('Убранные из списка: 1');
   });
 
+  await check('TAP-157: a list is checked for repeats in the browser, downloaded and carried into a purchase; nothing is sent', async () => {
+    const before = await evaluate('location.hash');
+    const goods = Buffer.from('Наименование;Количество;Единица\nКабель ВВГнг-LS 3х2,5;100;м\nкабель ВВГнг-LS 3×2,5;50;м\nВВГнг-LS 3*2.5 кабель;5;м\nЛампа;много;шт\n');
+    const number = (x) => evaluate("document.querySelector('[data-count=" + x + "] b').textContent");
+    await open('#/research/groups/new');
+    await evaluate("document.querySelector('#main a[href=\"#/research/list\"]').click(); true");
+    await waitFor("document.querySelector('#main [name=goodsFile]')", 'the check');
+    await evaluate("window.sent = 0; { const own = window.fetch; window.fetch = (...x) => { window.sent += 1; return own(...x); }; } true");
+    await choose('goodsFile', [['Склад.csv', goods]]);
+    await waitFor("document.querySelector('[data-count=ok]')", 'the result');
+    assert.deepEqual([await number('ok'), await number('repeat'), await number('alike'), await number('check')], ['1', '1', '1', '1']);
+    await says('Повторяет строку 2.');
+    await says('Количество не распознано: много');
+    const file = await evaluate("(async () => { const own = URL.createObjectURL; let blob; URL.createObjectURL = (x) => { blob = x; return own.call(URL, x); }; [...document.querySelectorAll('#main button')].find((x) => x.textContent === 'Скачать результат').click(); URL.createObjectURL = own; const { readSheet } = await import('/app/sheet.js'); return (await readSheet(await blob.arrayBuffer()))[0]; })()");
+    assert.deepEqual(file[2].slice(0, 3), ['3', 'Кабель ВВГнг-LS 3×2,5', 'кабель ВВГнг-LS 3×2,5']);
+    assert.equal(file[2][7], 'Повтор');
+    assert.equal(await evaluate('window.sent'), 0, 'the list stays in the browser');
+    await look('goods-1280-ru');
+    for (const lang of ['ru', 'kk', 'en']) {
+      await open('#/research/list', { lang, width: 360 });
+      await choose('goodsFile', [['Склад.csv', goods]]);
+      await waitFor("document.querySelector('[data-count=ok]')", 'the result');
+      await look('goods-360-' + lang);
+    }
+    await open('#/research/list');
+    await choose('goodsFile', [['Склад.csv', goods]]);
+    await waitFor("document.querySelector('[data-count=ok]')", 'the result');
+    await press('Подготовить закупку: 3');
+    await waitFor("location.hash === '#/research/groups/new' && document.querySelectorAll('.rg-form tbody tr').length === 3", 'the positions without the repeat');
+    await open(before);
+  });
+
   await check('a version, its files, the decision, and one request form with all positions and no prices', async () => {
     await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1') && document.querySelectorAll('#main a[download]').length === 3", 'the version');

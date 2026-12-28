@@ -21,7 +21,7 @@ const UNITS = {
   hour: ['ч', 'час', 'часа', 'часов', 'сағ', 'сағат', 'h', 'hour', 'hours'],
   job: ['услуга', 'услуги', 'услуг', 'усл', 'қызмет', 'job', 'service'],
 };
-const TOTAL = /^(итого|всего|барлығы|жиыны|total|subtotal)(?![\p{L}])/iu;
+export const TOTAL = /^(итого|всего|барлығы|жиыны|total|subtotal)(?![\p{L}])/iu;
 const LIMIT = { name: 200, brand: 100, model: 100, specs: 1000 };
 
 const clean = (cell) => String(cell ?? '').replace(/[\s\u00a0\u202f\u200b\ufeff]+/g, ' ').trim();
@@ -101,7 +101,7 @@ function oneLine(source, unitOf) {
   return parts.length > 1 && parts.every((x) => { const line = handLine(x, unitOf); return line.qty && line.unit; }) ? parts.join('\n') : source;
 }
 
-function columnsByHeader(row) {
+export function columnsByHeader(row) {
   const columns = {};
   const extra = [];
   const ignored = [];

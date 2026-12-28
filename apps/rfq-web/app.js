@@ -12,6 +12,7 @@ import { researchStartPage } from './research-start.js';
 import { searchPage } from './search.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
 import { approvalsPage, versionHref } from './approvals.js';
+import { nomenclaturePage } from './goodscheck.js';
 import { historyGoodsPage, historyLoadPage, historyPage, historySummaryPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, supplierPage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
@@ -879,6 +880,7 @@ const routes = [
   [/^\/research\/history\/summary$/, () => historySummaryPage()],
   [/^\/research\/history\/add$/, () => historyLoadPage()],
   [/^\/research\/history\/([0-9a-f]{32})$/, (m) => historyGoodsPage(m[1])],
+  [/^\/research\/list$/, () => nomenclaturePage()],
   [/^\/research\/groups\/new$/, () => groupFormPage()],
   [/^\/research\/groups\/([0-9a-f-]{36})$/, (m) => groupPage(m[1])],
   [/^\/research\/groups\/([0-9a-f-]{36})\/add$/, (m) => groupFormPage(m[1])],
