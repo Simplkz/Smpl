@@ -274,6 +274,7 @@ try {
   await check('the rollback of 096 and the migration again both work; the price requests stay', async () => {
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/107_purchase_links.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/106_purchase_approvals.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/105_purchase_history.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/104_research_groups.down.sql', 'utf8'));
@@ -287,6 +288,7 @@ try {
       await owner.query(readFileSync('migrations/104_research_groups.sql', 'utf8'));
       await owner.query(readFileSync('migrations/105_purchase_history.sql', 'utf8'));
       await owner.query(readFileSync('migrations/106_purchase_approvals.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/107_purchase_links.sql', 'utf8'));
       assert.equal((await owner.query('SELECT research_enabled() AS x')).rows[0].x, false);
     } finally { await owner.query('ROLLBACK'); }
   });

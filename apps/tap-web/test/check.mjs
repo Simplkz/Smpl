@@ -14,6 +14,7 @@ import { cities, citiesOf, defaultCity, regions } from '../lib/cities.ts';
 import { notices, pushLine } from '../lib/notifications.ts';
 import { priceRange, researchModels, researchPrices, researchSpec } from '../lib/research.ts';
 import { approvals, guidePrice, listBudget, listItems, offerLines, pastFigures, pastGoods } from '../lib/preparation.ts';
+import { decide } from '../lib/decision.ts';
 import { flowBot, flowPics, flowSky, flowStop } from '../lib/flow.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -272,8 +273,9 @@ if (existsSync(out)) {
       // The cabinet of /app (TAP-056): sections with the current one marked, the home page with things to do.
       const menuOf = (html) => html.slice(html.indexOf('class="cabinet-menu"'), html.indexOf('</nav>', html.indexOf('class="cabinet-menu"')));
       const first = readFileSync(join(out, lang, cabinet, 'home', 'index.html'), 'utf8');
-      for (const to of cabinet === 'buyer' ? ['home/', '', 'new/', 'research/', 'suppliers/'] : ['home/', '', 'saved/', 'offers/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
+      for (const to of cabinet === 'buyer' ? ['home/', '', 'history/', 'settings/'] : ['home/', '', 'settings/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
       assert.match(menuOf(first), new RegExp(`href="/${lang}/${cabinet}/home/" aria-current="page"`), `${lang}/${cabinet}: home is current`);
+      assert.equal(menuOf(first).split('<li').length - 1, cabinet === 'buyer' ? 4 : 3, `${lang}/${cabinet}: a short menu (TAP-137)`);
       assert.equal(menuOf(first).split('aria-current').length, 2, `${lang}/${cabinet}: one current section`);
       assert.match(first, /<li class="todo">/, `${lang}/${cabinet}: something to do`);
       const ntf = readFileSync(join(out, lang, cabinet, 'notifications', 'index.html'), 'utf8');
@@ -305,7 +307,13 @@ if (existsSync(out)) {
     for (const key of ['apApprove', 'apReturn', 'apRemarkHint', 'apInside']) assert.ok(approvalPage.includes(dictionaries[lang][key]), `${lang}/buyer/approvals: ${key}`);
     const historyPage = readFileSync(join(out, lang, 'buyer', 'history', 'index.html'), 'utf8');
     for (const key of ['rhPastOnly', 'rhUnknown', 'rhLowest']) assert.ok(historyPage.includes(dictionaries[lang][key]), `${lang}/buyer/history: ${key}`);
-    for (const path of ['approvals', 'history']) assert.match(research, new RegExp(`<li class="wide-only"><a href="/${lang}/buyer/${path}/"`), `${lang}: ${path} in the menu`);
+    // TAP-137: the preparation and the approvals open from "Purchases", own suppliers from "Company"; the feed has tabs.
+    const list = readFileSync(join(out, lang, 'buyer', 'index.html'), 'utf8');
+    for (const path of ['research', 'approvals']) assert.ok(list.includes(`href="/${lang}/buyer/${path}/"`), `${lang}: ${path} from the purchases`);
+    assert.ok(readFileSync(join(out, lang, 'buyer', 'settings', 'index.html'), 'utf8').includes(`href="/${lang}/buyer/suppliers/"`), `${lang}: own suppliers from the company`);
+    for (const path of ['', 'saved', 'offers']) assert.match(readFileSync(join(out, lang, 'supplier', path, 'index.html'), 'utf8'), /class="feed-tabs"[\s\S]*?aria-current="page"/, `${lang}/supplier/${path}: tabs`);
+    const decisionPage = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'decision', 'index.html'), 'utf8');
+    for (const key of ['dc_cheapest', 'dc_single', 'dc_fastest', 'dcWhy_cheapest', 'dcRiskMany', 'dcSave']) assert.ok(decisionPage.includes(dictionaries[lang][key]), `${lang}/decision: ${key}`);
     const compared = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
     for (const key of ['tmWarranty', 'tmKit', 'tmReturn', 'tmDocuments', 'eqTitle', 'eq_unconfirmed']) assert.ok(compared.includes(dictionaries[lang][key]), `${lang}/buyer/r101: ${key}`);
     // Photos and analogs on the built pages.
@@ -353,6 +361,14 @@ if (existsSync(out)) {
   console.log(`Built pages checked: ${pages.length}`);
 } else {
   console.log('Built pages: NOT CHECKED (run `npm run build` first)');
+}
+
+// 7b. The best way to buy (TAP-130): checked by hand on r101. An unknown delivery and an equivalent nobody accepted do not count.
+{
+  const sums = (rules) => { const { ways } = decide(r101.items, offersFor('r101'), rules); return ['cheapest', 'single', 'fastest'].map((k) => ways[k] && [ways[k].totalMinor, ways[k].days, ways[k].shares.map((x) => x.offer.id).join('+')]); };
+  assert.deepEqual(sums({ maxDays: null, analogs: false }), [[381_440_00, 3, 'o1+o3'], [402_440_00, 3, 'o1'], [381_440_00, 3, 'o1+o3']]);
+  assert.deepEqual(sums({ maxDays: null, analogs: true }), [[356_600_00, 5, 'o2+o3'], [368_500_00, 5, 'o2'], [381_440_00, 3, 'o1+o3']]);
+  assert.deepEqual(sums({ maxDays: 2, analogs: true }), [null, null, null]);
 }
 
 // 7a. The rules of the preparation are those of the site (TAP-125).

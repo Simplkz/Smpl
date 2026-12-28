@@ -173,7 +173,7 @@ try {
     await waitFor(LIST, 'back in the list');
     await open('#/research');
     assert.equal(await evaluate("document.querySelectorAll('#main .cards > li').length"), 1);
-    await says('Список, позиций: 4');
+    await says('С ценами: 2 из 4');
     await look('lists-1280-ru');
   });
 
@@ -196,10 +196,10 @@ try {
   });
 
   await check('a version, its files, the decision, and one request form with all positions and no prices', async () => {
-    await press('Зафиксировать версию');
+    await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1') && document.querySelectorAll('#main a[download]').length === 3", 'the version');
     assert.deepEqual(await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then(async (r) => [r.status, (await r.arrayBuffer()).byteLength > 1000])))"), [[200, true], [200, true], [200, true]]);
-    await press('Утвердить');
+    await press('Согласовать');
     await waitFor("document.querySelector('#main [name=carryConfirmed]')", 'the way to a request');
     await look('list-version-1280-ru');
     const button = "[...document.querySelectorAll('#main form button')].find((x) => x.textContent === " + JSON.stringify(await evaluate("document.querySelector('#main [name=carryConfirmed]').form.querySelector('button').textContent")) + ")";
@@ -212,6 +212,15 @@ try {
     for (const x of ['Кабель ВВГнг-LS 3x2,5', 'Гофра 20 мм', 'Автомат 16 А', 'Неведомая штуковина']) assert.ok(filled.includes(x), x);
     assert.ok(!/41500|415|Пример/.test(filled));
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM purchase_requests WHERE buyer_company_id = $1', [own])).rows[0].n, 0, 'nothing is published by itself');
+    // TAP-127: saved, the request and its preparation are one purchase in the list.
+    await evaluate("(() => { const f = document.querySelector('#main form'); if (!f.categoryCode.value) f.categoryCode.value = 'cables'; f.requestSubmit(f.querySelector('button[value=draft]')); return true; })()");
+    await waitFor("/^#\\/requests\\/[0-9a-f-]{36}$/.test(location.hash) && [...document.querySelectorAll('#main a')].some((x) => x.textContent === 'Открыть подготовку этой закупки')", 'the way back to the preparation');
+    const joined = (await owner.query('SELECT group_id, version_no FROM purchase_links WHERE company_id = $1', [own])).rows;
+    assert.deepEqual(joined, [{ group_id: id, version_no: 1 }]);
+    await open('#/purchases');
+    await waitFor("document.querySelectorAll('#main .wf-card').length > 0", 'the purchases');
+    assert.equal(await evaluate("[...document.querySelectorAll('#main .wf-card h2')].filter((x) => x.textContent === 'Электрика для склада').length"), 1, 'one line for both');
+    await says('Подготовлена заранее');
   });
 
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {

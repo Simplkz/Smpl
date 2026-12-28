@@ -6,7 +6,7 @@ import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { analyticsPage } from './analytics.js';
-import { researchListPage, researchPage, researchVersionPage } from './research.js';
+import { researchPage, researchVersionPage } from './research.js';
 import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
@@ -14,20 +14,25 @@ import { approvalsPage, versionHref } from './approvals.js';
 import { historyGoodsPage, historyLoadPage, historyPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
+import { questionBox } from './ask.js';
+import { keepList, loadLinks, preparationOf, purchasesPage, requestStep, takeList } from './workflow.js';
+import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, keptInvite, loadBetter } from './answers.js';
+import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { installed, installPage, setupInstall } from './install.js';
-import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
+import { dueBadge, feedCard, feedTabs, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
-  contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
+  contactPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
   privacyQueuePage, privacyRequestPage, questionsPanel, receivedReview, renderFooter, reviewAppealsPage, riskPanel, signupConsents, strict, talksControl, talksPanel,
 } from './legal.js';
 
 export {
+  seen,
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
-  input, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
+  input, listFilters, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
   act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, T, toMinor, unitName,
 };
 
@@ -803,6 +808,7 @@ function setLang(code) {
 export async function signOut() {
   try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
   dropAllUnfinished();
+  dropAnswer();
   state.me = null;
   state.companies = [];
   state.access = null;
@@ -830,9 +836,13 @@ function go(hash) {
 }
 let pendingInvite = null; // an invitation opened before the person had an account or a company
 function keepInvite(hash) { pendingInvite = hash; }
+let resumed = false; // prices typed on the page of a link are offered again once in a tab
 let pendingPlan = null; // picked on the front page before the person had an account or a company
 function home() {
   if (!state.me) return '#/public';
+  // The letter that confirms an address opens another tab: the invitation goes on there, once.
+  const c0 = company();
+  if (!pendingInvite && !resumed && (!c0 || c0.isSupplier)) { pendingInvite = keptInvite(); resumed = true; }
   if (pendingInvite) {
     const hash = pendingInvite;
     pendingInvite = null;
@@ -858,7 +868,7 @@ const routes = [
   [/^\/saved$/, () => savedPage()],
   [/^\/analytics$/, () => analyticsPage()],
   [/^\/company$/, () => companyPage()],
-  [/^\/research$/, () => researchListPage()],
+  [/^\/research$/, () => moved('#/purchases')],
   [/^\/research\/new$/, () => researchStartPage()],
   [/^\/research\/approvals$/, () => approvalsPage()],
   [/^\/research\/history$/, () => historyPage()],
@@ -872,12 +882,15 @@ const routes = [
   [/^\/research\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, (m) => researchDocumentPage(m[1], m[2])],
   [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
   [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
-  [/^\/requests$/, () => requestsPage()],
+  [/^\/purchases$/, () => purchasesPage()],
+  [/^\/requests$/, () => moved('#/purchases')],
   [/^\/suppliers$/, () => suppliersPage()],
   [/^\/request-invite\/([A-Za-z0-9_-]{43})$/, (m) => requestInvitePage(m[1]), { open: true }],
   [/^\/requests\/new$/, () => requestFormPage(null)],
   [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
   [/^\/requests\/([0-9a-f-]{36})\/repeat$/, (m) => requestFormPage(null, m[1])],
+  [/^\/requests\/([0-9a-f-]{36})\/decision$/, (m) => decisionPage(m[1])],
+  [/^\/requests\/([0-9a-f-]{36})\/report$/, (m) => reportPage(m[1])],
   [/^\/requests\/([0-9a-f-]{36})$/, (m) => requestPage(m[1])],
   [/^\/feed$/, () => feedPage('matching')],
   [/^\/feed\/invited$/, () => feedPage('invited')],
@@ -915,9 +928,15 @@ async function route() {
   turn += 1;
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
-  const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
+  const params = new URLSearchParams(hash.startsWith('/') && !hash.startsWith('/requests/new?list=') ? '' : hash);
   if (params.get('token')) return confirmPage(params.get('token'));
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
+  // TAP-128: the list typed on the front page comes after "#": it is kept for this tab and leaves the address at once.
+  if (hash.startsWith('/requests/new?list=')) {
+    keepList(params.get('/requests/new?list'));
+    history.replaceState(null, '', '#/requests/new');
+    return route();
+  }
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   closeCatalog();
   renderNav(path);
@@ -1506,13 +1525,13 @@ function verificationPanel(v, owner) {
 // P1 (TAP-042): filters for the buyer's requests and the supplier's feed. At most 200 rows come at once, so the
 // page filters them itself; the choice lives in the address, so Back and a reload keep it.
 /** Search and order of a list. groups: [code, name, test] - shown above the search with their numbers, empty ones left out. */
-function listFilters(path, items, { groups = [], plain = false } = {}) {
+function listFilters(path, items, { groups = [], plain = false, found = 'publicFound' } = {}) {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
   const category = params.get('category') ?? '';
   const group = groups.find(([code]) => code === params.get('status'));
   const sort = params.get('sort') === 'due' ? 'due' : 'new';
-  const present = [...new Set(items.map((r) => r.categoryCode))]
+  const present = [...new Set(items.map((r) => r.categoryCode).filter(Boolean))]
     .map((code) => [code, categoryName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
   const form = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
     field(t('listSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('listSearchHint') }),
@@ -1535,7 +1554,9 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
   foldFilter(form, (category ? 1 : 0) + (sort === 'due' ? 1 : 0));
   const shown = items.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
     && (!category || r.categoryCode === category) && (!group || group[2](r)));
-  if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
+  // What has no deadline, a preparation, stands after what has one.
+  const due = (r) => new Date(r.offersDueAt ?? 8.64e15).getTime();
+  if (sort === 'due') shown.sort((a, b) => due(a) - due(b));
   const tab = (code, name, n) => {
     const query = new URLSearchParams(params);
     if (code) query.set('status', code); else query.delete('status');
@@ -1543,38 +1564,37 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
   };
   const used = groups.map(([code, name, test]) => [code, name, items.filter(test).length]).filter(([code, , n]) => n || code === group?.[0]);
   const tabs = used.length > 1 || group ? h('nav', { class: 'tabs', 'aria-label': t('statusLabel') }, tab('', t('tabAll'), items.length), used.map((x) => tab(...x))) : null;
-  const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t('publicFound', { n: shown.length }) : t('filterNothing'));
+  const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t(found, { n: shown.length }) : t('filterNothing'));
   return { nodes: [tabs, form, count].filter(Boolean), items: shown };
 }
 
-async function requestsPage() {
-  if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
-  const [{ items }] = await Promise.all([api('GET', `${base()}/requests`), loadReference()]);
-  for (const r of items) lastStatus.set(r.id, r.status);
-  const { node } = head(t('requestsTitle'), can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null);
-  const root = page(t('requestsTitle'));
-  root.querySelector('h1').replaceWith(node);
-  node.querySelector('h1').focus();
-  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')), heroPanel());
-  const filtered = listFilters('/requests', items, { groups: ['open', 'expired', 'pending_moderation', 'draft', 'closed', 'cancelled'].map((s) => [s, t(`st_${s}`), (r) => r.status === s]) });
-  root.append(...filtered.nodes);
-  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
-    h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
-    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)),
-      r.offerCount ? h('li', null, h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount }))) : null,
-      r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${r.publicNo}`),
-      h('span', null, categoryName(r.categoryCode)),
-      h('span', null, `${t('items')}: ${r.itemCount}`),
-      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`))))));
+/** The state of a request seen in a list lets its page ask for everything at once. */
+const seen = (items) => { for (const r of items) lastStatus.set(r.id, r.status); };
+/** An address of an earlier menu: the words of a search go along, the way back does not stop here. */
+function moved(to) {
+  const words = location.hash.split('?')[1];
+  history.replaceState(null, '', `${to}${words ? `?${words}` : ''}`);
+  return route();
 }
 
+// TAP-129: the questions stand under a line of a request that can still be changed freely.
+let askLines = false;
+function questions(specs, name) {
+  return questionBox({ name, read: () => specs.value,
+    add: (text) => {
+      const next = [specs.value.trim().replace(/;$/, ''), text].filter(Boolean).join('; ');
+      if (next.length > specs.maxLength) return false;
+      specs.value = next;
+      specs.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    } });
+}
 function itemBlock(item, index, units) {
   const specs = h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? '');
+  const name = input('name', 'text', item?.name, { required: true, maxlength: 200 });
   const block = h('fieldset', { class: 'item-block', 'data-item': '' },
     h('legend', null, `${t('item')} ${index + 1}`),
-    field(t('itemName'), input('name', 'text', item?.name, { required: true, maxlength: 200 })),
+    field(t('itemName'), name),
     h('div', { class: 'grid2' },
       field(t('qty'), input('qty', 'text', item?.qty, { inputmode: 'decimal', required: true, maxlength: 20 }), { hint: item?.qtyNote ? t('pasteWas', { text: item.qtyNote }) : null }),
       field(t('unit'), select('unit', units.map((u) => [u.code, named(u.name)]), item?.unit ?? units[0]?.code, { placeholder: item?.unit === '' ? t('pasteChooseUnit') : null }), { hint: item?.unitNote ? t('pasteWas', { text: item.unitNote }) : null })),
@@ -1583,6 +1603,7 @@ function itemBlock(item, index, units) {
         field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
         field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
       field(t('specs'), specs, { optional: true, hint: state.deals ? t('eqSpecsHint') : null }), priorityFields(specs)),
+    askLines ? questions(specs, name) : null,
     check(t('analogsAllowed'), h('input', { name: 'analogsAllowed', checked: item ? item.analogsAllowed : true })),
     button(t('removeItem'), { class: 'btn btn-quiet', 'data-remove': '' }));
   return block;
@@ -1656,6 +1677,16 @@ function pastePanel(list, units) {
     show();
     area.focus();
   });
+  /** A list that came with the person: straight into the lines; what was not taken is named above them. */
+  panel.take = (text) => {
+    area.value = text;
+    show();
+    const { skipped, items } = parseItems(text, units), left = items.length - ready.length, noUnit = !preview.hidden && preview.textContent.includes(t('pasteNoUnit'));
+    if (!ready.length) { panel.open = true; return area.focus(); }
+    addAll.click();
+    list.before(h('div', { class: 'notice notice-ok', role: 'status', 'data-list': '' }, h('p', null, t('lbDone', { n: items.length - left })), noUnit ? h('p', null, t('pasteNoUnit')) : null,
+      left ? h('p', null, t('pasteLimit', { n: left, max: MAX_ITEMS })) : null, skipped.length ? h('p', null, `${t('pasteSkipped')} ${skipped.slice(0, 10).join('; ')}`) : null));
+  };
   return panel;
 }
 
@@ -1663,7 +1694,8 @@ function pastePanel(list, units) {
 // saves; the dates start fresh because the old ones have passed.
 // TAP-104: an approved commercial research opens the same form filled in. It lives in the page only, for one opening.
 let prepared = null;
-function startRequest(source, cut) { prepared = { source, cut }; go('#/requests/new'); }
+/** from: the approved version it was filled from; the saved request is joined to it (TAP-127). */
+function startRequest(source, cut, from) { prepared = { source, cut, from }; go('#/requests/new'); }
 async function requestFormPage(id, fromId = null) {
   const ready = id || fromId ? null : prepared;
   prepared = null;
@@ -1677,6 +1709,8 @@ async function requestFormPage(id, fromId = null) {
   const place = unfinished(id ?? (fromId ? `repeat-${fromId}` : 'new'), current?.updatedAt ?? '');
   const kept = ready ? null : place.kept;
   const source = kept ? { ...origin, ...kept.form } : origin;
+  const from = ready?.from ?? kept?.form.from ?? null;
+  askLines = !revising;
   const keptDue = kept?.form.offersDueAt > aktobeLocal(new Date(Date.now() + 3600_000).toISOString()) ? kept.form.offersDueAt : null;
   const keptNeeded = kept?.form.neededBy >= aktobeToday(0) ? kept.form.neededBy : null;
   const groups = ref.categories.filter((x) => !x.parentCode);
@@ -1720,14 +1754,14 @@ async function requestFormPage(id, fromId = null) {
     h('div', { class: 'actions' },
       revising ? h('button', { type: 'submit', class: 'btn', value: 'revise' }, t('reviseSave'))
         : [h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft'))],
-      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/requests' }, t('cancel'))));
+      h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/purchases' }, t('cancel'))));
   renumber(list);
   const typedForm = () => {
     const get = (name) => form.elements.namedItem(name)?.value ?? undefined;
     return { items: [...list.querySelectorAll('[data-item]')].map((block) => ({ ...Object.fromEntries(['name', 'qty', 'unit', 'brand', 'model', 'specs'].map((name) => [name, block.querySelector(`[name="${name}"]`).value])),
       analogsAllowed: block.querySelector('[name="analogsAllowed"]').checked })), ...(revising ? {} : { categoryCode: get('categoryCode'), cityCode: get('cityCode') }),
     title: get('title'), description: get('description'), neededBy: get('neededBy'), offersDueAt: get('offersDueAt'), deliveryMode: get('deliveryMode'), paymentTerms: get('paymentTerms'),
-    vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, ...(form.visibility ? { visibility: form.visibility.value } : {}), ...(form.purpose ? { purpose: form.purpose.value } : {}) };
+    vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, ...(form.visibility ? { visibility: form.visibility.value } : {}), ...(form.purpose ? { purpose: form.purpose.value } : {}), ...(from ? { from } : {}) };
   };
   const say2 = (at) => { saved.textContent = at ? t('kfSaved', { time: aktobeLocal(new Date(at).toISOString()).slice(11) }) : ''; };
   const keeping = autosave(form, list, () => {
@@ -1789,6 +1823,8 @@ async function requestFormPage(id, fromId = null) {
         return go(`#/requests/${id}`);
       }
       const stored = id ? await api('PUT', `${base()}/requests/${id}`, body) : await api('POST', `${base()}/requests`, body);
+      // The request is saved by now: without the link it is only shown apart from its preparation.
+      const joined = !from || id || fromId ? true : await api('POST', `${base()}/research/links`, { requestId: stored.id, ...from }).then(() => true, () => false);
       keeping.stop();
       place.drop();
       if (action === 'publish') {
@@ -1802,6 +1838,7 @@ async function requestFormPage(id, fromId = null) {
       } else {
         setFlash(t('draftSaved'));
       }
+      if (!joined) setFlash(t('wfNotJoined'), 'warn');
       go(`#/requests/${stored.id}`);
     });
   });
@@ -1812,6 +1849,8 @@ async function requestFormPage(id, fromId = null) {
     ready ? h('p', { class: 'notice notice-ok' }, t(ready.cut ? 'rsCarriedCut' : 'rsCarried')) : null,
     revising ? h('p', { class: 'notice notice-warn' }, t('reviseLead')) : null,
     form);
+  const typed = id || fromId || ready ? null : takeList();
+  if (typed) paste.take(typed);
 }
 /** Field errors for item lines: the control is known directly. */
 function showItemErrors(form, errors) {
@@ -1840,15 +1879,15 @@ async function requestPage(id) {
     const deciding = status === 'open' || status === 'expired', offered = deciding || status === 'closed';
     const part = (allowed, name) => (allowed ? api('GET', `${base()}/requests/${id}/${name}`).catch(() => null) : null);
     return Promise.all([part(offered, 'comparison'), part(deciding, 'offers'), part(offered, 'selection')?.then((x) => x?.selection ?? x) ?? null, part(offered, 'allocations'),
-      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines')]);
+      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines'), part(offered, 'decision'), status === 'open' ? loadBetter(id).catch(() => null) : null]);
   };
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
   early?.catch(() => {}); // read below, if the request itself has come
-  const [ref, r] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`)]);
+  const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const [comparison, offerList, selection, split, contact, reached, declines] = await (r.status === expected ? early : parts(r.status));
+  const [comparison, offerList, selection, split, contact, reached, declines, decided, asks] = await (r.status === expected ? early : parts(r.status));
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1872,21 +1911,25 @@ async function requestPage(id) {
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
     } }));
   }
+  const decision = decided?.decision ?? null;
   const reach = isClosed(r) ? null : reached?.suppliers ?? null;
   const offers = h('div', null);
   const root = page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
-    requestTrack(r, comparison?.offers?.length ?? 0, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
+    requestTrack(r, comparison?.offers?.length ?? 0, decision && deciding ? requestStep({ ...r, offerCount: comparison?.offers?.length ?? 0 }, decision).step : undefined, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
       const title = document.getElementById('offers-h');
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
       title.scrollIntoView();
     } })),
+    preparationOf(links, id),
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
     await audiencePanel(r),
     declinesNote(declines),
+    deciding && comparison?.offers?.length || decision ? h('div', { class: 'panel', 'data-decision': decision?.status ?? 'none' }, h('p', null, decision ? [t('dcHas', { n: decision.no }), ' ', h('strong', null, t(`dcSt_${decision.status}`)), `, ${money(decision.totalMinor)}`] : t('dcEntry')),
+      h('div', { class: 'actions' }, decision ? h('a', { class: 'btn', href: reportHref(id) }, t('wfOpenReport')) : null, deciding && comparison?.offers?.length ? h('a', { class: decision ? 'btn btn-secondary' : 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo')) : null)) : null,
     offers,
     h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
@@ -1907,7 +1950,7 @@ async function requestPage(id) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
     const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
-    offers.append(comparisonPanel(id, r, withIds, allocated, contact));
+    offers.append(comparisonPanel(id, r, withIds, allocated, contact, asks));
     if (split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) offers.append(allocationPanel(id, withIds, split, deciding && buys));
   }
   if (buys && (r.status === 'open' || r.status === 'expired')) {
@@ -1955,7 +1998,7 @@ function itemsTable(items) {
       h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`),
       h('td', { 'data-label': t('analogsAllowed') }, x.analogsAllowed ? t('yes') : t('no'))))));
 }
-function comparisonPanel(id, r, comparison, allocated, contact) {
+function comparisonPanel(id, r, comparison, allocated, contact, asks) {
   const offers = comparison.offers ?? [];
   const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
@@ -2005,6 +2048,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
       rows.length ? h('details', { class: 'offer-lines', open: !onPhone() }, h('summary', null, `${t('secItems')} (${rows.length})`), h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
         h('tbody', null, rows))) : null);
+    if (!allocated) append(card, [betterControl(r, o, [...lines.values()], asks)]);
     if (r.status === 'open' || r.status === 'expired') {
       if (o.status !== 'expired' && !o.outdated && o.id && !allocated && can('buy')) {
         card.append(strict() ? talksControl(r, o, [...lines.values()].filter((line) =>
@@ -2117,7 +2161,7 @@ function downloadComparison(r, offers, lines) {
 function selectForm(id, o) {
   const form = h('form', { novalidate: true, class: 'select-form' },
     h('details', null, h('summary', { class: 'btn btn-secondary' }, t('selectOffer')),
-      h('p', null, t('selectLead')),
+      h('p', null, t('selectLead')), h('p', { class: 'hint' }, t('saWhyBuyer')),
       check(t('consent'), h('input', { name: 'consent', required: true })),
       h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('confirmSelect')))));
   form.addEventListener('submit', (event) => {
@@ -2299,7 +2343,7 @@ function allocCancelForm(id, a) {
 }
 function finishPanel(id) {
   const form = h('form', { novalidate: true },
-    h('p', null, t('allocFinishLead')),
+    h('p', null, t('allocFinishLead')), h('p', { class: 'hint' }, t('saWhyBuyer')),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocFinishSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2322,9 +2366,7 @@ function closePanel(id) {
 async function feedPage(scope) {
   if (!company().isSupplier) return page(t('feedTitle'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=${scope}`), loadReference()]);
-  const tabs = h('nav', { class: 'tabs', 'aria-label': t('feedTitle') },
-    h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-current': scope === 'matching' ? 'page' : null }, t('feedMatching')),
-    h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-current': scope === 'invited' ? 'page' : null }, t('feedInvited')));
+  const tabs = feedTabs(scope === 'invited' ? '#/feed/invited' : '#/feed');
   const root = page(t('feedTitle'), tabs);
   const inviting = scope === 'invited' ? await invitingPanel() : null;
   if (!items.length) {
@@ -2369,7 +2411,11 @@ async function feedItemPage(id, draft = null) {
       can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
   }
   if (r) append(root, [purposeNote(r), r.declined ? declinePanel(id, r, offer) : null]);
-  if (offer) root.append(myOfferPanel(id, offer));
+  if (offer) {
+    const toForm = () => { const title = document.getElementById('offer-form-h'); if (!title) return; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
+    const [ask, why] = await feedbackPanel(id, toForm).catch(() => []);
+    append(root, [ask, myOfferPanel(id, offer), why]);
+  }
   if (offer?.outcome === 'selected') {
     const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
     const buyer = contacts?.buyer ?? contacts?.selection?.buyer ?? null;
@@ -2473,7 +2519,9 @@ function offerRevisionChanges(before, after) {
 function offerForm(id, r, offer, contact, draft) {
   const { companyId } = state;
   const legal = strict() ? offerConsents(id, contact) : null;
-  const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
+  // Prices typed on the page of the link, before there was an account (TAP-133).
+  const typedBefore = !offer && !draft ? answerFor(id, r.revision) : null;
+  const prior = new Map((offer?.items ?? typedBefore?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
   const savedChanges = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
   const reopened = draft && draft.request.revision < r.revision;
@@ -2536,7 +2584,7 @@ function offerForm(id, r, offer, contact, draft) {
   const fromFile = lines.length > 1 ? offerFilePanel(r, lines, () => form.dispatchEvent(new Event('change'))) : null;
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
-    todo,
+    todo, answerNote(typedBefore),
     h('p', { class: 'hint' }, t(state.invites && r.invited ? 'ivOfferLead' : 'offerLead')),
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
@@ -2546,9 +2594,9 @@ function offerForm(id, r, offer, contact, draft) {
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
       h('div', { class: 'grid2' },
-        redo(t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
+        redo(t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? (typedBefore?.deliveryCost || '0'), { inputmode: 'decimal', maxlength: 16 })),
         redo(t('leadDays'),
-          input('leadDays', 'number', start?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
+          input('leadDays', 'number', start?.leadDays ?? (typedBefore?.leadDays || 3), { min: 0, max: 365, inputmode: 'numeric' }))),
       terms?.node,
       field(t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
       check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (start?.vatIncluded ?? true), disabled: r.vatRequired })),
@@ -2680,6 +2728,7 @@ function offerForm(id, r, offer, contact, draft) {
         reload.focus();
         return;
       }
+      if (typedBefore) dropAnswer();
       setFlash(t('offerSent'));
       route();
     });
@@ -2690,7 +2739,7 @@ function offerForm(id, r, offer, contact, draft) {
 async function myOffersPage() {
   if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
   const { items } = await api('GET', `${base()}/offers`);
-  const root = page(t('offersListTitle'));
+  const root = page(t('offersListTitle'), feedTabs('#/offers'));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
   const live = (o) => o.status === 'active' && !o.outcome;
   const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],
@@ -2717,13 +2766,15 @@ const noticeKinds = {
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
   approval_asked: 'nk_apAsked', approval_approved: 'nk_apApproved', approval_returned: 'nk_apReturned', approval_recalled: 'nk_apRecalled', approval_comment: 'nk_apComment',
+  better_asked: 'nk_better_asked', better_answered: 'nk_better_answered', decision_asked: 'nk_decision_asked', decision_approved: 'nk_decision_approved', decision_returned: 'nk_decision_returned',
 };
 function noticeTarget(n) {
   if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
   if (n.approval) return versionHref(n.approval);
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
-  return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
+  if (n.kind.startsWith('decision_')) return reportHref(n.requestId);
+  return ['offer_received', 'request_rejected', 'question_asked', 'better_answered'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
   const box = '/v1/rfq/notifications';

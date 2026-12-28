@@ -20,7 +20,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'workflow.js'), 'utf8') + readFileSync(join(root, 'decision.js'), 'utf8') + readFileSync(join(root, 'answers.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -166,6 +166,24 @@ await check('TAP-076: a list from Excel is read, and what is unclear is left to 
   const long = parseItems('Наименование\tКол-во\n' + 'Слово '.repeat(60) + '\t1', units).items[0];
   assert.ok(long.name.length <= 200 && (long.name + ' ' + long.specs).replaceAll(';', '') === 'Слово '.repeat(60).trim(), 'a long name goes on in the specification');
   assert.deepEqual(parseItems('   \n', units).items, []);
+  // TAP-128: a list written by hand. What can be read two ways stays empty with its own words beside it.
+  const hand = (text) => parseItems(text, units).items.map((x) => [x.name, x.qty, x.unit, ...(x.qtyNote ? [x.qtyNote] : [])]);
+  assert.deepEqual(hand('Кабель ВВГнг-LS 3×2,5 500 м\nАвтомат 1P C16 40 шт\n1. Гофра 20 мм 300 м\n- Перчатки - 200\n10 шт. розеток\nПровод - 1 200 м\nТруба 20 300 м\nСветильник 36 Вт\nКабель 3×2,5 м\nБояу: 12,5 кг'), [
+    ['Кабель ВВГнг-LS 3×2,5', '500', 'm'], ['Автомат 1P C16', '40', 'pcs'], ['Гофра 20 мм', '300', 'm'], ['Перчатки', '200', 'pcs'], ['розеток', '10', 'pcs'], ['Провод', '1200', 'm'], ['Труба', '', 'm', '20 300'],
+    ['Светильник 36 Вт', '', 'pcs'], ['Кабель 3×2,5 м', '', 'pcs'], ['Бояу', '12.5', 'kg']]);
+  assert.deepEqual(hand('кабель 500 м, автомат 40 шт'), [['кабель', '500', 'm'], ['автомат', '40', 'pcs']], 'one line with commas');
+  assert.deepEqual(hand('Кабель медный, гибкий 50 м'), [['Кабель медный, гибкий', '50', 'm']], 'a comma inside a name');
+});
+
+await check('TAP-129: a question is asked only about what the line does not say', async () => {
+  const code = readFileSync(join(root, 'ask.js'), 'utf8').replace(/^import .*$/gm, '').replaceAll('export function', 'function');
+  const { nextQuestion } = await import('data:text/javascript,' + encodeURIComponent(`${code}\nexport { nextQuestion };`));
+  const all = (name, details) => { const skipped = new Set(), out = []; for (let x; (x = nextQuestion(name, details, skipped)); skipped.add(x.name[0])) out.push(x.name[0]); return out; };
+  for (const [name, details, asked] of [['Автомат 1P C16', '', ['Отключающая способность']], ['Автоматический выключатель', '', ['Число полюсов', 'Номинальный ток', 'Отключающая способность']], ['Автомат 1P C16', 'Отключающая способность: 6 кА', []],
+    ['Кабель ВВГнг-LS 3×2,5', '', []], ['Кабель', '', ['Сечение', 'Материал жилы']], ['Кабель-канал 40×25', '', []], ['Кабельный ввод', '', []], ['Автоматическая дверь', '', []], ['Светильник LED 36 Вт', '', ['Свет', 'Установка']],
+    ['Перчатки', 'размер L', []], ['Болт М10', '', ['Покрытие']], ['Бумага А4', '', []], ['Трубогиб', '', []]]) assert.deepEqual(all(name, details), asked, name);
+  for (const row of code.matchAll(/point\(\[([^\]]+)\]/g)) assert.equal(row[1].split("', '").length, 3, row[1]);
+  assert.doesNotMatch(code, /[\u2013\u2014]|innerHTML/);
 });
 
 const output = [];

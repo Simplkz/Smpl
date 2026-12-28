@@ -78,6 +78,29 @@ export function readQty(cell, scale = 3) {
 const isNumber = (cell) => /^\d[\d ]*([.,]\d+)?$/.test(cell);
 const WITH_UNIT = /^([\d ]+(?:[.,]\d+)?) ?([^\d\s].*)$/; // "500 м" in one cell
 
+// TAP-128: a line written by hand - "Кабель ВВГнг-LS 3×2,5 500 м", "10 шт перчаток", "Перчатки - 200". The unit must be known:
+// "Светильник 36 Вт" has no quantity. A number that can be read two ways ("Труба 20 300 м") is left to the buyer.
+const AMOUNT = '(\\d{1,3}(?: \\d{3})+|\\d+(?:[.,]\\d+)?)';
+const LAST = new RegExp(`^(.*?\\S)(\\s*[;:\\u2013\\u2014]\\s*|\\s+-\\s+|,\\s+|\\s+)${AMOUNT}\\s*(\\p{L}+(?:[.\\s/]{1,2}\\p{L}+)?[²2]?)\\.?$`, 'u');
+const FIRST = new RegExp(`^${AMOUNT}\\s*(\\p{L}+[²2]?)\\.?\\s+(.{3,})$`, 'u');
+const BARE = new RegExp(`^(.*?\\p{L}.*?)(?:\\s+[-\\u2013\\u2014]\\s*|\\s*:\\s*)${AMOUNT}$`, 'u');
+function handLine(source, unitOf) {
+  const text = source.replace(/^(?:\d{1,2}[.)]|[-•*·])\s+/, '');
+  const last = LAST.exec(text);
+  if (last && unitOf(last[4])) return { name: last[1], qty: last[3], unit: last[4], unsure: last[3].includes(' ') && !last[2].trim() };
+  const first = FIRST.exec(text);
+  if (first && unitOf(first[2])) return { name: first[3], qty: first[1], unit: first[2] };
+  const bare = BARE.exec(text);
+  return bare ? { name: bare[1], qty: bare[2], unit: '' } : { name: text, qty: '', unit: '' };
+}
+/** "кабель 500 м, автомат 40 шт" in one line: parted only when every part has its own quantity. */
+function oneLine(source, unitOf) {
+  const text = String(source ?? '').trim();
+  if (/[\t\n]/.test(text)) return source;
+  const parts = text.split(/;\s*|,\s+/).map(clean).filter(Boolean);
+  return parts.length > 1 && parts.every((x) => { const line = handLine(x, unitOf); return line.qty && line.unit; }) ? parts.join('\n') : source;
+}
+
 function columnsByHeader(row) {
   const columns = {};
   const extra = [];
@@ -122,7 +145,7 @@ function columnsByContent(rows, unitOf) {
  */
 export function parseItems(text, units) {
   const unitOf = unitLookup(units);
-  let rows = splitCells(text);
+  let rows = splitCells(oneLine(text, unitOf));
   const result = { items: [], skipped: [], ignored: [], noUnit: false };
   if (!rows.length) return result;
 
@@ -142,6 +165,7 @@ export function parseItems(text, units) {
   }
   const cell = (row, kind) => (columns[kind] === undefined ? '' : row[columns[kind]] ?? '');
   const wide = columns.qty !== undefined || columns.unit !== undefined;
+  const byHand = !wide && !extra.length && columns.brand === undefined && columns.model === undefined;
 
   for (const row of rows) {
     const filled = row.filter(Boolean);
@@ -153,10 +177,12 @@ export function parseItems(text, units) {
     }
     let qtyText = cell(row, 'qty');
     let unitText = cell(row, 'unit');
+    let unsure = false;
+    if (byHand) ({ name, qty: qtyText, unit: unitText, unsure = false } = handLine(name, unitOf));
     const both = WITH_UNIT.exec(qtyText);
     if (both && (!unitText || unitOf(both[2]) === unitOf(unitText))) { qtyText = both[1].trim(); unitText ||= both[2]; }
     const unit = unitText ? unitOf(unitText) : undefined;
-    const qty = readQty(qtyText, unit?.scale ?? 3);
+    const qty = unsure ? null : readQty(qtyText, unit?.scale ?? 3);
     if (!unitText) result.noUnit = true;
     const item = { name, qty: qty ?? '', unit: unit?.code ?? (unitText ? '' : units.find((x) => x.code === 'pcs')?.code ?? units[0].code), analogsAllowed: true };
     if (qty === null) item.qtyNote = qtyText;

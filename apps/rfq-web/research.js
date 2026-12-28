@@ -3,11 +3,11 @@
 // which the buyer checks and publishes by hand.
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { approvalPanel } from './approvals.js';
+import { loadLinks, purchaseTrack, requestsOf } from './workflow.js';
 import { categoryFinder } from './unfinished.js';
 import { docText, documentsPanel } from './research-docs.js';
-import { groupCard } from './research-groups.js';
 import {
-  act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
+  act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
 import { parsePrices, readMinor, readQty } from './prices.js';
@@ -25,20 +25,6 @@ export const path = (id = '') => `${base()}/research${id && `/${id}`}`;
 /** The section exists only where the server has it and the role may see it. */
 export const hasResearch = (c) => Boolean(state.research && c?.isBuyer && c.serviceRole !== 'sales');
 export const closed = () => page(t('navResearch'), h('p', { class: 'panel' }, t(state.research ? 'roleCannot' : 'errNotFound')));
-
-export async function researchListPage() {
-  if (!hasResearch(company())) return closed();
-  const [{ items: all }, { items: groups }] = await Promise.all([api('GET', path()), api('GET', path('groups')), loadReference()]), items = all.filter((x) => !x.group);
-  const card = (x) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/research/${x.id}` }, x.title)),
-    h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge' }, t(`rsContext_${x.context}`))), x.version ? h('li', null, statusBadge(x.versionStatus)) : null),
-    h('p', { class: 'hint' }, [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), x.version ? t('rsVersionNo', { n: x.version }) + (x.changed ? `, ${t('rsChangedAfter')}` : '') : t('rsNoVersion'), dateText(x.updatedAt)].join(' · ')));
-  const live = items.filter((x) => !x.archived), old = items.filter((x) => x.archived), lists = groups.filter((x) => !x.archived), oldLists = groups.filter((x) => x.archived);
-  page(t('navResearch'), h('p', { class: 'muted' }, t('rsLead')),
-    can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/research/new' }, t('rsNew')), h('a', { class: 'btn btn-secondary', href: '#/research/groups/new' }, t('rgNew'))) : null,
-    lists.length ? h('ul', { class: 'cards' }, lists.map(groupCard)) : null,
-    live.length ? h('ul', { class: 'cards' }, live.map(card)) : lists.length ? null : h('p', { class: 'panel' }, t('rsEmpty')),
-    old.length + oldLists.length ? h('details', { class: 'panel' }, h('summary', null, t('rsArchived', { n: old.length + oldLists.length })), h('ul', { class: 'cards' }, oldLists.map(groupCard), old.map(card))) : null);
-}
 
 export const categorySelect = (ref, value) => h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
   ref.categories.filter((x) => !x.parentCode).map((g) => h('optgroup', { label: named(g.name) }, ref.categories.filter((x) => x.parentCode === g.code).map((x) => h('option', { value: x.code, selected: x.code === value }, named(x.name))))));
@@ -254,7 +240,7 @@ function pastPrices(id, add) {
 export async function researchPage(id) {
   if (!hasResearch(company())) return closed();
   const [ref, found, about] = await Promise.all([loadReference(), api('GET', path(id)), api('GET', path('about'))]);
-  const may = can('buy') && !found.archived, up = found.group ? `#/research/groups/${found.group.id}` : '#/research';
+  const may = can('buy') && !found.archived, up = found.group ? `#/research/groups/${found.group.id}` : '#/purchases';
   const { need, spec, basis, prices, equivalents: known = [] } = found.body;
   const category = categorySelect(ref, found.categoryCode);
   const unit = select('unit', ref.units.map((u) => [u.code, named(u.name)]), need.unit ?? ref.units[0]?.code);
@@ -350,7 +336,7 @@ export async function researchPage(id) {
   archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', `${path(id)}/archive`, { archived: !found.archived }); setFlash(t(found.group ? 'rgSaved' : found.archived ? 'rsUnarchived' : 'rsArchivedDone')); go(up); }));
   page(found.title, mode.node,
     found.group ? h('p', null, h('a', { href: up }, found.group.title), `, ${t('rgLine', { n: found.group.no })}`) : null,
-    found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : null,
+    found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : purchaseTrack(1),
     resultPanel(found.result, found.body, pro),
     documentsPanel(id, found.documents, may),
     found ? equivalentsPanel(found.body, found.result) : null,
@@ -362,7 +348,7 @@ export async function researchPage(id) {
 
 export async function researchVersionPage(id, no) {
   if (!hasResearch(company())) return closed();
-  const [, v] = await Promise.all([loadReference(), api('GET', `${path(id)}/versions/${no}`)]);
+  const [, v, links] = await Promise.all([loadReference(), api('GET', `${path(id)}/versions/${no}`), loadLinks()]);
   const approval = await approvalPanel(id, v, () => researchVersionPage(id, no));
   const { need, spec, prices } = v.body;
   const pair = (name, value) => [h('dt', null, name), h('dd', null, value || t('rsNotGiven'))];
@@ -394,11 +380,11 @@ export async function researchVersionPage(id, no) {
       const x = await api('POST', `${path(id)}/versions/${v.no}/carry`, { confirmed: true });
       const specs = x.lines.filter((y) => y.value).map((y) => `${y.name}: ${y.value}${y.unit ? ` ${y.unit}` : ''}${y.must ? '' : ` (${t('rsWish')})`}`).join('; ');
       startRequest({ title: x.title, categoryCode: x.categoryCode, neededBy: x.need.neededBy, partialAllowed: true, deliveryMode: 'any', paymentTerms: 'any',
-        items: [{ name: x.title, qty: number(x.need.qty), unit: x.need.unit, specs: specs.slice(0, 1000), analogsAllowed: true }] }, specs.length > 1000);
+        items: [{ name: x.title, qty: number(x.need.qty), unit: x.need.unit, specs: specs.slice(0, 1000), analogsAllowed: true }] }, specs.length > 1000, { of: id, no: v.no });
     });
   });
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`,
-    h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)),
+    h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)), purchaseTrack(v.status === 'approved' ? 3 : 2), requestsOf(links, id),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rsVersionOld')),
     approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), file('table.csv', t('rsCsv')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))),

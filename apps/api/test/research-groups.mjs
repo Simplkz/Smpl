@@ -214,6 +214,32 @@ try {
     assert.equal(await requests(), before, 'nothing is published');
   });
 
+  await check('TAP-127: a request is joined to the approved version it was filled from: own, approved, once; suppliers and others see nothing', async () => {
+    const book = `/v1/companies/${buyer.id}/requests`, links = '/links';
+    const make = async (title) => { const x = await call(procurement, 'POST', book, { title, categoryCode: 'cables', neededBy: later, offersDueAt: new Date(Date.now() + 3 * 86400_000).toISOString(), items: [{ name: 'Кабель', qty: '10', unit: 'm' }] }); assert.equal(x.status, 201, JSON.stringify(x.body)); return x.body; };
+    const one = await make('Связанная заявка'), body = { requestId: one.id, of: group.id, no: 2 };
+    assert.equal((await buyer.do('POST', links, { ...body, no: 1 }, procurement)).status, 409, 'the first version was never approved');
+    assert.equal((await buyer.do('POST', links, { ...body, no: 77 }, procurement)).status, 404);
+    assert.equal((await buyer.do('POST', links, { ...body, of: one.id }, procurement)).status, 404);
+    assert.equal((await buyer.do('POST', links, { ...body, extra: 1 }, procurement)).status, 400);
+    assert.equal((await buyer.do('POST', links, body, viewer)).status, 403);
+    assert.equal((await other.do('POST', links, body)).status, 404, 'another company cannot join it');
+    assert.equal((await buyer.do('POST', links, body, procurement)).status, 204);
+    assert.equal((await buyer.do('POST', links, body, procurement)).status, 204, 'twice is the same as once');
+    const { items } = (await buyer.do('GET', links, undefined, viewer)).body;
+    assert.deepEqual(items, [{ requestId: one.id, publicNo: one.publicNo, status: 'draft', place: 'group', of: group.id, no: 2 }]);
+    assert.deepEqual((await other.do('GET', links)).body.items, []);
+    await assert.rejects(app.query('SELECT * FROM purchase_links'), /permission denied/);
+    const counts = async () => (await owner.query('SELECT (SELECT count(*)::int FROM purchase_requests) AS r, (SELECT count(*)::int FROM research_group_versions) AS g')).rows[0], before = await counts();
+    await owner.query('BEGIN');
+    try {
+      await owner.query(readFileSync('migrations/rollback/107_purchase_links.down.sql', 'utf8'));
+      assert.equal((await owner.query("SELECT to_regclass('purchase_links') AS x")).rows[0].x, null);
+      assert.deepEqual(await counts(), before, 'the rollback takes the links alone');
+      await owner.query(readFileSync('migrations/107_purchase_links.sql', 'utf8'));
+    } finally { await owner.query('ROLLBACK'); }
+  });
+
   await check('a regulated list, or one regulated position, never goes out', async () => {
     const pass = async (list) => { const { no } = (await buyer.do('POST', `/groups/${list.id}/versions`, { positions: list.positions.map(({ id, revision }) => ({ id, revision })) })).body; await buyer.do('POST', `/groups/${list.id}/versions/${no}/remarks`, { kind: 'approved' }); return buyer.do('POST', `/groups/${list.id}/versions/${no}/carry`, { confirmed: true }); };
     const state = (await buyer.do('POST', '/groups', { ...form, context: 'state' })).body;
@@ -250,6 +276,7 @@ try {
     const all = async () => (await owner.query('SELECT count(*)::int AS n, (SELECT count(*)::int FROM research_versions) AS v FROM researches')).rows[0], before = await all();
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/107_purchase_links.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/106_purchase_approvals.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/104_research_groups.down.sql', 'utf8'));
       assert.deepEqual(await all(), before);

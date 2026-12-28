@@ -112,17 +112,18 @@ try {
   // For the owner, who may decide alone, the form is folded.
   const unfold = () => evaluate("(() => { const x = [...document.querySelectorAll('#main summary')].find((y) => y.textContent === 'Отправить на согласование'); x.click(); return x.parentElement.open; })()").then((x) => assert.equal(x, true));
 
-  await check('the section is in the menu; empty, it says how to begin', async () => {
-    await open('#/home');
-    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'Согласование' && x.getAttribute('href') === '#/research/approvals')"));
-    await open('#/research/approvals');
+  await check('the way there is in "Purchases"; empty, it says how to begin', async () => {
+    await open('#/purchases');
+    await press('Согласование');
+    await waitFor("location.hash === '#/research/approvals'", 'the approvals');
+    assert.equal(await evaluate("document.querySelector('#nav [aria-current=page]').getAttribute('href')"), '#/purchases', 'a page of this section');
     await says('Согласований пока нет.');
     await look('approvals-empty-1280-ru');
   });
   await check('a version is sent from its page; the only colleague is chosen already', async () => {
     await open(cable);
     await unfold();
-    await says('или отправить её коллеге');
+    await says('или отправить его коллеге');
     await look('approvals-send-1280-ru');
     await evaluate("(() => { const x = document.querySelector('#main [name=to]'); window.was = x.value; x.value = ''; })()");
     await press('Отправить на согласование');
@@ -140,7 +141,7 @@ try {
     await signIn(boss);
     await open('#/home');
     await says('Ждут вашего решения: 1');
-    await waitFor("document.querySelector('#nav a[href=\"#/research/approvals\"] .count')?.textContent === '1'", 'the number in the menu');
+    await waitFor("document.querySelector('#nav a[href=\"#/purchases\"] .count')?.textContent === '1'", 'the number in the menu');
     await look('approvals-home-1280-ru');
     await open('#/notifications');
     await says('Закупка ждёт вашего решения');
@@ -148,7 +149,7 @@ try {
     await says('Нужно ваше решение');
     assert.ok((await text()).includes('Нужно до пятницы'));
     const order = await evaluate("[...document.querySelectorAll('#main h2')].map((x) => x.textContent)");
-    assert.equal(order.indexOf('Решение по версии'), order.indexOf('Нужно ваше решение') + 1, 'the decision stands beside the question: ' + order.join(' | '));
+    assert.equal(order.indexOf('Решение по отчёту'), order.indexOf('Нужно ваше решение') + 1, 'the decision stands beside the question: ' + order.join(' | '));
     await look('approvals-decide-1280-ru');
     await press('Вернуть на доработку');
     await waitFor("document.querySelector('#main .error-summary')", 'a remark is asked for');

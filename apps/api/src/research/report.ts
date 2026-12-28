@@ -50,7 +50,7 @@ export const texts = {
 export const words: Record<DocumentLanguage, Record<string, string>> = {
   ru: {
     commercial: 'коммерческая закупка', state: 'подготовка государственной закупки', quasi: 'закупка квазигосударственного сектора', subsoil: 'закупка недропользователя или подрядчика', internal: 'внутренний регламент',
-    review: 'на проверке', approved: 'утверждена внутри компании', returned: 'возвращена на доработку', comment: 'замечание',
+    review: 'на проверке', approved: 'согласована внутри компании', returned: 'возвращена на доработку', comment: 'замечание',
     offer: 'предложение поставщика', contract: 'договор', catalog: 'прайс или каталог', own: 'своя закупка', plan: 'плановая цена',
     included: 'включён', excluded: 'не включён', delivery_included: 'включена', delivery_excluded: 'не включена', unknown: 'неизвестно', same: 'тот же товар', analog: 'аналог',
     need: 'требуется по потребности', system: 'предложено шаблоном', source: 'взято из источника', unverified: 'не проверено',
@@ -62,7 +62,7 @@ export const words: Record<DocumentLanguage, Record<string, string>> = {
   },
   kk: {
     commercial: 'коммерциялық сатып алу', state: 'мемлекеттік сатып алуды дайындау', quasi: 'квазимемлекеттік сектордың сатып алуы', subsoil: 'жер қойнауын пайдаланушының немесе мердігердің сатып алуы', internal: 'ішкі регламент',
-    review: 'тексеруде', approved: 'компания ішінде бекітілді', returned: 'пысықтауға қайтарылды', comment: 'ескерту',
+    review: 'тексеруде', approved: 'компания ішінде келісілді', returned: 'пысықтауға қайтарылды', comment: 'ескерту',
     offer: 'жеткізуші ұсынысы', contract: 'шарт', catalog: 'прайс немесе каталог', own: 'өз сатып алуы', plan: 'жоспарлы баға',
     included: 'қосылған', excluded: 'қосылмаған', delivery_included: 'қосылған', delivery_excluded: 'қосылмаған', unknown: 'белгісіз', same: 'дәл сол тауар', analog: 'аналог',
     need: 'қажеттілік бойынша керек', system: 'үлгі ұсынған', source: 'дереккөзден алынған', unverified: 'тексерілмеген',

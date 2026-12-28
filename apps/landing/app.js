@@ -131,6 +131,14 @@
   // Only the front page has it, above the catalogue.
   if (find) {
     document.querySelector('.find-go').addEventListener('click', search);
+    // The list of goods (TAP-128): with words in it the link takes them along, an empty one opens the empty form.
+    var list = document.getElementById('list');
+    document.querySelector('.list-go').addEventListener('click', function (event) {
+      var text = list.value.trim();
+      if (!text) return;
+      event.preventDefault();
+      window.location.assign('/app/?lang=' + lang + '#/requests/new?list=' + encodeURIComponent(text));
+    });
     find.addEventListener('keydown', function (event) { if (event.key === 'Enter') search(); });
   }
 

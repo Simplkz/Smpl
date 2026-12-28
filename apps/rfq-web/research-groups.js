@@ -5,6 +5,7 @@ import {
   act, api, ApiError, button, can, check, company, dateText, errorText, field, go, h, input, loadReference, money, named, page, required, select, setFlash, showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
 import { approvalPanel } from './approvals.js';
+import { loadLinks, purchaseTrack, requestsOf } from './workflow.js';
 import { needOfRow } from './need.js';
 import { parseItems, readQty } from './paste.js';
 import { documentsPanel } from './research-docs.js';
@@ -23,10 +24,6 @@ export async function rowsOfFile(file, units) {
 let prepared = null;
 /** From the quick start: the same file, all of its lines. */
 export function startList(items) { prepared = items; go('#/research/groups/new'); }
-
-export const groupCard = (x) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: here(x.id) }, x.title)),
-  h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge badge-ok' }, t('rgBadge', { n: x.positions }))), h('li', null, h('span', { class: 'badge' }, t(`rsContext_${x.context}`))), x.version ? h('li', null, statusBadge(x.versionStatus)) : null),
-  h('p', { class: 'hint' }, [t('rgPriced', { n: x.priced, all: x.positions }), x.version ? t('rsVersionNo', { n: x.version }) : t('rsNoVersion'), dateText(x.updatedAt)].join(' · ')));
 
 // ---------- The list from a file ----------
 export async function groupFormPage(id = null) {
@@ -69,7 +66,7 @@ export async function groupFormPage(id = null) {
     group ? null : h('fieldset', null, h('legend', null, t('rgWhat')), field(t('rgTitle'), title, { hint: t('rgTitleHint') }), field(t('rsContext'), select('context', contextOptions(null), 'commercial'), { hint: t('rsContextHint') })),
     h('fieldset', null, h('legend', null, t('rgPositions')), field(t('rqList'), file, { hint: t('rgListHint') }), h('details', null, h('summary', null, t('rgPaste')), field(t('rgPasteLabel'), area), h('div', { class: 'actions' }, paste)), status, box),
     h('fieldset', null, h('legend', null, t('rgForAll')), h('div', { class: 'grid2' }, field(t('rqWhere'), place, { optional: true }), field(t('neededBy'), input('neededBy', 'date'), { optional: true }))),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t(group ? 'rgAdd' : 'rgCreate')), h('a', { class: 'btn btn-quiet', href: group ? here(id) : '#/research' }, t('cancel'))));
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t(group ? 'rgAdd' : 'rgCreate')), h('a', { class: 'btn btn-quiet', href: group ? here(id) : '#/purchases' }, t('cancel'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const errors = [], need = (control, label, ok, message = 'errRequired') => { if (!ok) errors.push({ control, label, message: t(message) }); };
@@ -128,9 +125,9 @@ export async function groupPage(id) {
     submitting(rename, async () => { await api('PUT', at(id), { title: name.value.trim() }); setFlash(t('rgSaved')); await groupPage(id); });
   });
   const archive = can('buy') ? button(t(x.archived ? 'rgUnarchive' : 'rgArchive'), { class: 'btn btn-quiet' }) : null;
-  archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', at(id), { archived: !x.archived }); setFlash(t(x.archived ? 'rgUnarchived' : 'rgArchivedDone')); go('#/research'); }));
+  archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', at(id), { archived: !x.archived }); setFlash(t(x.archived ? 'rgUnarchived' : 'rgArchivedDone')); go('#/purchases'); }));
   page(x.title, h('div', { class: 'actions' }, fix, may && x.rows.length < MAX_POSITIONS ? h('a', { class: 'btn btn-secondary', href: here(id, '/add') }, t('rgAdd')) : null),
-    x.archived ? h('p', { class: 'notice notice-warn' }, t('rgIsArchived')) : null, sumPanel(x.result, x.rows),
+    x.archived ? h('p', { class: 'notice notice-warn' }, t('rgIsArchived')) : purchaseTrack(x.rows.length ? 1 : 0), sumPanel(x.result, x.rows),
     h('section', { class: 'panel', 'aria-labelledby': 'rg-rows' }, h('h2', { id: 'rg-rows' }, t('rgPositions')), x.rows.length ? positionsTable(x.rows, true) : h('p', null, t('rgEmpty')),
       x.removed.length ? h('details', null, h('summary', null, t('rgRemoved', { n: x.removed.length })), h('ul', { class: 'rs-lines' }, x.removed.map((y) => h('li', null, h('a', { href: `#/research/${y.id}` }, `№ ${y.no} ${y.title}`))))) : null),
     documentsPanel(id, x.documents, may, true),
@@ -140,7 +137,7 @@ export async function groupPage(id) {
 
 export async function groupVersionPage(id, no) {
   if (!hasResearch(company())) return closed();
-  const [, v] = await Promise.all([loadReference(), api('GET', at(id, `/versions/${no}`))]);
+  const [, v, links] = await Promise.all([loadReference(), api('GET', at(id, `/versions/${no}`)), loadLinks()]);
   const approval = await approvalPanel(id, v, () => groupVersionPage(id, no));
   const file = (name, label) => h('a', { class: 'btn btn-secondary', href: `${at(id, `/versions/${v.no}/${name}`)}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '' }, label);
   const decide = can('members') && v.status === 'review';
@@ -164,10 +161,10 @@ export async function groupVersionPage(id, no) {
         throw error;
       }
       const specs = x.items.map((y) => y.lines.map((z) => `${z.name}: ${z.value}${z.unit ? ` ${z.unit}` : ''}${z.must ? '' : ` (${t('rsWish')})`}`).join('; '));
-      startRequest({ title: x.title, categoryCode: x.categoryCode ?? '', neededBy: x.neededBy, partialAllowed: true, deliveryMode: 'any', paymentTerms: 'any', items: x.items.map((y, i) => ({ name: y.title, qty: comma(y.qty), unit: y.unit, specs: specs[i].slice(0, 1000), analogsAllowed: true })) }, specs.some((y) => y.length > 1000));
+      startRequest({ title: x.title, categoryCode: x.categoryCode ?? '', neededBy: x.neededBy, partialAllowed: true, deliveryMode: 'any', paymentTerms: 'any', items: x.items.map((y, i) => ({ name: y.title, qty: comma(y.qty), unit: y.unit, specs: specs[i].slice(0, 1000), analogsAllowed: true })) }, specs.some((y) => y.length > 1000), { of: id, no: v.no });
     });
   });
-  page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`, h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)),
+  page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`, h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)), purchaseTrack(v.status === 'approved' ? 3 : 2), requestsOf(links, id),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rgVersionOld')),
     approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), h('a', { class: 'btn btn-quiet', href: here(id) }, t('rgBack'))),

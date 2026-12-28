@@ -101,8 +101,8 @@ try {
   await check('switched off: no section in the menu and no page', async () => {
     await signIn(buyer);
     await open('#/home');
-    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research"]'))`), false);
-    await open('#/research');
+    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research/history"]'))`), false);
+    await open('#/research/new');
     await says('Не найдено или нет доступа');
     await owner.query('UPDATE research_settings SET enabled = true');
   });
@@ -110,13 +110,13 @@ try {
   let id;
   await check('a buyer pastes prices from a spreadsheet, sees what was not understood, and gets the range', async () => {
     await open('#/home');
-    await waitFor(`Boolean(document.querySelector('#side a[href="#/research"]'))`, 'the section in the menu');
+    await waitFor(`Boolean(document.querySelector('#side a[href="#/research/history"]'))`, 'the section in the menu');
     await open('#/research/new');
     await set('title', 'Кабель ВВГнг-LS 3x2,5');
     await set('categoryCode', 'cables');
     await set('qty', '600');
     await set('unit', 'm');
-    await press('Начать исследование');
+    await press('Начать подготовку');
     await waitFor("/^#\\/research\\/[0-9a-f-]{36}$/.test(location.hash) && document.querySelector('#main [name=purpose]')", 'the research');
     await press('Профессионально');
     await set('purpose', 'Освещение нового склада');
@@ -180,14 +180,14 @@ try {
 
   await check('a version is fixed, approved and carried into a request form; nothing is published by itself', async () => {
     await open(`#/research/${id}`);
-    await press('Зафиксировать версию');
+    await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1')", 'the version');
     await says('На проверке');
     assert.equal(await evaluate("[...document.querySelectorAll('#main button')].some((x) => x.textContent === 'Перенести в заявку')"), false, 'not before the approval');
     await press('Вернуть на доработку');
     await says('Обязательное поле'.slice(0, 5));
-    await press('Утвердить');
-    await says('Утверждена в компании');
+    await press('Согласовать');
+    await says('Согласован в компании');
     await look('research-version-1280-ru');
     const files = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then((r) => r.status + ' ' + r.headers.get('content-type'))))");
     assert.deepEqual(files, ['200 application/pdf', '200 application/vnd.openxmlformats-officedocument.wordprocessingml.document', '200 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '200 text/csv; charset=utf-8']);
@@ -206,14 +206,14 @@ try {
   await check('a regulated research has no way into a request', async () => {
     await open('#/research/new');
     for (const [name, value] of [['title', 'Кабель для школы'], ['categoryCode', 'cables'], ['qty', '5'], ['unit', 'm'], ['context', 'state']]) await set(name, value);
-    await press('Начать исследование');
-    await press('Зафиксировать версию');
+    await press('Начать подготовку');
+    await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1')", 'the version');
-    await press('Утвердить');
-    await says('Утверждена в компании');
+    await press('Согласовать');
+    await says('Согласован в компании');
     await says('нельзя перенести в заявку');
     assert.equal(await evaluate("[...document.querySelectorAll('#main button')].some((x) => x.textContent === 'Перенести в заявку')"), false);
-    await press('К исследованию');
+    await press('К подготовке');
     await waitFor("document.querySelector('#main [name=context]')", 'the form');
     assert.equal(await evaluate("[...document.querySelector('#main [name=context]').options].some((x) => x.value === 'commercial')"), false);
   });
@@ -221,14 +221,14 @@ try {
   await check('a supplier has neither the section nor the page', async () => {
     await signIn(supplier);
     await open('#/home');
-    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research"]'))`), false);
+    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research/history"]'))`), false);
     await open(`#/research/${id}`);
     await says('Ваша роль в компании не позволяет');
     await signIn(buyer);
   });
 
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
-    for (const [hash, lang, width, name] of [['#/research', 'ru', 1280, 'list-1280-ru'], ['#/research', 'kk', 360, 'list-360-kk'], [`#/research/${id}`, 'ru', 360, 'research-360-ru'], [`#/research/${id}`, 'kk', 360, 'research-360-kk'],
+    for (const [hash, lang, width, name] of [['#/purchases', 'ru', 1280, 'list-1280-ru'], ['#/purchases', 'kk', 360, 'list-360-kk'], [`#/research/${id}`, 'ru', 360, 'research-360-ru'], [`#/research/${id}`, 'kk', 360, 'research-360-kk'],
       [`#/research/${id}/v/1`, 'kk', 360, 'version-360-kk'], [`#/research/${id}/v/1`, 'en', 768, 'version-768-en'], ['#/research/new', 'en', 1280, 'new-1280-en']]) {
       await open(hash, { lang, width });
       await evaluate("document.querySelectorAll('#main details').forEach((x) => { x.open = true; }); true");

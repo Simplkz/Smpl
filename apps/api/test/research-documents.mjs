@@ -301,7 +301,7 @@ try {
       const bytes = Buffer.from(await file.arrayBuffer()), read = await readDocument(bytes);
       assert.equal(read.type, type);
       const text = read.lines.map((l) => l.cells.join(' ')).join('\n').replace(/\s+/g, ' ');
-      for (const words of lang === 'ru' ? [/Паспорт закупки/, /Версия 1/, /Проект технической спецификации/, /не проверен юридически/, /По среднему из 2 цен/, /Качество исследования/, /не подтверждено/, /Перечень источников/] : [/Сатып алу паспорты/, /Техникалық ерекшеліктің жобасы/, /Дереккөздер тізімі/]) assert.match(text, words, `${name} ${lang}`);
+      for (const words of lang === 'ru' ? [/Отчёт о подготовке закупки/, /Версия 1/, /Проект технической спецификации/, /не проверен юридически/, /По среднему из 2 цен/, /Качество данных/, /не подтверждено/, /Перечень источников/] : [/Сатып алуды дайындау есебі/, /Техникалық ерекшеліктің жобасы/, /Дереккөздер тізімі/]) assert.match(text, words, `${name} ${lang}`);
       assert.match(text, /249 ?000|250 ?500|250500/);
       if (type === 'xlsx') { const sheets = unzipSync(bytes); assert.doesNotMatch(Object.values(sheets).map((s) => Buffer.from(s).toString()).join(''), /<f>/, 'no formulas'); assert.match(text, /=1\+1/); }
       assert.deepEqual(Buffer.from(await (await raw(viewer, 'GET', path)).arrayBuffer()), bytes, 'the same version is the same file');

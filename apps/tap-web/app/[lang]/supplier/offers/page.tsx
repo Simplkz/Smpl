@@ -2,6 +2,7 @@ import { offerTotals } from '@/lib/compare.ts';
 import type { Lang } from '@/lib/data.ts';
 import { demoSupplierOfferIds, findRequest, offers } from '@/lib/data.ts';
 import { formatDate, formatMoney, href, translator } from '@/lib/i18n.ts';
+import { FeedTabs } from '@/components/FeedTabs.tsx';
 
 export default async function MyOffers({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
@@ -15,6 +16,7 @@ export default async function MyOffers({ params }: { params: Promise<{ lang: Lan
           <p className="muted">{t('myOffersNote')}</p>
         </div>
       </div>
+      <FeedTabs lang={lang} now="offers" />
       <ul className="list">
         {mine.map((offer) => {
           const request = findRequest(offer.requestId);

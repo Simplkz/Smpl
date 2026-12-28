@@ -105,7 +105,7 @@ try {
 
   await check('an empty history says where it comes from; a table is read, and what is unclear is named', async () => {
     await open('#/home');
-    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'История закупок' && x.getAttribute('href') === '#/research/history')"));
+    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'Цены' && x.getAttribute('href') === '#/research/history')"));
     await open('#/research/history');
     await says('Истории пока нет');
     await look('history-empty-1280-ru');

@@ -1,0 +1,170 @@
+import { Body, ConflictException, Controller, Get, Header, HttpCode, Module, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Post, Query, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { AuthGuard } from '../auth/auth.guard';
+import type { AuthenticatedRequest } from '../auth/auth.guard';
+import { AuthModule } from '../auth/auth.module';
+import { Database, DatabaseModule } from '../database';
+import { databaseError } from '../database-error';
+import { readDocumentLanguage } from '../document-language';
+import { goodsKey } from '../research/history/history';
+import { historyOf } from '../research/history/history.controller';
+import { passportDocx, passportPdf, passportXlsx } from '../research/passport-files';
+import { flag, list, object, one, pick, refuse, text } from '../research/research-body';
+import { type Comparison, decide, type Kind, lineTotal, type Option, type Rules } from './decide';
+import { type DecisionBody, decisionReport, type Saved, type Savings } from './decision-report';
+
+// TAP-131: the decision of a buyer. The server counts the ways and keeps the chosen one; a person chooses, another may approve. No supplier
+// is selected and no contact is opened here. The rules are written down in docs/adr/0012-purchase-decision.md.
+const uuid = new ParseUUIDPipe({ version: '4' });
+const kinds = ['cheapest', 'single', 'fastest'] as const;
+
+function readRules(value: unknown): Rules {
+  const x = object(value, 'rules', ['verified', 'noPrepay', 'pickup', 'maxDays', 'analogs']);
+  const days = x.maxDays ?? null;
+  if (days !== null && (!Number.isInteger(days) || (days as number) < 0 || (days as number) > 365)) refuse('rules.maxDays');
+  const analogs = list(x.analogs ?? [], 'rules.analogs', 200).map((key) => (typeof key === 'string' && /^\d{1,3}:\d{1,4}$/.test(key) ? key : refuse('rules.analogs')));
+  return { verified: flag(x.verified, 'rules.verified'), noPrepay: flag(x.noPrepay, 'rules.noPrepay'), pickup: flag(x.pickup, 'rules.pickup'), maxDays: days as number | null, analogs: [...new Set(analogs)].sort() };
+}
+/** The same rules out of an address: ?verified=1&noPrepay=1&pickup=1&maxDays=5&analogs=1:2,3:1 */
+function rulesOf(query: Record<string, unknown>): Rules {
+  const yes = (name: string) => (query[name] === undefined || query[name] === '0' ? false : query[name] === '1' ? true : refuse(name));
+  const { maxDays, analogs } = query;
+  if (maxDays !== undefined && (typeof maxDays !== 'string' || !/^\d{1,3}$/.test(maxDays))) refuse('maxDays');
+  if (analogs !== undefined && typeof analogs !== 'string') refuse('analogs');
+  return readRules({ verified: yes('verified'), noPrepay: yes('noPrepay'), pickup: yes('pickup'), maxDays: maxDays === undefined ? null : Number(maxDays), analogs: analogs ? (analogs as string).split(',') : [] });
+}
+
+/** What the same goods cost the last time, on the same terms. No table of past purchases, or no right to see it: nothing to compare with. */
+async function past(client: PoolClient): Promise<Awaited<ReturnType<typeof historyOf>> | null> {
+  await client.query('SAVEPOINT past');
+  try { return await historyOf(client); } catch (error) {
+    if (!String((error as { code?: string }).code).startsWith('SM')) throw error;
+    await client.query('ROLLBACK TO SAVEPOINT past');
+    return null;
+  }
+}
+export function savingsOf(option: Option, request: string, history: Awaited<ReturnType<typeof historyOf>> | null): Savings | null {
+  if (!history) return null;
+  const x: Savings = { compared: 0, of: 0, nowMinor: '0', pastMinor: '0', lines: [] };
+  let now = 0n, was = 0n;
+  for (const s of option.suppliers) {
+    const vat = s.vatIncluded ? 'included' : 'excluded', delivery = s.deliveryMode === 'delivery' && s.deliveryCostMinor === '0' ? 'included' : 'excluded';
+    for (const line of s.lines) {
+      x.of += 1;
+      if (line.analog) continue;
+      const own = goodsKey(line.name, line.unit), goods = history.items.find((g) => g.key === (history.names[own] ?? own));
+      const last = (goods?.series ?? []).filter((q) => q.currency === 'KZT' && q.vat === vat && q.delivery === delivery).flatMap((q) => q.entries).filter((e) => e.id !== request).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))[0];
+      if (!last) continue;
+      x.compared += 1; now += BigInt(line.lineTotalMinor); was += lineTotal(last.unitMinor, line.qty);
+      x.lines.push({ lineNo: line.lineNo, pastUnitMinor: last.unitMinor, date: last.date });
+    }
+  }
+  return { ...x, nowMinor: now.toString(), pastMinor: was.toString() };
+}
+
+@Controller('v1/companies/:companyId')
+@UseGuards(AuthGuard)
+class DecisionsController {
+  constructor(private readonly database: Database) {}
+
+  private async run<T>(request: AuthenticatedRequest, company: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
+    try { return await this.database.withCompanyContext(request.auth.userId, company, work); } catch (error) { return databaseError(error); }
+  }
+  private async count(client: PoolClient, id: string, rules: Rules) {
+    const table = await one<Comparison>(client, 'rfq_buyer_comparison($1)', [id]);
+    // A request that asked for a pickup has said so itself.
+    return { table, found: decide(table, { ...rules, pickup: rules.pickup || table.request.deliveryMode === 'pickup' }) };
+  }
+
+  @Get('decisions')
+  @Header('Cache-Control', 'no-store, private')
+  async all(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return this.run(request, company, async (client) => {
+      const items = await one<Array<{ requestId: string }>>(client, 'decision_list()', []);
+      // The requests are read under the person's own rights: the title for the list of approvals, the status for "it waits for nobody".
+      const { rows } = await client.query<{ id: string; title: string; publicNo: string; status: string }>('SELECT id, title, public_no AS "publicNo", status FROM purchase_requests WHERE id = ANY($1)', [items.map((x) => x.requestId)]);
+      const of = new Map(rows.map((r) => [r.id, r]));
+      return { items: items.map((x) => ({ ...x, title: of.get(x.requestId)?.title, publicNo: of.get(x.requestId)?.publicNo, requestStatus: of.get(x.requestId)?.status })) };
+    });
+  }
+
+  /** The three ways under the rules of the address, and the last decision that was saved. */
+  @Get('requests/:id/decision/options')
+  @Header('Cache-Control', 'no-store, private')
+  options(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Query() query: Record<string, unknown>) {
+    const rules = rulesOf(query);
+    return this.run(request, company, async (client) => {
+      const { table, found } = await this.count(client, id, rules), history = found.options.cheapest ? await past(client) : null;
+      const { id: _id, revision: _revision, ...about } = table.request;
+      return { request: { id, ...about }, ...found, savings: Object.fromEntries(kinds.map((kind) => [kind, found.options[kind] && savingsOf(found.options[kind]!, id, history)])), saved: await one(client, 'decision_read($1, NULL)', [id]) };
+    });
+  }
+
+  @Get('requests/:id/decision')
+  @Header('Cache-Control', 'no-store, private')
+  async last(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return { decision: await this.run(request, company, (client) => one(client, 'decision_read($1, NULL)', [id])) };
+  }
+
+  /** The page names the way, the rules and the sum it has shown; the figures are counted here again. Another sum: the offers have changed since. */
+  @Post('requests/:id/decision')
+  @HttpCode(201)
+  @Header('Cache-Control', 'no-store, private')
+  save(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() input: unknown) {
+    const form = object(input, 'body', ['kind', 'rules', 'totalMinor']), kind: Kind = pick(form.kind, 'kind', kinds), rules = readRules(form.rules);
+    const shown = typeof form.totalMinor === 'string' && /^\d{1,18}$/.test(form.totalMinor) ? form.totalMinor : refuse('totalMinor');
+    return this.run(request, company, async (client) => {
+      const { table, found } = await this.count(client, id, rules), option = found.options[kind];
+      if (!option || option.totalMinor !== shown) throw new ConflictException('The offers have changed');
+      const body: DecisionBody = {
+        request: { publicNo: table.request.publicNo, title: table.request.title }, rules: found.rules, answers: found.answers, considered: found.considered, limited: found.limited, option, excluded: found.excluded, savings: savingsOf(option, id, await past(client)),
+        others: kinds.filter((x) => x !== kind).flatMap((x) => { const y = found.options[x]; return y ? [{ kind: x, totalMinor: y.totalMinor, leadDays: y.leadDays, suppliers: y.suppliers.map((s) => s.supplierNo) }] : []; }),
+        prices: table.lines.map((line) => ({ lineNo: line.lineNo, name: [line.name, line.brand, line.model].filter(Boolean).join(' '), offers: line.offers.filter((c) => c.unitPriceMinor !== null && !c.expired).map((c) => ({ supplierNo: c.supplierNo, unitPriceMinor: c.unitPriceMinor!, analog: c.analog, short: c.short })) })),
+      };
+      return { decision: await one<Saved>(client, 'decision_save($1, $2, $3, $4, $5)', [id, found.revision, kind, option.totalMinor, JSON.stringify(body)]) };
+    });
+  }
+
+  @Post('requests/:id/decision/:no/verdict')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  verdict(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Body() input: unknown) {
+    const form = object(input, 'body', ['verdict', 'remark']), verdict = pick(form.verdict, 'verdict', ['approved', 'returned'] as const), remark = text(form.remark, 'remark', 2000, verdict === 'returned' ? 3 : 0) ?? null;
+    return this.run(request, company, async (client) => ({ decision: await one<Saved>(client, 'decision_decide($1, $2, $3, $4)', [id, no, verdict, remark]) }));
+  }
+
+  private async file(request: AuthenticatedRequest, company: string, id: string, no: number, lang: unknown) {
+    const language = readDocumentLanguage(lang);
+    return this.run(request, company, async (client) => {
+      const saved = await one<Saved | null>(client, 'decision_read($1, $2)', [id, no]);
+      if (!saved) throw new NotFoundException('Decision not found');
+      const units = await client.query<{ units: Record<string, { ru: string; kk: string }> }>("SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) AS units FROM rfq_units");
+      return { language, createdAt: saved.createdAt, report: decisionReport(saved, units.rows[0].units, language, process.env.DEMO_MODE === 'on') };
+    });
+  }
+
+  @Get('requests/:id/decision/:no/report.pdf')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async pdf(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Query('lang') lang: unknown) {
+    const x = await this.file(request, company, id, no, lang);
+    return new StreamableFile(await passportPdf(x.report, x.language, x.createdAt), { type: 'application/pdf', disposition: `attachment; filename="klick-report-${no}.pdf"` });
+  }
+
+  @Get('requests/:id/decision/:no/report.xlsx')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async xlsx(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Query('lang') lang: unknown) {
+    return new StreamableFile(passportXlsx((await this.file(request, company, id, no, lang)).report), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', disposition: `attachment; filename="klick-report-${no}.xlsx"` });
+  }
+
+  @Get('requests/:id/decision/:no/report.docx')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async docx(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Query('lang') lang: unknown) {
+    return new StreamableFile(passportDocx((await this.file(request, company, id, no, lang)).report), { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', disposition: `attachment; filename="klick-report-${no}.docx"` });
+  }
+}
+
+@Module({ imports: [DatabaseModule, AuthModule], controllers: [DecisionsController] })
+export class DecisionsModule {}

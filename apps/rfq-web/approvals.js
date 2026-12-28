@@ -1,5 +1,5 @@
 // TAP-123: a purchase goes to a colleague for a decision: the panel on a version and the page "Approvals".
-import { ApiError, act, api, base, button, can, company, dateText, field, h, page, setFlash, showErrors, showItemErrors, submitting, t } from './app.js';
+import { ApiError, act, api, base, button, can, company, dateText, field, h, money, page, setFlash, showErrors, showItemErrors, submitting, t } from './app.js';
 import { closed, hasResearch } from './research.js';
 
 const at = (rest = '') => `${base()}/research/approvals${rest}`;
@@ -10,9 +10,12 @@ const OUTCOME = { approved: 'badge badge-ok', returned: 'badge badge-warn', reca
 
 /** How many decisions wait for me; 0 for everybody who does not decide. */
 export async function waitingForMe(c = company()) {
-  if (!hasResearch(c) || !can('members', c)) return 0;
-  return api('GET', at('/waiting')).then((x) => x.waiting, () => 0);
+  if (!c?.isBuyer || !can('members', c)) return 0;
+  const [asked, decisions] = await Promise.all([hasResearch(c) ? api('GET', at('/waiting')).then((x) => x.waiting, () => 0) : 0, decisionsToAnswer()]);
+  return asked + decisions.length;
 }
+/** Decisions on price requests that nobody has answered yet; a finished request waits for nobody. */
+const decisionsToAnswer = () => api('GET', `${base()}/decisions`).then((x) => x.items.filter((d) => d.status === 'review' && ['open', 'expired'].includes(d.requestStatus)), () => []);
 
 /**
  * What stands on a version: a question to me, a question on its way, or the form that sends it.
@@ -75,8 +78,9 @@ async function sendForm(place, v, reload) {
 }
 
 export async function approvalsPage() {
-  if (!hasResearch(company())) return closed();
-  const data = await api('GET', at());
+  const c = company();
+  if (!c.isBuyer || c.serviceRole === 'sales') return closed();
+  const [data, decisions] = await Promise.all([hasResearch(c) ? api('GET', at()) : { waiting: [], sent: [], done: [] }, decisionsToAnswer()]);
   const card = (x, kind) => h('li', { class: 'card todo' },
     h('div', null, h('h3', null, x.title), kind === 'done' ? h('p', { class: 'badges' }, h('span', { class: OUTCOME[x.outcome] }, t(`apOut_${x.outcome}`))) : null,
       kind !== 'done' && x.note ? h('p', null, x.note) : null,
@@ -85,8 +89,11 @@ export async function approvalsPage() {
     h('a', { class: kind === 'waiting' ? 'btn' : 'btn btn-secondary', href: versionHref(x) }, t(kind === 'waiting' ? 'apDecide' : 'apOpen'), h('span', { class: 'sr-only' }, `: ${x.title}`)));
   const part = (kind, empty) => (data[kind].length || empty ? h('section', { 'aria-labelledby': `ap-${kind}` }, h('h2', { id: `ap-${kind}` }, t(`apPart_${kind}`)),
     data[kind].length ? h('ul', { class: 'cards' }, data[kind].map((x) => card(x, kind))) : h('p', { class: 'panel' }, t(empty))) : null);
-  const none = !data.waiting.length && !data.sent.length && !data.done.length;
+  const choices = decisions.length ? h('section', { 'aria-labelledby': 'ap-choices' }, h('h2', { id: 'ap-choices' }, t('apChoices')), h('ul', { class: 'cards' }, decisions.map((d) => h('li', { class: 'card todo' },
+    h('div', null, h('h3', null, d.title), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${d.publicNo}`), h('span', null, money(d.totalMinor)))),
+    h('a', { class: can('members') ? 'btn' : 'btn btn-secondary', href: `#/requests/${d.requestId}/report` }, t(can('members') ? 'apDecide' : 'apOpen'), h('span', { class: 'sr-only' }, `: ${d.title}`)))))) : null;
+  const none = !choices && !data.waiting.length && !data.sent.length && !data.done.length;
   page(t('navApprovals'), h('p', { class: 'muted' }, t('apLead')),
-    none ? h('section', { class: 'panel' }, h('p', null, t('apEmpty')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/research' }, t('navResearch'))))
-      : [can('members') ? part('waiting', 'apNoWaiting') : null, part('sent'), part('done')]);
+    none ? h('section', { class: 'panel' }, h('p', null, t('apEmpty')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/purchases' }, t('navPurchases'))))
+      : [choices, can('members') && hasResearch(c) ? part('waiting', choices ? undefined : 'apNoWaiting') : null, part('sent'), part('done')]);
 }

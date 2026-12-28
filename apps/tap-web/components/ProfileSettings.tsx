@@ -36,6 +36,13 @@ export function ProfileSettings({ lang, role }: { lang: Lang; role: 'buyer' | 's
           <p className="settings-city"><Icon name="pin" /><b>{defaultCity.name[lang]}</b></p>
           <p className="hint">{t('regionOnly')}</p>
         </section>
+        {role === 'buyer' && (
+          <section className="card settings-card" aria-labelledby="settings-suppliers">
+            <h2 id="settings-suppliers">{t('mySuppliers')}</h2>
+            <p>{t('mySuppliersLead')}</p>
+            <a className="btn btn-secondary" href={href(lang, 'buyer/suppliers')}>{t('open')}<span className="sr-only">: {t('mySuppliers')}</span></a>
+          </section>
+        )}
       </div>
     </div>
   );

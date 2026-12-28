@@ -85,7 +85,7 @@ export async function researchStartPage() {
     h('fieldset', null, h('legend', null, t('rqHowMany')), h('div', { class: 'grid2' }, field(t('qty'), qty), field(t('unit'), unit)), h('div', { class: 'grid2' }, field(t('rqWhere'), place, { optional: true }), field(t('rsContext'), select('context', contextOptions(null), 'commercial'), { hint: t('rsContextHint') }))),
     h('fieldset', null, h('legend', null, t('rqHave')), h('p', { class: 'hint' }, t('rqHaveHint')), trialFiles(), h('div', { class: 'grid2' }, offers, technical), h('p', { class: 'hint' }, t('rdFormats')),
       h('details', null, h('summary', null, t('rqMore')), field(t('rqList'), list, { optional: true, hint: t('rqListHint') }), picked, before.length ? field(t('rqCopy'), old, { optional: true, hint: t('rqCopyHint') }) : null)),
-    status, h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('rqStart')), h('a', { class: 'btn btn-quiet', href: '#/research' }, t('cancel'))));
+    status, h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('rqStart')), h('a', { class: 'btn btn-quiet', href: '#/purchases' }, t('cancel'))));
   for (const event of ['input', 'change']) form.addEventListener(event, (e) => { if (e.isTrusted && ['title', 'qty', 'unit', 'place', 'categoryCode'].includes(e.target.name)) touched.add(e.target.name); });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
