@@ -38,7 +38,9 @@ const date = (days) => new Date(Date.now() - days * 86400_000).toISOString().sli
 
 const output = [];
 await owner.connect();
-const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+// TAP-146: today has been "asked about" already, so this API never goes to the bank; the figures are invented.
+await owner.query("INSERT INTO official_rate_days (day, rates) VALUES ((now() AT TIME ZONE 'Asia/Almaty')::date, '{\"USD\": \"456.13\", \"EUR\": \"487.28\"}') ON CONFLICT (day) DO UPDATE SET rates = excluded.rates");
+const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off', OFFICIAL_RATES: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
 api.stdout.on('data', (chunk) => output.push(chunk));
 api.stderr.on('data', (chunk) => output.push(chunk));
 let chrome;
@@ -227,6 +229,25 @@ try {
     await signIn(buyer);
   });
 
+  await check('TAP-146: the official rate is put in by a press with its day and source; the price is to be checked again', async () => {
+    await signIn(buyer);
+    await open(`#/research/${id}`, { width: 360 });
+    await professional();
+    const first = "document.querySelector('[data-price]')";
+    await evaluate(`(() => { const x = ${first}; x.open = true; x.querySelector('details').open = true; x.querySelector('[name=checked]').checked = true; return true; })()`);
+    assert.equal(await evaluate(`${first}.querySelector('[data-official]').hidden`), true, 'tenge needs no rate');
+    await set('currency', 'USD');
+    await evaluate(`${first}.querySelector('[data-rate-take]').click(), true`);
+    await waitFor(`${first}.querySelector('[data-official] [role=status]').textContent.includes('456,13 ₸ за 1 USD')`, 'the rate');
+    const [rate, day, source, checked] = await evaluate(`['rate', 'rateDate', 'rateSource'].map((n) => ${first}.querySelector('[name=' + n + ']').value).concat(${first}.querySelector('[name=checked]').checked)`);
+    assert.deepEqual([rate, /^\d{4}-\d\d-\d\d$/.test(day), source.includes('nationalbank.kz'), checked], ['456,13', true, true, false]);
+    await look('rate-360-ru');
+    await set('currency', 'RUB');
+    await evaluate(`${first}.querySelector('[data-rate-take]').click(), true`);
+    await waitFor(`${first}.querySelector('[data-official] [role=status]').textContent.includes('Внесите курс вручную')`, 'no rate of this currency');
+    assert.equal(await evaluate(`${first}.querySelector('[name=rate]').value`), '', 'a rate of another currency does not stay');
+  });
+
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
     for (const [hash, lang, width, name] of [['#/purchases', 'ru', 1280, 'list-1280-ru'], ['#/purchases', 'kk', 360, 'list-360-kk'], [`#/research/${id}`, 'ru', 360, 'research-360-ru'], [`#/research/${id}`, 'kk', 360, 'research-360-kk'],
       [`#/research/${id}/v/1`, 'kk', 360, 'version-360-kk'], [`#/research/${id}/v/1`, 'en', 768, 'version-768-en'], ['#/research/new', 'en', 1280, 'new-1280-en']]) {
@@ -242,6 +263,7 @@ try {
   await chrome?.close();
   api.kill();
   await owner.query('UPDATE research_settings SET enabled = false').catch(() => {});
+  await owner.query('DELETE FROM official_rate_days').catch(() => {});
   await owner.end().catch(() => {});
 }
 console.log(`research in a browser: ${passed} checks passed`);

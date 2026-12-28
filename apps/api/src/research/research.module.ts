@@ -13,6 +13,7 @@ import { HistoryController, pastOf } from './history/history.controller';
 import { readDocumentLanguage } from '../document-language';
 import { passport } from './passport';
 import { passportDocx, passportPdf, passportXlsx } from './passport-files';
+import { askRates, officialRatesOn, RATE_SOURCE } from './official-rates';
 import { pricesCsv, type ResearchDocument } from './report';
 import { checkDocuments, type count, flag, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
 import { sources } from './sources';
@@ -46,7 +47,23 @@ class ResearchController {
   @Get('about')
   @Header('Cache-Control', 'no-store, private')
   about(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
-    return this.run(request, company, async (client) => ({ templates, sources, plan: await one(client, 'intelligence_state()', []) }));
+    return this.run(request, company, async (client) => {
+      const rates = officialRatesOn() && await one(client, 'official_rates_last()', []);
+      return { templates, sources: sources.map((x) => (x.code === 'rates' && rates ? { ...x, state: 'works' } : x)), plan: await one(client, 'intelligence_state()', []) };
+    });
+  }
+
+  /** Official rates of the National Bank. The first question of a day asks the bank, outside of a transaction; the rest read what is kept. */
+  @Get('rates')
+  @Header('Cache-Control', 'no-store, private')
+  async rates(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    const day = officialRatesOn() ? await this.run(request, company, (client) => one<string | null>(client, 'official_rates_claim()', [])) : null;
+    const found = day ? await askRates(day) : null;
+    return this.run(request, company, async (client) => {
+      if (day && found) await one(client, 'official_rates_save($1, $2)', [day, found]);
+      const last = await one<{ date: string; rates: Record<string, string> } | null>(client, 'official_rates_last()', []);
+      return officialRatesOn() && last ? { ...last, source: RATE_SOURCE } : { date: null, rates: {}, source: RATE_SOURCE };
+    });
   }
 
   @Post()

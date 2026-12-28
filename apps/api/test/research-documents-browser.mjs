@@ -254,7 +254,7 @@ try {
     await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1') && document.querySelectorAll('#main a[download]').length === 4", 'the version and its files');
     const files = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then(async (r) => [r.status, (await r.arrayBuffer()).byteLength > 500])))");
-    assert.deepEqual(files, [[200, true], [200, true], [200, true], [200, true]]);
+    assert.deepEqual(files, [[200, true], [200, true], [200, true], [200, true]], `${JSON.stringify(files)}; the API says: ${Buffer.concat(output).toString().slice(-3000)}`);
     if (shots) {
       const saved = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then(async (r) => [new URL(x.href).pathname.split('/').pop(), btoa(String.fromCharCode(...new Uint8Array(await r.arrayBuffer()).subarray(0, 120000)))])))");
       for (const [name, data] of saved) writeFileSync(join(shots, name), Buffer.from(data, 'base64'));

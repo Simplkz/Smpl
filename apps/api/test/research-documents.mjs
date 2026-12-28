@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { strToU8, unzipSync, zipSync } from 'fflate';
@@ -15,6 +16,7 @@ const { readDocument } = require('../dist/research/documents/read-document.js');
 const { binState, readDate, readFacts, readMoney } = require('../dist/research/documents/facts.js');
 const { countRange } = require('../dist/research/range.js');
 const { summarize } = require('../dist/research/summary.js');
+const { askRates, readRates } = require('../dist/research/official-rates.js');
 const { checkSpecification } = require('../dist/research/specification.js');
 const { equivalentVerdicts, compareEquivalents } = require('../dist/research/equivalents.js');
 const ownerUrl = process.env.MIGRATION_DATABASE_URL, appUrl = process.env.DATABASE_URL;
@@ -206,6 +208,22 @@ await check('no overall match while a mandatory point, the source or the date is
   assert.equal(equivalentVerdicts([{ must: false }], [{ name: 'x', answers: [], source: 'a', checkedOn: today }], [['meets']])[0], 'unconfirmed', 'nothing mandatory: nothing to vouch for');
 });
 
+// TAP-146: an invented answer of the bank; no test goes to the real one.
+const feed = (day, usd = '456.13') => `<rates><date>${day.split('-').reverse().join('.')}</date>${[['USD', usd, 1], ['EUR', '487.28', 1], ['UZS', '3.78', 100], ['KRW', '34.05', 100], ['XXX', '<b>1</b>', 1], ['BAD', '-5', 1], ['ODD', '5', 7]]
+  .map(([code, price, units]) => `<item><fullname>x</fullname><title>${code}</title><description>${price}</description><quant>${units}</quant></item>`).join('')}</rates>`;
+await check('official rates: read strictly, one unit of a currency; anything unfit is no rate at all', async () => {
+  assert.deepEqual(readRates(feed('2026-12-29'), '2026-12-29'), { USD: '456.13', EUR: '487.28', UZS: '0.0378', KRW: '0.3405' });
+  assert.equal(readRates(feed('2026-12-28'), '2026-12-29'), null, 'another day');
+  assert.equal(readRates('<html>Service unavailable</html>', '2026-12-29'), null);
+  const real = globalThis.fetch, asked = [];
+  const by = async (answer) => { globalThis.fetch = async (url, options) => { asked.push([url, options]); return answer(); }; try { return await askRates('2026-12-29'); } finally { globalThis.fetch = real; } };
+  assert.equal((await by(() => new Response(feed('2026-12-29')))).USD, '456.13');
+  assert.deepEqual([asked[0][0], asked[0][1].redirect, asked[0][1].body], ['https://nationalbank.kz/rss/get_rates.cfm?fdate=29.12.2026', 'error', undefined], 'a date and nothing else');
+  assert.equal(await by(() => new Response(feed('2026-12-29'), { status: 503 })), null);
+  assert.equal(await by(() => new Response(feed('2026-12-29') + ' '.repeat(200_001))), null, 'too long');
+  assert.equal(await by(() => { throw new TypeError('fetch failed'); }), null, 'the bank does not answer');
+});
+
 async function user(label) {
   const token = randomBytes(32).toString('base64url');
   const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`documents-${label}-${runId}@example.test`]);
@@ -233,7 +251,11 @@ async function colleague(of, role) {
 await owner.connect();
 await app.connect();
 const output = [];
-const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, NOTIFY_WORKER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+// The outside world of this API is replaced: every question to the bank is printed and answered with invented figures.
+const bank = `let n = 0; globalThis.fetch = async (url) => { n += 1; console.log('BANK ' + url); const day = String(url).split('fdate=')[1];
+  return new Response('<rates><date>' + day + '</date><item><title>USD</title><description>' + (500 + n) + '</description><quant>1</quant></item><item><title>EUR</title><description>600</description><quant>1</quant></item></rates>'); };`;
+await owner.query('DELETE FROM official_rate_days');
+const api = spawn(process.execPath, ['--import', 'data:text/javascript,' + encodeURIComponent(bank), 'dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, NOTIFY_WORKER: 'off', OFFICIAL_RATES: 'on' }, stdio: ['ignore', 'pipe', 'pipe'] });
 api.stdout.on('data', (chunk) => output.push(chunk));
 api.stderr.on('data', (chunk) => output.push(chunk));
 try {
@@ -405,6 +427,48 @@ try {
     assert.equal(templates.cables.length, 7);
   });
 
+  await check('official rates: the bank is asked once a day, the day and the source are named, an old day stays old', async () => {
+    const questions = () => Buffer.concat(output).toString().split('BANK ').length - 1;
+    const today = (await owner.query("SELECT to_char(now() AT TIME ZONE 'Asia/Almaty', 'YYYY-MM-DD') AS d")).rows[0].d;
+    assert.equal(questions(), 0, 'nobody needed a rate, nobody asked');
+    assert.equal((await buyer.do('GET', '/rates', undefined, other.who)).status, 404, 'a stranger to the company');
+    assert.equal((await buyer.do('GET', '/rates', undefined, null)).status, 401);
+    assert.equal(questions(), 0);
+    const many = await Promise.all([1, 2, 3, 4, 5].map(() => buyer.do('GET', '/rates')));
+    assert.deepEqual(many.map((x) => x.status), [200, 200, 200, 200, 200]);
+    const { body } = await other.do('GET', '/rates');
+    assert.deepEqual([body.date, body.rates, /nationalbank\.kz/.test(body.source)], [today, { USD: '501', EUR: '600' }, true]);
+    assert.equal(questions(), 1);
+    assert.equal((await buyer.do('GET', '/about')).body.sources.find((x) => x.code === 'rates').state, 'works');
+    // The bank did not answer today: yesterday's rate is given as yesterday's, and the bank is left in peace until tomorrow.
+    await owner.query('UPDATE official_rate_days SET day = day - 1');
+    await owner.query('INSERT INTO official_rate_days (day) VALUES ($1)', [today]);
+    const late = (await buyer.do('GET', '/rates')).body;
+    assert.deepEqual([late.date < today, late.rates.USD, questions()], [true, '501', 1]);
+    await owner.query('DELETE FROM official_rate_days WHERE rates IS NOT NULL');
+    assert.deepEqual((await buyer.do('GET', '/rates')).body.rates, {}, 'no rate is no rate');
+  });
+
+  await check('official rates: the application has no way to the table, unfit figures are refused, 113 can be taken back', async () => {
+    await assert.rejects(app.query('SELECT * FROM official_rate_days'), { code: '42501' });
+    await owner.query('BEGIN');
+    try {
+      await owner.query(readFileSync('migrations/rollback/113_official_rates.down.sql', 'utf8'));
+      assert.equal((await owner.query("SELECT to_regclass('official_rate_days') AS t")).rows[0].t, null);
+      await owner.query(readFileSync('migrations/113_official_rates.sql', 'utf8'));
+      // The right to read is checked above through the API; here, inside a transaction taken back, only the figures matter.
+      await owner.query("CREATE OR REPLACE FUNCTION research_require(needed text) RETURNS text LANGUAGE sql AS 'SELECT needed'");
+      await owner.query("INSERT INTO official_rate_days (day) VALUES ('2026-12-29')");
+      for (const bad of ['{"USD": "abc"}', '{"USD": 456}', '{"usd": "1"}', '{"USD": "0"}', '[]']) {
+        await owner.query('SAVEPOINT x');
+        await assert.rejects(owner.query("SELECT official_rates_save('2026-12-29', $1)", [bad]), { code: '22023' });
+        await owner.query('ROLLBACK TO x');
+      }
+      for (const usd of ['456.13', '999']) await owner.query("SELECT official_rates_save('2026-12-29', $1)", [JSON.stringify({ USD: usd })]);
+      assert.deepEqual((await owner.query('SELECT official_rates_last() AS x')).rows[0].x, { date: '2026-12-29', rates: { USD: '456.13' } }, 'written once, not changed later');
+    } finally { await owner.query('ROLLBACK'); }
+  });
+
   await check('room and the number of uploads are limited for a company', async () => {
     await owner.query('UPDATE research_settings SET company_bytes = 2000');
     assert.equal((await buyer.send(id, await offerXlsx())).body.message, 'No room for documents');
@@ -417,6 +481,7 @@ try {
 } finally {
   api.kill();
   await owner.query('UPDATE research_settings SET enabled = false, limits_enforced = false').catch(() => {});
+  await owner.query('DELETE FROM official_rate_days').catch(() => {});
   await owner.end();
   await app.end();
 }

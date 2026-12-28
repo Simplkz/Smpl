@@ -1044,8 +1044,12 @@ try {
     for (const [, text] of sources) for (const match of text.matchAll(/https?:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi)) hosts.add(match[1].toLowerCase());
     const unknown = [...hosts].filter((host) => !/\.(test|invalid|example)$|^www\.w3\.org$/.test(host) && !reviewed.includes(host));
     assert.deepEqual(unknown, []);
-    const outgoing = sources.filter(([path, text]) => /[\\/]src[\\/]/.test(path) && /\bfetch\(|from 'node:https?'|from 'undici'/.test(text)).map(([path]) => path);
-    assert.deepEqual(outgoing, [], 'the server itself opens no HTTP connection');
+    const outgoing = sources.filter(([path, text]) => /^src[\\/]/.test(path) && /\bfetch\(|^import (?!type\b).*from 'node:https?'|from 'undici'/m.test(text)).map(([path]) => path);
+    // TAP-146, allowed by the founder on 29.12.2026: one file, one question, one fixed address; only a date goes out.
+    assert.deepEqual(outgoing.map((path) => path.replaceAll('\\', '/')), ['src/research/official-rates.ts'], 'the server opens no other HTTP connection');
+    const asks = await readFile('src/research/official-rates.ts', 'utf8');
+    assert.deepEqual([asks.match(/\bfetch\(/g).length, asks.match(/https?:\/\//g).length, /process\.env\.(?!OFFICIAL_RATES\b)/.test(asks)], [1, 1, false]);
+    assert.match(asks, /fetch\(`\$\{FEED\}\?fdate=\$\{day\.split\('-'\)\.reverse\(\)\.join\('\.'\)\}`, \{ redirect: 'error'/);
     const page = await call(null, 'GET', '/app/');
     const policy = page.headers.get('content-security-policy') ?? '';
     assert.match(policy, /default-src '(self|none)'/);
