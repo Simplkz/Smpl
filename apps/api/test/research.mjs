@@ -188,6 +188,21 @@ try {
     assert.equal((await buyer.do('PUT', `/${made.id}`, { ...draft, title: 'Кабель для нового склада', revision: 1 })).body.revision, 2);
   });
 
+  await check('TAP-154: a description is read for the company only, and nothing is kept', async () => {
+    const body = { categoryCode: 'breakers', text: 'Автомат 1P C16 6кА', lines: [{ name: 'Число полюсов', value: '3', unit: '' }] };
+    const count = async () => (await owner.query('SELECT count(*)::int AS n FROM researches')).rows[0].n, before = await count();
+    const found = await buyer.do('POST', '/describe', body);
+    assert.equal(found.status, 200, JSON.stringify(found.body));
+    assert.deepEqual(found.body.items.map((x) => x.state), ['new', 'other', 'new', 'new']);
+    assert.equal(await count(), before);
+    for (const [wrong, field] of [[{ ...body, text: '' }, 'text'], [{ ...body, text: 'x'.repeat(4001) }, 'text'], [{ ...body, lines: Array(61).fill({ name: 'x', value: 'y' }) }, 'lines'], [{ ...body, lines: [{ name: 5 }] }, 'lines.1.name'], [{ ...body, extra: 1 }, 'body.extra']]) {
+      const refused = await buyer.do('POST', '/describe', wrong);
+      assert.deepEqual([refused.status, refused.body.field], [400, field]);
+    }
+    assert.ok([403, 404].includes((await buyer.do('POST', '/describe', body, other.who)).status), 'a stranger');
+    assert.ok([401, 403].includes((await call(null, 'POST', `${buyer.path}/describe`, body)).status), 'nobody signed in');
+  });
+
   await check('a regulated purchase never becomes a commercial one, and nothing of it is in the requests', async () => {
     const turned = await buyer.do('PUT', `/${made.id}`, { ...draft, context: 'commercial', revision: 2 });
     assert.deepEqual([turned.status, turned.body.field], [400, 'context']);
@@ -242,6 +257,8 @@ try {
       assert.equal((await raw(null, 'GET', `${path}/${file}`)).status, 401);
     }
     assert.equal((await raw(viewer, 'GET', `${path}/report.pdf?lang=de`)).status, 400);
+    const many = await Promise.all(Array.from({ length: 12 }, async (_, i) => { const r = await raw(viewer, 'GET', `${path}/${['report.pdf', 'passport.docx', 'passport.xlsx', 'table.csv'][i % 4]}`); await r.arrayBuffer(); return r.status; }));
+    assert.deepEqual(many, Array(12).fill(200), `twelve files at once: ${Buffer.concat(output).toString().slice(-3000)}`);
   });
 
   await check('equivalents are kept with the research, fixed in a version, stand in both files; a wrong one is named', async () => {

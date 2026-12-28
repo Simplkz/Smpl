@@ -5,6 +5,7 @@ import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } f
 import { approvalPanel } from './approvals.js';
 import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
 import { categoryFinder } from './unfinished.js';
+import { describeBlock } from './describe.js';
 import { docText, documentsPanel } from './research-docs.js';
 import {
   act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
@@ -299,7 +300,7 @@ export async function researchPage(id) {
       field(t('rsPurpose'), h('textarea', { name: 'purpose', maxlength: 2000, rows: 2 }, need.purpose ?? ''), { optional: true, hint: t('rsPurposeHint') }),
       h('div', { 'data-pro': '' }, field(t('rsConditions'), h('textarea', { name: 'conditions', maxlength: 2000, rows: 2 }, need.conditions ?? ''), { optional: true })),
       h('div', { class: 'grid2' }, field(t('neededBy'), input('neededBy', 'date', need.neededBy), { optional: true }), field(t('rsPlace'), input('place', 'text', need.place, { maxlength: 200 }), { optional: true }))),
-    h('fieldset', null, h('legend', null, t('rsSpec')), h('p', { class: 'hint' }, t('rsSpecHint')), lines, h('div', { class: 'actions' }, template, addLine),
+    h('fieldset', null, h('legend', null, t('rsSpec')), h('p', { class: 'hint' }, t('rsSpecHint')), may ? describeBlock({ title, category, lines, append: (items) => appendLines(items) }) : null, lines, h('div', { class: 'actions' }, template, addLine),
       h('div', { 'data-pro': '' }, more('specDelivery', 'rsSpecDelivery', spec.delivery), more('specKit', 'rsKit', spec.kit), more('specWarranty', 'rsWarranty', spec.warranty), more('specDocuments', 'rsDocuments', spec.documents))),
     h('fieldset', { 'data-pro': '' }, h('legend', null, t('rsEquivalents')), h('p', { class: 'hint' }, t('rsEqHint')), equivalents, h('div', { class: 'actions' }, addEquivalent)),
     h('fieldset', null, h('legend', null, t('rsPrices')), h('p', { class: 'hint' }, t('rsPricesHint')),

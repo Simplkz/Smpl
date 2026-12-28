@@ -17,6 +17,25 @@ const make = (id, name, extra = {}) => ({ id: String(id), source: 'research', pr
   seller: `ТЕСТ Продавец ${id}`, party: `s${id}`, ...extra });
 const fitOf = (name, params, other = lines) => checkFit({ ...asked, lines: other }, { name, params, source: 'ТЕСТ' });
 
+await check('TAP-154: a description becomes proposals, each with the words it was read from; nothing is guessed', () => {
+  const { readDescription } = load('../dist/research/describe.js');
+  const read = (category, text, given = []) => readDescription(category, text, given).map((x) => [x.name.ru, x.value + (x.unit ? ` ${x.unit}` : ''), x.from, x.state]);
+  assert.deepEqual(read('breakers', 'Автомат  1Р С16 6кА'), [['Номинальный ток', '16 А', 'С16', 'new'], ['Число полюсов', '1', '1Р', 'new'], ['Характеристика срабатывания', 'C', 'С16', 'new'], ['Отключающая способность', '6 кА', '6кА', 'new']]);
+  assert.deepEqual(read('cables', 'Необходимо закупить 600 метров кабеля ВВГнг-LS 3×2,5 с доставкой в Актобе'), [['Число жил', '3', '3×2,5', 'new'], ['Сечение жилы', '2.5 мм²', '3×2,5', 'new']], 'the mark is not turned into a material');
+  assert.deepEqual(read('cables', 'Кабель медный'), [['Материал жилы', 'медь', 'медный', 'new']]);
+  assert.deepEqual(read('cables', 'Кабель медный или алюминиевый, 3×2,5 или 3×4'), [['Число жил', '3', '3×2,5', 'new']], 'two readings: neither');
+  assert.deepEqual(read('cables', 'Кабель\nСечение: 3×2,5 мм²'), [['Число жил', '3', '3×2,5', 'new'], ['Сечение жилы', '2.5 мм²', '3×2,5', 'new']], 'an answer to a question');
+  assert.deepEqual(read('paper', 'Бумага А4\nПлотность: 80 г/м²; Белизна = не менее 146 %\nсайт https://example.test\n10:30'), [['Плотность', '80 г/м²', 'Плотность: 80 г/м²', 'new'], ['Белизна', 'не менее 146 %', 'Белизна = не менее 146 %', 'new']]);
+  assert.deepEqual(read('breakers', 'Номинал ток: 16 А\nОтключающая способность: 6000 А').map((x) => x[1]), ['16 А', '6000 А'], 'a unit is taken off only when it is the one of the line');
+  const lines = [{ name: 'Rated current', value: '16', unit: 'А' }, { name: 'Число полюсов', value: '3' }, { name: 'Отключающая способность', value: '', unit: 'кА' }];
+  const found = readDescription('breakers', 'Автомат 1P C16 6кА', lines);
+  assert.deepEqual(found.map((x) => [x.state, x.at, x.now]), [['same', 1, '16 А'], ['other', 2, '3'], ['new', undefined, undefined], ['empty', 3, undefined]]);
+  assert.deepEqual(read('cables', 'Нужен хороший кабель'), []);
+  const long = Date.now();
+  readDescription('cables', 'а'.repeat(4000), []); readDescription('cables', '3x'.repeat(2000), []); readDescription('cables', ' :'.repeat(2000), []);
+  assert.ok(Date.now() - long < 500, 'a long text does not hang the server');
+});
+
 await check('one value in different spellings is one value', () => {
   for (const name of ['Автоматический выключатель 1P C16 6кА', 'Выключатель автоматический 1Р С16 6 kA', 'Автомат однополюсный C16 6 кА', 'Автомат 1-полюсный С 16А 6кА', 'ВА47-29 1P 16А хар. C 6кА']) {
     assert.equal(fitOf(name).fit, 'full', `${name}: ${JSON.stringify(fitOf(name).points)}`);

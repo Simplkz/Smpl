@@ -153,6 +153,54 @@ try {
     await look('research-errors-1280-ru');
   });
 
+  await check('TAP-154: a description becomes proposals; a filled line changes only by its own press; what is said is not asked again', async () => {
+    await open('#/research/new');
+    await set('title', 'Автомат C16');
+    await set('categoryCode', 'breakers');
+    await set('qty', '20');
+    await set('unit', 'pcs');
+    await press('Начать подготовку');
+    await waitFor("document.querySelector('#main [name=describe]')", 'the description');
+    const table = () => evaluate("[...document.querySelectorAll('[data-spec]')].map((x) => ['lineName', 'lineValue', 'lineUnit', 'lineOrigin'].map((n) => x.querySelector(`[name=${n}]`).value))");
+    const found = () => evaluate("[...document.querySelectorAll('[data-found] li')].map((x) => x.dataset.state + ' ' + x.querySelector('p').textContent)");
+    assert.equal(await evaluate("document.querySelector('.rd summary').textContent"), 'Взять характеристики из описания');
+    await evaluate("document.querySelector('.rd').open = true");
+    assert.equal(await evaluate("document.querySelector('[name=describe]').value"), 'Автомат C16', 'the name is there already');
+    await press('Разобрать');
+    await waitFor("document.querySelectorAll('[data-found] li').length === 2", 'the proposals');
+    assert.deepEqual(await found(), ['new Номинальный ток: 16 А', 'new Характеристика срабатывания: C']);
+    assert.deepEqual(await table(), [], 'nothing enters by itself');
+    await says('Из слов: «C16»');
+    assert.equal(await evaluate("document.querySelector('.ask p').textContent"), 'Число полюсов?', 'the current is not asked about');
+    await press('3P');
+    await waitFor("document.querySelectorAll('[data-found] li').length === 3", 'the answer among the proposals');
+    await look('describe-1280-ru');
+    await press('Добавить все: 3');
+    await waitFor("document.querySelectorAll('[data-spec]').length === 3", 'the lines');
+    assert.deepEqual((await table()).map((x) => x.join('|')).sort(), ['Номинальный ток|16|А|need', 'Характеристика срабатывания|C||need', 'Число полюсов|3P||need']);
+    await says('Уже указано');
+    await set('describe', 'Автомат 1P C25\nОтключающая способность: 4.5 кА');
+    await press('Разобрать');
+    await waitFor("document.querySelectorAll('[data-found] li[data-state=other]').length === 2", 'the differences');
+    await says('Сейчас в таблице: 16 А');
+    assert.equal(await evaluate("[...document.querySelectorAll('[data-found] button')].some((x) => x.textContent.startsWith('Добавить все'))"), false, 'one new line needs no "all"');
+    assert.deepEqual((await table()).map((x) => x[1]).sort(), ['16', '3P', 'C'], 'reading changes nothing');
+    await evaluate("[...document.querySelectorAll('[data-found] li')].find((x) => x.textContent.includes('Номинальный ток')).querySelector('button').click(); true");
+    await waitFor("[...document.querySelectorAll('[name=lineValue]')].some((x) => x.value === '25')", 'the replaced value');
+    assert.deepEqual((await table()).map((x) => x[1]).sort(), ['25', '3P', 'C'], 'only the line that was pressed');
+    await press('Сохранить и посчитать');
+    await says('Подготовка сохранена');
+    const own = (await evaluate('location.hash')).split('/')[2];
+    for (const lang of ['ru', 'kk', 'en']) {
+      await open(`#/research/${own}`, { lang, width: 360 });
+      await evaluate("document.querySelector('.rd').open = true");
+      await set('describe', 'Автомат 1P C16 6кА, для промышленного щита с очень длинным описанием');
+      await evaluate("document.querySelector('.rd .actions button').click(); true");
+      await waitFor("document.querySelectorAll('[data-found] li').length > 0", 'the proposals');
+      await look(`describe-360-${lang}`);
+    }
+  });
+
   const professional = () => press('Профессионально');
   await check('equivalents follow the characteristics and are compared point by point; the best one is not named', async () => {
     await open(`#/research/${id}`);
@@ -192,6 +240,7 @@ try {
     await says('Согласован в компании');
     await look('research-version-1280-ru');
     const files = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then((r) => r.status + ' ' + r.headers.get('content-type'))))");
+    if (files.some((x) => !x.startsWith('200'))) console.log(`the server says: ${Buffer.concat(output).toString().slice(-3000)}`);
     assert.deepEqual(files, ['200 application/pdf', '200 application/vnd.openxmlformats-officedocument.wordprocessingml.document', '200 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '200 text/csv; charset=utf-8']);
     await press('Перенести в заявку');
     await waitFor("document.querySelector('#main [name=carryConfirmed]').getAttribute('aria-invalid') === 'true'", 'the confirmation');

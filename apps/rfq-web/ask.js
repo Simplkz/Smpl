@@ -53,5 +53,7 @@ export function questionBox({ name, read, add }) {
   };
   name.addEventListener('change', () => { said.textContent = ''; skipped.clear(); draw(); });
   draw();
-  return h('div', null, box, said);
+  const node = h('div', null, box, said);
+  node.again = () => draw();
+  return node;
 }

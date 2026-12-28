@@ -13,9 +13,10 @@ import { HistoryController, pastOf } from './history/history.controller';
 import { readDocumentLanguage } from '../document-language';
 import { passport } from './passport';
 import { passportDocx, passportPdf, passportXlsx } from './passport-files';
+import { type Line, readDescription } from './describe';
 import { askRates, officialRatesOn, RATE_SOURCE } from './official-rates';
 import { pricesCsv, type ResearchDocument } from './report';
-import { checkDocuments, type count, flag, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
+import { checkDocuments, type count, flag, MAX_LINES, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
 import { SearchController } from './search.controller';
 import { sources } from './sources';
 import { templates } from './specification';
@@ -64,6 +65,24 @@ class ResearchController {
       if (day && found) await one(client, 'official_rates_save($1, $2)', [day, found]);
       const last = await one<{ date: string; rates: Record<string, string> } | null>(client, 'official_rates_last()', []);
       return officialRatesOn() && last ? { ...last, source: RATE_SOURCE } : { date: null, rates: {}, source: RATE_SOURCE };
+    });
+  }
+
+  /** Characteristics read from the buyer's own words. Nothing is kept: the answer goes back to the form. */
+  @Post('describe')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  describe(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() input: unknown) {
+    const form = object(input, 'body', ['categoryCode', 'text', 'lines']);
+    const category = text(form.categoryCode, 'categoryCode', 40) ?? '', source = text(form.text, 'text', 4000, 1)!;
+    if (!Array.isArray(form.lines) || form.lines.length > MAX_LINES) refuse('lines');
+    const lines = (form.lines as unknown[]).map((x, i): Line => {
+      const y = object(x, `lines.${i + 1}`, ['name', 'value', 'unit']);
+      return { name: text(y.name, `lines.${i + 1}.name`, 200) ?? '', value: text(y.value, `lines.${i + 1}.value`, 500) ?? '', unit: text(y.unit, `lines.${i + 1}.unit`, 30) || undefined };
+    });
+    return this.run(request, company, async (client) => {
+      await one(client, 'intelligence_state()', []);
+      return { items: readDescription(category, source, lines) };
     });
   }
 

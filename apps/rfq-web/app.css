@@ -1079,3 +1079,8 @@ p.se-why { padding-left: 0; }
 .sp-block > details > form { margin-top: 12px; }
 .sp-find { margin-bottom: 16px; }
 @media (min-width: 900px) { .sp-find { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 16px; } main .panel.sp-find { padding-bottom: 20px; } main .panel.sp-find > .field { margin: 0; } }
+.rd { margin-bottom: 16px; } .rd > summary { margin-bottom: 12px; }
+.rd-list { margin: 16px 0 0; padding: 0; list-style: none; }
+.rd-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
+.rd-list p { margin: 0; overflow-wrap: anywhere; }
+.rd-list .btn { flex: none; }
