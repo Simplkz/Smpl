@@ -5,6 +5,7 @@ import { demoSupplierOfferIds, offers, offersFor, requests, type DemoRequest } f
 import { demoNow, isSoon } from '@/lib/due.ts';
 import { formatDate, href, translator, type Key } from '@/lib/i18n.ts';
 import { useSaved } from '@/lib/saved-state.ts';
+import { useApprovals, waitingIn } from '@/lib/approval-state.ts';
 import { DueBadge } from '@/components/DueBadge.tsx';
 import { FeedCard } from '@/components/FeedCard.tsx';
 import { categoryName, StatusBadge } from '@/components/Badges.tsx';
@@ -14,6 +15,7 @@ import { Icon } from '@/components/Icons.tsx';
 export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'supplier' }) {
   const t = translator(lang);
   const saved = useSaved();
+  const waiting = waitingIn(useApprovals()), asked = role === 'buyer' ? waiting : 0;
   const sent = offers.filter((offer) => demoSupplierOfferIds.includes(offer.id));
   const mine = requests.filter((request) => request.mine);
   const open = requests.filter((request) => request.status === 'open');
@@ -44,8 +46,14 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
       </div>
       <section aria-labelledby="todo-h" className="home-block">
         <h2 id="todo-h">{t('todoTitle')}</h2>
-        {todo.length === 0 ? <p className="card">{t('todoEmpty')}</p> : (
+        {todo.length + asked === 0 ? <p className="card">{t('todoEmpty')}</p> : (
           <ul className="list">
+            {asked > 0 && (
+              <li className="todo">
+                <div><h3>{t('tdApprove', { n: asked })}</h3><p>{t('tdApproveWhy')}</p></div>
+                <a className="btn btn-secondary" href={href(lang, 'buyer/approvals')}>{t('tdApproveGo')}</a>
+              </li>
+            )}
             {todo.map(({ request, text, action, path }) => (
               <li key={request.id} className="todo">
                 <div>

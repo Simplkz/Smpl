@@ -1,6 +1,7 @@
-import type { Lang } from '@/lib/data.ts';
+import { units, type Lang } from '@/lib/data.ts';
 import { priceRange, researchModels, researchPrices, researchSpec } from '@/lib/research.ts';
-import { formatDate, formatMoney, href, translator } from '@/lib/i18n.ts';
+import { listItems } from '@/lib/preparation.ts';
+import { formatDate, formatMoney, formatQty, href, translator } from '@/lib/i18n.ts';
 import { PointTable } from '@/components/PointTable.tsx';
 
 export function Research({ lang }: { lang: Lang }) {
@@ -8,8 +9,24 @@ export function Research({ lang }: { lang: Lang }) {
   const range = priceRange(researchPrices.map((x) => x.priceMinor));
   return (
     <>
+      <section className="card" aria-labelledby="rq-how">
+        <h2 id="rq-how">{t('rqHow')}</h2>
+        <blockquote className="phrase">{t('rqPhrase')}</blockquote>
+        <p className="small muted">{t('rqRead')}</p>
+        <dl className="read">
+          <div><dt>{t('rqGoods')}</dt><dd>{listItems[0]!.name[lang]}</dd></div>
+          <div><dt>{t('fQty')}</dt><dd>{formatQty(lang, listItems[0]!.qty)} {units.find((x) => x.code === listItems[0]!.unit)?.name[lang]}</dd></div>
+          <div><dt>{t('rqWhere')}</dt><dd>{t('rqCity')}</dd></div>
+          <div><dt>{t('rqMissing')}</dt><dd>{t('rqMissingWhat')}</dd></div>
+        </dl>
+      </section>
+      <section className="card todo" aria-labelledby="rg-card">
+        <div><h2 id="rg-card">{t('rgCard')}</h2><p>{t('rgCardText', { n: listItems.length })}</p></div>
+        <a className="btn btn-secondary" href={href(lang, 'buyer/research/list')}>{t('rgOpen')}</a>
+      </section>
       <section className="card" aria-labelledby="rs-range">
-        <h2 id="rs-range">{t('prepItem')}</h2>
+        <h2 id="rs-range">{t('rqExampleH')}</h2>
+        <p>{t('prepItem')}</p>
         <p className="small muted">{t('rsExample')}</p>
         <ul className="stats tiles">
           <li className="stat"><b>{range.count}</b>{t('rsCount')}</li>
