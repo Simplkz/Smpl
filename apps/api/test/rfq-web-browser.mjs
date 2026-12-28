@@ -524,8 +524,8 @@ try {
     const rows = () => evaluate("JSON.stringify([...document.querySelectorAll('#main .wf-card')].map((x) => ({ title: x.querySelector('h2').textContent, step: x.querySelector('.wf-steps')?.textContent, next: x.querySelector('.btn')?.childNodes[0].textContent })))").then(JSON.parse);
     const all = await rows();
     assert.equal(all.length, (await call(buyer, 'GET', requests)).body.items.length, 'every request is here');
-    assert.ok(all.some((x) => x.step === 'Шаг 1 из 4: Список' && x.next === 'Дополнить список'), 'a draft asks for the rest of the list');
-    assert.ok(all.some((x) => x.title === request.title && x.step === 'Шаг 2 из 4: Цены' && x.next === 'Сравнить цены'), 'an open request with offers asks to compare');
+    assert.ok(all.some((x) => x.step === 'Шаг 1 из 5: Потребность' && x.next === 'Дополнить список'), 'a draft asks for the rest of the list');
+    assert.ok(all.some((x) => x.title === request.title && x.step === 'Шаг 2 из 5: Цены' && x.next === 'Сравнить цены'), 'an open request with offers asks to compare');
     await open('#/purchases?status=mine');
     const mine = await rows();
     assert.ok(mine.length && mine.every((x) => x.next), 'only what waits for the buyer');
@@ -538,7 +538,7 @@ try {
     }
     assert.equal(await evaluate("location.hash.includes('?')"), false);
     await open(`#/requests/${request.id}`);
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.track .steps li > span:last-child')].map((x) => x.firstChild.textContent)"), ['Список', 'Цены', 'Решение', 'Отчёт']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.track .steps li > span:last-child')].map((x) => x.firstChild.textContent)"), ['Потребность', 'Цены', 'Решение', 'Согласование', 'Отчёт']);
   });
 
   await check('supplier matching (P1): the buyer sees a count, the operator sees scored suppliers and invites one', async () => {
@@ -775,6 +775,10 @@ try {
   await check('TAP-128, TAP-129: a list written by hand becomes the lines; a question is answered with one press; a guest keeps the list', async () => {
     await signIn(buyer);
     await open('#/purchases');
+    await waitFor("document.querySelector('.wf-bar')", 'the bar of steps');
+    assert.deepEqual(await evaluate("(() => { const x = [...document.querySelector('.wf-bar').children]; return [x.length, new Set(x.map((i) => i.offsetTop)).size]; })()"), [5, 1], 'five steps in one row');
+    await open('#/new');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.nw-ways a')].map((a) => a.getAttribute('href'))"), ['#/purchases'], 'no way to a section that is off');
     await evaluate("(() => { const f = document.querySelector('.list-box'); f.list.value = 'Кабель ВВГнг-LS 3×2,5 500 м\\nАвтомат 1P C16 40 шт\\nТруба 20 300 м'; f.requestSubmit(); return true; })()");
     await waitFor("location.hash === '#/requests/new' && document.querySelectorAll('[data-item]').length === 3", 'three lines');
     const lines = await evaluate("[...document.querySelectorAll('[data-item]')].map((b) => ['name', 'qty', 'unit'].map((n) => b.querySelector('[name=\"' + n + '\"]').value))");
@@ -825,7 +829,7 @@ try {
       const got = await phone(`const bar = box('#tabbar'); return { bottom: Math.round(innerHeight - bar.bottom), links: [...document.querySelectorAll('#tabbar a')].map((a) => a.getAttribute('href')), current: document.querySelector('#tabbar [aria-current]').getAttribute('href'),
         low: [...document.querySelectorAll('#tabbar > *, .cabinet-actions .btn')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length, oneRow: new Set([...document.querySelectorAll('.cabinet-actions .btn')].map((x) => x.getBoundingClientRect().top)).size,
         names: [...document.querySelectorAll('.cabinet-actions .btn')].every((x) => x.textContent.trim()), folded: document.querySelector('.fold .actions').offsetParent === null, fits: document.documentElement.scrollWidth <= innerWidth };`);
-      assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/purchases', '#/requests/new'], current: '#/purchases', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
+      assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/purchases', '#/new'], current: '#/purchases', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
     }
     await evaluate("document.querySelector('.filter-more').click(); true");
     assert.deepEqual(await phone("return [document.querySelector('.filter-more').getAttribute('aria-expanded'), document.querySelector('.fold .actions').offsetParent !== null];"), ['true', true]);
@@ -1030,7 +1034,7 @@ try {
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/home', {}], [buyer, '#/home', { lang: 'kk', width: 375 }], [supplier, '#/home', { lang: 'en' }], [buyerWatcher, '#/home', {}], [supplier, '#/saved', {}],
-    [buyer, '#/purchases', {}], [buyer, '#/purchases', { lang: 'kk', width: 360 }], [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, '#/requests/new', { pasted: true }], [buyer, '#/requests/new', { pasted: true, lang: 'kk', width: 375 }], [buyer, `#/requests/${request.id}`, {}],
+    [buyer, '#/purchases', {}], [buyer, '#/new', {}], [buyer, '#/new', { lang: 'kk', width: 320 }], [buyer, '#/purchases', { lang: 'kk', width: 360 }], [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, '#/requests/new', { pasted: true }], [buyer, '#/requests/new', { pasted: true, lang: 'kk', width: 375 }], [buyer, `#/requests/${request.id}`, {}],
     [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }], [buyer, '#/requests?status=draft&sort=due', { lang: 'en' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],

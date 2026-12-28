@@ -58,7 +58,7 @@ export default async function Layout({ children, params }: { children: ReactNode
             <Logo href={href(lang)} />
             <Nav lang={lang} labels={{ buyer: t('navBuyer'), supplier: t('navSupplier'), prices: t('navPrices'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
             <div className="header-tools">
-              <HeaderCta lang={lang} label={t('ctaBuyer')} />
+              <HeaderCta lang={lang} label={t('newRequest')} />
               <LangSwitch lang={lang} label={t('langLabel')} />
               <AccountMenu lang={lang} />
             </div>

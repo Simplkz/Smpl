@@ -249,7 +249,9 @@ try {
   });
 
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
-    for (const [hash, lang, width, name] of [['#/purchases', 'ru', 1280, 'list-1280-ru'], ['#/purchases', 'kk', 360, 'list-360-kk'], [`#/research/${id}`, 'ru', 360, 'research-360-ru'], [`#/research/${id}`, 'kk', 360, 'research-360-kk'],
+    await open('#/new');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.nw-ways a')].map((a) => a.getAttribute('href'))"), ['#/research/new', '#/purchases']);
+    for (const [hash, lang, width, name] of [['#/purchases', 'ru', 1280, 'list-1280-ru'], ['#/purchases', 'kk', 360, 'list-360-kk'], ['#/new', 'ru', 1280, 'begin-1280-ru'], ['#/new', 'kk', 360, 'begin-360-kk'], [`#/research/${id}`, 'ru', 360, 'research-360-ru'], [`#/research/${id}`, 'kk', 360, 'research-360-kk'],
       [`#/research/${id}/v/1`, 'kk', 360, 'version-360-kk'], [`#/research/${id}/v/1`, 'en', 768, 'version-768-en'], ['#/research/new', 'en', 1280, 'new-1280-en']]) {
       await open(hash, { lang, width });
       await evaluate("document.querySelectorAll('#main details').forEach((x) => { x.open = true; }); true");

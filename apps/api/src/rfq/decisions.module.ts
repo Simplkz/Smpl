@@ -10,15 +10,16 @@ import { goodsKey } from '../research/history/history';
 import { historyOf } from '../research/history/history.controller';
 import { passportDocx, passportPdf, passportXlsx } from '../research/passport-files';
 import { flag, list, object, one, pick, refuse, text } from '../research/research-body';
-import { type Comparison, decide, type Extra, KINDS as kinds, type Kind, lineTotal, type Option, type Rules } from './decide';
-import { type DecisionBody, decisionReport, type Saved, type Savings } from './decision-report';
+import { type Comparison, decide, type Extra, KINDS as kinds, type Kind, lineTotal, type Option, type Rules, type Weights, WEIGHTS } from './decide';
+import { type GuestAnswer, withGuests } from './guests';
+import { type Baseline, type DecisionBody, decisionReport, type Saved, type Savings } from './decision-report';
 
 // TAP-131: the decision of a buyer. The server counts the ways and keeps the chosen one; a person chooses, another may approve. No supplier
 // is selected and no contact is opened here. The rules are written down in docs/adr/0012-purchase-decision.md.
 const uuid = new ParseUUIDPipe({ version: '4' });
 
 function readRules(value: unknown): Rules {
-  const x = object(value, 'rules', ['verified', 'noPrepay', 'pickup', 'maxDays', 'analogs', 'minWarranty', 'documents', 'receivingMinor', 'extras']);
+  const x = object(value, 'rules', ['verified', 'noPrepay', 'pickup', 'maxDays', 'analogs', 'minWarranty', 'documents', 'receivingMinor', 'extras', 'weights']);
   const days = x.maxDays ?? null;
   if (days !== null && (!Number.isInteger(days) || (days as number) < 0 || (days as number) > 365)) refuse('rules.maxDays');
   const analogs = list(x.analogs ?? [], 'rules.analogs', 200).map((key) => (typeof key === 'string' && /^\d{1,3}:\d{1,4}$/.test(key) ? key : refuse('rules.analogs')));
@@ -31,10 +32,16 @@ function readRules(value: unknown): Rules {
     return { supplierNo: y.supplierNo as number, minMinor: sum(y.minMinor, at), fromMinor: sum(y.fromMinor, at), percent: percent as number | null };
   }).filter((e) => e.minMinor || e.percent);
   if (new Set(extras.map((e) => e.supplierNo)).size !== extras.length) refuse('rules.extras');
+  let weights: Weights | null = null;
+  if (x.weights !== undefined && x.weights !== null) {
+    const y = object(x.weights, 'rules.weights', [...WEIGHTS]);
+    for (const name of WEIGHTS) if (!Number.isInteger(y[name]) || (y[name] as number) < 0 || (y[name] as number) > 3) refuse('rules.weights');
+    if (WEIGHTS.some((name) => y[name])) weights = Object.fromEntries(WEIGHTS.map((name) => [name, y[name]])) as unknown as Weights;
+  }
   const receiving = sum(x.receivingMinor, 'rules.receivingMinor');
-  return { minWarranty: warranty as number | null, documents: x.documents === undefined ? false : flag(x.documents, 'rules.documents'), receivingMinor: receiving && receiving !== '0' ? receiving : null, extras, verified: flag(x.verified, 'rules.verified'), noPrepay: flag(x.noPrepay, 'rules.noPrepay'), pickup: flag(x.pickup, 'rules.pickup'), maxDays: days as number | null, analogs: [...new Set(analogs)].sort() };
+  return { ...(weights ? { weights } : {}), minWarranty: warranty as number | null, documents: x.documents === undefined ? false : flag(x.documents, 'rules.documents'), receivingMinor: receiving && receiving !== '0' ? receiving : null, extras, verified: flag(x.verified, 'rules.verified'), noPrepay: flag(x.noPrepay, 'rules.noPrepay'), pickup: flag(x.pickup, 'rules.pickup'), maxDays: days as number | null, analogs: [...new Set(analogs)].sort() };
 }
-/** The same rules out of an address: ?verified=1&noPrepay=1&pickup=1&maxDays=5&analogs=1:2,3:1&minWarranty=12&documents=1&receivingMinor=500000&extras=supplier:least:from:percent,... */
+/** The same rules out of an address: ?verified=1&noPrepay=1&pickup=1&maxDays=5&analogs=1:2,3:1&minWarranty=12&documents=1&receivingMinor=500000&extras=supplier:least:from:percent,...&weights=price:time:payment:suppliers */
 function rulesOf(query: Record<string, unknown>): Rules {
   const yes = (name: string) => (query[name] === undefined || query[name] === '0' ? false : query[name] === '1' ? true : refuse(name));
   const { maxDays, analogs } = query;
@@ -44,7 +51,9 @@ function rulesOf(query: Record<string, unknown>): Rules {
   if (minWarranty !== undefined && (typeof minWarranty !== 'string' || !/^\d{1,3}$/.test(minWarranty))) refuse('minWarranty');
   if (extras !== undefined && (typeof extras !== 'string' || (extras && !/^\d{1,4}:\d{0,15}:\d{0,15}:[\d.]{0,5}(,\d{1,4}:\d{0,15}:\d{0,15}:[\d.]{0,5})*$/.test(extras)))) refuse('extras');
   const more = extras ? (extras as string).split(',').map((row) => { const [no, least, from, percent] = row.split(':'); return { supplierNo: Number(no), minMinor: least || null, fromMinor: from || null, percent: percent ? Number(percent) : null }; }) : [];
-  return readRules({ minWarranty: minWarranty === undefined ? null : Number(minWarranty), documents: yes('documents'), receivingMinor: receivingMinor ?? null, extras: more, verified: yes('verified'), noPrepay: yes('noPrepay'), pickup: yes('pickup'), maxDays: maxDays === undefined ? null : Number(maxDays), analogs: analogs ? (analogs as string).split(',') : [] });
+  if (query.weights !== undefined && (typeof query.weights !== 'string' || !/^[0-3](:[0-3]){3}$/.test(query.weights))) refuse('weights');
+  const marks = query.weights ? (query.weights as string).split(':').map(Number) : null;
+  return readRules({ weights: marks && Object.fromEntries(WEIGHTS.map((name, i) => [name, marks[i]])), minWarranty: minWarranty === undefined ? null : Number(minWarranty), documents: yes('documents'), receivingMinor: receivingMinor ?? null, extras: more, verified: yes('verified'), noPrepay: yes('noPrepay'), pickup: yes('pickup'), maxDays: maxDays === undefined ? null : Number(maxDays), analogs: analogs ? (analogs as string).split(',') : [] });
 }
 
 /** What the same goods cost the last time, on the same terms. No table of past purchases, or no right to see it: nothing to compare with. */
@@ -75,6 +84,16 @@ export function savingsOf(option: Option, request: string, history: Awaited<Retu
   return { ...x, nowMinor: now.toString(), pastMinor: was.toString() };
 }
 
+/** The prices line by line, for the table of positions against suppliers. */
+const pricesOf = (table: Comparison): DecisionBody['prices'] => table.lines.map((line) => ({ lineNo: line.lineNo, name: [line.name, line.brand, line.model].filter(Boolean).join(' '), offers: line.offers.filter((c) => c.unitPriceMinor !== null && !c.expired).map((c) => ({ supplierNo: c.supplierNo, unitPriceMinor: c.unitPriceMinor!, analog: c.analog, short: c.short })) }));
+/** The sum the buyer had planned, with where it comes from. Kept in the decision and never counted anew. */
+function readBaseline(value: unknown): Baseline | null {
+  if (value === undefined || value === null) return null;
+  const x = object(value, 'baseline', ['minor', 'source']);
+  if (typeof x.minor !== 'string' || !/^[1-9]\d{0,14}$/.test(x.minor)) refuse('baseline.minor');
+  return { minor: x.minor as string, source: text(x.source, 'baseline.source', 200, 3)! };
+}
+
 @Controller('v1/companies/:companyId')
 @UseGuards(AuthGuard)
 class DecisionsController {
@@ -84,7 +103,7 @@ class DecisionsController {
     try { return await this.database.withCompanyContext(request.auth.userId, company, work); } catch (error) { return databaseError(error); }
   }
   private async count(client: PoolClient, id: string, rules: Rules) {
-    const table = await one<Comparison>(client, 'rfq_buyer_comparison($1)', [id]);
+    const table = withGuests(await one<Comparison>(client, 'rfq_buyer_comparison($1)', [id]), (await one<{ items: GuestAnswer[] }>(client, 'guest_answers($1)', [id])).items);
     // A request that asked for a pickup has said so itself.
     return { table, found: decide(table, { ...rules, pickup: rules.pickup || table.request.deliveryMode === 'pickup' }) };
   }
@@ -109,7 +128,7 @@ class DecisionsController {
     return this.run(request, company, async (client) => {
       const { table, found } = await this.count(client, id, rules), history = found.options.cheapest ? await past(client) : null;
       const { id: _id, revision: _revision, ...about } = table.request;
-      return { request: { id, ...about }, ...found, savings: Object.fromEntries(kinds.map((kind) => [kind, found.options[kind] && savingsOf(found.options[kind]!, id, history)])), saved: await one(client, 'decision_read($1, NULL)', [id]) };
+      return { request: { id, ...about }, ...found, prices: pricesOf(table), savings: Object.fromEntries(kinds.map((kind) => [kind, found.options[kind] && savingsOf(found.options[kind]!, id, history)])), saved: await one(client, 'decision_read($1, NULL)', [id]) };
     });
   }
 
@@ -124,7 +143,7 @@ class DecisionsController {
   @HttpCode(201)
   @Header('Cache-Control', 'no-store, private')
   save(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() input: unknown) {
-    const form = object(input, 'body', ['kind', 'rules', 'totalMinor']), kind: Kind = pick(form.kind, 'kind', kinds), rules = readRules(form.rules);
+    const form = object(input, 'body', ['kind', 'rules', 'totalMinor', 'baseline']), baseline = readBaseline(form.baseline), kind: Kind = pick(form.kind, 'kind', kinds), rules = readRules(form.rules);
     const shown = typeof form.totalMinor === 'string' && /^\d{1,18}$/.test(form.totalMinor) ? form.totalMinor : refuse('totalMinor');
     return this.run(request, company, async (client) => {
       const { table, found } = await this.count(client, id, rules), option = found.options[kind];
@@ -132,7 +151,7 @@ class DecisionsController {
       const body: DecisionBody = {
         request: { publicNo: table.request.publicNo, title: table.request.title }, rules: found.rules, answers: found.answers, considered: found.considered, limited: found.limited, approx: found.approx, option, excluded: found.excluded, savings: savingsOf(option, id, await past(client)),
         others: kinds.filter((x) => x !== kind).flatMap((x) => { const y = found.options[x]; return y ? [{ kind: x, totalMinor: y.totalMinor, leadDays: y.leadDays, suppliers: y.suppliers.map((s) => s.supplierNo) }] : []; }),
-        prices: table.lines.map((line) => ({ lineNo: line.lineNo, name: [line.name, line.brand, line.model].filter(Boolean).join(' '), offers: line.offers.filter((c) => c.unitPriceMinor !== null && !c.expired).map((c) => ({ supplierNo: c.supplierNo, unitPriceMinor: c.unitPriceMinor!, analog: c.analog, short: c.short })) })),
+        prices: pricesOf(table), ...(baseline ? { baseline } : {}),
       };
       return { decision: await one<Saved>(client, 'decision_save($1, $2, $3, $4, $5)', [id, found.revision, kind, option.totalMinor, JSON.stringify(body)]) };
     });
@@ -144,6 +163,16 @@ class DecisionsController {
   verdict(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Body() input: unknown) {
     const form = object(input, 'body', ['verdict', 'remark']), verdict = pick(form.verdict, 'verdict', ['approved', 'returned'] as const), remark = text(form.remark, 'remark', 2000, verdict === 'returned' ? 3 : 0) ?? null;
     return this.run(request, company, async (client) => ({ decision: await one<Saved>(client, 'decision_decide($1, $2, $3, $4)', [id, no, verdict, remark]) }));
+  }
+
+  /** What was really paid, said by whoever buys; an empty sum takes it back. */
+  @Post('requests/:id/decision/:no/paid')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  paid(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Body() input: unknown) {
+    const { paidMinor } = object(input, 'body', ['paidMinor']);
+    if (paidMinor !== null && (typeof paidMinor !== 'string' || !/^[1-9]\d{0,14}$/.test(paidMinor))) refuse('paidMinor');
+    return this.run(request, company, async (client) => ({ decision: await one<Saved>(client, 'decision_paid($1, $2, $3)', [id, no, paidMinor]) }));
   }
 
   private async file(request: AuthenticatedRequest, company: string, id: string, no: number, lang: unknown) {

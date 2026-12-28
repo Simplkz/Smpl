@@ -2,26 +2,33 @@ import type { DocumentLanguage } from '../document-language';
 import type { Block, Cell, Passport } from '../research/passport';
 import { fill, numbered } from '../research/passport';
 import { dated, money, number } from '../research/report';
-import type { Kind, Option, Reason, Rules } from './decide';
+import { type Kind, type Option, type Reason, type Rules, type Weights, WEIGHTS } from './decide';
+import { GUEST_FROM } from './guests';
 
 // TAP-132: the page a manager reads in a minute - what to buy, from whom, for how much, why and what can go wrong. Suppliers have numbers
 // and no names, as on the page of a request. Written from the saved decision, never from today's prices.
 export interface Savings { compared: number; of: number; nowMinor: string; pastMinor: string; lines: Array<{ lineNo: number; pastUnitMinor: string; date: string }> }
 export interface Other { kind: Kind; totalMinor: string; leadDays: number; suppliers: number[] }
+export interface Baseline { minor: string; source: string }
 export interface DecisionBody {
+  baseline?: Baseline;
   request: { publicNo: string; title: string }; rules: Rules; answers: number; considered: number; limited: number; approx?: boolean; option: Option; others: Other[]; savings: Savings | null;
   excluded: Array<{ supplierNo: number; reason: Reason }>; prices: Array<{ lineNo: number; name: string; offers: Array<{ supplierNo: number; unitPriceMinor: string; analog: boolean; short: boolean }> }>;
 }
 export interface Saved {
   id: string; requestId: string; no: number; revision: number; kind: Kind; totalMinor: string; body: DecisionBody; status: 'review' | 'approved' | 'returned'; createdAt: string; by: { name: string | null } | null;
   decidedAt: string | null; decidedBy: { name: string | null } | null; remark: string | null; current: boolean; last: boolean;
+  paid?: { minor: string; at: string; by: { name: string | null } | null } | null;
 }
 
 const ru = {
   title: 'Отчёт о закупке', inside: 'Внутренний документ компании', trial: 'ДЕМОНСТРАЦИОННЫЕ ДАННЫЕ', about: 'Решение {n}, {status}. Составлено {date}', page: 'Решение {n}',
   review: 'на согласовании', approved: 'согласовано', returned: 'возвращено', sheets: ['Решение', 'Позиции', 'Цены'],
-  s: ['Что предлагается', 'Почему этот вариант', 'Кто что поставляет', 'На что обратить внимание', 'Другие варианты', 'Сравнение с прошлыми закупками', 'Цены всех предложений', 'Согласование'],
-  way: 'Вариант', cheapest: 'Самый выгодный', single: 'Всё у одного поставщика', fastest: 'Самый быстрый', request: 'Заявка', total: 'Итого с доставкой', goods: 'Товар', delivery: 'Доставка', days: 'Срок', inDays: 'дней: {n}', who: 'Поставщики', supplier: 'Поставщик {n}',
+  s: ['Что предлагается', 'Почему этот вариант', 'Кто что поставляет', 'На что обратить внимание', 'Другие варианты', 'Сравнение с прошлыми закупками', 'План и факт', 'Цены всех предложений', 'Согласование'],
+  balanced: 'Сбалансированный', why_balanced: 'Наименьшее отставание от лучших значений с учётом весов покупателя: {w}. При равенстве ниже сумма.', far: 'Отставание от лучшего варианта: {w}. 0 - лучший, 100 - худший из показанных.', w_price: 'сумма', w_time: 'срок', w_payment: 'оплата до получения', w_suppliers: 'число поставщиков',
+  prosAre: 'Плюсы: {list}.', pro: { low: 'самая низкая сумма', soon: 'самый короткий срок', one: 'один поставщик', after: 'оплата после получения', checked: 'все компании проверены' } as Record<string, string>,
+  plan: 'План', planFrom: 'Откуда план', expected: 'Ожидаемая разница с планом', paid: 'Оплачено фактически', real: 'Фактическая разница с планом', toDecision: 'Разница с решением', noPlan: 'План не указан.', noPaid: 'Фактическая сумма ещё не внесена: ожидаемая разница не является полученной экономией.',
+  way: 'Вариант', cheapest: 'Самый выгодный', single: 'Всё у одного поставщика', fastest: 'Самый быстрый', request: 'Заявка', total: 'Итого с доставкой', goods: 'Товар', delivery: 'Доставка', days: 'Срок', inDays: 'дней: {n}', who: 'Поставщики', supplier: 'Поставщик {n}', guest: 'Ответ по ссылке {n}', incomplete: 'не названы доставка, НДС, срок поставки или срок действия',
   why_cheapest: 'Самая низкая сумма с доставкой среди всех подходящих сочетаний предложений.', why_single: 'Самая низкая сумма с доставкой, если покупать всё у одного поставщика.', why_fastest: 'Самый короткий срок поставки всего списка, а при равном сроке самая низкая сумма.',
   fewest: 'Меньше всего поставщиков', terms: 'Лучшие условия оплаты', why_fewest: 'Наименьшее число поставщиков, а при равном числе самая низкая сумма.', why_terms: 'Меньше всего денег до получения товара, затем самая длинная отсрочка. Неуказанные условия считаются полной предоплатой.',
   approx: 'Учтены минимальная сумма отгрузки или скидка, внесённые покупателем. Расчёт приближённый: лучшее сочетание не гарантируется.', minWarranty: 'гарантия не меньше, месяцев: {n}', needDocuments: 'документы на товар указаны', warranty: 'гарантия меньше нужной или не указана', documents: 'документы не указаны', receivingRule: 'приём одной поставки стоит {n}', leastRule: '{s}: отгрузка от {n}', cutRule: '{s}: скидка {p}% от {n}', receiving: 'Приём поставок', cut: 'Скидка', upfront: 'Оплата до получения',
@@ -40,8 +47,11 @@ const ru = {
 const kk: typeof ru = {
   title: 'Сатып алу туралы есеп', inside: 'Компанияның ішкі құжаты', trial: 'КӨРСЕТІЛІМ ДЕРЕКТЕРІ', about: '{n}-шешім, {status}. Жасалған күні {date}', page: '{n}-шешім',
   review: 'келісуде', approved: 'келісілді', returned: 'қайтарылды', sheets: ['Шешім', 'Позициялар', 'Бағалар'],
-  s: ['Не ұсынылады', 'Неге осы нұсқа', 'Кім не жеткізеді', 'Неге назар аудару керек', 'Басқа нұсқалар', 'Бұрынғы сатып алулармен салыстыру', 'Барлық ұсыныстың бағалары', 'Келісу'],
-  way: 'Нұсқа', cheapest: 'Ең тиімді', single: 'Барлығы бір жеткізушіден', fastest: 'Ең жылдам', request: 'Өтінім', total: 'Жеткізумен барлығы', goods: 'Тауар', delivery: 'Жеткізу', days: 'Мерзімі', inDays: 'күн: {n}', who: 'Жеткізушілер', supplier: '{n}-жеткізуші',
+  s: ['Не ұсынылады', 'Неге осы нұсқа', 'Кім не жеткізеді', 'Неге назар аудару керек', 'Басқа нұсқалар', 'Бұрынғы сатып алулармен салыстыру', 'Жоспар және нақты төлем', 'Барлық ұсыныстың бағалары', 'Келісу'],
+  balanced: 'Теңгерілген', why_balanced: 'Сатып алушының салмақтары бойынша ең жақсы мәндерден ең аз қалыс нұсқа: {w}. Тең болса, сомасы төмені.', far: 'Ең жақсы нұсқадан қалыстығы: {w}. 0 - ең жақсы, 100 - көрсетілгендердің ең нашары.', w_price: 'сома', w_time: 'мерзім', w_payment: 'алғанға дейінгі төлем', w_suppliers: 'жеткізуші саны',
+  prosAre: 'Артықшылығы: {list}.', pro: { low: 'ең төмен сома', soon: 'ең қысқа мерзім', one: 'бір жеткізуші', after: 'төлем алғаннан кейін', checked: 'барлық компания тексерілген' },
+  plan: 'Жоспар', planFrom: 'Жоспар қайдан алынды', expected: 'Жоспармен күтілетін айырма', paid: 'Нақты төленді', real: 'Жоспармен нақты айырма', toDecision: 'Шешіммен айырма', noPlan: 'Жоспар көрсетілмеген.', noPaid: 'Нақты сома әлі енгізілмеген: күтілетін айырма алынған үнем емес.',
+  way: 'Нұсқа', cheapest: 'Ең тиімді', single: 'Барлығы бір жеткізушіден', fastest: 'Ең жылдам', request: 'Өтінім', total: 'Жеткізумен барлығы', goods: 'Тауар', delivery: 'Жеткізу', days: 'Мерзімі', inDays: 'күн: {n}', who: 'Жеткізушілер', supplier: '{n}-жеткізуші', guest: 'Сілтеме бойынша {n}-жауап', incomplete: 'жеткізу, ҚҚС, жеткізу мерзімі немесе жарамдылық мерзімі көрсетілмеген',
   why_cheapest: 'Сәйкес келетін барлық ұсыныс үйлесімінің ішінде жеткізумен қосқандағы ең төмен сома.', why_single: 'Барлығын бір жеткізушіден алғанда жеткізумен қосқандағы ең төмен сома.', why_fastest: 'Бүкіл тізімді жеткізудің ең қысқа мерзімі, мерзім бірдей болса, ең төмен сома.',
   fewest: 'Жеткізуші саны ең аз', terms: 'Төлем шарттары ең тиімді', why_fewest: 'Жеткізушілер саны ең аз, саны бірдей болса, ең төмен сома.', why_terms: 'Тауарды алғанға дейінгі төлем ең аз, содан кейін ең ұзақ кейінге қалдыру. Көрсетілмеген шарт толық алдын ала төлем деп саналады.',
   approx: 'Сатып алушы енгізген ең аз жөнелту сомасы немесе жеңілдік ескерілді. Есеп шамамен: ең жақсы үйлесімге кепілдік жоқ.', minWarranty: 'кепілдік кемінде, ай: {n}', needDocuments: 'тауар құжаттары көрсетілген', warranty: 'кепілдік қажеттіден аз немесе көрсетілмеген', documents: 'құжаттар көрсетілмеген', receivingRule: 'бір жеткізуді қабылдау құны {n}', leastRule: '{s}: жөнелту {n} бастап', cutRule: '{s}: {n} бастап {p}% жеңілдік', receiving: 'Жеткізулерді қабылдау', cut: 'Жеңілдік', upfront: 'Алғанға дейінгі төлем',
@@ -60,13 +70,14 @@ const kk: typeof ru = {
 const texts = { ru, kk };
 
 export function decisionReport(x: Saved, units: Record<string, { ru: string; kk: string }>, language: DocumentLanguage, trial: boolean): Passport {
-  const w = texts[language], { option, rules, savings } = x.body, who = (n: number) => fill(w.supplier, { n }), sum = (n: string): Cell => ({ n });
+  const w = texts[language], { option, rules, savings } = x.body, who = (n: number) => (n > GUEST_FROM ? fill(w.guest, { n: n - GUEST_FROM }) : fill(w.supplier, { n })), sum = (n: string): Cell => ({ n });
   const terms = (s: Option['suppliers'][number]) => (s.paymentTerms ? fill(w[`p_${s.paymentTerms}` as 'p_prepay'], { n: s.paymentTerms === 'partial' ? s.prepayPercent ?? '?' : s.paymentDays ?? '?' }) : w.p_none);
   const apart = (other: string, own: string) => { const d = BigInt(other) - BigInt(own); return d === 0n ? w.same : fill(d > 0n ? w.more : w.less, { n: money((d > 0n ? d : -d).toString()) }); };
   const asked = [rules.verified && w.verified, rules.noPrepay && w.noPrepay, rules.maxDays !== null && fill(w.maxDays, { n: rules.maxDays }), rules.pickup ? w.pickup : w.noPickup, rules.minWarranty && fill(w.minWarranty, { n: rules.minWarranty }), rules.documents && w.needDocuments, rules.receivingMinor && fill(w.receivingRule, { n: money(rules.receivingMinor) }),
     ...(rules.extras ?? []).flatMap((e) => [e.minMinor && fill(w.leastRule, { s: who(e.supplierNo), n: money(e.minMinor) }), e.percent && fill(w.cutRule, { s: who(e.supplierNo), n: money(e.fromMinor ?? '0'), p: e.percent })])].filter(Boolean).join('; ');
   const left = x.body.excluded.map((e) => `${who(e.supplierNo)} (${e.reason === 'pickup' ? w.noDelivery : w[e.reason]})`).join(', ');
-  const why = [w[`why_${x.kind}`], fill(w.answers, { n: x.body.answers, m: x.body.considered }), x.body.limited ? fill(w.limited, { n: x.body.limited }) : '', x.body.approx ? w.approx : '', `${w.rules}: ${asked}.`, left ? `${fill(w.left, { list: left })}.` : ''].filter(Boolean);
+  const marks = (y: Weights) => WEIGHTS.map((name) => `${w[`w_${name}`]} ${y[name]}`).join(', '), { baseline } = x.body;
+  const why = [x.kind === 'balanced' && rules.weights ? fill(w.why_balanced, { w: marks(rules.weights) }) : w[`why_${x.kind}`], option.points ? fill(w.far, { w: marks(option.points) }) : '', option.pros?.length ? fill(w.prosAre, { list: option.pros.map((p) => w.pro[p]).join(', ') }) : '', fill(w.answers, { n: x.body.answers, m: x.body.considered }), x.body.limited ? fill(w.limited, { n: x.body.limited }) : '', x.body.approx ? w.approx : '', `${w.rules}: ${asked}.`, left ? `${fill(w.left, { list: left })}.` : ''].filter(Boolean);
   const chosen = new Map(option.suppliers.flatMap((s) => s.lines.map((line) => [line.lineNo, s.supplierNo] as const)));
   const lines = option.suppliers.flatMap((s) => s.lines.map((line) => ({ ...line, supplierNo: s.supplierNo }))).sort((a, b) => a.lineNo - b.lineNo);
   const past: Block[] = [];
@@ -83,6 +94,8 @@ export function decisionReport(x: Saved, units: Record<string, { ru: string; kk:
     [0, [option.risks.length ? { list: option.risks.map((r) => w.r[r]) } : { p: w.noRisks }]],
     [0, [x.body.others.length ? { head: w.otherHead, widths: [30, 20, 24, 12, 14], rows: x.body.others.map((o) => [w[o.kind], sum(o.totalMinor), apart(o.totalMinor, option.totalMinor), String(o.leadDays), String(o.suppliers.length)]) } : { p: w.noOthers }]],
     [0, past],
+    [0, [{ pairs: [...((baseline ? [[w.plan, money(baseline.minor)], [w.planFrom, baseline.source], [w.expected, apart(option.totalMinor, baseline.minor)]] : []) as Array<[string, string]>), ...((x.paid ? [[w.paid, money(x.paid.minor)], [baseline ? w.real : w.toDecision, apart(x.paid.minor, baseline?.minor ?? option.totalMinor)]] : []) as Array<[string, string]>)] },
+      { p: [baseline ? '' : w.noPlan, x.paid ? '' : w.noPaid].filter(Boolean).join(' '), muted: true }].filter((b) => ('pairs' in b ? b.pairs!.length : b.p)) as Block[]],
     [2, [{ head: w.allHead, widths: [5, 45, 16, 17, 17], rows: x.body.prices.flatMap((line) => line.offers.map((o) => [String(line.lineNo), line.name, who(o.supplierNo), sum(o.unitPriceMinor), [chosen.get(line.lineNo) === o.supplierNo && w.chosen, o.analog && w.analog, o.short && w.short].filter(Boolean).join(', ')])) }]],
     [0, [{ pairs: ([[w.made, `${person(x.by)}, ${dated(x.createdAt)}`], x.decidedAt ? [w.decided, `${person(x.decidedBy)}, ${dated(x.decidedAt)}: ${w[x.status]}`] : null, x.remark ? [w.remark, x.remark] : null] as Array<[string, string] | null>).filter((p) => p !== null) }, ...(x.status === 'review' ? [{ p: w.waiting, strong: true as const }] : [])]],
   ]);

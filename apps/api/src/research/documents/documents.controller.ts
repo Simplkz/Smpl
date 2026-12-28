@@ -18,7 +18,7 @@ import { doubt, MAX_PICTURES, readWords } from './recognized';
 const uuid = new ParseUUIDPipe({ version: '4' });
 /** The name for people to see: no path, no control characters, no marks that turn the text around. */
 // eslint-disable-next-line no-control-regex
-const cleanName = (name: string) => name.normalize('NFC').split(/[\\/]/).at(-1)!.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069"]/g, '').trim().slice(-200);
+export const cleanName = (name: string) => name.normalize('NFC').split(/[\\/]/).at(-1)!.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069"]/g, '').trim().slice(-200);
 
 @Controller('v1/companies/:companyId/research/:id/documents')
 @UseGuards(AuthGuard)

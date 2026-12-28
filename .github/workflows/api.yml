@@ -182,6 +182,10 @@ jobs:
         run: npm run test:research-groups
       - name: A purchase of many positions TAP-119 in a browser (synthetic data; the test starts its own API)
         run: npm run test:research-groups-browser
+      - name: Technical fit and sources TAP-147 (synthetic results, no database)
+        run: npm run test:research-fit
+      - name: Finding prices TAP-148, rights, a phone, axe and the rollback of 114 (synthetic data; the test starts its own API)
+        run: npm run test:research-search
       - name: The history of purchases TAP-121 (synthetic data; the test starts its own API)
         run: npm run test:research-history
       - name: The history of purchases TAP-121 in a browser (synthetic data; the test starts its own API)
@@ -194,6 +198,10 @@ jobs:
         run: npm run test:invites
       - name: Closed requests TAP-105 in a browser (synthetic data; the test starts its own API)
         run: npm run test:invites-browser
+      - name: An answer by a link without an account TAP-149, the key, versions, files, rights and the rollback of 115 (synthetic data; the test starts its own API)
+        run: npm run test:guest-answers
+      - name: An answer by a link without an account TAP-149 in a browser at 360 px (synthetic data; the test starts its own API)
+        run: npm run test:guests-browser
       - name: Offer terms, refusals and the outcome from both sides TAP-106, rights and the rollback of 099 (synthetic data; the test starts its own API)
         run: npm run test:deals
       - name: Offer terms TAP-106 in a browser (synthetic data; the test starts its own API)

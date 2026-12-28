@@ -45,15 +45,16 @@ function sections(c) {
   return [
     { link: ['#/home', 'navHome', 'home'], of: /^\/home$/ },
     c.isBuyer && hasResearch(c) && { link: ['#/research/history', 'navHistory', 'clock'], of: /^\/research\/history(\/|$)/ },
-    c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(purchases|requests|research)(\/|$)/ },
+    c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(new|purchases|requests|research)(\/|$)/ },
+    c.isBuyer && hasInvites(c) && { link: ['#/suppliers', 'navSellers', 'users'], of: /^\/suppliers(\/|$)/ },
     c.isSupplier && { link: ['#/feed', 'navFeed', 'search'], of: /^\/(feed|saved|offers)(\/|$)/,
       beside: ['/feed/invited', '/saved', '/offers'] },
-    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer|suppliers)(\/|$)/,
-      inside: [hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'], c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']] },
+    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer)(\/|$)/,
+      inside: [['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'], c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']] },
   ].filter(Boolean).map((x) => ({ ...x, inside: (x.inside ?? []).filter(Boolean) }));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
-const ORDER = ['navHome', 'navPurchases', 'navHistory', 'navFeed', 'groupCompany'];
+const ORDER = ['navHome', 'navPurchases', 'navSellers', 'navHistory', 'navFeed', 'groupCompany'];
 /** Draws the menu; on a narrow screen it opens under a button that names the current section. */
 export function renderSide(route) {
   const menu = document.getElementById('side');
@@ -61,7 +62,7 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const own = state.me ? company() : null;
   // A page of the other cabinet opens that cabinet.
-  const of = /^\/(purchases|requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  const of = /^\/(new|purchases|requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.classList.toggle('with-side', Boolean(c));
@@ -106,15 +107,15 @@ function renderBack(to, name) {
 function renderTabs(c, route) {
   const bar = document.getElementById('tabbar');
   const site = (part) => `/${state.lang === 'ru' ? '' : `?lang=${state.lang}`}${part}`;
-  const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/purchases', 'navPurchases', 'list'], c.isBuyer && can('buy', c) && ['#/requests/new', 'tabCreate', 'plus'],
+  const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/purchases', 'navPurchases', 'list'], c.isBuyer && can('buy', c) && ['#/new', 'tabCreate', 'plus'],
     c.isSupplier && ['#/feed', 'tabFeed', 'search'], c.isSupplier && !c.isBuyer && ['#/offers', 'tabOffers', 'send']]]])[0][1]
     : state.me ? [] : [[site(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [site('#prices'), 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
   bar.hidden = !links.length;
   document.body.classList.toggle('with-tabs', links.length > 0);
   bar.setAttribute('aria-label', t('tabsLabel'));
   // A request, a preparation, an approval - all of them are inside "Purchases" (TAP-126).
-  const inPurchases = c?.isBuyer && route !== '/requests/new' && sections(c).find((x) => x.of.test(route))?.link[1] === 'navPurchases';
-  const current = inPurchases ? '/purchases' : links.map(([href]) => href.slice(1)).filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
+  const inPurchases = c?.isBuyer && !['/new', '/requests/new'].includes(route) && sections(c).find((x) => x.of.test(route))?.link[1] === 'navPurchases';
+  const current = inPurchases ? '/purchases' : route === '/requests/new' ? '/new' : links.map(([href]) => href.slice(1)).filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
   bar.replaceChildren(...links.map(([href, key, picture]) => h('a', { href, class: key === 'tabCreate' ? 'tab-new' : null, 'aria-current': href.slice(1) === current ? 'page' : null }, icon(picture), h('span', null, t(key)))),
     ...(c ? [h('button', { type: 'button', 'data-more': '', class: current ? null : 'is-here', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => {
       const open = document.getElementById('nav-toggle').getAttribute('aria-expanded') !== 'true';
@@ -191,7 +192,7 @@ export function steps(label, names, current) {
 }
 /** Where the request is now and what happens next. A cancelled one has no way to show. */
 export function requestTrack(r, offers, step, toOffers) {
-  const at = step ?? { draft: 0, pending_moderation: 0, open: 1, expired: offers ? 2 : 1, closed: 4 }[r.status];
+  const at = step ?? { draft: 0, pending_moderation: 0, open: 1, expired: offers ? 2 : 1, closed: 5 }[r.status];
   if (at === undefined) return null;
   const now = r.status === 'open' ? (offers ? 'now_open_offers' : state.invites && r.visibility === 'invited' ? 'ivNowOpen' : 'now_open') : `now_${r.status}`;
   return h('section', { class: 'panel track', 'aria-labelledby': 'track-h' }, h('h2', { id: 'track-h', class: 'sr-only' }, t('trackTitle')),
@@ -351,7 +352,7 @@ export async function homePage() {
   const tiles = (id, title, items) => h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'tiles' }, items));
   page(t('navHome'),
     h('div', { class: 'actions' },
-      buyer && can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null,
+      buyer && can('buy') ? h('a', { class: 'btn', href: '#/new' }, icon('plus'), t('topCreate')) : null,
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
     start, todo,
     more('fresh-h', 'freshTitle', fresh.map((r) => feedCard(r, null, 'h3')), '#/feed', 'freshAll'),

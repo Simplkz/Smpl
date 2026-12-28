@@ -279,6 +279,7 @@ try {
     const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
     await owner.query('BEGIN');
     try {
+      await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // it stands on the links of 098
       await owner.query(read('../migrations/rollback/098_closed_requests.down.sql'));
       assert.equal((await owner.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'purchase_requests' AND column_name = 'purpose'")).rows[0].n, 0);
       assert.equal((await owner.query('SELECT visibility FROM purchase_requests WHERE id = $1', [closed.id])).rows[0].visibility, 'invited');

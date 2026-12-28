@@ -153,6 +153,26 @@ try {
     await open(`#/requests/${id}/decision`);
     await waitFor("document.querySelectorAll('.dc-way').length === 3", 'three ways without them');
   });
+  await check('TAP-150 weights choose the weighed way and stay in the address; the table of prices; a plan without its source is not saved', async () => {
+    await evaluate("[...document.querySelectorAll('#main details summary')].find((x) => x.textContent === 'Взвесить варианты').click(), true");
+    await set('w_time', '3');
+    await waitFor("location.hash.includes('weights=0%3A3%3A0%3A0') && document.querySelector('.dc-way[aria-pressed=true]')?.dataset.kind === 'fastest'", 'only the time matters: the fastest way');
+    await says('Сбалансированный');
+    await evaluate("document.querySelector('.dc-matrix').open = true, true");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dc-matrix tbody tr')].map((r) => [...r.querySelectorAll('td')].map((c) => c.classList.contains('is-chosen')))"), [[false, true], [false, true]]);
+    await look('decision-weights-1280-ru');
+    await open(`#/requests/${id}/decision?weights=1:1:0:0`, { width: 360 });
+    await waitFor("document.querySelector('.dc-way')", 'the ways on a phone');
+    await evaluate("document.querySelector('.dc-matrix').open = true, true");
+    await look('decision-weights-360-ru');
+    await open(`#/requests/${id}/decision`);
+    await waitFor("document.querySelector('[name=plan]')", 'the plan');
+    await set('plan', '65000');
+    await press('Сохранить решение');
+    await waitFor("document.querySelector('[name=planSource]').getAttribute('aria-invalid') === 'true'", 'the source is asked for');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM purchase_decisions WHERE request_id = $1', [id])).rows[0].n, 0);
+    await set('planSource', 'ТЕСТ Бюджет');
+  });
   await check('saved, returned with a remark, saved again and approved; the list of purchases follows', async () => {
     await press('Сохранить решение');
     await says('Решение сохранено, отчёт готов.');
@@ -172,6 +192,10 @@ try {
     await press('Рассмотреть: Кабель для мастерской');
     await press('Согласовать');
     await says('Решение согласовано.');
+    await set('paid', '62000');
+    await press('Сохранить');
+    await says('Фактическая сумма сохранена.');
+    await waitFor("document.querySelector('[data-plan]').innerText.includes('62 000') || /62\\s000/.test(document.querySelector('[data-plan]').innerText)", 'the paid sum');
     await look('report-1280-ru');
   });
   await check('approval opens nothing; the lines are given out only with the consent', async () => {

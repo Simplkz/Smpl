@@ -1,14 +1,19 @@
-// TAP-130: whom to buy what from, counted under the buyer's own rules. Plain enumeration, no model and no weights: every sum can be
+// TAP-130: whom to buy what from, counted under the buyer's own rules. Plain enumeration, no model; weights only when the buyer sets them (TAP-150): every sum can be
 // checked by hand. Klick shows three ways and why; the person decides. The rules are written down in docs/adr/0012-purchase-decision.md.
 /** What a supplier told the buyer besides the offer: the least sum it ships, and a discount from a sum. The offer has no such fields, so the buyer enters it. */
 export interface Extra { supplierNo: number; minMinor: string | null; fromMinor: string | null; percent: number | null }
 /** The last four came with TAP-143; a decision saved before has none of them. `receivingMinor`: what taking in one delivery costs the buyer. */
-export interface Rules { verified: boolean; noPrepay: boolean; pickup: boolean; maxDays: number | null; analogs: string[]; minWarranty?: number | null; documents?: boolean; receivingMinor?: string | null; extras?: Extra[] }
+/** How much each thing matters to the buyer, 0 to 3 (TAP-150). */
+export interface Weights { price: number; time: number; payment: number; suppliers: number }
+export const WEIGHTS = ['price', 'time', 'payment', 'suppliers'] as const;
+export interface Rules { weights?: Weights | null; verified: boolean; noPrepay: boolean; pickup: boolean; maxDays: number | null; analogs: string[]; minWarranty?: number | null; documents?: boolean; receivingMinor?: string | null; extras?: Extra[] }
 interface Cell { supplierNo: number; availability: string; unitPriceMinor: string | null; qty: string | null; analog: boolean; analogNote: string | null; short: boolean; expired: boolean }
 export interface Line { lineNo: number; name: string; brand: string | null; model: string | null; unit: string; qty: string; offers: Cell[] }
 export interface Offer {
   supplierNo: number; supplierVerified: boolean; version: number; comparable: boolean; outdated: boolean; status: string; offeredLines: number | null; deliveryMode: 'delivery' | 'pickup'; deliveryCostMinor: string;
   vatIncluded: boolean; leadDays: number; validUntil: string; paymentTerms: string | null; prepayPercent: number | null; paymentDays: number | null; warrantyMonths?: number | null; documents?: unknown;
+  /** An answer by a link that has not named the delivery, the VAT, the time or how long it holds (TAP-149). */
+  incomplete?: boolean;
 }
 export interface Comparison { request: { id: string; publicNo: string; title: string; status: string; revision: number; vatRequired: boolean; deliveryMode: string; partialAllowed: boolean }; lines: Line[]; offers: Offer[] }
 
@@ -17,11 +22,14 @@ export interface Share {
   supplierNo: number; offerVersion: number; verified: boolean; deliveryMode: string; deliveryCostMinor: string; leadDays: number; validUntil: string; vatIncluded: boolean;
   paymentTerms: string | null; prepayPercent: number | null; paymentDays: number | null; itemsMinor: string; totalMinor: string; discountMinor?: string; part: boolean; lines: Taken[];
 }
-export type Kind = 'cheapest' | 'single' | 'fastest' | 'fewest' | 'terms';
-export const KINDS = ['cheapest', 'single', 'fastest', 'fewest', 'terms'] as const;
+export type Kind = 'cheapest' | 'single' | 'fastest' | 'fewest' | 'terms' | 'balanced';
+export const KINDS = ['cheapest', 'single', 'fastest', 'fewest', 'terms', 'balanced'] as const;
+export type Pro = 'low' | 'soon' | 'one' | 'after' | 'checked';
 export type Risk = 'prepay' | 'payment_unknown' | 'unverified' | 'many' | 'part' | 'no_vat' | 'pickup' | 'analog' | 'to_order';
-export interface Option { kind: Kind; totalMinor: string; itemsMinor: string; deliveryMinor: string; discountMinor?: string; receivingMinor?: string; upfrontMinor?: string; leadDays: number; suppliers: Share[]; risks: Risk[] }
-export type Reason = 'outdated' | 'expired' | 'unverified' | 'prepay' | 'payment_unknown' | 'pickup' | 'late' | 'warranty' | 'documents';
+export interface Option { kind: Kind; totalMinor: string; itemsMinor: string; deliveryMinor: string; discountMinor?: string; receivingMinor?: string; upfrontMinor?: string; leadDays: number; suppliers: Share[]; risks: Risk[];
+  /** What speaks for it, and how far each thing is from the best one, in per cent: 0 the best, 100 the worst of the ways that are shown. */
+  pros?: Pro[]; points?: Weights }
+export type Reason = 'outdated' | 'incomplete' | 'expired' | 'unverified' | 'prepay' | 'payment_unknown' | 'pickup' | 'late' | 'warranty' | 'documents';
 export interface Decision {
   /** Every supplier that has answered, by number; `approx`: with a least sum or a discount the best way is not promised. */
   numbers: number[]; approx: boolean;
@@ -41,6 +49,7 @@ export function lineTotal(unitMinor: string, qty: string): bigint {
 
 function refusal(o: Offer, rules: Rules): Reason | null {
   if (o.outdated) return 'outdated';
+  if (o.incomplete) return 'incomplete';
   if (!o.comparable) return 'expired';
   if (rules.verified && !o.supplierVerified) return 'unverified';
   if (rules.noPrepay && !o.paymentTerms) return 'payment_unknown'; // what is not named is not taken for suitable
@@ -73,7 +82,8 @@ function count(x: Comparison, rules: Rules) {
   const rank = (o: Offer) => { const own = cost.get(o.supplierNo)!; return [own.filter((c) => c !== null).length, own.filter((c, i) => c !== null && c === best[i]).length]; };
   const taken = useful.length <= MAX_SUPPLIERS ? useful : [...useful].sort((a, b) => { const [p, q] = [rank(a), rank(b)]; return q[0] - p[0] || q[1] - p[1] || a.supplierNo - b.supplierNo; }).slice(0, MAX_SUPPLIERS);
 
-  const pick: Record<Kind, Way | null> = { cheapest: null, single: null, fastest: null, fewest: null, terms: null };
+  const pick: Record<Kind, Way | null> = { cheapest: null, single: null, fastest: null, fewest: null, terms: null, balanced: null };
+  const ways: Way[] = [];
   if (!missing.length && lines.length) {
     for (let mask = 1; mask < 1 << taken.length; mask += 1) {
       const group = taken.filter((_, i) => (mask >> i) & 1);
@@ -97,6 +107,7 @@ function count(x: Comparison, rules: Rules) {
         if (o.paymentTerms === 'postpay') credit += own * BigInt(o.paymentDays ?? 0);
       }
       const way: Way = { total, days: Math.max(...group.map((o) => o.leadDays)), who: group, upfront, credit };
+      if (rules.weights) ways.push(way);
       const less = (a: bigint, b: bigint) => (a < b ? -1 : a > b ? 1 : 0);
       const better = (now: Way | null, by: Array<(y: Way) => bigint>) => !now || by.map((f) => less(f(way), f(now))).find((c) => c !== 0) === -1;
       const sum = (y: Way) => y.total, late = (y: Way) => BigInt(y.days), many = (y: Way) => BigInt(y.who.length);
@@ -107,7 +118,22 @@ function count(x: Comparison, rules: Rules) {
       if (better(pick.terms, [(y) => y.upfront, (y) => -y.credit, sum])) pick.terms = way;
     }
   }
-  return { pick, cost, excluded, missing, taken, limited: useful.length - taken.length };
+  // The weighed way: each thing is measured between the best and the worst of the five ways above, so that a way nobody would take changes nothing.
+  let points: Weights | undefined;
+  if (rules.weights && pick.cheapest) {
+    const shown = Object.values(pick).filter((y) => y !== null), marks = (y: Way) => [y.total, BigInt(y.days), y.upfront, BigInt(y.who.length)];
+    const low = WEIGHTS.map((_, i) => shown.map((y) => marks(y)[i]).reduce((a, b) => (b < a ? b : a))), high = WEIGHTS.map((_, i) => shown.map((y) => marks(y)[i]).reduce((a, b) => (b > a ? b : a)));
+    const far = (y: Way) => marks(y).map((v, i) => (v === low[i] ? 0n : high[i] === low[i] ? 1_000_000n : ((v - low[i]) * 1_000_000n) / (high[i] - low[i])));
+    const score = (y: Way) => far(y).reduce((a, v, i) => a + v * BigInt(rules.weights![WEIGHTS[i]]), 0n);
+    let lowest = 0n;
+    for (const way of ways) {
+      const mine = score(way), now = pick.balanced;
+      if (!now || mine < lowest || (mine === lowest && (way.total < now.total || (way.total === now.total && way.who.length < now.who.length)))) { pick.balanced = way; lowest = mine; }
+    }
+    const [price, time, payment, suppliers] = far(pick.balanced!).map((v) => Number((v + 5000n) / 10_000n));
+    points = { price, time, payment, suppliers };
+  }
+  return { points, pick, cost, excluded, missing, taken, limited: useful.length - taken.length };
 }
 
 function describe(x: Comparison, kind: Kind, way: Way, cost: Map<number, Array<bigint | null>>, rules: Rules): Option {
@@ -131,8 +157,13 @@ function describe(x: Comparison, kind: Kind, way: Way, cost: Map<number, Array<b
 }
 
 export function decide(x: Comparison, rules: Rules): Decision {
-  const { pick, cost, excluded, missing, taken, limited } = count(x, rules);
-  const option = (kind: Kind) => (pick[kind] ? describe(x, kind, pick[kind]!, cost, rules) : null);
+  const { points, pick, cost, excluded, missing, taken, limited } = count(x, rules);
+  const option = (kind: Kind): Option | null => {
+    const way = pick[kind];
+    if (!way) return null;
+    const pros = ([['low', way.total === pick.cheapest!.total], ['soon', way.days === pick.fastest!.days], ['one', way.who.length === 1], ['after', way.upfront === 0n], ['checked', way.who.every((o) => o.supplierVerified)]] as Array<[Pro, boolean]>).filter(([, yes]) => yes).map(([code]) => code);
+    return { ...describe(x, kind, way, cost, rules), pros, ...(kind === 'balanced' && points ? { points } : {}) };
+  };
   const suited = new Set(x.offers.filter((o) => !refusal(o, rules)).map((o) => o.supplierNo)), accepted = new Set(rules.analogs);
   const analogs = x.lines.flatMap((line) => line.offers.filter((c) => c.analog && suited.has(c.supplierNo) && !c.short && c.availability !== 'unavailable' && c.unitPriceMinor !== null).map((c) => {
     const key = analogKey(line.lineNo, c.supplierNo);
@@ -142,5 +173,5 @@ export function decide(x: Comparison, rules: Rules): Decision {
   const every = x.lines.flatMap((line) => line.offers.filter((c) => c.analog).map((c) => analogKey(line.lineNo, c.supplierNo)));
   const relax = pick.cheapest ? [] : ([['verified', { verified: false }], ['noPrepay', { noPrepay: false }], ['maxDays', { maxDays: null }], ['pickup', { pickup: true }], ['minWarranty', { minWarranty: null }], ['documents', { documents: false }], ['extras', { extras: [] }], ['analogs', { analogs: every }]] as Array<[keyof Rules, Partial<Rules>]>)
     .filter(([name, change]) => JSON.stringify(rules[name] ?? (name === 'documents' ? false : name === 'extras' ? [] : null)) !== JSON.stringify(change[name]) && count(x, { ...rules, ...change }).pick.cheapest).map(([name]) => name);
-  return { numbers: x.offers.map((o) => o.supplierNo).sort((a, b) => a - b), approx: Boolean(rules.extras?.length), revision: x.request.revision, rules, whole: !x.request.partialAllowed, answers: x.offers.length, considered: taken.length, limited, options: { cheapest: option('cheapest'), single: option('single'), fastest: option('fastest'), fewest: option('fewest'), terms: option('terms') }, excluded, missing, relax, analogs };
+  return { numbers: x.offers.map((o) => o.supplierNo).sort((a, b) => a - b), approx: Boolean(rules.extras?.length), revision: x.request.revision, rules, whole: !x.request.partialAllowed, answers: x.offers.length, considered: taken.length, limited, options: { cheapest: option('cheapest'), single: option('single'), fastest: option('fastest'), fewest: option('fewest'), terms: option('terms'), balanced: option('balanced') }, excluded, missing, relax, analogs };
 }

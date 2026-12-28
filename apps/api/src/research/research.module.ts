@@ -16,6 +16,7 @@ import { passportDocx, passportPdf, passportXlsx } from './passport-files';
 import { askRates, officialRatesOn, RATE_SOURCE } from './official-rates';
 import { pricesCsv, type ResearchDocument } from './report';
 import { checkDocuments, type count, flag, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
+import { SearchController } from './search.controller';
 import { sources } from './sources';
 import { templates } from './specification';
 
@@ -219,5 +220,5 @@ class ResearchController {
   }
 }
 
-@Module({ imports: [AuthModule, DatabaseModule], controllers: [GroupsController, HistoryController, ApprovalsController, LinksController, ResearchController, DocumentsController] })
+@Module({ imports: [AuthModule, DatabaseModule], controllers: [GroupsController, HistoryController, SearchController, ApprovalsController, LinksController, ResearchController, DocumentsController] })
 export class ResearchModule {}

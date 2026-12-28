@@ -5,6 +5,7 @@ import {
   showErrors, state, submitting, t, go,
 } from './app.js';
 import { bindAnswer, dropAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
+import { guestLook, guestPage } from './guests.js';
 
 /** The section exists only where the server has it and the role may see it. */
 export const hasInvites = (c) => Boolean(state.invites && c?.isBuyer && c.serviceRole !== 'sales');
@@ -37,10 +38,10 @@ const linkBox = (token) => {
     h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
       shown.select();
       try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
-    } })));
+    } }), navigator.share ? button(t('gaShare'), { class: 'btn btn-secondary', onclick: () => navigator.share({ text: t('gaShareText'), url: link }).catch(() => {}) }) : null));
 };
 /** Who sees this request: the own suppliers and the links. */
-export async function audiencePanel(r) {
+export async function audiencePanel(r, guests) {
   if (!hasInvites(company())) return null;
   const closed = isClosed(r), at = `${base()}/requests/${r.id}`;
   const frame = (...content) => (closed ? h('section', { class: 'panel', 'aria-labelledby': 'who-h' }, h('h2', { id: 'who-h' }, t('ivWho')), ...content)
@@ -64,7 +65,8 @@ export async function audiencePanel(r) {
         return api('PUT', `${at}/invitations/${s.id}`);
       }, t('matchInviteDone', { name: s.name }))) : null,
       works && ['invited', 'seen'].includes(s.state) ? h('div', { class: 'actions' }, change(t('ivTakeBack'), s.name, () => api('DELETE', `${at}/invitations/${s.id}`), t('ivTakenBack'))) : null));
-    const links = board.links.map((l) => h('li', { class: 'card' }, h('h3', null, l.note), h('p', { class: 'meta' }, h('span', { class: 'badge' }, t(`ivLink_${l.state}`)),
+    const answered = new Set((guests?.items ?? []).map((g) => g.linkId));
+    const links = board.links.map((x) => (answered.has(x.id) ? { ...x, state: 'answered' } : x)).map((l) => h('li', { class: 'card' }, h('h3', null, l.note), h('p', { class: 'meta' }, h('span', { class: 'badge' }, t(`ivLink_${l.state}`)),
       l.state === 'waiting' ? h('span', null, `${t('inviteUntil')}: ${dateTimeText(l.expiresAt)}`) : null),
       works && l.state === 'waiting' ? h('div', { class: 'actions' }, change(t('inviteRevoke'), l.note, async () => {
         await api('DELETE', `${base()}/request-links/${l.id}`);
@@ -116,12 +118,14 @@ export async function requestInvitePage(token) {
   const link = (href, key, quiet) => h('a', { class: `btn${quiet ? ' btn-secondary' : ''}`, href }, t(key));
   let x;
   try {
-    [x] = await Promise.all([api('POST', '/v1/public/request-links/look', { token }), loadReference()]);
+    [x] = await Promise.all([guestLook(token), loadReference()]);
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404)) throw error;
     if (hasAnswer(token)) dropAnswer();
     return page(t('ivAcceptTitle'), h('div', { class: 'panel' }, h('p', null, t('ivGone'))));
   }
+  // Without an account the answer is given right here (TAP-149); whoever has given one comes back to it, signed in or not.
+  if (x.guest && (!state.me || x.answer)) return guestPage(token, x);
   const c = company(), title = x.title ?? t('ivAcceptTitle');
   const show = (...content) => page(title, x.title ? h('p', { class: 'muted' }, t('saLead')) : null, purposeNote(x), h('div', { class: 'panel' }, linkFacts(x)), linkLines(x), content);
   if (!state.me) {
