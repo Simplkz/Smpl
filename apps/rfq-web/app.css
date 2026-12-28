@@ -162,6 +162,13 @@ code, .factor-key { font-family: var(--mono); }
 .nav a[aria-current="page"] .icon { color: var(--brand); }
 .nav-inside { margin: 2px 0 8px 21px; padding-left: 12px; border-left: 1px solid var(--line); }
 .nav .nav-inside a { font-size: .9rem; }
+/* A question about a line and its answers in one press (TAP-129). */
+.ask { margin: 14px 0; padding: 14px 16px; border-radius: var(--radius); background: var(--brand-soft); }
+.ask p { margin: 0 0 10px; font-weight: 500; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 44px; padding: 8px 14px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; }
+.chip:hover { border-color: var(--ink); }
+.list-box textarea { min-height: 96px; line-height: 1.7; }
 /* A purchase in the list (TAP-126): what it is on the left, the step and the next action on the right. */
 .wf-card { display: grid; gap: 14px; }
 .wf-main .meta, .wf-side .hint { margin-bottom: 0; }

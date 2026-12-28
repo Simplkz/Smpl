@@ -29,6 +29,7 @@ const types: Record<string, string> = {
   'approvals.js': 'text/javascript; charset=utf-8',
   'purchases.js': 'text/javascript; charset=utf-8',
   'workflow.js': 'text/javascript; charset=utf-8',
+  'ask.js': 'text/javascript; charset=utf-8',
   'invites.js': 'text/javascript; charset=utf-8',
   'deals.js': 'text/javascript; charset=utf-8',
   'prices.js': 'text/javascript; charset=utf-8',

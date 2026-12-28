@@ -766,6 +766,32 @@ try {
     return result.map((v) => `${where}: ${v.id} (${v.impact}) ${v.nodes.join(' | ')}`);
   };
   const problems099 = [];
+  await check('TAP-128, TAP-129: a list written by hand becomes the lines; a question is answered with one press; a guest keeps the list', async () => {
+    await signIn(buyer);
+    await open('#/purchases');
+    await evaluate("(() => { const f = document.querySelector('.list-box'); f.list.value = 'Кабель ВВГнг-LS 3×2,5 500 м\\nАвтомат 1P C16 40 шт\\nТруба 20 300 м'; f.requestSubmit(); return true; })()");
+    await waitFor("location.hash === '#/requests/new' && document.querySelectorAll('[data-item]').length === 3", 'three lines');
+    const lines = await evaluate("[...document.querySelectorAll('[data-item]')].map((b) => ['name', 'qty', 'unit'].map((n) => b.querySelector('[name=\"' + n + '\"]').value))");
+    assert.deepEqual(lines, [['Кабель ВВГнг-LS 3×2,5', '500', 'm'], ['Автомат 1P C16', '40', 'pcs'], ['Труба', '', 'm']], 'a number read two ways waits for the buyer');
+    assert.equal(await evaluate("document.activeElement.name"), 'qty', 'the focus is on what needs an answer');
+    assert.match(await evaluate("document.querySelector('[data-list]').textContent"), /добавлено позиций: 3/);
+    assert.equal(await evaluate("sessionStorage.getItem('klick-list')"), null, 'the list is used once');
+    const second = "document.querySelectorAll('[data-item]')[1]";
+    assert.equal(await evaluate(second + ".querySelector('.ask').getAttribute('aria-label')"), 'Отключающая способность');
+    await evaluate("[..." + second + ".querySelectorAll('.chip')].find((x) => x.textContent === '6 кА').click(), true");
+    assert.equal(await evaluate(second + ".querySelector('[name=specs]').value"), 'Отключающая способность: 6 кА');
+    assert.equal(await evaluate(second + ".querySelector('.ask').hidden"), true, 'nothing more to ask');
+    const problems = await runAxe('the list as lines');
+    assert.deepEqual(problems, [], problems.join('\n'));
+    await evaluate("[...document.querySelectorAll('#main form a')].find((x) => x.textContent === 'Отмена').click(), true");
+    // From the front page: the words come after "#", leave the address at once and wait for the sign-in.
+    await signIn(null);
+    await open('#/requests/new?list=' + encodeURIComponent('Перчатки - 200'));
+    await waitFor("location.hash === '#/login'", 'a guest signs in first');
+    assert.equal(await evaluate("sessionStorage.getItem('klick-list')"), 'Перчатки - 200');
+    await evaluate("sessionStorage.removeItem('klick-list'), Object.keys(localStorage).filter((x) => x.startsWith('klick-unfinished:')).forEach((x) => localStorage.removeItem(x)), true");
+  });
+
   await check('TAP-055: the cabinet - sections by role, the current one marked, a menu button on a phone, saving a request', async () => {
     await signIn(buyer);
     await open('#/');

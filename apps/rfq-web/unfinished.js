@@ -1,6 +1,7 @@
 // TAP-109: a request that is not finished yet. What has been typed is kept in this browser only, for this person and this
 // company, for seven days: nothing goes to the server, nothing is published. Saving the request or signing out removes it.
 import { h, named, state, t } from './app.js';
+import { dropList } from './workflow.js';
 import { categoryIndex, hintCategories, searchCategories } from './categories.js';
 
 const PREFIX = 'klick-unfinished:';
@@ -16,7 +17,7 @@ const readSlot = (key) => {
   } catch { return null; }
 };
 /** On sign-out: the next person at this computer finds nothing. */
-export const dropAllUnfinished = () => each((key) => localStorage.removeItem(key));
+export const dropAllUnfinished = () => { dropList(); each((key) => localStorage.removeItem(key)); };
 
 /**
  * The place for one form. where: 'new', 'repeat-<id>' or the id of a request; stamp: the state of the request it was typed over -

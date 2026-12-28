@@ -2,9 +2,10 @@
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
 import {
-  api, base, can, categoryName, company, dateText, h, icon, listFilters, loadReference, page, state, t,
+  api, base, can, categoryName, company, dateText, field, go, h, listFilters, loadReference, page, state, t,
 } from './app.js';
 import { dueBadge, steps } from './cabinet.js';
+import { versionHref } from './approvals.js';
 import { hasResearch, path as researchPath, statusBadge } from './research.js';
 
 const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfReport'];
@@ -55,24 +56,55 @@ function card({ title, kind, badges, facts, at }) {
       at.next && can('buy') ? h('a', { class: 'btn btn-secondary', href: at.href }, t(at.next), h('span', { class: 'sr-only' }, `: ${title}`)) : at.note ? h('p', { class: 'hint' }, t(at.note)) : null));
 }
 
+// ---------- One purchase out of a preparation and its request (TAP-127) ----------
+export const loadLinks = () => (hasResearch(company()) ? api('GET', researchPath('links')).then((x) => x.items, () => []) : Promise.resolve([]));
+const alive = (link) => link.status !== 'cancelled';
+/** On a request: the way to the approved version it was filled from. */
+export function preparationOf(links, id) {
+  const link = links.find((x) => x.requestId === id);
+  return link ? h('p', { class: 'panel' }, h('a', { href: versionHref(link) }, t('wfFrom'))) : null;
+}
+/** On a version: the requests filled from this preparation. */
+export function requestsOf(links, id) {
+  const own = links.filter((x) => x.of === id);
+  return own.length ? h('p', { class: 'panel' }, `${t('wfTo')}: `, own.map((x, i) => [i ? ', ' : '', h('a', { href: `#/requests/${x.requestId}` }, x.publicNo), alive(x) ? '' : ` (${t('st_cancelled')})`])) : null;
+}
+
+// ---------- The list typed by hand (TAP-128) ----------
+// Kept in this tab only until it becomes the lines of a request: a guest signs up and finds it again. Nothing goes to the server.
+const LIST = 'klick-list';
+export const LIST_MAX = 4000;
+export function keepList(text) { try { const list = String(text ?? '').trim().slice(0, LIST_MAX); if (list) sessionStorage.setItem(LIST, list); else dropList(); } catch { /* private mode */ } }
+export function dropList() { try { sessionStorage.removeItem(LIST); } catch { /* nothing was kept */ } }
+const readList = () => { try { return sessionStorage.getItem(LIST) ?? ''; } catch { return ''; } };
+export function takeList() { const text = readList(); dropList(); return text; }
+export function listBox() {
+  const area = h('textarea', { name: 'list', rows: 3, maxlength: LIST_MAX, spellcheck: 'false', placeholder: t('lbExample') }, readList());
+  const form = h('form', { novalidate: true, class: 'panel list-box' }, field(t('lbLabel'), area, { hint: t('lbHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('lbGo')), h('a', { class: 'btn btn-quiet', href: '#/requests/new', onclick: dropList }, t('lbByHand'))));
+  form.addEventListener('submit', (event) => { event.preventDefault(); keepList(area.value); go('#/requests/new'); });
+  return form;
+}
+
 const when = (value) => (value ? new Date(value).getTime() || 0 : 0);
 export async function purchasesPage() {
   const c = company();
   if (!c.isBuyer) return page(t('navPurchases'), h('p', null, t('buyerOnly')));
   const prepares = hasResearch(c);
-  const [requests, researches, groups] = await Promise.all([api('GET', `${base()}/requests`), prepares ? api('GET', researchPath()) : { items: [] }, prepares ? api('GET', researchPath('groups')) : { items: [] }, loadReference()]);
+  const [links, requests, researches, groups] = await Promise.all([loadLinks(), api('GET', `${base()}/requests`), prepares ? api('GET', researchPath()) : { items: [] }, prepares ? api('GET', researchPath('groups')) : { items: [] }, loadReference()]);
+  // A preparation that went into a request is the same purchase: the request speaks for both while it is not cancelled.
+  const went = new Set(links.filter(alive).map((x) => x.of)), from = new Set(links.map((x) => x.requestId));
   const all = [
     ...requests.items.map((r) => ({ ...r, at: requestStep(r), date: r.updatedAt ?? r.publishedAt ?? r.createdAt, kind: 'wfRequest',
-      badges: [r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null],
+      badges: [r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null, from.has(r.id) ? h('span', { class: 'badge badge-ok' }, t('wfPrepared')) : null],
       facts: [`${t('requestNo')} ${r.publicNo}`, categoryName(r.categoryCode), `${t('items')}: ${r.itemCount}`] })),
-    ...researches.items.filter((x) => !x.group).map((x) => ({ ...x, at: researchStep(x), date: x.updatedAt, kind: 'wfPrepare', publicNo: '',
+    ...researches.items.filter((x) => !x.group && !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x), date: x.updatedAt, kind: 'wfPrepare', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), dateText(x.updatedAt)] })),
-    ...groups.items.map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
+    ...groups.items.filter((x) => !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [t('rgPriced', { n: x.priced, all: x.positions }), dateText(x.updatedAt)] })),
   ].sort((a, b) => Boolean(a.at.over || a.at.step > 3) - Boolean(b.at.over || b.at.step > 3) || when(b.date) - when(a.date));
-  const create = can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('wfAsk')),
-    prepares ? h('a', { class: 'btn btn-secondary', href: '#/research/new' }, t('wfPrepareAhead')) : null) : null;
-  const root = page(t('navPurchases'), create ?? h('p', { class: 'hint' }, t('roleCannot')), h('p', { class: 'muted' }, t('wfLead')));
+  const buys = can('buy'), ahead = buys && prepares ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/research/new' }, t('wfPrepareAhead'))) : null;
+  const root = page(t('navPurchases'), ahead, buys ? listBox() : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
   if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))));
   const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
   const list = listFilters('/purchases', all, { plain: true, groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });

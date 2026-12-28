@@ -14,7 +14,8 @@ import { approvalsPage, versionHref } from './approvals.js';
 import { historyGoodsPage, historyLoadPage, historyPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
-import { purchasesPage } from './workflow.js';
+import { questionBox } from './ask.js';
+import { keepList, loadLinks, preparationOf, purchasesPage, takeList } from './workflow.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
@@ -917,9 +918,15 @@ async function route() {
   turn += 1;
   const hash = location.hash.slice(1);
   // Links from emails: #token=... (confirm the email) and #reset=... (set a new password).
-  const params = new URLSearchParams(hash.startsWith('/') ? '' : hash);
+  const params = new URLSearchParams(hash.startsWith('/') && !hash.startsWith('/requests/new?list=') ? '' : hash);
   if (params.get('token')) return confirmPage(params.get('token'));
   if (params.get('reset')) return resetConfirmPage(params.get('reset'));
+  // TAP-128: the list typed on the front page comes after "#": it is kept for this tab and leaves the address at once.
+  if (hash.startsWith('/requests/new?list=')) {
+    keepList(params.get('/requests/new?list'));
+    history.replaceState(null, '', '#/requests/new');
+    return route();
+  }
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   closeCatalog();
   renderNav(path);
@@ -1572,11 +1579,24 @@ async function requestsPage() {
       h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`))))));
 }
 
+// TAP-129: the questions stand under a line of a request that can still be changed freely.
+let askLines = false;
+function questions(specs, name) {
+  return questionBox({ name, read: () => specs.value,
+    add: (text) => {
+      const next = [specs.value.trim().replace(/;$/, ''), text].filter(Boolean).join('; ');
+      if (next.length > specs.maxLength) return false;
+      specs.value = next;
+      specs.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    } });
+}
 function itemBlock(item, index, units) {
   const specs = h('textarea', { name: 'specs', maxlength: 1000 }, item?.specs ?? '');
+  const name = input('name', 'text', item?.name, { required: true, maxlength: 200 });
   const block = h('fieldset', { class: 'item-block', 'data-item': '' },
     h('legend', null, `${t('item')} ${index + 1}`),
-    field(t('itemName'), input('name', 'text', item?.name, { required: true, maxlength: 200 })),
+    field(t('itemName'), name),
     h('div', { class: 'grid2' },
       field(t('qty'), input('qty', 'text', item?.qty, { inputmode: 'decimal', required: true, maxlength: 20 }), { hint: item?.qtyNote ? t('pasteWas', { text: item.qtyNote }) : null }),
       field(t('unit'), select('unit', units.map((u) => [u.code, named(u.name)]), item?.unit ?? units[0]?.code, { placeholder: item?.unit === '' ? t('pasteChooseUnit') : null }), { hint: item?.unitNote ? t('pasteWas', { text: item.unitNote }) : null })),
@@ -1585,6 +1605,7 @@ function itemBlock(item, index, units) {
         field(t('brand'), input('brand', 'text', item?.brand, { maxlength: 100 }), { optional: true }),
         field(t('model'), input('model', 'text', item?.model, { maxlength: 100 }), { optional: true })),
       field(t('specs'), specs, { optional: true, hint: state.deals ? t('eqSpecsHint') : null }), priorityFields(specs)),
+    askLines ? questions(specs, name) : null,
     check(t('analogsAllowed'), h('input', { name: 'analogsAllowed', checked: item ? item.analogsAllowed : true })),
     button(t('removeItem'), { class: 'btn btn-quiet', 'data-remove': '' }));
   return block;
@@ -1658,6 +1679,16 @@ function pastePanel(list, units) {
     show();
     area.focus();
   });
+  /** A list that came with the person: straight into the lines; what was not taken is named above them. */
+  panel.take = (text) => {
+    area.value = text;
+    show();
+    const { skipped, items } = parseItems(text, units), left = items.length - ready.length, noUnit = !preview.hidden && preview.textContent.includes(t('pasteNoUnit'));
+    if (!ready.length) { panel.open = true; return area.focus(); }
+    addAll.click();
+    list.before(h('div', { class: 'notice notice-ok', role: 'status', 'data-list': '' }, h('p', null, t('lbDone', { n: items.length - left })), noUnit ? h('p', null, t('pasteNoUnit')) : null,
+      left ? h('p', null, t('pasteLimit', { n: left, max: MAX_ITEMS })) : null, skipped.length ? h('p', null, `${t('pasteSkipped')} ${skipped.slice(0, 10).join('; ')}`) : null));
+  };
   return panel;
 }
 
@@ -1665,7 +1696,8 @@ function pastePanel(list, units) {
 // saves; the dates start fresh because the old ones have passed.
 // TAP-104: an approved commercial research opens the same form filled in. It lives in the page only, for one opening.
 let prepared = null;
-function startRequest(source, cut) { prepared = { source, cut }; go('#/requests/new'); }
+/** from: the approved version it was filled from; the saved request is joined to it (TAP-127). */
+function startRequest(source, cut, from) { prepared = { source, cut, from }; go('#/requests/new'); }
 async function requestFormPage(id, fromId = null) {
   const ready = id || fromId ? null : prepared;
   prepared = null;
@@ -1679,6 +1711,8 @@ async function requestFormPage(id, fromId = null) {
   const place = unfinished(id ?? (fromId ? `repeat-${fromId}` : 'new'), current?.updatedAt ?? '');
   const kept = ready ? null : place.kept;
   const source = kept ? { ...origin, ...kept.form } : origin;
+  const from = ready?.from ?? kept?.form.from ?? null;
+  askLines = !revising;
   const keptDue = kept?.form.offersDueAt > aktobeLocal(new Date(Date.now() + 3600_000).toISOString()) ? kept.form.offersDueAt : null;
   const keptNeeded = kept?.form.neededBy >= aktobeToday(0) ? kept.form.neededBy : null;
   const groups = ref.categories.filter((x) => !x.parentCode);
@@ -1729,7 +1763,7 @@ async function requestFormPage(id, fromId = null) {
     return { items: [...list.querySelectorAll('[data-item]')].map((block) => ({ ...Object.fromEntries(['name', 'qty', 'unit', 'brand', 'model', 'specs'].map((name) => [name, block.querySelector(`[name="${name}"]`).value])),
       analogsAllowed: block.querySelector('[name="analogsAllowed"]').checked })), ...(revising ? {} : { categoryCode: get('categoryCode'), cityCode: get('cityCode') }),
     title: get('title'), description: get('description'), neededBy: get('neededBy'), offersDueAt: get('offersDueAt'), deliveryMode: get('deliveryMode'), paymentTerms: get('paymentTerms'),
-    vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, ...(form.visibility ? { visibility: form.visibility.value } : {}), ...(form.purpose ? { purpose: form.purpose.value } : {}) };
+    vatRequired: form.vatRequired.checked, partialAllowed: form.partialAllowed.checked, ...(form.visibility ? { visibility: form.visibility.value } : {}), ...(form.purpose ? { purpose: form.purpose.value } : {}), ...(from ? { from } : {}) };
   };
   const say2 = (at) => { saved.textContent = at ? t('kfSaved', { time: aktobeLocal(new Date(at).toISOString()).slice(11) }) : ''; };
   const keeping = autosave(form, list, () => {
@@ -1791,6 +1825,8 @@ async function requestFormPage(id, fromId = null) {
         return go(`#/requests/${id}`);
       }
       const stored = id ? await api('PUT', `${base()}/requests/${id}`, body) : await api('POST', `${base()}/requests`, body);
+      // The request is saved by now: without the link it is only shown apart from its preparation.
+      const joined = !from || id || fromId ? true : await api('POST', `${base()}/research/links`, { requestId: stored.id, ...from }).then(() => true, () => false);
       keeping.stop();
       place.drop();
       if (action === 'publish') {
@@ -1804,6 +1840,7 @@ async function requestFormPage(id, fromId = null) {
       } else {
         setFlash(t('draftSaved'));
       }
+      if (!joined) setFlash(t('wfNotJoined'), 'warn');
       go(`#/requests/${stored.id}`);
     });
   });
@@ -1814,6 +1851,8 @@ async function requestFormPage(id, fromId = null) {
     ready ? h('p', { class: 'notice notice-ok' }, t(ready.cut ? 'rsCarriedCut' : 'rsCarried')) : null,
     revising ? h('p', { class: 'notice notice-warn' }, t('reviseLead')) : null,
     form);
+  const typed = id || fromId || ready ? null : takeList();
+  if (typed) paste.take(typed);
 }
 /** Field errors for item lines: the control is known directly. */
 function showItemErrors(form, errors) {
@@ -1847,7 +1886,7 @@ async function requestPage(id) {
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
   early?.catch(() => {}); // read below, if the request itself has come
-  const [ref, r] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`)]);
+  const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
   const [comparison, offerList, selection, split, contact, reached, declines] = await (r.status === expected ? early : parts(r.status));
@@ -1884,6 +1923,7 @@ async function requestPage(id) {
       title.focus({ preventScroll: true });
       title.scrollIntoView();
     } })),
+    preparationOf(links, id),
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),

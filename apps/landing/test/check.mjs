@@ -49,7 +49,9 @@ check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test
   'language choice must be a pop-up: a toggle button and a list hidden by default');
 
 // 2. The page collects and keeps nothing (TAP-053)
-check(!/<(form|select|textarea)\b/i.test(html), 'the landing has no forms, people sign up in /app');
+check(!/<(form|select)\b/i.test(html), 'the landing has no forms, people sign up in /app');
+// TAP-128: the one text area is the list of goods; it goes to /app after "#", like the words of the search.
+check([...html.matchAll(/<textarea\b[^>]*>/gi)].length === 1 && /<textarea id="list"(?![^>]*\bname=)/.test(pages.index) && /#\/requests\/new\?list=' \+ encodeURIComponent/.test(appJs) && /requests\/new\?list=/.test(site), 'the list must open /app after "#"');
 // The one field is the search (TAP-072): its words leave only in the address of /app after "#", which browsers do not send to a server.
 for (const [name, source] of Object.entries(pages)) {
   check([...source.matchAll(/<input\b[^>]*>/gi)].map((m) => /type="search" id="find"/.test(m[0])).join() === (name === 'index' ? 'true' : ''), `${name}.html: only the search field of the front page`);

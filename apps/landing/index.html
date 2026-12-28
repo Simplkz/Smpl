@@ -58,8 +58,11 @@
         <div class="entries">
           <article class="entry entry-find">
             <h2 data-i18n="entry.findTitle">Найти поставщика</h2>
-            <p data-i18n="entry.find">Опишите, что нужно. Поставщики пришлют предложения, а вы сравните условия.</p>
-            <a class="btn btn-lg" href="/app/#/requests/new" data-app="requests/new" data-i18n="home.create">Создать заявку</a>
+            <p data-i18n="entry.find">Вставьте список товаров с количеством. Поставщики пришлют цены, а вы сравните условия.</p>
+            <!-- The list leaves this page only in the address of /app after "#" (TAP-128): browsers do not send that part to a server. -->
+            <label class="list-label" for="list" data-i18n="entry.listLabel">Что нужно купить?</label>
+            <textarea id="list" class="list-area" rows="4" maxlength="4000" spellcheck="false" autocomplete="off" data-i18n-attr="placeholder:entry.listExample" placeholder="Кабель ВВГнг-LS 3×2,5 500 м"></textarea>
+            <a class="btn btn-lg list-go" href="/app/#/requests/new" data-app="requests/new" data-i18n="entry.listGo">Разобрать список</a>
           </article>
           <article class="entry" data-research>
             <h2 data-i18n="entry.prepTitle">Подготовить закупку</h2>
