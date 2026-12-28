@@ -22,7 +22,7 @@ const fingerprint = (token) => createHash('sha256').update(token).digest();
 
 async function user(label) {
   const token = randomBytes(32).toString('base64url');
-  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`invites-${label}-${runId}@example.test`]);
+  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`invites-${label}-${runId}-${randomUUID().slice(0, 4)}@example.test`]);
   await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [fingerprint(token), id]);
   return { id, cookie: `smpl_session=${token}` };
 }
@@ -240,6 +240,77 @@ try {
     }, (error) => error.code === 'SM146');
   });
 
+  await check('TAP-153: the card says who stated each fact; a former agreement shows the name only', async () => {
+    const [{ id }] = (await buyer.do('GET', 'suppliers')).body.items;
+    const card = async () => (await buyer.do('GET', `suppliers/${id}`)).body;
+    const seen = await card();
+    assert.deepEqual([seen.name, seen.klick.verified, seen.klick.verifiedAt, seen.profileShared, seen.profile.categories, seen.own.cooperation, seen.checks], [known.name, false, null, true, ['breakers'], 'new', []]);
+    const facts = JSON.stringify(seen);
+    for (const secret of ['700', 'example.test', 'manager', '"bin"', known.id]) assert.ok(!facts.includes(secret), secret);
+    await owner.query('UPDATE company_suppliers SET profile_shared = false WHERE id = $1', [id]);
+    const former = await card();
+    assert.deepEqual([former.profileShared, former.profile, former.name], [false, null, known.name]);
+    await owner.query('UPDATE company_suppliers SET profile_shared = true WHERE id = $1', [id]);
+  });
+
+  await check('TAP-153: the history is of this buyer only, with a refusal and its reason', async () => {
+    const [{ id }] = (await buyer.do('GET', 'suppliers')).body.items;
+    const before = (await buyer.do('GET', `suppliers/${id}`)).body;
+    assert.equal(before.counts.answered, 1);
+    assert.equal(before.counts.requests, before.history.length);
+    const foreign = await publish(stranger, { visibility: 'invited', title: `Чужая закупка ${runId}` });
+    assert.equal((await accept(known, (await link(foreign.id, 'База', stranger)).token)).status, 200);
+    assert.equal((await offer(known, foreign.id)).status, 200);
+    const after = (await buyer.do('GET', `suppliers/${id}`)).body;
+    assert.deepEqual([after.counts, JSON.stringify(after).includes('Чужая закупка')], [before.counts, false]);
+    const [theirs] = (await stranger.do('GET', 'suppliers')).body.items;
+    assert.deepEqual((await stranger.do('GET', `suppliers/${theirs.id}`)).body.history.map((x) => [x.publicNo, x.state]), [[foreign.publicNo, 'answered']]);
+    await owner.query('UPDATE deal_settings SET enabled = true');
+    try {
+      await owner.query("INSERT INTO request_declines (request_id, supplier_company_id, revision_no, reason, declined_by) SELECT id, $2, current_revision, 'deadline', $3 FROM purchase_requests WHERE id = $1", [closed.id, known.id, known.who.id]);
+      const x = (await buyer.do('GET', `suppliers/${id}`)).body;
+      assert.equal(x.counts.declined, 1);
+      assert.deepEqual(x.history.filter((r) => r.requestId === closed.id).map((r) => [r.state, r.reason]), [['declined', 'deadline']]);
+    } finally {
+      await owner.query('DELETE FROM request_declines WHERE request_id = $1', [closed.id]);
+      await owner.query('UPDATE deal_settings SET enabled = false');
+    }
+    assert.equal((await stranger.do('DELETE', `suppliers/${theirs.id}`)).status, 204);
+  });
+
+  await check("TAP-153: the buyer's mark and its own register checks: rights, fields, a number in the address, nothing for the supplier", async () => {
+    const [{ id }] = (await buyer.do('GET', 'suppliers')).body.items, at = `suppliers/${id}`;
+    const mark = { cooperation: 'active', supplierKind: 'dealer', supplierNote: 'Возит по средам' };
+    assert.equal((await buyer.do('PUT', at, mark)).status, 204);
+    const today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 29 * 3600_000).toISOString().slice(0, 10);
+    const entry = { register: 'Выдуманный реестр', registerUrl: 'https://register.example.test/search', result: 'not_found', checkedOn: today };
+    const made = await buyer.do('POST', `${at}/checks`, entry);
+    assert.equal(made.status, 201);
+    const seen = (await buyer.do('GET', at)).body;
+    assert.deepEqual([seen.own.cooperation, seen.own.kind, seen.own.note], ['active', 'dealer', 'Возит по средам']);
+    assert.deepEqual(seen.checks, [{ id: made.body.id, register: 'Выдуманный реестр', url: entry.registerUrl, result: 'not_found', checkedOn: today }]);
+    const [row] = (await buyer.do('GET', 'suppliers')).body.items;
+    assert.deepEqual([row.cooperation, row.kind, row.checkedOn, row.answers], ['active', 'dealer', today, 1]);
+    for (const [change, field, reason] of [[{ register: '' }, 'register'], [{ register: 'a@b.kz реестр' }, 'register', 'contacts'], [{ registerUrl: 'javascript:alert(1)' }, 'registerUrl'], [{ registerUrl: 'https://x.test/?q=000000000000' }, 'registerUrl', 'number'],
+      [{ result: 'reliable' }, 'result'], [{ checkedOn: tomorrow }, 'checkedOn'], [{ checkedOn: '2026-02-31' }, 'checkedOn'], [{ extra: '1' }, 'extra']]) {
+      const refused = await buyer.do('POST', `${at}/checks`, { ...entry, ...change });
+      assert.deepEqual([refused.status, refused.body.field, refused.body.reason], [400, field, reason], JSON.stringify(change));
+    }
+    for (const [change, field] of [[{ cooperation: 'best' }, 'cooperation'], [{ supplierKind: 'factory' }, 'supplierKind'], [{ supplierNote: '+7 700 000 00 01' }, 'supplierNote']]) assert.deepEqual([(await buyer.do('PUT', at, { ...mark, ...change })).body.field], [field]);
+    const viewer = await colleague(buyer, 'viewer');
+    assert.equal((await buyer.do('GET', at, undefined, viewer)).status, 200);
+    for (const [method, path, body] of [['PUT', at, mark], ['POST', `${at}/checks`, entry], ['DELETE', `${at}/checks/${made.body.id}`]]) {
+      assert.equal((await buyer.do(method, path, body, viewer)).status, 403, `${method} by a viewer`);
+      assert.equal((await stranger.do(method, path, body)).status, 404, `${method} by another company`);
+    }
+    assert.equal((await stranger.do('GET', at)).status, 404);
+    for (const path of ['inviting-buyers', 'reviews', 'supplier-profile']) assert.ok(!JSON.stringify((await known.do('GET', path)).body ?? {}).includes('Возит по средам'), path);
+    assert.equal((await buyer.do('DELETE', `${at}/checks/${made.body.id}`)).status, 204);
+    assert.equal((await buyer.do('DELETE', `${at}/checks/${made.body.id}`)).status, 404);
+    await assert.rejects(app.query('SELECT * FROM supplier_checks'), /permission denied/);
+    for (const inner of ["supplier_own(gen_random_uuid(), 'read')", 'supplier_history(gen_random_uuid(), gen_random_uuid())']) await assert.rejects(app.query(`SELECT ${inner}`), /permission denied/);
+  });
+
   await check('the way out: the supplier leaves or the buyer removes it; unanswered requests close, a sent offer stays', async () => {
     const { rows: [answered] } = await owner.query('SELECT request_id FROM offers WHERE supplier_company_id = $1', [known.id]);
     const [{ id }] = (await known.do('GET', 'inviting-buyers')).body.items;
@@ -279,6 +350,7 @@ try {
     const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
     await owner.query('BEGIN');
     try {
+      await owner.query(read('../migrations/rollback/117_supplier_cards.down.sql')); // it stands on the list of 098
       await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // it stands on the links of 098
       await owner.query(read('../migrations/rollback/098_closed_requests.down.sql'));
       assert.equal((await owner.query("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'purchase_requests' AND column_name = 'purpose'")).rows[0].n, 0);

@@ -188,13 +188,38 @@ try {
     await says('ссылка уже использована, отозвана или её срок истёк');
   });
 
-  let second;
+  let second, card;
   await check('the buyer has the supplier on the list and calls it to the next request with one button', async () => {
     await signIn(buyer);
     await open('#/suppliers');
     assert.equal(await inMenu('#/suppliers'), true);
     await says('Кабель знакомый');
+    await says('Реестры: не проверено');
     await look('suppliers-1280-ru');
+    await open('#/suppliers', { width: 360 });
+    await evaluate("document.querySelector('#main .card a.stretch').click(), true");
+    await waitFor("/^#\\/suppliers\\/[0-9a-f-]{36}$/.test(location.hash)", 'the card');
+    card = await evaluate('location.hash');
+    await says('Klick реестры не запрашивает');
+    await says('Кабель для подстанции');
+    await evaluate("document.querySelectorAll('#main details').forEach((x) => { x.open = true; }); true");
+    await set('register', 'Выдуманный реестр');
+    await set('result', 'not_found');
+    await set('registerUrl', 'https://register.example.test/?q=000000000000');
+    await press('Добавить');
+    await says('Уберите из ссылки БИН или ИИН');
+    await look('card-refused-360-ru');
+    await set('registerUrl', 'https://register.example.test/');
+    await press('Добавить');
+    await says('Проверка записана');
+    await says('не означает, что поставщик надёжен');
+    assert.equal(await evaluate("document.querySelector('#main .card a[target=_blank]').rel"), 'noopener noreferrer');
+    await set('cooperation', 'active');
+    await set('supplierNote', 'Возит по средам');
+    await press('Сохранить');
+    await says('Сохранено');
+    assert.deepEqual([await evaluate("document.querySelector('#main [name=cooperation]').value"), await evaluate("document.querySelector('#main [name=supplierNote]').value")], ['active', 'Возит по средам']);
+    await look('card-360-ru');
     await open(`#/requests/${id}/repeat`);
     assert.equal(await evaluate("document.querySelector('#main [name=visibility]:checked').value"), 'invited', 'a repeated closed request stays closed');
     await evaluate("document.querySelector('#main button[value=publish]').click(), true");
@@ -226,12 +251,12 @@ try {
   });
 
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
-    for (const [who, at, lang, width, name] of [[buyer, `#/requests/${id}`, 'kk', 360, 'buyer-360-kk'], [buyer, `#/requests/${second}`, 'en', 768, 'open-768-en'], [buyer, '#/suppliers', 'kk', 360, 'suppliers-360-kk'], [buyer, '#/requests', 'en', 1280, 'list-1280-en'],
+    for (const [who, at, lang, width, name] of [[buyer, `#/requests/${id}`, 'kk', 360, 'buyer-360-kk'], [buyer, `#/requests/${second}`, 'en', 768, 'open-768-en'], [buyer, '#/suppliers', 'kk', 360, 'suppliers-360-kk'], [buyer, card, 'kk', 360, 'card-360-kk'], [buyer, card, 'en', 1280, 'card-1280-en'], [buyer, card, 'ru', 1280, 'card-1280-ru'], [buyer, '#/requests', 'en', 1280, 'list-1280-en'],
       [buyer, '#/requests/new', 'kk', 360, 'form-360-kk'], [supplier, '#/feed/invited', 'kk', 360, 'invited-360-kk'], [supplier, '#/feed/invited', 'en', 1280, 'invited-1280-en'], [supplier, `#/feed/${id}`, 'kk', 360, 'request-360-kk']]) {
       await signIn(who);
       await open(at, { lang, width });
       await evaluate("document.querySelectorAll('#main details').forEach((x) => { x.open = true; }); true");
-      assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\biv[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
+      assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\b(iv|sp)[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
       await look(name);
     }
     assert.deepEqual(problems, [], problems.join('\n'));

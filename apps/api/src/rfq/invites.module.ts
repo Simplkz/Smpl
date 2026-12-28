@@ -18,6 +18,18 @@ function only(input: unknown, name: string): string {
   const value = (input as Record<string, unknown>)[name];
   return typeof value === 'string' && value.length <= 1000 ? value : refuse(name);
 }
+/** Known fields only, each a short text or nothing; the database judges the meaning. */
+function texts<K extends string>(input: unknown, names: readonly K[]): Record<K, string | null> {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return refuse(names[0]);
+  const given = input as Record<string, unknown>;
+  const extra = Object.keys(given).find((key) => !(names as readonly string[]).includes(key));
+  if (extra) refuse(extra);
+  return Object.fromEntries(names.map((name) => {
+    const value = given[name] ?? null;
+    return [name, value === null || (typeof value === 'string' && value.length <= 1000) ? value : refuse(name)];
+  })) as Record<K, string | null>;
+}
+const isDate = (value: string | null) => value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
 /** Only the fingerprint is kept: the link itself is shown once. A malformed one is an unknown one. */
 const fingerprint = (token: string) => createHash('sha256').update(token).digest();
 
@@ -40,6 +52,36 @@ class InvitesController {
   @Header('Cache-Control', 'no-store, private')
   async suppliers(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
     return { items: await this.run(request, company, 'supplier_list()') };
+  }
+
+  // TAP-153: the card of an own supplier (migration 117).
+  @Get('suppliers/:id')
+  @Header('Cache-Control', 'no-store, private')
+  card(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return this.run(request, company, 'supplier_card($1)', [id]);
+  }
+
+  @Put('suppliers/:id')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  async mark(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() input: unknown) {
+    const x = texts(input, ['cooperation', 'supplierKind', 'supplierNote'] as const);
+    await this.run(request, company, 'supplier_mark($1, $2, $3, $4)', [id, x.cooperation, x.supplierKind, x.supplierNote]);
+  }
+
+  @Post('suppliers/:id/checks')
+  @Header('Cache-Control', 'no-store, private')
+  async addCheck(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Body() input: unknown) {
+    const x = texts(input, ['register', 'registerUrl', 'result', 'checkedOn'] as const);
+    if (!isDate(x.checkedOn)) refuse('checkedOn');
+    return { id: await this.run<string>(request, company, 'supplier_check_add($1, $2, $3, $4, $5)', [id, x.register, x.registerUrl, x.result, x.checkedOn]) };
+  }
+
+  @Delete('suppliers/:id/checks/:checkId')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  async removeCheck(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('checkId', uuid) entry: string) {
+    await this.run(request, company, 'supplier_check_remove($1, $2)', [id, entry]);
   }
 
   @Delete('suppliers/:id')

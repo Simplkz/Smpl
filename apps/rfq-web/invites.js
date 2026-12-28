@@ -1,7 +1,7 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
 import {
-  act, announce, api, ApiError, base, button, can, clearErrors, company, companyName, dateText, dateTimeText, field, h, input, keepInvite, loadReference, page, radios, required, select, setFlash,
+  act, announce, api, ApiError, base, button, can, categoryName, cityName, clearErrors, company, companyName, dateText, dateTimeText, field, h, input, keepInvite, loadReference, page, radios, required, route, select, setFlash,
   showErrors, state, submitting, t, go,
 } from './app.js';
 import { bindAnswer, dropAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
@@ -102,14 +102,87 @@ export async function suppliersPage() {
   if (!hasInvites(company())) return page(t('navSuppliers'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
   const { items } = await api('GET', `${base()}/suppliers`);
   page(t('navSuppliers'), h('p', { class: 'muted' }, t('ivSuppliersLead')),
-    items.length ? h('ul', { class: 'cards' }, items.map((s) => h('li', { class: 'card' }, h('h2', null, s.name),
-      h('p', { class: 'meta' }, h('span', null, t('ivSince', { date: dateText(s.addedAt) })), h('span', null, t('ivTimes', { n: s.invitations }))),
-      can('buy') ? h('div', { class: 'actions' }, button(t('ivRemove'), { class: 'btn btn-secondary', 'aria-label': `${t('ivRemove')}: ${s.name}`, onclick: (event) => {
-        if (!confirm(t('ivRemoveConfirm', { name: s.name }))) return;
-        act(event.target, async () => { await api('DELETE', `${base()}/suppliers/${s.id}`); setFlash(t('ivRemoved')); });
-      } })) : null))) : h('p', { class: 'panel' }, t('ivSuppliersEmpty')),
+    items.length ? h('ul', { class: 'cards' }, items.map((s) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name)),
+      h('p', { class: 'badges' }, h('span', { class: `badge ${s.cooperation === 'active' ? 'badge-ok' : s.cooperation === 'paused' ? 'badge-warn' : ''}` }, t(`spWork_${s.cooperation}`)), s.kind ? h('span', { class: 'badge' }, t(`spKind_${s.kind}`)) : null),
+      h('p', { class: 'meta' }, h('span', null, t('ivSince', { date: dateText(s.addedAt) })), h('span', null, t('ivTimes', { n: s.invitations })), h('span', null, t('spAnswers', { n: s.answers })),
+        h('span', null, s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')))))) : h('p', { class: 'panel' }, t('ivSuppliersEmpty')),
     h('section', { class: 'panel iv-part', 'aria-labelledby': 'how-h' }, h('h2', { id: 'how-h' }, t('ivHow')), h('ol', null, h('li', null, t('ivHow1')), h('li', null, t('ivHow2')), h('li', null, t('ivHow3'))),
       can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest'))) : null));
+}
+
+// ---------- The card of an own supplier (TAP-153) ----------
+/** Every block says who stated it. Klick asks no register: a check here is what the buyer's own company wrote down. */
+export async function supplierPage(id) {
+  if (!hasInvites(company())) return page(t('spTitle'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
+  const at = `${base()}/suppliers/${id}`;
+  const [s] = await Promise.all([api('GET', at), loadReference()]);
+  const works = can('buy'), today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
+  const facts = (...rows) => h('dl', { class: 'facts' }, rows.filter(Boolean).flatMap(([name, value]) => [h('dt', null, name), h('dd', null, value)]));
+  const block = (key, source, ...content) => h('section', { class: 'panel sp-block', 'aria-labelledby': `${key}-h` }, h('h2', { id: `${key}-h` }, t(key)), h('p', { class: 'hint' }, source), ...content);
+  /** A refusal of a field with the words for it; anything else goes the usual way. */
+  const sending = (form, names, words, work) => form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const errors = required(form, names);
+    if (errors.length) return showErrors(form, errors);
+    submitting(form, async () => {
+      try { await work(); } catch (error) {
+        const word = error instanceof ApiError && error.status === 400 && words[error.body.reason ?? error.body.field];
+        if (word) return showErrors(form, [{ name: error.body.field, message: t(word) }]);
+        throw error;
+      }
+      await route();
+    });
+  });
+
+  const p = s.profile;
+  const profile = block('spSaid', p ? t('spSaidFrom', { date: dateText(p.updatedAt) }) : t(s.profileShared ? 'spSaidNothing' : 'spNameOnly'),
+    p ? facts([t('city'), cityName(p.cityCode)], [t('spArea'), t({ city: 'areaCity', region: 'areaRegion', country: 'areaCountry' }[p.serviceArea])], [t('delivery'), t(p.delivery ? 'yes' : 'no')],
+      p.categories.length ? [t('categories'), p.categories.map(categoryName).join(', ')] : null, p.description ? [t('description'), p.description] : null) : null);
+
+  const mark = works ? h('form', { novalidate: true }, h('div', { class: 'grid2' },
+    field(t('spWork'), select('cooperation', ['new', 'active', 'paused'].map((x) => [x, t(`spWork_${x}`)]), s.own.cooperation)),
+    field(t('spKind'), select('supplierKind', [['', t('spKindUnknown')], ...['maker', 'dealer', 'reseller'].map((x) => [x, t(`spKind_${x}`)])], s.own.kind ?? ''))),
+  field(t('spNote'), h('textarea', { name: 'supplierNote', maxlength: 500, rows: 3 }, s.own.note ?? ''), { optional: true, hint: t('spNoteHint') }),
+  h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save')))) : null;
+  if (mark) sending(mark, [], { contacts: 'ivNoteContacts' }, async () => {
+    await api('PUT', at, { cooperation: mark.cooperation.value, supplierKind: mark.supplierKind.value || null, supplierNote: mark.supplierNote.value.trim() || null });
+    setFlash(t('saved'));
+  });
+  const own = block('spOwn', t('spOwnFrom'), mark ?? facts([t('spWork'), t(`spWork_${s.own.cooperation}`)], [t('spKind'), s.own.kind ? t(`spKind_${s.own.kind}`) : t('spKindUnknown')], s.own.note ? [t('spNote'), s.own.note] : null));
+
+  const add = works ? h('form', { novalidate: true }, field(t('spRegister'), input('register', 'text', '', { maxlength: 150, required: true }), { hint: t('spRegisterHint') }),
+    h('div', { class: 'grid2' }, field(t('spResult'), select('result', ['found', 'not_found', 'unavailable'].map((x) => [x, t(`spResult_${x}`)]), '', { required: true, placeholder: t('spChoose') })),
+      field(t('rsCheckedOn'), input('checkedOn', 'date', today, { max: today, required: true }))),
+    field(t('spUrl'), input('registerUrl', 'text', '', { maxlength: 500, inputmode: 'url', autocomplete: 'off' }), { optional: true, hint: t('spUrlHint') }),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('spAdd')))) : null;
+  if (add) sending(add, ['register', 'result', 'checkedOn'], { contacts: 'ivNoteContacts', number: 'spUrlNumber', registerUrl: 'spUrlWrong' }, async () => {
+    await api('POST', `${at}/checks`, { register: add.register.value.trim(), result: add.result.value, checkedOn: add.checkedOn.value, registerUrl: add.registerUrl.value.trim() || null });
+    setFlash(t('spAdded'));
+  });
+  const checks = block('spChecks', t('spChecksFrom'),
+    s.checks.length ? h('ul', { class: 'cards' }, s.checks.map((k) => h('li', { class: 'card' }, h('h3', null, k.register),
+      h('p', { class: 'badges' }, h('span', { class: 'badge' }, t(`spResult_${k.result}`))),
+      h('p', { class: 'meta' }, h('span', null, t('spCheckedOn', { date: dateText(k.checkedOn) })), k.url ? h('a', { href: k.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${t('spOpen')}: ${k.register}` }, t('spOpen')) : null),
+      works ? h('div', { class: 'actions' }, button(t('spDelete'), { class: 'btn btn-secondary', 'aria-label': `${t('spDelete')}: ${k.register}`, onclick: (event) => {
+        if (confirm(t('spDeleteConfirm', { name: k.register }))) act(event.target, async () => { await api('DELETE', `${at}/checks/${k.id}`); setFlash(t('spDeleted')); });
+      } })) : null))) : h('p', null, h('strong', null, t('spNoChecks'))),
+    s.checks.some((k) => k.result === 'not_found') ? h('p', { class: 'notice notice-warn' }, t('spNotFoundNote')) : null,
+    add ? h('details', null, h('summary', null, t('spWrite')), add) : null);
+
+  const n = s.counts;
+  const history = block('spHistory', t('spHistoryFrom'), n.requests ? h('p', { class: 'meta' }, h('span', null, t('spRequests', { n: n.requests })), h('span', null, t('spAnswers', { n: n.answered })), h('span', null, t('spChosen', { n: n.chosen })), h('span', null, t('spDeclined', { n: n.declined }))) : h('p', null, t('spNoHistory')),
+    s.history.length ? h('ul', { class: 'cards' }, s.history.map((r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.requestId}` }, r.title)),
+      h('p', { class: 'badges' }, h('span', { class: `badge ${['answered', 'chosen'].includes(r.state) ? 'badge-ok' : ''}` }, t(`ivState_${r.state}`), r.reason ? `: ${t(`tmWhy_${r.reason}`)}` : '')),
+      h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, dateText(r.at)))))) : null,
+    n.requests > s.history.length ? h('p', { class: 'hint' }, t('spLast', { n: s.history.length })) : null);
+
+  page(s.name,
+    block('spKlick', t('spKlickFrom'), facts([t('spInKlick'), dateText(s.klick.since)], [t('spDocs'), s.klick.verified ? `${t('verified')}, ${dateText(s.klick.verifiedAt)}` : t('notVerified')], [t('spContacts'), t('spContactsLater')]), h('p', { class: 'hint' }, t('lgVerifiedNote'))),
+    profile, history, own, checks,
+    works ? h('div', { class: 'actions' }, button(t('ivRemove'), { class: 'btn btn-secondary', onclick: (event) => {
+      if (!confirm(t('ivRemoveConfirm', { name: s.name }))) return;
+      act(event.target, async () => { await api('DELETE', at); setFlash(t('ivRemoved')); go('#/suppliers'); });
+    } })) : null);
 }
 
 // ---------- The supplier ----------
