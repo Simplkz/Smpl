@@ -18,6 +18,7 @@ import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcom
 import { questionBox } from './ask.js';
 import { keepList, loadLinks, preparationOf, purchasesPage, requestStep, takeList } from './workflow.js';
 import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, keptInvite, loadBetter } from './answers.js';
+import { guestsPanel, liveGuests, loadGuests } from './guests.js';
 import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
@@ -1883,7 +1884,7 @@ async function requestPage(id) {
     const deciding = status === 'open' || status === 'expired', offered = deciding || status === 'closed';
     const part = (allowed, name) => (allowed ? api('GET', `${base()}/requests/${id}/${name}`).catch(() => null) : null);
     return Promise.all([part(offered, 'comparison'), part(deciding, 'offers'), part(offered, 'selection')?.then((x) => x?.selection ?? x) ?? null, part(offered, 'allocations'),
-      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines'), part(offered, 'decision'), status === 'open' ? loadBetter(id).catch(() => null) : null]);
+      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines'), part(offered, 'decision'), status === 'open' ? loadBetter(id).catch(() => null) : null, loadGuests(id)]);
   };
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
@@ -1891,7 +1892,7 @@ async function requestPage(id) {
   const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const [comparison, offerList, selection, split, contact, reached, declines, decided, asks] = await (r.status === expected ? early : parts(r.status));
+  const [comparison, offerList, selection, split, contact, reached, declines, decided, asks, guests] = await (r.status === expected ? early : parts(r.status));
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1915,13 +1916,13 @@ async function requestPage(id) {
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
     } }));
   }
-  const decision = decided?.decision ?? null;
+  const decision = decided?.decision ?? null, answered = Boolean(comparison?.offers?.length || liveGuests(guests).length);
   const reach = isClosed(r) ? null : reached?.suppliers ?? null;
   const offers = h('div', null);
   const root = page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
-    requestTrack(r, comparison?.offers?.length ?? 0, decision && deciding ? requestStep({ ...r, offerCount: comparison?.offers?.length ?? 0 }, decision).step : undefined, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
-      const title = document.getElementById('offers-h');
+    requestTrack(r, (comparison?.offers?.length ?? 0) + liveGuests(guests).length, decision && deciding ? requestStep({ ...r, offerCount: comparison?.offers?.length ?? 0 }, decision).step : undefined, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
+      const title = document.getElementById('offers-h') ?? document.getElementById('guests-h');
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
       title.scrollIntoView();
@@ -1930,11 +1931,12 @@ async function requestPage(id) {
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
-    await audiencePanel(r),
+    await audiencePanel(r, guests),
     declinesNote(declines),
-    deciding && comparison?.offers?.length || decision ? h('div', { class: 'panel', 'data-decision': decision?.status ?? 'none' }, h('p', null, decision ? [t('dcHas', { n: decision.no }), ' ', h('strong', null, t(`dcSt_${decision.status}`)), `, ${money(decision.totalMinor)}`] : t('dcEntry')),
-      h('div', { class: 'actions' }, decision ? h('a', { class: 'btn', href: reportHref(id) }, t('wfOpenReport')) : null, deciding && comparison?.offers?.length ? h('a', { class: decision ? 'btn btn-secondary' : 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo')) : null)) : null,
+    deciding && answered || decision ? h('div', { class: 'panel', 'data-decision': decision?.status ?? 'none' }, h('p', null, decision ? [t('dcHas', { n: decision.no }), ' ', h('strong', null, t(`dcSt_${decision.status}`)), `, ${money(decision.totalMinor)}`] : t('dcEntry')),
+      h('div', { class: 'actions' }, decision ? h('a', { class: 'btn', href: reportHref(id) }, t('wfOpenReport')) : null, deciding && answered ? h('a', { class: decision ? 'btn btn-secondary' : 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo')) : null)) : null,
     offers,
+    guestsPanel(r, guests),
     h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
@@ -1950,7 +1952,7 @@ async function requestPage(id) {
     h('h2', null, t('secItems')),
     itemsTable(r.items));
   if (selection?.offerId) offers.append(selectionPanel(id, selection));
-  else if (comparison) {
+  else if (comparison && (comparison.offers?.length || !liveGuests(guests).length)) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
     const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
@@ -2770,7 +2772,7 @@ const noticeKinds = {
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
   approval_asked: 'nk_apAsked', approval_approved: 'nk_apApproved', approval_returned: 'nk_apReturned', approval_recalled: 'nk_apRecalled', approval_comment: 'nk_apComment',
-  better_asked: 'nk_better_asked', better_answered: 'nk_better_answered', decision_asked: 'nk_decision_asked', decision_approved: 'nk_decision_approved', decision_returned: 'nk_decision_returned',
+  better_asked: 'nk_better_asked', better_answered: 'nk_better_answered', decision_asked: 'nk_decision_asked', decision_approved: 'nk_decision_approved', decision_returned: 'nk_decision_returned', guest_answered: 'nk_guest_answered',
 };
 function noticeTarget(n) {
   if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
@@ -2778,7 +2780,7 @@ function noticeTarget(n) {
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
   if (n.kind.startsWith('decision_')) return reportHref(n.requestId);
-  return ['offer_received', 'request_rejected', 'question_asked', 'better_answered'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
+  return ['offer_received', 'request_rejected', 'question_asked', 'better_answered', 'guest_answered'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
   const box = '/v1/rfq/notifications';

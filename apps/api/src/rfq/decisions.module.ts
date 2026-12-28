@@ -11,6 +11,7 @@ import { historyOf } from '../research/history/history.controller';
 import { passportDocx, passportPdf, passportXlsx } from '../research/passport-files';
 import { flag, list, object, one, pick, refuse, text } from '../research/research-body';
 import { type Comparison, decide, type Extra, KINDS as kinds, type Kind, lineTotal, type Option, type Rules } from './decide';
+import { type GuestAnswer, withGuests } from './guests';
 import { type DecisionBody, decisionReport, type Saved, type Savings } from './decision-report';
 
 // TAP-131: the decision of a buyer. The server counts the ways and keeps the chosen one; a person chooses, another may approve. No supplier
@@ -84,7 +85,7 @@ class DecisionsController {
     try { return await this.database.withCompanyContext(request.auth.userId, company, work); } catch (error) { return databaseError(error); }
   }
   private async count(client: PoolClient, id: string, rules: Rules) {
-    const table = await one<Comparison>(client, 'rfq_buyer_comparison($1)', [id]);
+    const table = withGuests(await one<Comparison>(client, 'rfq_buyer_comparison($1)', [id]), (await one<{ items: GuestAnswer[] }>(client, 'guest_answers($1)', [id])).items);
     // A request that asked for a pickup has said so itself.
     return { table, found: decide(table, { ...rules, pickup: rules.pickup || table.request.deliveryMode === 'pickup' }) };
   }

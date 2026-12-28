@@ -62,6 +62,8 @@
     "test:deals-browser": "node test/deals-browser.mjs",
     "test:invites": "node test/invites.mjs",
     "test:invites-browser": "node test/invites-browser.mjs",
+    "test:guest-answers": "node test/guest-answers.mjs",
+    "test:guests-browser": "node test/guests-browser.mjs",
     "test:service": "node test/company-service.mjs",
     "test:legal": "node test/legal-acceptance.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",

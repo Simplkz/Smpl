@@ -2,6 +2,7 @@
 // says why and what can go wrong, and keeps the one a person has chosen. Contacts are opened afterwards, with the consents they always need.
 import { act, announce, fromMinor, input, toMinor, api, base, button, can, dateText, dateTimeText, errorText, field, go, h, money, page, route, select, setFlash, showErrors, state, submitting, t, unitName, check, ApiError } from './app.js';
 import { paymentText } from './deals.js';
+import { guestName, guestNext, isGuest, loadGuests } from './guests.js';
 import { loadContact, strict, talksControl, talksPanel } from './legal.js';
 import { purchaseTrack } from './workflow.js';
 
@@ -12,7 +13,7 @@ const STATUS = { review: 'badge badge-brand', approved: 'badge badge-ok', return
 const at = (id, rest = '') => `${base()}/requests/${id}/decision${rest}`;
 export const decisionHref = (id) => `#/requests/${id}/decision`;
 export const reportHref = (id) => `#/requests/${id}/report`;
-const supplier = (n) => t('supplierN', { n });
+const supplier = (n) => (isGuest(n) ? guestName(n) : t('supplierN', { n }));
 const days = (n) => t('leadDaysShort', { n });
 const qty = (value) => String(Number(value)).replace('.', state.lang === 'en' ? '.' : ',');
 const size = (x) => (x < 0n ? -x : x).toString();
@@ -163,7 +164,7 @@ export async function reportPage(id) {
   const again = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${decisionHref(id)}?${query(d.body.rules)}` }, t('dcAgain')) : null;
   page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, h('span', { class: STATUS[d.status] }, t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),
     purchaseTrack(d.status === 'approved' ? 3 : 2), alive ? null : h('p', { class: 'notice notice-warn', 'data-stale': '' }, t('dcStale')), facts,
-    d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? await nextPanel(id, d) : null,
+    d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? [option.suppliers.some((s) => isGuest(s.supplierNo)) && can('buy') ? guestNext(option.suppliers, await loadGuests(id)) : null, option.suppliers.every((s) => isGuest(s.supplierNo)) ? null : await nextPanel(id, d)] : null,
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),
     others.length ? block('dcOthers', h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcWay', 'total', 'dcApart', 'leadDays'].map((key, i) => h('th', { scope: 'col', class: i ? 'num' : null }, t(key))))),
       h('tbody', null, others.map((o) => h('tr', null, h('th', { scope: 'row', 'data-label': t('dcWay') }, t(`dcKind_${o.kind}`)), h('td', { 'data-label': t('total'), class: 'num' }, money(o.totalMinor)), h('td', { 'data-label': t('dcApart'), class: 'num' }, apart(o.totalMinor, option.totalMinor)), h('td', { 'data-label': t('leadDays'), class: 'num' }, String(o.leadDays))))))) : null,
@@ -199,7 +200,7 @@ async function nextPanel(id, d) {
     return h('div', null, h('section', { class: 'panel' }, head('dcNextStrict'), option.suppliers.filter((s) => ids.has(s.supplierNo)).map((s) => h('div', { class: 'dc-next' }, h('p', null, h('strong', null, supplier(s.supplierNo)), `: ${s.lines.map((x) => `${x.lineNo}. ${x.name}`).join('; ')}`),
       talksControl(r, { id: ids.get(s.supplierNo), supplierNo: s.supplierNo }, s.lines, contact)))), talks);
   }
-  const taken = new Set((split?.allocations ?? []).filter((a) => a.status === 'active').map((a) => a.lineNo)), left = option.suppliers.flatMap((s) => s.lines.map((x) => ({ ...x, supplierNo: s.supplierNo }))).filter((x) => !taken.has(x.lineNo));
+  const taken = new Set((split?.allocations ?? []).filter((a) => a.status === 'active').map((a) => a.lineNo)), left = option.suppliers.filter((s) => !isGuest(s.supplierNo)).flatMap((s) => s.lines.map((x) => ({ ...x, supplierNo: s.supplierNo }))).filter((x) => !taken.has(x.lineNo));
   if (!left.length) return h('section', { class: 'panel' }, head('dcNextDone'), h('div', { class: 'actions' }, h('a', { class: 'btn', href: `#/requests/${id}` }, t('dcToRequest'))));
   const form = h('form', { novalidate: true, class: 'panel' }, head('dcNextLead'), check(t('dcConsent'), h('input', { name: 'consent', required: true })), h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('dcGive'))));
   form.addEventListener('submit', (event) => {

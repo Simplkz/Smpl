@@ -3,6 +3,7 @@ import type { Block, Cell, Passport } from '../research/passport';
 import { fill, numbered } from '../research/passport';
 import { dated, money, number } from '../research/report';
 import type { Kind, Option, Reason, Rules } from './decide';
+import { GUEST_FROM } from './guests';
 
 // TAP-132: the page a manager reads in a minute - what to buy, from whom, for how much, why and what can go wrong. Suppliers have numbers
 // and no names, as on the page of a request. Written from the saved decision, never from today's prices.
@@ -21,7 +22,7 @@ const ru = {
   title: 'Отчёт о закупке', inside: 'Внутренний документ компании', trial: 'ДЕМОНСТРАЦИОННЫЕ ДАННЫЕ', about: 'Решение {n}, {status}. Составлено {date}', page: 'Решение {n}',
   review: 'на согласовании', approved: 'согласовано', returned: 'возвращено', sheets: ['Решение', 'Позиции', 'Цены'],
   s: ['Что предлагается', 'Почему этот вариант', 'Кто что поставляет', 'На что обратить внимание', 'Другие варианты', 'Сравнение с прошлыми закупками', 'Цены всех предложений', 'Согласование'],
-  way: 'Вариант', cheapest: 'Самый выгодный', single: 'Всё у одного поставщика', fastest: 'Самый быстрый', request: 'Заявка', total: 'Итого с доставкой', goods: 'Товар', delivery: 'Доставка', days: 'Срок', inDays: 'дней: {n}', who: 'Поставщики', supplier: 'Поставщик {n}',
+  way: 'Вариант', cheapest: 'Самый выгодный', single: 'Всё у одного поставщика', fastest: 'Самый быстрый', request: 'Заявка', total: 'Итого с доставкой', goods: 'Товар', delivery: 'Доставка', days: 'Срок', inDays: 'дней: {n}', who: 'Поставщики', supplier: 'Поставщик {n}', guest: 'Ответ по ссылке {n}', incomplete: 'не названы доставка, НДС, срок поставки или срок действия',
   why_cheapest: 'Самая низкая сумма с доставкой среди всех подходящих сочетаний предложений.', why_single: 'Самая низкая сумма с доставкой, если покупать всё у одного поставщика.', why_fastest: 'Самый короткий срок поставки всего списка, а при равном сроке самая низкая сумма.',
   fewest: 'Меньше всего поставщиков', terms: 'Лучшие условия оплаты', why_fewest: 'Наименьшее число поставщиков, а при равном числе самая низкая сумма.', why_terms: 'Меньше всего денег до получения товара, затем самая длинная отсрочка. Неуказанные условия считаются полной предоплатой.',
   approx: 'Учтены минимальная сумма отгрузки или скидка, внесённые покупателем. Расчёт приближённый: лучшее сочетание не гарантируется.', minWarranty: 'гарантия не меньше, месяцев: {n}', needDocuments: 'документы на товар указаны', warranty: 'гарантия меньше нужной или не указана', documents: 'документы не указаны', receivingRule: 'приём одной поставки стоит {n}', leastRule: '{s}: отгрузка от {n}', cutRule: '{s}: скидка {p}% от {n}', receiving: 'Приём поставок', cut: 'Скидка', upfront: 'Оплата до получения',
@@ -41,7 +42,7 @@ const kk: typeof ru = {
   title: 'Сатып алу туралы есеп', inside: 'Компанияның ішкі құжаты', trial: 'КӨРСЕТІЛІМ ДЕРЕКТЕРІ', about: '{n}-шешім, {status}. Жасалған күні {date}', page: '{n}-шешім',
   review: 'келісуде', approved: 'келісілді', returned: 'қайтарылды', sheets: ['Шешім', 'Позициялар', 'Бағалар'],
   s: ['Не ұсынылады', 'Неге осы нұсқа', 'Кім не жеткізеді', 'Неге назар аудару керек', 'Басқа нұсқалар', 'Бұрынғы сатып алулармен салыстыру', 'Барлық ұсыныстың бағалары', 'Келісу'],
-  way: 'Нұсқа', cheapest: 'Ең тиімді', single: 'Барлығы бір жеткізушіден', fastest: 'Ең жылдам', request: 'Өтінім', total: 'Жеткізумен барлығы', goods: 'Тауар', delivery: 'Жеткізу', days: 'Мерзімі', inDays: 'күн: {n}', who: 'Жеткізушілер', supplier: '{n}-жеткізуші',
+  way: 'Нұсқа', cheapest: 'Ең тиімді', single: 'Барлығы бір жеткізушіден', fastest: 'Ең жылдам', request: 'Өтінім', total: 'Жеткізумен барлығы', goods: 'Тауар', delivery: 'Жеткізу', days: 'Мерзімі', inDays: 'күн: {n}', who: 'Жеткізушілер', supplier: '{n}-жеткізуші', guest: 'Сілтеме бойынша {n}-жауап', incomplete: 'жеткізу, ҚҚС, жеткізу мерзімі немесе жарамдылық мерзімі көрсетілмеген',
   why_cheapest: 'Сәйкес келетін барлық ұсыныс үйлесімінің ішінде жеткізумен қосқандағы ең төмен сома.', why_single: 'Барлығын бір жеткізушіден алғанда жеткізумен қосқандағы ең төмен сома.', why_fastest: 'Бүкіл тізімді жеткізудің ең қысқа мерзімі, мерзім бірдей болса, ең төмен сома.',
   fewest: 'Жеткізуші саны ең аз', terms: 'Төлем шарттары ең тиімді', why_fewest: 'Жеткізушілер саны ең аз, саны бірдей болса, ең төмен сома.', why_terms: 'Тауарды алғанға дейінгі төлем ең аз, содан кейін ең ұзақ кейінге қалдыру. Көрсетілмеген шарт толық алдын ала төлем деп саналады.',
   approx: 'Сатып алушы енгізген ең аз жөнелту сомасы немесе жеңілдік ескерілді. Есеп шамамен: ең жақсы үйлесімге кепілдік жоқ.', minWarranty: 'кепілдік кемінде, ай: {n}', needDocuments: 'тауар құжаттары көрсетілген', warranty: 'кепілдік қажеттіден аз немесе көрсетілмеген', documents: 'құжаттар көрсетілмеген', receivingRule: 'бір жеткізуді қабылдау құны {n}', leastRule: '{s}: жөнелту {n} бастап', cutRule: '{s}: {n} бастап {p}% жеңілдік', receiving: 'Жеткізулерді қабылдау', cut: 'Жеңілдік', upfront: 'Алғанға дейінгі төлем',
@@ -60,7 +61,7 @@ const kk: typeof ru = {
 const texts = { ru, kk };
 
 export function decisionReport(x: Saved, units: Record<string, { ru: string; kk: string }>, language: DocumentLanguage, trial: boolean): Passport {
-  const w = texts[language], { option, rules, savings } = x.body, who = (n: number) => fill(w.supplier, { n }), sum = (n: string): Cell => ({ n });
+  const w = texts[language], { option, rules, savings } = x.body, who = (n: number) => (n > GUEST_FROM ? fill(w.guest, { n: n - GUEST_FROM }) : fill(w.supplier, { n })), sum = (n: string): Cell => ({ n });
   const terms = (s: Option['suppliers'][number]) => (s.paymentTerms ? fill(w[`p_${s.paymentTerms}` as 'p_prepay'], { n: s.paymentTerms === 'partial' ? s.prepayPercent ?? '?' : s.paymentDays ?? '?' }) : w.p_none);
   const apart = (other: string, own: string) => { const d = BigInt(other) - BigInt(own); return d === 0n ? w.same : fill(d > 0n ? w.more : w.less, { n: money((d > 0n ? d : -d).toString()) }); };
   const asked = [rules.verified && w.verified, rules.noPrepay && w.noPrepay, rules.maxDays !== null && fill(w.maxDays, { n: rules.maxDays }), rules.pickup ? w.pickup : w.noPickup, rules.minWarranty && fill(w.minWarranty, { n: rules.minWarranty }), rules.documents && w.needDocuments, rules.receivingMinor && fill(w.receivingRule, { n: money(rules.receivingMinor) }),

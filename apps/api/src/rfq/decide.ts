@@ -9,6 +9,8 @@ export interface Line { lineNo: number; name: string; brand: string | null; mode
 export interface Offer {
   supplierNo: number; supplierVerified: boolean; version: number; comparable: boolean; outdated: boolean; status: string; offeredLines: number | null; deliveryMode: 'delivery' | 'pickup'; deliveryCostMinor: string;
   vatIncluded: boolean; leadDays: number; validUntil: string; paymentTerms: string | null; prepayPercent: number | null; paymentDays: number | null; warrantyMonths?: number | null; documents?: unknown;
+  /** An answer by a link that has not named the delivery, the VAT, the time or how long it holds (TAP-149). */
+  incomplete?: boolean;
 }
 export interface Comparison { request: { id: string; publicNo: string; title: string; status: string; revision: number; vatRequired: boolean; deliveryMode: string; partialAllowed: boolean }; lines: Line[]; offers: Offer[] }
 
@@ -21,7 +23,7 @@ export type Kind = 'cheapest' | 'single' | 'fastest' | 'fewest' | 'terms';
 export const KINDS = ['cheapest', 'single', 'fastest', 'fewest', 'terms'] as const;
 export type Risk = 'prepay' | 'payment_unknown' | 'unverified' | 'many' | 'part' | 'no_vat' | 'pickup' | 'analog' | 'to_order';
 export interface Option { kind: Kind; totalMinor: string; itemsMinor: string; deliveryMinor: string; discountMinor?: string; receivingMinor?: string; upfrontMinor?: string; leadDays: number; suppliers: Share[]; risks: Risk[] }
-export type Reason = 'outdated' | 'expired' | 'unverified' | 'prepay' | 'payment_unknown' | 'pickup' | 'late' | 'warranty' | 'documents';
+export type Reason = 'outdated' | 'incomplete' | 'expired' | 'unverified' | 'prepay' | 'payment_unknown' | 'pickup' | 'late' | 'warranty' | 'documents';
 export interface Decision {
   /** Every supplier that has answered, by number; `approx`: with a least sum or a discount the best way is not promised. */
   numbers: number[]; approx: boolean;
@@ -41,6 +43,7 @@ export function lineTotal(unitMinor: string, qty: string): bigint {
 
 function refusal(o: Offer, rules: Rules): Reason | null {
   if (o.outdated) return 'outdated';
+  if (o.incomplete) return 'incomplete';
   if (!o.comparable) return 'expired';
   if (rules.verified && !o.supplierVerified) return 'unverified';
   if (rules.noPrepay && !o.paymentTerms) return 'payment_unknown'; // what is not named is not taken for suitable

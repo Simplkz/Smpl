@@ -146,7 +146,7 @@ GET /v1/companies/:companyId/contact-person|POST /v1/companies/:companyId/contac
 POST /v1/companies/:companyId/contact-person/offers|POST /v1/companies/:companyId/contact-person/:id/end
 GET /v1/companies/:companyId/requests/:requestId/disclosures|POST /v1/companies/:companyId/requests/:requestId/disclosures
 POST /v1/companies/:companyId/disclosures/:id/view|POST /v1/companies/:companyId/disclosures/:id/finish
-POST /v1/public/request-links/look|GET /v1/companies/:companyId/requests/:id/better|POST /v1/companies/:companyId/requests/:id/better|GET /v1/companies/:companyId/feed/:id/feedback
+POST /v1/public/request-links/look|POST /v1/public/guest-answers/look|POST /v1/public/guest-answers/send|POST /v1/public/guest-answers/withdraw|POST /v1/public/guest-answers/files|POST /v1/public/guest-answers/files/drop|GET /v1/companies/:companyId/requests/:id/guest-answers|GET /v1/companies/:companyId/requests/:id/guest-answers/files/:file|PUT /v1/companies/:companyId/requests/:id/questions|GET /v1/companies/:companyId/requests/:id/better|POST /v1/companies/:companyId/requests/:id/better|GET /v1/companies/:companyId/feed/:id/feedback
 GET /v1/companies/:companyId/decisions|GET /v1/companies/:companyId/requests/:id/decision|POST /v1/companies/:companyId/requests/:id/decision|GET /v1/companies/:companyId/requests/:id/decision/options
 POST /v1/companies/:companyId/requests/:id/decision/:no/verdict|GET /v1/companies/:companyId/requests/:id/decision/:no/report.pdf|GET /v1/companies/:companyId/requests/:id/decision/:no/report.xlsx|GET /v1/companies/:companyId/requests/:id/decision/:no/report.docx
 GET /v1/companies/:companyId/requests/:requestId/questions|POST /v1/companies/:companyId/requests/:requestId/questions

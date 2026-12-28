@@ -120,7 +120,7 @@ async function showExample(owner, email) {
 
 /** TAP-105: closed requests are on in the demo; the ready buyer has one own supplier, the ready supplier company, if the list is empty. */
 async function showInvites(owner, buyer, supplier) {
-  await owner.query('UPDATE invite_settings SET enabled = true');
+  await owner.query('UPDATE invite_settings SET enabled = true; UPDATE guest_settings SET enabled = true'); // TAP-105, TAP-149
   await owner.query(`INSERT INTO company_suppliers (buyer_company_id, supplier_company_id, request_id, added_by)
     SELECT p.buyer_company_id, s.id, p.id, p.created_by FROM purchase_requests p JOIN users u ON u.id = p.created_by AND u.email = $1
       CROSS JOIN LATERAL (SELECT c.id FROM company_members m JOIN users x ON x.id = m.user_id AND x.email = $2 JOIN companies c ON c.id = m.company_id AND c.is_supplier AND c.id <> p.buyer_company_id ORDER BY c.created_at LIMIT 1) s
