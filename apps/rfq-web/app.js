@@ -16,7 +16,7 @@ import { historyGoodsPage, historyLoadPage, historyPage, historySummaryPage } fr
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
-import { keepList, loadLinks, preparationOf, purchasesPage, requestStep, takeList } from './workflow.js';
+import { keepList, loadLinks, preparationOf, newPurchasePage, purchasesPage, requestStep, takeList } from './workflow.js';
 import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, keptInvite, loadBetter } from './answers.js';
 import { guestsPanel, liveGuests, loadGuests } from './guests.js';
 import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
@@ -738,7 +738,7 @@ function renderAccount() {
   const item = (href, iconName, text) => h('li', null, h('a', { href }, icon(iconName), text));
   const mod = state.me && state.access?.mfa;
   const links = c || mod ? h('ul', { class: 'acc-list' },
-    c?.isBuyer && can('buy', c) ? item('#/requests/new', 'plus', t('newRequest')) : null,
+    c?.isBuyer && can('buy', c) ? item('#/new', 'plus', t('topCreate')) : null,
     c ? item('#/company', 'briefcase', t('navCompany')) : null,
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
@@ -891,6 +891,7 @@ const routes = [
   [/^\/requests$/, () => moved('#/purchases')],
   [/^\/suppliers$/, () => suppliersPage()],
   [/^\/request-invite\/([A-Za-z0-9_-]{43})$/, (m) => requestInvitePage(m[1]), { open: true }],
+  [/^\/new$/, () => newPurchasePage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],
   [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
   [/^\/requests\/([0-9a-f-]{36})\/repeat$/, (m) => requestFormPage(null, m[1])],

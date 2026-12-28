@@ -182,5 +182,6 @@ try {
 } finally {
   await chrome?.close?.();
   api.kill();
+  await owner.query('UPDATE research_settings SET enabled = false, limits_enforced = false').catch(() => {}); // the next suite may share the database
   await owner.end();
 }

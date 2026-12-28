@@ -1,4 +1,4 @@
-// TAP-126: one purchase, four steps - the list, the prices, the decision, the report. "Purchases" shows price requests,
+// TAP-126, TAP-151: one purchase, five steps - the need, the prices, the decision, the approval, the report. "Purchases" shows price requests,
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
 import {
@@ -10,16 +10,16 @@ import { loadDecisions } from './decision.js';
 import { heroPanel } from './legal.js';
 import { hasResearch, path as researchPath, statusBadge } from './research.js';
 
-const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfReport'];
+const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfApprove', 'wfReport'];
 export const stepNames = () => STEPS.map((key) => t(key));
 
 /** Where a price request is: the step, whether it waits for the buyer, and what to do next. */
 export function requestStep(r, decision) {
   const at = `#/requests/${r.id}`, offers = r.offerCount ?? 0;
   if (decision && ['open', 'expired'].includes(r.status)) {
-    if (decision.status === 'approved') return { step: 3, mine: true, next: 'wfOpenReport', href: `${at}/report` };
+    if (decision.status === 'approved') return { step: 4, mine: true, next: 'wfOpenReport', href: `${at}/report` };
     if (decision.status === 'returned') return { step: 2, mine: true, next: 'wfFix', href: `${at}/decision` };
-    return { step: 2, href: `${at}/report`, ...(can('members') ? { mine: true, next: 'wfDecide' } : { note: 'wfOnReview' }) };
+    return { step: 3, href: `${at}/report`, ...(can('members') ? { mine: true, next: 'wfDecide' } : { note: 'wfOnReview' }) };
   }
   switch (r.status) {
     case 'draft': return { step: 0, mine: true, next: 'wfFinishList', href: at };
@@ -27,7 +27,7 @@ export function requestStep(r, decision) {
     case 'open': return offers ? { step: 1, mine: true, next: 'wfCompare', href: at } : { step: 1, note: 'wfWaiting', href: at };
     case 'expired': return offers ? { step: 2, mine: true, next: 'wfChoose', href: `${at}/decision` } : { step: 1, mine: true, next: 'wfNoPrices', href: at };
     // K-08: the list and the answers go into a new purchase, prices and dates do not.
-    case 'closed': return { step: 4, note: 'wfDone', href: at, again: `${at}/repeat` };
+    case 'closed': return { step: STEPS.length, note: 'wfDone', href: at, again: `${at}/repeat` };
     default: return { step: 0, over: true, note: 'wfCancelled', href: at, again: `${at}/repeat` };
   }
 }
@@ -38,15 +38,17 @@ export function researchStep(x, group = false) {
   // Prices or needs changed after the version was fixed: the fixed one no longer speaks for the purchase.
   if (x.version && !x.changed) {
     const version = `${at}/v/${x.version}`;
-    if (x.versionStatus === 'approved') return { step: 3, mine: true, next: 'wfOpenReport', href: version };
+    if (x.versionStatus === 'approved') return { step: 4, mine: true, next: 'wfOpenReport', href: version };
     if (x.versionStatus === 'returned') return { step: 2, mine: true, next: 'wfFix', href: at };
-    return { step: 2, mine: true, next: 'wfDecide', href: version };
+    return { step: 3, mine: true, next: 'wfDecide', href: version };
   }
   if (group && !x.positions) return { step: 0, mine: true, next: 'wfFinishList', href: at };
   return { step: 1, mine: true, next: priced ? 'wfCheckPrices' : 'wfAddPrices', href: at };
 }
 
-/** The four steps on the page of a preparation or of its fixed version. */
+/** Where a saved decision or a fixed version stands: sent back, waiting for approval, approved. */
+export const verdictStep = (status) => ({ returned: 2, approved: 4 })[status] ?? 3;
+/** The five steps on the page of a preparation or of its fixed version. */
 export const purchaseTrack = (step) => h('div', { class: 'panel track' }, steps(t('trackTitle'), stepNames(), step));
 
 /** The step in words, with a bar that repeats it for the eye. */
@@ -95,6 +97,14 @@ export function listBox() {
   return form;
 }
 
+/** One way to begin (TAP-151): a list, a search of prices, a document, an earlier purchase or an empty form. Nothing is sent to anybody from here. */
+export function newPurchasePage() {
+  if (!company().isBuyer) return page(t('topCreate'), h('p', null, t('buyerOnly')));
+  if (!can('buy')) return page(t('topCreate'), h('p', { class: 'hint' }, t('roleCannot')));
+  const way = (href, key, hint) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href }, t(key))), h('p', { class: 'hint' }, t(hint)));
+  page(t('topCreate'), h('p', null, t('nwLead')), listBox(), h('ul', { class: 'cards nw-ways' }, hasResearch(company()) ? way('#/research/new', 'nwDocs', 'nwDocsHint') : null, way('#/purchases', 'nwAgain', 'nwAgainHint')));
+}
+
 const when = (value) => (value ? new Date(value).getTime() || 0 : 0);
 export async function purchasesPage() {
   const c = company();
@@ -112,11 +122,11 @@ export async function purchasesPage() {
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), dateText(x.updatedAt)] })),
     ...groups.items.filter((x) => !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [t('rgPriced', { n: x.priced, all: x.positions }), dateText(x.updatedAt)] })),
-  ].sort((a, b) => Boolean(a.at.over || a.at.step > 3) - Boolean(b.at.over || b.at.step > 3) || when(b.date) - when(a.date));
+  ].sort((a, b) => Boolean(a.at.over || a.at.step >= STEPS.length) - Boolean(b.at.over || b.at.step >= STEPS.length) || when(b.date) - when(a.date));
   const buys = can('buy'), ahead = h('div', { class: 'actions' },
     c.serviceRole === 'sales' ? null : h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('navApprovals'), asked ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(asked)), h('span', { class: 'sr-only' }, ` (${t('cntApprovals', { n: asked })})`)] : null));
-  const root = page(t('navPurchases'), ahead, buys ? listBox() : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
-  if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? heroPanel() : '');
+  const root = page(t('navPurchases'), ahead, buys ? null : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
+  if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? listBox() : '', buys ? heroPanel() : '');
   const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
   const list = listFilters('/purchases', all, { found: 'wfFound', groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });
   root.append(...list.nodes, h('ul', { class: 'cards' }, list.items.map(card)));

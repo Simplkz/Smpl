@@ -4,7 +4,7 @@ import { act, announce, fromMinor, input, toMinor, api, base, button, can, dateT
 import { paymentText } from './deals.js';
 import { guestName, guestNext, isGuest, loadGuests } from './guests.js';
 import { loadContact, strict, talksControl, talksPanel } from './legal.js';
-import { purchaseTrack } from './workflow.js';
+import { purchaseTrack, verdictStep } from './workflow.js';
 
 const KINDS = ['cheapest', 'single', 'fastest', 'fewest', 'terms', 'balanced'];
 const WEIGHTS = ['price', 'time', 'payment', 'suppliers'];
@@ -200,7 +200,7 @@ export async function reportPage(id) {
       d.decidedAt ? ['dcAnswered', `${who(d.decidedBy)}, ${dateTimeText(d.decidedAt)}`] : null, d.remark ? ['dcRemark', d.remark] : null].filter(Boolean).map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
   const again = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${decisionHref(id)}?${query(d.body.rules)}` }, t('dcAgain')) : null;
   page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, h('span', { class: STATUS[d.status] }, t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),
-    purchaseTrack(d.status === 'approved' ? 3 : 2), alive ? null : h('p', { class: 'notice notice-warn', 'data-stale': '' }, t('dcStale')), facts,
+    purchaseTrack(verdictStep(d.status)), alive ? null : h('p', { class: 'notice notice-warn', 'data-stale': '' }, t('dcStale')), facts,
     d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? [option.suppliers.some((s) => isGuest(s.supplierNo)) && can('buy') ? guestNext(option.suppliers, await loadGuests(id)) : null, option.suppliers.every((s) => isGuest(s.supplierNo)) ? null : await nextPanel(id, d)] : null,
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),
     others.length ? block('dcOthers', h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcWay', 'total', 'dcApart', 'leadDays'].map((key, i) => h('th', { scope: 'col', class: i ? 'num' : null }, t(key))))),

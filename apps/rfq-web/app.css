@@ -205,7 +205,7 @@ code, .factor-key { font-family: var(--mono); }
 .wf-side { display: grid; gap: 12px; align-content: center; }
 .wf-side .btn { position: relative; z-index: 1; justify-content: center; }
 .wf-steps { display: grid; gap: 6px; font-size: .88rem; font-weight: 500; }
-.wf-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.wf-bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .wf-bar i { height: 6px; border-radius: 3px; background: var(--line); }
 .wf-bar .is-done { background: var(--ink); }
 .wf-bar .is-now { background: var(--fill-hover); }
@@ -1072,3 +1072,4 @@ p.se-why { padding-left: 0; }
 .dc-matrix > summary { font-weight: 500; } .dc-matrix table { margin-top: 12px; } .dc-matrix th, .dc-matrix td { min-width: 130px; vertical-align: top; } .dc-matrix tbody th { min-width: 180px; text-align: left; font-weight: 400; }
 .dc-matrix td > strong, .dc-matrix td > small { display: block; } .dc-matrix td.is-chosen { background: var(--fill); }
 .dc-costs .grid2 .field { max-width: none; margin: 12px 0 0; } .panel > .dc-costs { margin: 12px 0 16px; } [data-plan] form { margin-top: 16px; }
+.nw-ways { margin-top: 16px; } @media (min-width: 900px) { .nw-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; } .nw-ways > .card { margin: 0; } }

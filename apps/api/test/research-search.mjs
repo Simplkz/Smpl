@@ -142,8 +142,8 @@ try {
     await evaluate(`(${found}).click(), true`);
   };
 
-  await check('one phrase on "Purchases" leads to prices with reasons', async () => {
-    await open('#/purchases');
+  await check('one phrase on "New purchase" leads to prices with reasons', async () => {
+    await open('#/new');
     await set('list', 'Нужно 40 шт автоматических выключателей 1P C16 6кА в Актобе');
     await press('Найти цены');
     await waitFor("document.querySelector('#main [name=lineValue]')", 'the characteristics');

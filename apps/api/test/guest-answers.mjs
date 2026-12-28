@@ -212,6 +212,7 @@ try {
     let status = 200;
     for (let i = 0; i < 80 && status !== 429; i += 1) status = (await send('made-up', key())).status;
     assert.equal(status, 429);
+    assert.equal((await call(null, 'POST', '/v1/public/guest-answers/files/drop', { token: 'made-up', key: key(), file: randomUUID() })).status, 429, 'taking a file away is counted as well');
   });
   await check('the rollback of 115 takes the answers by links away and leaves requests, links and decisions; it can be put back', async () => {
     const count = async () => (await owner.query('SELECT (SELECT count(*) FROM purchase_requests)::int AS r, (SELECT count(*) FROM request_links)::int AS l, (SELECT count(*) FROM purchase_decisions)::int AS d')).rows[0], before = await count();

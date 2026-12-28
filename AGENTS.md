@@ -3,7 +3,7 @@
 Проект перестраивается из маркетплейса Smpl в B2B-площадку запросов цен Klick (прежде TAP B2B, Offerme). Полное задание — мастер-промт основателя v4.0 (хранится у основателя, не в репозитории). Здесь — краткий операционный контракт.
 
 ## В начале каждой сессии
-1. Прочитать [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md), [docs/DECISION_LOG.md](docs/DECISION_LOG.md), [docs/ROADMAP.md](docs/ROADMAP.md).
+1. Прочитать [docs/SESSION_HANDOVER.md](docs/SESSION_HANDOVER.md), затем [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md), [docs/DECISION_LOG.md](docs/DECISION_LOG.md), [docs/ROADMAP.md](docs/ROADMAP.md).
 2. Проверить `git status` и текущую ветку. Чужие изменения не перезаписывать.
 3. Найти текущий GATE: задача должна ему соответствовать.
 
@@ -18,10 +18,27 @@
 - **Честность.** Не выдумывать результаты тестов, интервью, рынка. Не запускавшийся тест — NOT RUN с причиной.
 - **Согласование.** Push и слияние в `main` после зелёных проверок — без отдельного запроса (TAP-027). Расходы, оплата сервисов, выпуск в production и сообщения реальным людям делает или одобряет основатель.
 
+## Протокол работы (TAP-152)
+Цикл: аудит, план, решение, код, тесты, ревью, исправление, проверка, документы, коммит, следующий этап. Обратимые технические решения принимать самому. Согласовать отдельно: существенную смену архитектуры, расходы, необратимые действия, передачу конфиденциальных данных, запуск production.
+
+| Документ из протокола | Где он в проекте |
+|---|---|
+| MASTER_PROMPT | [docs/klick-v1/PLAN.md](docs/klick-v1/PLAN.md), [KLICK_3.md](docs/klick-v1/KLICK_3.md), [KLICK_31.md](docs/klick-v1/KLICK_31.md) |
+| PRODUCT_SPECIFICATION | [docs/MVP_SCOPE.md](docs/MVP_SCOPE.md) и таблицы требований в тех же файлах |
+| PROJECT_STATUS | [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) |
+| DECISIONS | [docs/DECISION_LOG.md](docs/DECISION_LOG.md) и `docs/adr/` |
+| CHANGELOG | [CHANGELOG.md](CHANGELOG.md) |
+| ROADMAP, ARCHITECTURE, RISK_REGISTER, TEST_REPORT, SESSION_HANDOVER | `docs/` под теми же именами |
+
+- Задачи нумеруются TAP-NNN, вторую нумерацию не заводить.
+- Статусы требований: IMPLEMENTED (сделано и проверено), PARTIAL, NOT IMPLEMENTED, DEFECTIVE, BLOCKED, UNVERIFIED. Экран без работающего сервера не считается сделанным.
+- «Ворота 0-10» протокола ведутся в [KLICK_31.md](docs/klick-v1/KLICK_31.md). Прежние GATE 0-2 - это ручной пилот, их не смешивать.
+- Отчёт после цикла: этап, задачи, компоненты, тесты, дефекты, риски, интеграции, готовность, следующие задачи, решение GO / CONDITIONAL GO / NO-GO.
+
 ## Разработка
 - Стек: NestJS 11 + PostgreSQL 17 (RLS с FORCE, SECURITY DEFINER) в `apps/api`; статический кабинет `apps/web`; Next.js — для новых публичных страниц. Смена стека — через ADR в `docs/adr/`.
 - Ветки: `feat/…`, `fix/…`, `docs/…`; несвязанные изменения — отдельными коммитами.
 - Тесты: `apps/api/test/smoke.mjs` против API с синтетической БД; ru и kk для каждой строки интерфейса.
 
 ## В конце каждой сессии
-Обновить `docs/CURRENT_STATUS.md` (сделано, в работе, блокеры, следующий шаг) и `CHANGELOG.md`.
+Обновить `docs/SESSION_HANDOVER.md`, `docs/TEST_REPORT.md`, `docs/CURRENT_STATUS.md` (сделано, в работе, блокеры, следующий шаг) и `CHANGELOG.md`.

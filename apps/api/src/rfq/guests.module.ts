@@ -100,8 +100,9 @@ class GuestController {
   @Post('files/drop')
   @HttpCode(204)
   @Header('Cache-Control', 'no-store')
-  async drop(@Body() input: unknown) {
+  async drop(@Req() request: Incoming, @Body() input: unknown) {
     const x = object(input, 'body', ['token', 'key', 'file']), file = typeof x.file === 'string' && UUID.test(x.file) ? x.file : refuse('file');
+    await this.limits.check('guest-send', request.ip ?? 'unknown', 60);
     await this.run((client) => one(client, 'guest_drop_file($1, $2, $3)', [print(secretOf(x.token, 'token')), keyOf(x.key), file]));
   }
 }

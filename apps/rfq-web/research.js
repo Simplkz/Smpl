@@ -3,7 +3,7 @@
 // which the buyer checks and publishes by hand.
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { approvalPanel } from './approvals.js';
-import { loadLinks, purchaseTrack, requestsOf } from './workflow.js';
+import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
 import { categoryFinder } from './unfinished.js';
 import { docText, documentsPanel } from './research-docs.js';
 import {
@@ -416,7 +416,7 @@ export async function researchVersionPage(id, no) {
     });
   });
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`,
-    h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)), purchaseTrack(v.status === 'approved' ? 3 : 2), requestsOf(links, id),
+    h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)), purchaseTrack(verdictStep(v.status)), requestsOf(links, id),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rsVersionOld')),
     approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), file('table.csv', t('rsCsv')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))),
