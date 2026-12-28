@@ -91,4 +91,21 @@ check('TAP-143 the cost of taking in deliveries, the least sum and a discount ch
   const tooMuch = decide(table([['Кабель', 10, 'm']], [[[100], 0, 1, 'postpay', true]]), { ...RULES, extras: [{ supplierNo: 1, minMinor: '100001', fromMinor: null, percent: null }] });
   assert.deepEqual([tooMuch.options.cheapest, tooMuch.relax], [null, ['extras']]);
 });
+check('TAP-150 the weighed way: only when weights are set, the same as a plain count by hand, equal weights of one thing give its best way', () => {
+  const x = table(LINES, SUPPLIERS), W = (price, time, payment, suppliers) => decide(x, { ...RULES, weights: { price, time, payment, suppliers } }).options;
+  assert.equal(decide(x, RULES).options.balanced, null);
+  assert.equal(W(1, 0, 0, 0).balanced.totalMinor, W(1, 0, 0, 0).cheapest.totalMinor);
+  assert.equal(W(0, 1, 0, 0).balanced.totalMinor, W(0, 1, 0, 0).fastest.totalMinor);
+  assert.equal(W(0, 0, 0, 2).balanced.suppliers.length, 1);
+  assert.equal(W(0, 0, 3, 0).balanced.upfrontMinor, W(0, 0, 3, 0).terms.upfrontMinor);
+  const all = W(1, 1, 1, 1), p = all.balanced.points;
+  assert.deepEqual(JSON.stringify(all), JSON.stringify(W(1, 1, 1, 1)), 'the same input gives the same answer');
+  for (const kind of ['cheapest', 'single', 'fastest', 'fewest', 'terms']) {
+    const shown = ['cheapest', 'single', 'fastest', 'fewest', 'terms'].map((k) => all[k]), of = [(o) => Number(o.totalMinor), (o) => o.leadDays, (o) => Number(o.upfrontMinor), (o) => o.suppliers.length];
+    const far = (o) => of.reduce((a, f) => { const v = shown.map(f), low = Math.min(...v), high = Math.max(...v); return a + (high === low ? (f(o) > low ? 1 : 0) : (f(o) - low) / (high - low)); }, 0);
+    assert.ok(far(all.balanced) <= far(all[kind]) + 1e-5, kind);
+  }
+  assert.ok(Object.values(p).every((n) => Number.isInteger(n) && n >= 0));
+  assert.deepEqual([all.cheapest.pros, all.single.pros], [['low', 'checked'], ['one', 'after', 'checked']]);
+});
 console.log(`purchase-decide: ${passed} checks passed`);

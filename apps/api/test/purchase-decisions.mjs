@@ -178,6 +178,33 @@ try {
     assert.equal((await save()).status, 409, 'the sum is another one now');
     assert.equal((await verdict(3, { verdict: 'returned', remark: 'Цена изменилась' })).status, 200);
   });
+  await check('TAP-150 weights, the plan kept with the decision, the paid sum apart from it: rights and nonsense', async () => {
+    const x = (await options('maxDays=5&weights=0:0:0:2')).body;
+    assert.deepEqual([x.options.balanced.suppliers.length, x.options.balanced.points.suppliers, x.prices.length, (await options()).body.options.balanced], [1, 0, 6, null]);
+    for (const bad of ['weights=4:0:0:0', 'weights=1:1', 'weights=a']) assert.equal((await options(bad)).status, 400, bad);
+    const rules = { ...RULES, weights: { price: 0, time: 0, payment: 0, suppliers: 2 } }, body = { kind: 'balanced', rules, totalMinor: x.options.balanced.totalMinor };
+    for (const bad of [{ minor: '0', source: 'бюджет' }, { minor: '100', source: '' }, { minor: '100', source: 'бюджет', saved: '1' }, { minor: 100, source: 'бюджет' }]) assert.equal((await save({ ...body, baseline: bad })).status, 400, JSON.stringify(bad));
+    const made = await save({ ...body, baseline: { minor: '70000000', source: 'ТЕСТ Бюджет квартала' } });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const { no } = made.body.decision, paid = (paidMinor, by = buyer.who) => buyer.do('POST', `requests/${id}/decision/${no}/paid`, { paidMinor }, by);
+    assert.deepEqual([made.body.decision.kind, made.body.decision.body.baseline, made.body.decision.paid], ['balanced', { minor: '70000000', source: 'ТЕСТ Бюджет квартала' }, null]);
+    assert.equal((await paid('65000000')).status, 409, 'nothing is paid before the approval');
+    assert.equal((await verdict(no, { verdict: 'approved' })).status, 200);
+    for (const bad of ['0', '-1', 5, 'x']) assert.equal((await paid(bad)).status, 400, String(bad));
+    assert.equal((await paid('65000000', viewer)).status, 403);
+    assert.equal((await stranger.do('POST', `requests/${id}/decision/${no}/paid`, { paidMinor: '1' })).status, 404);
+    const kept = (await paid('65000000', worker)).body.decision;
+    assert.deepEqual([kept.paid.minor, kept.body.baseline.minor, kept.totalMinor], ['65000000', '70000000', body.totalMinor], 'the plan and the decision stay as they were');
+    for (const lang of ['ru', 'kk']) {
+      const file = await fetch(`${origin}/v1/companies/${buyer.id}/requests/${id}/decision/${no}/report.docx?lang=${lang}`, { headers: { Cookie: buyer.who.cookie } });
+      const text = Object.values(unzipSync(Buffer.from(await file.arrayBuffer()))).map((y) => Buffer.from(y).toString()).join('');
+      assert.match(text, lang === 'ru' ? /План и факт[^]*дешевле на 50 000,00 ₸/ : /Жоспар және нақты төлем[^]*50 000,00 ₸ арзан/);
+      assert.doesNotMatch(text, /undefined|\{\w+\}/);
+    }
+    assert.equal((await paid(null)).body.decision.paid, null);
+    await assert.rejects(app.query('SELECT * FROM decision_results'), /permission denied/);
+    await assert.rejects(owner.query(readFileSync(new URL('../migrations/rollback/116_decision_balance.down.sql', import.meta.url), 'utf8')), /keep migration 116/, 'the rollback stops while there are such decisions');
+  });
   await check('the application role has no way past the functions, and a saved decision cannot be rewritten', async () => {
     await assert.rejects(app.query('SELECT * FROM purchase_decisions'), /permission denied/);
     await assert.rejects(app.query('SELECT decision_request(gen_random_uuid(), $1)', ['read']), /permission denied/);
@@ -190,11 +217,14 @@ try {
     await owner.query('BEGIN');
     try {
       const before = await count(), there = await own();
+      await owner.query('DELETE FROM purchase_decisions');
+      await owner.query(read('../migrations/rollback/116_decision_balance.down.sql'));
       await owner.query(read('../migrations/rollback/109_supplier_answers.down.sql'));
       await owner.query(read('../migrations/rollback/108_purchase_decisions.down.sql'));
       assert.deepEqual([await count(), await own()], [before, { functions: 0, stored: false }]);
       await owner.query(read('../migrations/108_purchase_decisions.sql'));
       await owner.query(read('../migrations/109_supplier_answers.sql'));
+      await owner.query(read('../migrations/116_decision_balance.sql'));
       assert.deepEqual(await own(), there);
     } finally { await owner.query('ROLLBACK'); }
   });

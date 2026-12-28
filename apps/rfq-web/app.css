@@ -1068,3 +1068,7 @@ p.se-why { padding-left: 0; }
 .ga-change > summary { margin: 0 0 16px; } .ga-contact { margin: 10px 0; } .ga-contact p { margin: 0 0 4px; }
 .ga-ask { display: grid; gap: 4px; padding: 0 0 16px; margin: 0 0 16px; border-bottom: 1px solid var(--line); justify-items: start; } .ga-ask > .field { width: 100%; }
 .card > .sa-list, .panel > div > .sa-list { margin: 0 0 12px; padding: 0; } .sa-form > .grid2 + .field { margin-top: 16px; } .meta > .badge { padding-right: 10px; }
+/* TAP-150: positions against suppliers, the weights and the plan. */
+.dc-matrix > summary { font-weight: 500; } .dc-matrix table { margin-top: 12px; } .dc-matrix th, .dc-matrix td { min-width: 130px; vertical-align: top; } .dc-matrix tbody th { min-width: 180px; text-align: left; font-weight: 400; }
+.dc-matrix td > strong, .dc-matrix td > small { display: block; } .dc-matrix td.is-chosen { background: var(--fill); }
+.dc-costs .grid2 .field { max-width: none; margin: 12px 0 0; } .panel > .dc-costs { margin: 12px 0 16px; } [data-plan] form { margin-top: 16px; }
