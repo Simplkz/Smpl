@@ -64,7 +64,7 @@ export async function groupFormPage(id = null) {
   const title = input('title', 'text', '', { maxlength: 200, required: true }), place = input('place', 'text', group?.positions[0]?.place ?? '', { maxlength: 200 });
   const form = h('form', { novalidate: true, class: 'rs-form' },
     group ? null : h('fieldset', null, h('legend', null, t('rgWhat')), field(t('rgTitle'), title, { hint: t('rgTitleHint') }), field(t('rsContext'), select('context', contextOptions(null), 'commercial'), { hint: t('rsContextHint') })),
-    h('fieldset', null, h('legend', null, t('rgPositions')), field(t('rqList'), file, { hint: t('rgListHint') }), h('details', null, h('summary', null, t('rgPaste')), field(t('rgPasteLabel'), area), h('div', { class: 'actions' }, paste)), status, box),
+    h('fieldset', null, h('legend', null, t('rgPositions')), field(t('rqList'), file, { hint: t('rgListHint') }), group ? null : h('p', null, h('a', { href: '#/research/list' }, t('nlLink'))), h('details', null, h('summary', null, t('rgPaste')), field(t('rgPasteLabel'), area), h('div', { class: 'actions' }, paste)), status, box),
     h('fieldset', null, h('legend', null, t('rgForAll')), h('div', { class: 'grid2' }, field(t('rqWhere'), place, { optional: true }), field(t('neededBy'), input('neededBy', 'date'), { optional: true }))),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t(group ? 'rgAdd' : 'rgCreate')), h('a', { class: 'btn btn-quiet', href: group ? here(id) : '#/purchases' }, t('cancel'))));
   form.addEventListener('submit', (event) => {

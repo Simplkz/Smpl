@@ -3,6 +3,7 @@
 // The interface itself was walked through by hand on synthetic data (docs/CURRENT_STATUS.md).
 // Starts the built API itself. Needs DATABASE_URL (smpl_app) for the API to start.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -183,6 +184,27 @@ await check('TAP-076: a list from Excel is read, and what is unclear is left to 
     ['Светильник 36 Вт', '', 'pcs'], ['Кабель 3×2,5 м', '', 'pcs'], ['Бояу', '12.5', 'kg']]);
   assert.deepEqual(hand('кабель 500 м, автомат 40 шт'), [['кабель', '500', 'm'], ['автомат', '40', 'pcs']], 'one line with commas');
   assert.deepEqual(hand('Кабель медный, гибкий 50 м'), [['Кабель медный, гибкий', '50', 'm']], 'a comma inside a name');
+});
+
+await check('TAP-157: a list of goods: repeats, names alike and unclear rows, each with its row; different goods stay apart', async () => {
+  const code = ['paste.js', 'nomenclature.js'].map((x) => readFileSync(join(root, x), 'utf8').replace(/^import .*$/gm, '')).join('\n');
+  const { checkList, spelling, tidyName } = await import('data:text/javascript,' + encodeURIComponent(code));
+  const server = createRequire(import.meta.url)('../dist/research/history/goods.js').spelling;
+  for (const name of ['Кабель ВВГнг-LS 3*2,5 мм²', 'ВВГнг-LS кабель 3х2.5', 'Автомат 1Р С16', 'Ёлка, 2 шт.', 'Труба 20×2,8 мм', 'Лист 1.5мм кв. мм']) assert.equal(spelling(name), server(name), name);
+  assert.equal(tidyName('  кабель  ВВГнг-LS 3 х 2,5 ,'), 'Кабель ВВГнг-LS 3×2,5');
+  const units = [{ code: 'pcs', scale: 0, name: { ru: 'шт' } }, { code: 'm', scale: 3, name: { ru: 'м' } }];
+  const run = (rows) => checkList([rows], units);
+  const { rows } = run([['Список склада'], ['№', 'Наименование', 'Кол-во', 'Ед.', 'Производитель'], ['1', 'Кабель ВВГнг-LS 3х2,5', '100', 'м', ''], ['2', 'кабель ВВГнг-LS  3×2,5', '50', 'м', ''], ['3', 'ВВГнг-LS 3*2.5 кабель', '5', 'м', ''], [],
+    ['4', 'Кабель ВВГнг-LS 3х2,5', '1', 'шт', ''], ['5', 'Кабель ВВГнг-LS 3х4', '10', 'м', ''], ['6', 'Автомат C16', '4', 'шт', 'Завод А'], ['7', 'Автомат C16', '4', 'шт', 'Завод Б'], ['8', 'Автомат C16', '4', 'шт', ''], ['9', '', '4', 'шт', ''],
+    ['10', 'Лампа', 'много', 'шт', ''], ['11', 'Краска', '3', 'ведро', ''], ['Итого', '', '181', '', '']]);
+  assert.deepEqual(rows.map((x) => [x.n, x.state, x.why, x.of]), [[3, 'ok', null, null], [4, 'repeat', 'same', 3], [5, 'alike', 'spelling', 3], [7, 'alike', 'units', 3], [8, 'ok', null, null], [9, 'ok', null, null], [10, 'ok', null, null], [11, 'alike', 'part', 9], [12, 'check', 'name', null], [13, 'check', 'qty', null], [14, 'check', 'unit', null]]);
+  assert.deepEqual(run([['Болт М10'], ['Болт М10'], ['Гайка М10']]).rows.map((x) => x.state), ['ok', 'repeat', 'ok'], 'a plain column of names');
+  assert.deepEqual(run([['Код', 'Наименование', 'Склад'], ['1', 'Болт М10', 'А'], ['2', 'Болт М10', 'Б']]).rows.map((x) => [x.name, x.state]), [['Болт М10', 'ok'], ['Болт М10', 'repeat']], 'the name is the only known heading');
+  assert.deepEqual(run([['Материал кровельный'], ['Болт М10']]).rows.length, 2, 'goods, not a heading');
+  assert.equal(run([['Болт', '5'], ['Гайка', '6']]).missing, true, 'columns without headings are not guessed');
+  const began = Date.now(), many = run([['Наименование'], ...Array.from({ length: 2100 }, (_, i) => [`Товар ${i % 1500}`])]);
+  assert.deepEqual([many.rows.length, many.left, many.rows.filter((x) => x.state === 'repeat').length], [2000, 100, 500]);
+  assert.ok(Date.now() - began < 1500, 'two thousand rows are checked at once');
 });
 
 await check('TAP-129: a question is asked only about what the line does not say', async () => {
