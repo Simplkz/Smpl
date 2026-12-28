@@ -75,7 +75,7 @@ try {
   const LINES = [['Кабель ВВГнг-LS 3x2,5', '500', 'm'], ['Автомат 1P C16', '40', 'pcs'], ['Светильник LED 36 Вт', '24', 'pcs'], ['Кабель-канал 40x25', '100', 'm'], ['Коробка распределительная', '60', 'pcs'], ['Гофра 20 мм', '300', 'm']];
   const SELLERS = [[[438, 1390, 9700, 590, 360, 118], 0, 3, { paymentTerms: 'postpay', paymentDays: 14 }], [[452, 1280, 8900, null, 395, 125], 8000, 2, { paymentTerms: 'prepay' }], [[429, null, 9950, 540, 310, 98], 12000, 5, { paymentTerms: 'on_delivery' }], [[470, 1420, 9400, 620, 370, 115], 5000, 1, { paymentTerms: 'prepay' }]];
   const buyer = await company('buyer', { isBuyer: true, isSupplier: false }), stranger = await company('stranger', { isBuyer: true, isSupplier: false });
-  const worker = await colleague(buyer, 'buyer'), viewer = await colleague(buyer, 'viewer');
+  const worker = await colleague(buyer, 'procurement'), viewer = await colleague(buyer, 'viewer');
   const sellers = [];
   for (let i = 0; i < 4; i += 1) sellers.push(await company(`seller${i + 1}`, { isBuyer: false, isSupplier: true }));
   await owner.query('BEGIN');
