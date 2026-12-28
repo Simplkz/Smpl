@@ -514,11 +514,13 @@ dl.facts + .actions { margin-top: 16px; }
 .cabinet-who b, .cabinet-who .hint { display: block; margin: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .cabinet-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cabinet-actions .btn { min-height: 44px; padding: 8px 16px; font-size: .93rem; }
-/* TAP-115: the two cabinets of one company. The open one is the lime key of a dark switch, as the logo's colours are. */
-.side-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); }
-.side-switch > button { display: flex; align-items: center; min-height: 36px; padding: 4px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: .9rem; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer; }
-.side-switch > button:hover { background: var(--surface-3); color: var(--ink); }
-.side-switch > button[aria-pressed="true"] { background: var(--fill); color: var(--on-fill); box-shadow: inset 0 0 0 1px var(--ink); cursor: default; }
+/* TAP-120: the two cabinets of one company. A capsule with a runner: left is the buyer, right is the supplier. */
+.side-switch { display: flex; align-items: center; flex: none; min-height: 44px; margin-left: 4px; padding: 0 2px; border: 0; border-radius: 999px; background: none; cursor: pointer; }
+.side-switch > span { position: relative; width: 56px; height: 30px; border: 3px solid var(--ink); border-radius: 999px; background: var(--surface); }
+.side-switch > span::before { content: ""; position: absolute; top: 3px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); }
+.side-switch[aria-checked="true"] > span::before { left: auto; right: 4px; }
+.side-switch:hover > span { background: var(--fill); }
+@media (forced-colors: active) { .side-switch > span::before { background: ButtonText; } }
 .cabinet-actions .btn[aria-current] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-hover); }
 .cabinet-actions .company-switch { display: flex; align-items: center; gap: 8px; margin: 0; }
 .cabinet-actions .company-switch label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -883,8 +885,7 @@ main h1 { margin-bottom: .7em; }
   body:has(main :is(textarea:focus, input:focus:not([type="checkbox"], [type="radio"]))) .dock { display: none; }
   .dock-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 42; width: auto; height: min(86vh, 86dvh); padding-bottom: env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 22px 22px 0 0; }
   .dock-open .dock { z-index: 42; }
-  .side-switch { order: 3; grid-column: 1 / -1; justify-self: start; }
-  .side-switch > button { min-height: 40px; }
+  .side-switch { margin-left: auto; }
   .cabinet-bar { grid-template-columns: minmax(0, 1fr) repeat(4, auto); }
 }
 @media (max-width: 419px) {

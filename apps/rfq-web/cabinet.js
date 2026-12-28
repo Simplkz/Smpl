@@ -22,11 +22,10 @@ function takeSide(value) { state.side = value; safeSet('klick-side', value); }
 /** The company as its open cabinet shows it. */
 const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
 const openSide = (value) => { takeSide(value); if (location.hash === '#/home') redraw(); else go('#/home'); };
-/** Both cabinets of the company side by side; the open one is lit (TAP-115, TAP-117). */
+/** A capsule with a runner beside the name of the open cabinet: left is the buyer, right is the supplier (TAP-115, TAP-120). */
 function sideSwitch(c) {
-  const now = side(c);
-  return h('div', { class: 'side-switch', role: 'group', 'aria-label': t('sideSwitch') }, [['buyer', 'sideBuyer'], ['supplier', 'sideSupplier']].map(([value, key]) =>
-    h('button', { type: 'button', 'data-side': value, 'aria-pressed': String(value === now), onclick: () => { if (value !== now) openSide(value); } }, t(key))));
+  const selling = side(c) === 'supplier';
+  return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, h('span'));
 }
 /** To the other cabinet of the same company, in words. */
 function otherSide(c) {
@@ -141,8 +140,8 @@ function renderBar(c, route) {
   const link = (href, key, picture, id) => h('a', { class: 'btn btn-secondary', href, id, 'aria-current': route === href.slice(1) ? 'page' : null }, icon(picture), h('span', null, t(key)));
   bar.setAttribute('aria-label', title);
   bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
-    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`))),
-  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), c.isBuyer && c.isSupplier ? sideSwitch(c) : null, link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
+    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`)), c.isBuyer && c.isSupplier ? sideSwitch(c) : null),
+  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
     opened(c) && side(c) ? link('#/analytics', 'navAnalytics', 'chart') : null,
     link('#/company', 'barSettings', 'briefcase'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
 }
