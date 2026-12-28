@@ -100,17 +100,36 @@ export async function audiencePanel(r, guests) {
 // ---------- My suppliers ----------
 export async function suppliersPage() {
   if (!hasInvites(company())) return page(t('navSuppliers'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
-  const { items } = await api('GET', `${base()}/suppliers`);
-  page(t('navSuppliers'), h('p', { class: 'muted' }, t('ivSuppliersLead')),
-    items.length ? h('ul', { class: 'cards' }, items.map((s) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name)),
+  const [{ items }] = await Promise.all([api('GET', `${base()}/suppliers`), loadReference()]);
+  const drawn = (found) => (found.length ? h('ul', { class: 'cards' }, found.map((s) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name)),
       h('p', { class: 'badges' }, h('span', { class: `badge ${s.cooperation === 'active' ? 'badge-ok' : s.cooperation === 'paused' ? 'badge-warn' : ''}` }, t(`spWork_${s.cooperation}`)), s.kind ? h('span', { class: 'badge' }, t(`spKind_${s.kind}`)) : null),
       h('p', { class: 'meta' }, h('span', null, t('ivSince', { date: dateText(s.addedAt) })), h('span', null, t('ivTimes', { n: s.invitations })), h('span', null, t('spAnswers', { n: s.answers })),
-        h('span', null, s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')))))) : h('p', { class: 'panel' }, t('ivSuppliersEmpty')),
+        s.cityCode ? h('span', null, cityName(s.cityCode)) : null,
+        h('span', null, s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')))))) : h('p', { class: 'panel' }, t(items.length ? 'spNoneFound' : 'ivSuppliersEmpty')));
+  const shown = h('div', null, drawn(items));
+  // A short list is seen at a glance: the search comes when it helps. It works on the page and asks the server nothing.
+  const find = items.length > 5 ? h('form', { class: 'panel sp-find', role: 'search', novalidate: true }, field(t('spFind'), input('q', 'search', '', { maxlength: 100, placeholder: t('spFindHint') })),
+    field(t('spWork'), select('cooperation', [['', t('spAny')], ...['new', 'active', 'paused'].map((x) => [x, t(`spWork_${x}`)])], '')),
+    field(t('spKind'), select('supplierKind', [['', t('spAny')], ...['maker', 'dealer', 'reseller'].map((x) => [x, t(`spKind_${x}`)])], ''))) : null;
+  const filter = () => {
+    const words = find.q.value.trim().toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
+    const found = items.filter((s) => {
+      const text = [s.name, s.cityCode ? cityName(s.cityCode) : '', ...s.categories.map(categoryName)].join(' ').toLocaleLowerCase('ru');
+      return words.every((w) => text.includes(w)) && (!find.cooperation.value || s.cooperation === find.cooperation.value) && (!find.supplierKind.value || s.kind === find.supplierKind.value);
+    });
+    shown.replaceChildren(drawn(found));
+    announce(t('spFound', { n: found.length }));
+  };
+  find?.addEventListener('submit', (event) => event.preventDefault());
+  find?.q.addEventListener('input', filter);
+  for (const list of [find?.cooperation, find?.supplierKind]) list?.addEventListener('change', filter);
+  page(t('navSuppliers'), h('p', { class: 'muted' }, t('ivSuppliersLead')), find, shown,
     h('section', { class: 'panel iv-part', 'aria-labelledby': 'how-h' }, h('h2', { id: 'how-h' }, t('ivHow')), h('ol', null, h('li', null, t('ivHow1')), h('li', null, t('ivHow2')), h('li', null, t('ivHow3'))),
       can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest'))) : null));
 }
 
 // ---------- The card of an own supplier (TAP-153) ----------
+const answeredIn = (minutes) => (minutes < 60 ? t('spInHour') : minutes < 2880 ? t('spInHours', { n: Math.round(minutes / 60) }) : t('spInDays', { n: Math.round(minutes / 1440) }));
 /** Every block says who stated it. Klick asks no register: a check here is what the buyer's own company wrote down. */
 export async function supplierPage(id) {
   if (!hasInvites(company())) return page(t('spTitle'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
@@ -173,7 +192,7 @@ export async function supplierPage(id) {
   const history = block('spHistory', t('spHistoryFrom'), n.requests ? h('p', { class: 'meta' }, h('span', null, t('spRequests', { n: n.requests })), h('span', null, t('spAnswers', { n: n.answered })), h('span', null, t('spChosen', { n: n.chosen })), h('span', null, t('spDeclined', { n: n.declined }))) : h('p', null, t('spNoHistory')),
     s.history.length ? h('ul', { class: 'cards' }, s.history.map((r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.requestId}` }, r.title)),
       h('p', { class: 'badges' }, h('span', { class: `badge ${['answered', 'chosen'].includes(r.state) ? 'badge-ok' : ''}` }, t(`ivState_${r.state}`), r.reason ? `: ${t(`tmWhy_${r.reason}`)}` : '')),
-      h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, dateText(r.at)))))) : null,
+      h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, dateText(r.at)), r.minutes === null ? null : h('span', null, answeredIn(r.minutes)))))) : null,
     n.requests > s.history.length ? h('p', { class: 'hint' }, t('spLast', { n: s.history.length })) : null);
 
   page(s.name,

@@ -250,6 +250,33 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=visibility]'))"), false);
   });
 
+  await check('TAP-153: a short list has no search; a long one is searched by the name and the section and filtered', async () => {
+    await open('#/suppliers');
+    assert.equal(await evaluate("Boolean(document.querySelector('#main [name=q]'))"), false);
+    for (let i = 1; i <= 6; i += 1) {
+      const more = await company(await user(`more-${i}`), `Выдуманный склад ${i}`, { isBuyer: false, isSupplier: true });
+      if (i === 6) await owner.query("INSERT INTO supplier_categories (company_id, category_code) VALUES ($1, 'breakers')", [more]);
+      await owner.query("INSERT INTO company_suppliers (buyer_company_id, supplier_company_id, request_id, added_by, kind) VALUES ($1, $2, $3, $4, $5)", [buyerCompany, more, id, buyer.id, i === 2 ? 'dealer' : null]);
+    }
+    await open('#/suppliers', { width: 360 });
+    const names = () => evaluate("[...document.querySelectorAll('#main .cards .card h2')].map((x) => x.textContent)");
+    assert.equal((await names()).length, 7);
+    await set('q', 'СКЛАД 3');
+    assert.deepEqual(await names(), ['Выдуманный склад 3']);
+    const section = (await owner.query("SELECT name_ru AS name FROM rfq_categories WHERE code = 'breakers'")).rows[0].name;
+    await set('q', section.split(' ')[0]);
+    assert.deepEqual(await names(), ['Выдуманный склад 6']);
+    await set('q', '');
+    await set('supplierKind', 'dealer');
+    assert.deepEqual(await names(), ['Выдуманный склад 2']);
+    await set('q', 'такого нет');
+    await says('Никого не нашли');
+    await look('search-360-ru');
+    await open('#/suppliers');
+    await look('search-1280-ru');
+    await owner.query("DELETE FROM company_suppliers WHERE buyer_company_id = $1 AND supplier_company_id IN (SELECT id FROM companies WHERE legal_name LIKE 'Выдуманный склад%')", [buyerCompany]);
+  });
+
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
     for (const [who, at, lang, width, name] of [[buyer, `#/requests/${id}`, 'kk', 360, 'buyer-360-kk'], [buyer, `#/requests/${second}`, 'en', 768, 'open-768-en'], [buyer, '#/suppliers', 'kk', 360, 'suppliers-360-kk'], [buyer, card, 'kk', 360, 'card-360-kk'], [buyer, card, 'en', 1280, 'card-1280-en'], [buyer, card, 'ru', 1280, 'card-1280-ru'], [buyer, '#/requests', 'en', 1280, 'list-1280-en'],
       [buyer, '#/requests/new', 'kk', 360, 'form-360-kk'], [supplier, '#/feed/invited', 'kk', 360, 'invited-360-kk'], [supplier, '#/feed/invited', 'en', 1280, 'invited-1280-en'], [supplier, `#/feed/${id}`, 'kk', 360, 'request-360-kk']]) {

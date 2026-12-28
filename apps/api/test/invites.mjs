@@ -248,9 +248,12 @@ try {
     const facts = JSON.stringify(seen);
     for (const secret of ['700', 'example.test', 'manager', '"bin"', known.id]) assert.ok(!facts.includes(secret), secret);
     await owner.query('UPDATE company_suppliers SET profile_shared = false WHERE id = $1', [id]);
-    const former = await card();
+    const former = await card(), [hidden] = (await buyer.do('GET', 'suppliers')).body.items;
+    assert.deepEqual([hidden.cityCode, hidden.categories], [null, []], 'the list keeps to the agreement as well');
     assert.deepEqual([former.profileShared, former.profile, former.name], [false, null, known.name]);
     await owner.query('UPDATE company_suppliers SET profile_shared = true WHERE id = $1', [id]);
+    const [open] = (await buyer.do('GET', 'suppliers')).body.items;
+    assert.deepEqual([open.cityCode, open.categories], ['aktobe', ['breakers']]);
   });
 
   await check('TAP-153: the history is of this buyer only, with a refusal and its reason', async () => {
@@ -258,6 +261,11 @@ try {
     const before = (await buyer.do('GET', `suppliers/${id}`)).body;
     assert.equal(before.counts.answered, 1);
     assert.equal(before.counts.requests, before.history.length);
+    const [answered] = before.history.filter((x) => x.state === 'answered');
+    await owner.query("UPDATE request_invitations SET invited_at = (SELECT created_at FROM offers WHERE request_id = $1 AND supplier_company_id = $2) - interval '150 minutes' WHERE request_id = $1 AND supplier_company_id = $2", [answered.requestId, known.id]);
+    const timed = (await buyer.do('GET', `suppliers/${id}`)).body.history;
+    assert.equal(timed.find((x) => x.requestId === answered.requestId).minutes, 150);
+    assert.ok(timed.filter((x) => x.state !== 'answered').every((x) => x.minutes === null), 'no answer, no time');
     const foreign = await publish(stranger, { visibility: 'invited', title: `Чужая закупка ${runId}` });
     assert.equal((await accept(known, (await link(foreign.id, 'База', stranger)).token)).status, 200);
     assert.equal((await offer(known, foreign.id)).status, 200);
@@ -350,6 +358,7 @@ try {
     const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
     await owner.query('BEGIN');
     try {
+      await owner.query(read('../migrations/rollback/118_supplier_answers_time.down.sql'));
       await owner.query(read('../migrations/rollback/117_supplier_cards.down.sql')); // it stands on the list of 098
       await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // it stands on the links of 098
       await owner.query(read('../migrations/rollback/098_closed_requests.down.sql'));
