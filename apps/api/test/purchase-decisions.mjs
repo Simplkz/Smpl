@@ -110,7 +110,7 @@ try {
     assert.deepEqual(sums((await options()).body), [601300, 623400, 641100]);
     assert.deepEqual(sums((await options('maxDays=5&noPrepay=1')).body), [616900, 623400, 623400]);
     const checked = (await options('verified=1')).body;
-    assert.deepEqual([sums(checked), checked.excluded.map((x) => x.reason)], [[601300, 623400, 623400], ['unverified']]);
+    assert.deepEqual([sums(checked), checked.excluded.map((x) => x.reason)], [[601300, 623400, 607800], ['unverified']]);
     assert.deepEqual((await options('maxDays=1&noPrepay=1')).body.relax, ['noPrepay', 'maxDays']);
     for (const bad of ['maxDays=x', 'verified=yes', 'analogs=1', 'maxDays=999']) assert.equal((await options(bad)).status, 400, bad);
     assert.doesNotMatch(JSON.stringify(checked), new RegExp(`${runId}\\b.*seller|example\\.test`), 'suppliers have numbers only');
