@@ -13,7 +13,7 @@ export interface FitResult { fit: Fit; kind: PointFit; points: Point[] }
 
 /** Letters that look the same are typed in both alphabets: 1Р and 1P, С16 and C16. */
 const TWINS: Record<string, string> = { а: 'a', в: 'b', с: 'c', е: 'e', н: 'h', к: 'k', м: 'm', о: 'o', р: 'p', т: 't', х: 'x', у: 'y' };
-const plain = (text: string) => text.toLowerCase().replaceAll('ё', 'е').replace(/[\s\u00a0\u202f]+/g, ' ').trim();
+export const plain = (text: string) => text.toLowerCase().replaceAll('ё', 'е').replace(/[\s\u00a0\u202f]+/g, ' ').trim();
 const latin = (text: string) => plain(text).replace(/[авсенкмортху]/g, (x) => TWINS[x]);
 
 /** Units of one dimension are brought to the smallest one. Units of different dimensions are never turned into each other. */
@@ -52,7 +52,7 @@ const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), 
 
 /** More of these is usually better, so a bare number may mean "at least": a person has to say which. */
 const MORE = new Set(['capacity', 'voltage', 'power']);
-function compare(asked: string, unit: string | undefined, given: string, givenUnit: string | undefined, property: string | null): PointFit {
+export function compare(asked: string, unit: string | undefined, given: string, givenUnit: string | undefined, property: string | null): PointFit {
   const want = range(asked, unit), have = range(given, givenUnit);
   if (want && have) {
     if (want.dimension && have.dimension && want.dimension !== have.dimension) return 'unknown';
@@ -74,37 +74,41 @@ const PROPERTIES: Record<string, Array<string | null>> = {
   cables: [null, 'cores', 'section', 'material', 'voltage', null, null],
   power_tools: [null, null, 'power', null, null, null, null],
 };
-function propertyOf(category: string, name: string): string | null {
+export function propertyOf(category: string, name: string): string | null {
   const at = (templates[category] ?? []).findIndex((row) => [row.ru, row.kk, row.en].some((x) => plain(x) === plain(name)));
   return at < 0 ? null : PROPERTIES[category]?.[at] ?? null;
 }
 /** Two different readings of one property in a name: neither is taken. */
-const only = (values: string[]) => (new Set(values).size === 1 ? values[0] : null);
-const all = (text: string, look: RegExp) => [...text.matchAll(look)].map((x) => x[1]);
-function readName(category: string, property: string, name: string): string | null {
+/** A value and the place in the text it was read from. */
+export interface Hit { value: string; at: number; length: number }
+export const only = (hits: Hit[]): Hit | null => (new Set(hits.map((x) => x.value)).size === 1 ? hits[0] : null);
+const hit = (x: RegExpMatchArray, value: string): Hit => ({ value, at: x.index!, length: x[0].length });
+const all = (text: string, look: RegExp) => [...text.matchAll(look)].map((x) => hit(x, x[1]));
+const readName = (category: string, property: string, name: string) => readPoint(category, property, name)?.value ?? null;
+export function readPoint(category: string, property: string, name: string): Hit | null {
   const text = plain(name), code = latin(name);
   if (category === 'breakers') {
     // Apart from the number the letter must be a capital one: "с 16 А" may simply mean "with 16 A".
-    const curves = [...code.matchAll(/(?<![\p{L}\p{N}])([bcd])-?(\d{1,3})\s?a?(?![\p{L}\p{N}])/gu), ...name.matchAll(/(?<![\p{L}\p{N}])([BCDВС])\s(\d{1,3})\s?[AА]?(?![\p{L}\p{N}])/gu)].map((x) => [x[0], latin(x[1]), x[2]]);
-    if (property === 'curve') return only([...curves.map((x) => x[1]), ...all(code, /(?:xapaktepиctиka|xap\.?)\s*([bcd])(?!\p{L})/gu)])?.toUpperCase() ?? null;
-    if (property === 'current') return only([...curves.map((x) => x[2]), ...all(text, /(?<![\d.,])(\d{1,3})\s?[аa](?!\p{L})/gu)]);
+    const curves = [...code.matchAll(/(?<![\p{L}\p{N}])([bcd])-?(\d{1,3})\s?a?(?![\p{L}\p{N}])/gu), ...name.matchAll(/(?<![\p{L}\p{N}])([BCDВС])\s(\d{1,3})\s?[AА]?(?![\p{L}\p{N}])/gu)];
+    if (property === 'curve') return only([...curves.map((x) => hit(x, latin(x[1]))), ...all(code, /(?:xapaktepиctиka|xap\.?)\s*([bcd])(?!\p{L})/gu)].map((x) => ({ ...x, value: x.value.toUpperCase() })));
+    if (property === 'current') return only([...curves.map((x) => hit(x, x[2])), ...all(text, /(?<![\d.,])(\d{1,3})\s?[аa](?!\p{L})/gu)]);
     if (property === 'poles') {
-      const words = [['однополюс', '1'], ['двухполюс', '2'], ['трехполюс', '3'], ['четырехполюс', '4']].filter(([word]) => text.includes(word)).map(([, n]) => n);
+      const words = [['однополюс', '1'], ['двухполюс', '2'], ['трехполюс', '3'], ['четырехполюс', '4']].filter(([word]) => text.includes(word)).map(([word, n]): Hit => ({ value: n, at: text.indexOf(word), length: word.length }));
       return only([...all(code, /(?<![\p{L}\p{N}])([1-4])\s?p(?:\+n)?(?![\p{L}\p{N}])/gu), ...all(text, /(?<!\d)([1-4])\s?-?\s?(?:х\s)?(?:полюс|пол\.)/gu), ...words]);
     }
-    if (property === 'capacity') return only([...all(text, /(?<![\d.,])(\d{1,3}(?:[.,]\d)?)\s?(?:ка|ka)(?!\p{L})/gu)].map((x) => x.replace(',', '.')));
+    if (property === 'capacity') return only([...all(text, /(?<![\d.,])(\d{1,3}(?:[.,]\d)?)\s?(?:ка|ka)(?!\p{L})/gu)].map((x) => ({ ...x, value: x.value.replace(',', '.') })));
   }
   if (category === 'cables') {
     const size = [...text.matchAll(/(?<![\d.,])(\d{1,2})\s?[xх×*]\s?(\d{1,3}(?:[.,]\d+)?)(?!\d)/gu)];
-    if (property === 'cores') return only(size.map((x) => x[1]));
-    if (property === 'section') return only(size.map((x) => x[2].replace(',', '.')));
+    if (property === 'cores') return only(size.map((x) => hit(x, x[1])));
+    if (property === 'section') return only(size.map((x) => hit(x, x[2].replace(',', '.'))));
   }
   if (property === 'voltage') return only(all(text, /(?<![\d.,])(\d{2,4}(?:-\d{2,4})?)\s?[вv](?!\p{L})/gu));
   if (property === 'power') return only(all(text, /(?<![\d.,])(\d{2,5})\s?(?:вт|w)(?!\p{L})/gu));
   return null;
 }
 /** Units the readers above mean, when the line itself has none. */
-const READ_IN: Record<string, string> = { current: 'А', capacity: 'кА', section: 'мм²', voltage: 'В', power: 'Вт' };
+export const READ_IN: Record<string, string> = { current: 'А', capacity: 'кА', section: 'мм²', voltage: 'В', power: 'Вт' };
 
 /** Kinds of goods that are easily mixed up: the first that is named decides. */
 const KINDS: Array<[string, RegExp]> = [

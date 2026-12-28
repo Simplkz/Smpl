@@ -26,6 +26,9 @@ const css = readFileSync(join(root, 'app.css'), 'utf8');
 
 await check('every text has Russian, Kazakh and English, with plain hyphens only', async () => {
   assert.deepEqual(LANGS, ['ru', 'kk', 'en']);
+  // A second text of the same name silently replaces the first one.
+  const written = [...readFileSync(join(root, 'i18n.js'), 'utf8').matchAll(/^ {2}([A-Za-z]\w*): \[/gm)].map((x) => x[1]);
+  assert.deepEqual(written.filter((x, i) => written.indexOf(x) !== i), [], 'a name used twice');
   for (const [key, row] of Object.entries(T)) {
     assert.equal(row.length, 3, key);
     for (const text of row) {
