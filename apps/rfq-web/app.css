@@ -1077,3 +1077,5 @@ p.se-why { padding-left: 0; }
 .sp-block > .meta + .cards, .sp-block > .facts + .hint { margin-top: 14px; }
 .sp-block > details { margin-top: 16px; }
 .sp-block > details > form { margin-top: 12px; }
+.sp-find { margin-bottom: 16px; }
+@media (min-width: 900px) { .sp-find { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 16px; } main .panel.sp-find { padding-bottom: 20px; } main .panel.sp-find > .field { margin: 0; } }
