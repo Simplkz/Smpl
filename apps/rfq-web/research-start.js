@@ -8,6 +8,7 @@ import { fileField, sendDocuments, trialFiles } from './research-docs.js';
 import { categorySelect, closed, contextOptions, hasResearch, path } from './research.js';
 import { rowsOfFile, startList } from './research-groups.js';
 import { categoryFinder } from './unfinished.js';
+import { takeList } from './workflow.js';
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));
 const bare = ({ doc, ...x }) => x; // a place in a document stays with the research that holds the document
@@ -16,7 +17,7 @@ export async function researchStartPage() {
   if (!hasResearch(company()) || !can('buy')) return closed();
   const [ref, about, { items: before }] = await Promise.all([loadReference(), api('GET', path('about')), api('GET', path())]);
   const index = categoryIndex(ref.categories), touched = new Set();
-  const what = h('textarea', { name: 'needText', rows: 2, maxlength: 1000, placeholder: t('rqExample') });
+  const what = h('textarea', { name: 'needText', rows: 2, maxlength: 1000, placeholder: t('rqExample') }, takeList().split('\n')[0]);
   const title = input('title', 'text', '', { maxlength: 200 }), qty = input('qty', 'text', '', { inputmode: 'decimal', maxlength: 20 });
   const unit = select('unit', [['', t('rdChoose')], ...ref.units.map((u) => [u.code, named(u.name)])], ''), place = input('place', 'text', '', { maxlength: 200 });
   const category = categorySelect(ref), finder = categoryFinder(ref.categories, category, () => title.value);
@@ -116,4 +117,5 @@ export async function researchStartPage() {
     });
   });
   page(t('rsNew'), h('p', { class: 'notice' }, t('rsPrivate')), form);
+  if (what.value) what.dispatchEvent(new Event('input'));
 }

@@ -9,6 +9,7 @@ import { analyticsPage } from './analytics.js';
 import { researchPage, researchVersionPage } from './research.js';
 import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
+import { searchPage } from './search.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
 import { approvalsPage, versionHref } from './approvals.js';
 import { historyGoodsPage, historyLoadPage, historyPage, historySummaryPage } from './research-history.js';
@@ -349,7 +350,8 @@ function required(form, names) {
 }
 // One sending at a time: a second click, Enter or submit while the form is busy does nothing. After a success the page
 // is usually drawn again, so the form stays locked a little longer: a click in between cannot send it twice.
-async function submitting(form, work) {
+/** hold: how long the form rests after success; a form that stays on the page (a search) rests not at all. */
+async function submitting(form, work, hold = 1500) {
   if (form.dataset.busy) return;
   form.dataset.busy = 'true';
   const buttons = [...form.querySelectorAll('button')];
@@ -362,7 +364,7 @@ async function submitting(form, work) {
   };
   try {
     await work();
-    setTimeout(release, 1500);
+    if (hold) setTimeout(release, hold); else release();
   } catch (error) {
     release();
     if (!(error instanceof ApiError && error.status === 401)) apiErrors(form, error);
@@ -870,6 +872,7 @@ const routes = [
   [/^\/company$/, () => companyPage()],
   [/^\/research$/, () => moved('#/purchases')],
   [/^\/research\/new$/, () => researchStartPage()],
+  [/^\/research\/search(?:\/([0-9a-f-]{36}))?$/, (m) => searchPage(m[1])],
   [/^\/research\/approvals$/, () => approvalsPage()],
   [/^\/research\/history$/, () => historyPage()],
   [/^\/research\/history\/summary$/, () => historySummaryPage()],

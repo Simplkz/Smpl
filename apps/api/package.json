@@ -41,6 +41,8 @@
     "test:research-documents": "node test/research-documents.mjs",
     "test:research-groups": "node test/research-groups.mjs",
     "test:research-groups-browser": "node test/research-groups-browser.mjs",
+    "test:research-fit": "node test/research-fit.mjs",
+    "test:research-search": "node test/research-search.mjs",
     "test:research-history": "node test/research-history.mjs",
     "test:research-history-browser": "node test/research-history-browser.mjs",
     "test:research-approvals": "node test/research-approvals.mjs",

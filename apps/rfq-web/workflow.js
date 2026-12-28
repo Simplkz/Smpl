@@ -90,8 +90,8 @@ export function takeList() { const text = readList(); dropList(); return text; }
 export function listBox() {
   const area = h('textarea', { name: 'list', rows: 3, maxlength: LIST_MAX, spellcheck: 'false', placeholder: t('lbExample') }, readList());
   const form = h('form', { novalidate: true, class: 'panel list-box' }, field(t('lbLabel'), area, { hint: t('lbHint') }),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('lbGo')), h('a', { class: 'btn btn-quiet', href: '#/requests/new', onclick: dropList }, t('lbByHand'))));
-  form.addEventListener('submit', (event) => { event.preventDefault(); keepList(area.value); go('#/requests/new'); });
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('lbGo')), hasResearch(company()) ? [h('button', { type: 'submit', class: 'btn btn-secondary', value: '#/research/search' }, t('seFind')), h('button', { type: 'submit', class: 'btn btn-secondary', value: '#/research/new' }, t('wfPrepareAhead'))] : null, h('a', { class: 'btn btn-quiet', href: '#/requests/new', onclick: dropList }, t('lbByHand'))));
+  form.addEventListener('submit', (event) => { event.preventDefault(); keepList(area.value); go(event.submitter?.value || '#/requests/new'); });
   return form;
 }
 
@@ -113,7 +113,7 @@ export async function purchasesPage() {
     ...groups.items.filter((x) => !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [t('rgPriced', { n: x.priced, all: x.positions }), dateText(x.updatedAt)] })),
   ].sort((a, b) => Boolean(a.at.over || a.at.step > 3) - Boolean(b.at.over || b.at.step > 3) || when(b.date) - when(a.date));
-  const buys = can('buy'), ahead = h('div', { class: 'actions' }, buys && prepares ? h('a', { class: 'btn btn-secondary', href: '#/research/new' }, t('wfPrepareAhead')) : null,
+  const buys = can('buy'), ahead = h('div', { class: 'actions' },
     c.serviceRole === 'sales' ? null : h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('navApprovals'), asked ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(asked)), h('span', { class: 'sr-only' }, ` (${t('cntApprovals', { n: asked })})`)] : null));
   const root = page(t('navPurchases'), ahead, buys ? listBox() : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
   if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? heroPanel() : '');
