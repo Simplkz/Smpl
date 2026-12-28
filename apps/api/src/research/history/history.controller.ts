@@ -1,0 +1,98 @@
+import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import { AuthGuard } from '../../auth/auth.guard';
+import type { AuthenticatedRequest } from '../../auth/auth.guard';
+import { Database } from '../../database';
+import { databaseError } from '../../database-error';
+import type { Observation } from '../range';
+import { list, object, one, pick, readPrice, refuse, text } from '../research-body';
+import { goodsKey, type Purchase, purchaseMark, readHistory } from './history';
+
+// TAP-121: the company's own past purchases (migration 105, ADR 0010). Seen by its buying side only; nothing goes to suppliers.
+const uuid = new ParseUUIDPipe({ version: '4' });
+const MAX_ROWS = 100;
+const key = (value: unknown, field: string) => (typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) ? value : refuse(field));
+
+/** The table of a company says what was bought; the checks of a price are the ones of a research. */
+function readRow(value: unknown, at: string) {
+  const { name, supplier, ...rest } = object(value, at, ['name', 'supplier', 'kind', 'date', 'priceMinor', 'qty', 'unit', 'currency', 'vat', 'delivery']);
+  const x = readPrice({ ...rest, kind: pick(rest.kind, `${at}.kind`, ['own', 'contract'] as const), source: text(supplier, `${at}.supplier`, 200, 2), qty: '1', match: 'same', offered: rest.qty ?? undefined }, at);
+  const row = { name: text(name, `${at}.name`, 200, 2)!.replace(/\s+/g, ' '), supplier: x.source.replace(/\s+/g, ' '), kind: x.kind, date: x.date, priceMinor: x.priceMinor, qty: x.offered, unit: x.unit, currency: x.currency ?? 'KZT', vat: x.vat, delivery: x.delivery };
+  return { ...row, mark: purchaseMark(row) };
+}
+export async function historyOf(client: PoolClient) {
+  const { rows, names } = await one<{ rows: Purchase[]; names: Record<string, string> }>(client, 'purchase_history()', []);
+  return { ...readHistory(rows, names), names };
+}
+/** Prices of the company's own table for the goods a research is about, in the form a research takes them. */
+export async function pastOf(client: PoolClient, title: string, unit: string): Promise<Array<{ research: string; price: Observation }>> {
+  const { items, names } = await historyOf(client), own = goodsKey(title, unit), goods = items.find((x) => x.key === (names[own] ?? own));
+  return (goods?.series ?? []).flatMap((x) => x.entries).filter((x) => x.from === 'file').slice(0, 50).map((x) => ({ research: goods!.name, price: { kind: x.kind as 'own' | 'contract', source: x.supplier, date: x.date, priceMinor: x.unitMinor, qty: '1', unit: x.unit,
+    vat: x.vat, delivery: x.delivery, match: 'same', ...(x.currency === 'KZT' ? {} : { currency: x.currency as Observation['currency'] }), ...(x.qty ? { offered: x.qty } : {}) } }));
+}
+
+@Controller('v1/companies/:companyId/research/history')
+@UseGuards(AuthGuard)
+export class HistoryController {
+  constructor(private readonly database: Database) {}
+
+  private async run<T>(request: AuthenticatedRequest, company: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
+    try { return await this.database.withCompanyContext(request.auth.userId, company, work); } catch (error) { return databaseError(error); }
+  }
+
+  /** Every goods with its main figures; the purchases themselves are on the page of the goods. */
+  @Get()
+  @Header('Cache-Control', 'no-store, private')
+  all(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return this.run(request, company, async (client) => {
+      const { items, left } = await historyOf(client);
+      return { left, items: items.map(({ series, ...x }) => { const { entries: _entries, suppliers, ...main } = series[0]; return { ...x, main: { ...main, suppliers: suppliers.length } }; }) };
+    });
+  }
+
+  @Post()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  add(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() input: unknown) {
+    const rows = list(object(input, 'body', ['rows']).rows, 'rows', MAX_ROWS);
+    if (!rows.length) refuse('rows');
+    const read = rows.map((x, i) => readRow(x, `rows.${i + 1}`));
+    return this.run(request, company, async (client) => {
+      const units = new Set((await client.query<{ code: string }>('SELECT code FROM rfq_units')).rows.map((x) => x.code));
+      read.forEach((x, i) => { if (!units.has(x.unit)) throw new BadRequestException({ message: 'Invalid field', field: `rows.${i + 1}.unit`, statusCode: 400 }); });
+      const added = await one<number>(client, 'past_purchases_add($1)', [JSON.stringify(read)]);
+      return { added, known: read.length - added };
+    });
+  }
+
+  @Get(':goods')
+  @Header('Cache-Control', 'no-store, private')
+  goods(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('goods') goods: string) {
+    return this.run(request, company, async (client) => {
+      const { items, names } = await historyOf(client), found = items.find((x) => x.key === (names[goods] ?? goods));
+      if (!found) throw new NotFoundException('Purchase not found');
+      // Which goods of the same unit it could be joined with: the choice is the person's.
+      return { ...found, others: items.filter((x) => x.key !== found.key && x.unit === found.unit).map(({ key: k, name }) => ({ key: k, name })) };
+    });
+  }
+
+  /** "This is the same goods as that", or on its own again with null. */
+  @Put(':goods/same')
+  @Header('Cache-Control', 'no-store, private')
+  same(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('goods') goods: string, @Body() input: unknown) {
+    const form = object(input, 'body', ['as']), own = key(goods, 'goods'), as = form.as === null ? null : key(form.as, 'as');
+    return this.run(request, company, async (client) => {
+      const { items } = await historyOf(client), from = items.find((x) => x.names.some((y) => y.key === own)), to = items.find((x) => x.key === as);
+      if (!from || (as !== null && !to)) throw new NotFoundException('Purchase not found');
+      if (to && (to.unit !== from.unit || to.key === own)) refuse('as');
+      await one(client, 'past_purchase_same($1, $2)', [own, as]);
+      return { key: as ?? own };
+    });
+  }
+
+  @Delete('records/:id')
+  @HttpCode(204)
+  async remove(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    await this.run(request, company, (client) => one(client, 'past_purchase_remove($1)', [id]));
+  }
+}

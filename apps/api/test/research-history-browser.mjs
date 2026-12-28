@@ -1,0 +1,175 @@
+// TAP-121: the company's past purchases in a real browser (headless Chrome): a table from accounting, the list, one goods, joined names,
+// a phone, axe-core. Synthetic data only; local database only. Starts the built API itself.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import pg from 'pg';
+import { launchChrome } from './chrome.mjs';
+
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+assert.ok(ownerUrl && process.env.DATABASE_URL, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
+for (const url of [ownerUrl, process.env.DATABASE_URL]) assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+const port = Number(process.env.SMPL_RESEARCH_HISTORY_BROWSER_TEST_PORT ?? 3064);
+const origin = `http://localhost:${port}`;
+const apiUrl = `http://127.0.0.1:${port}`;
+const shots = process.env.RESEARCH_SHOTS;
+const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const owner = new pg.Client({ connectionString: ownerUrl });
+let passed = 0;
+async function check(name, body) { await body(); passed += 1; console.log('PASS ' + name); }
+async function user(label) {
+  const token = randomBytes(32).toString('base64url');
+  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`research-web-${label}-${randomUUID().slice(0, 8)}@example.test`]);
+  await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [createHash('sha256').update(token).digest(), id]);
+  return { id, token };
+}
+const company = async (who, name, sides) => {
+  const response = await fetch(apiUrl + '/v1/companies', { method: 'POST', headers: { Origin: origin, Cookie: `smpl_session=${who.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ legalName: name, businessType: 'TOO', ...sides }) });
+  const body = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(body));
+  return body.id;
+};
+
+const output = [];
+await owner.connect();
+const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+api.stdout.on('data', (chunk) => output.push(chunk));
+api.stderr.on('data', (chunk) => output.push(chunk));
+let chrome;
+try {
+  const deadline = Date.now() + 15000;
+  while (!(await fetch(apiUrl + '/health/ready').then((r) => r.ok, () => false))) {
+    if (api.exitCode !== null || Date.now() > deadline) assert.fail('API did not start: ' + Buffer.concat(output).toString());
+    await delay(200);
+  }
+  const buyer = await user('buyer');
+  const own = await company(buyer, 'Склад истории', { isBuyer: true, isSupplier: true });
+  await owner.query('UPDATE research_settings SET enabled = true');
+
+  chrome = await launchChrome();
+  const { send } = chrome;
+  await send('Page.enable');
+  await send('Network.enable');
+  await send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+  await send('Page.setBypassCSP', { enabled: true });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  };
+  const waitFor = async (expression, what, ms = 10000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) { if (await evaluate(expression).catch(() => false)) return; await delay(80); }
+    assert.fail(`timed out: ${what}; the page says: ${(await evaluate('document.getElementById("main").innerText').catch(() => '')).slice(0, 600)}`);
+  };
+  const says = (text) => waitFor(`document.getElementById('main').innerText.includes(${JSON.stringify(text)})`, text);
+  const signIn = async (who) => {
+    await send('Network.clearBrowserCookies');
+    await send('Network.setCookie', { name: 'smpl_session', value: who.token, url: origin, httpOnly: true, sameSite: 'Strict' });
+  };
+  const open = async (hash, { lang = 'ru', width = 1280 } = {}) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: width < 700 ? 760 : 900, deviceScaleFactor: 1, mobile: width < 700 });
+    await send('Page.navigate', { url: 'about:blank' });
+    await send('Page.navigate', { url: `${origin}/app/?lang=${lang}${hash}` });
+    await waitFor("document.querySelector('#main h1') && !document.body.classList.contains('is-starting') && document.getElementById('waiting')?.hidden !== false", `the page ${hash}`);
+  };
+  const problems = [];
+  const look = async (name) => {
+    await evaluate(axeSource + '; true');
+    const found = await evaluate("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }).then((r) => r.violations.map((v) => v.id + ': ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')))");
+    problems.push(...found.map((x) => `${name}: ${x}`));
+    const wide = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+    if (wide > 0) problems.push(`${name}: wider than the screen by ${wide} px`);
+    if (shots) {
+      const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      writeFileSync(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
+    }
+  };
+  const set = (name, value) => evaluate(`(() => { const x = document.querySelector('#main [name="${name}"]'); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event(x.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); return x.value; })()`);
+  const press = async (text) => {
+    const found = `[...document.querySelectorAll('#main button, #main a')].find((b) => !b.hidden && !b.disabled && b.textContent.trim() === ${JSON.stringify(text)})`;
+    await waitFor(`Boolean(${found})`, `the button ${text}`);
+    await evaluate(`(${found}).click(), true`);
+  };
+
+  /** A person choosing files: the bytes are made here, the page gets them as its own file field would. */
+  const choose = (name, files) => evaluate("(() => { const x = document.querySelector('#main [name=" + name + "]'), all = new DataTransfer(); for (const [n, b] of " + JSON.stringify(files.map(([n, b]) => [n, b.toString('base64')])) + ") all.items.add(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], n)); x.files = all.files; x.dispatchEvent(new Event('change', { bubbles: true })); return x.files.length; })()");
+  await signIn(buyer);
+  const text = () => evaluate("document.getElementById('main').innerText.replace(/[\\u00a0\\u202f]/g, ' ')");
+  const table = Buffer.from(['Отчёт по закупкам;;;;;;;', ';;;;;;;', 'Номенклатура;Контрагент;Дата;Кол-во;Ед. изм.;Цена с НДС;НДС;Доставка', 'Кабель ВВГнг-LS 3x2,5;ТОО «ПРИМЕР А»;12.02.2025;500;м;398,00;19%;не включена', 'Кабель ВВГнг-LS 3х2,5;ТОО «ПРИМЕР Б»;20.08.2025 0:00:00;400;м;385,00;;не включена',
+    'Кабель ВВГнг-LS 3x2,5;ТОО «ПРИМЕР А»;03.03.2026;600;м;421,5;;не включена', 'Кабель силовой ВВГнг-LS 3x2,5;ТОО «ПРИМЕР В»;01.06.2026;100;м;440;;не включена', 'Автомат 16 А;ТОО «ПРИМЕР Б»;14.04.2026;12;шт;1 250;;не включена', 'Гофра 20 мм;ТОО «ПРИМЕР А»;;300;м;95;;не включена', 'Итого;;;;;;;'].join('\n'));
+
+  await check('an empty history says where it comes from; a table is read, and what is unclear is named', async () => {
+    await open('#/home');
+    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'История закупок' && x.getAttribute('href') === '#/research/history')"));
+    await open('#/research/history');
+    await says('Истории пока нет');
+    await look('history-empty-1280-ru');
+    await press('Загрузить закупки');
+    await waitFor("location.hash === '#/research/history/add' && document.querySelector('[name=purchasesFile]')", 'the form');
+    await choose('purchasesFile', [['Закупки.csv', Buffer.from('Товар;Сумма\nКабель;100\n')]]);
+    await says('Не найдены столбцы: Поставщик, Дата, Цена за единицу');
+    await choose('purchasesFile', [['Закупки.csv', table]]);
+    await says('Распознано закупок: 5.');
+    await says('Не войдут строки: 1 (№ 9)');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM past_purchases WHERE company_id = $1', [own])).rows[0].n, 0, 'nothing is sent before the button');
+    assert.ok((await text()).includes('НДС: Включено в цену'), 'the heading says the price includes VAT');
+    await look('history-load-1280-ru');
+    await press('Добавить в историю: 5');
+    await says('Добавлено закупок: 5.');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM past_purchases WHERE company_id = $1', [own])).rows[0].n, 5);
+  });
+  await check('the list shows the last price, the change and the lowest one', async () => {
+    const seen = await text();
+    for (const part of ['Это прошлые цены, а не нынешние предложения.', 'Товаров: 3', '421,50 ₸ / м', '+9,5%', '385 ₸']) assert.ok(seen.includes(part), `${part}: ${seen}`);
+    await look('history-1280-ru');
+  });
+  await check('one goods: who, when, how much; names are joined and separated', async () => {
+    await press('Кабель ВВГнг-LS 3x2,5');
+    await says('По поставщикам');
+    for (const part of ['Самая низкая', 'было 385 ₸ / м, 20 августа 2025 г., ТОО «ПРИМЕР Б»', 'Все закупки: 3']) assert.ok((await text()).includes(part), part + ': ' + await text());
+    await evaluate("document.querySelector('#main details summary').click(), true");
+    await press('Объединить');
+    await says('Выберите товар из списка.');
+    await evaluate("(() => { const x = document.querySelector('[name=other]'); x.value = [...x.options].find((o) => o.textContent.startsWith('Кабель силовой')).value; })()");
+    await press('Объединить');
+    await says('Закупки объединены.');
+    await says('Все закупки: 4');
+    await look('history-goods-1280-ru');
+    await press('Отделить');
+    await says('Название снова отдельно.');
+    await says('Все закупки: 1');
+    await open('#/research/history');
+    await press('Кабель ВВГнг-LS 3x2,5');
+    await says('Все закупки: 3');
+  });
+  await check('a purchase is deleted by the second press only', async () => {
+    await press('Удалить');
+    await press('Точно удалить?');
+    await says('Закупка удалена из истории.');
+    await says('Все закупки: 2');
+  });
+  await check('an Excel sample from the page is read back; the same table again adds nothing twice', async () => {
+    const back = await evaluate("import('./sheet.js').then(async (s) => { const { parsePurchases } = await import('./purchases.js'); const file = s.writeSheet('x', ['Name', 'Supplier', 'Date', 'Unit price', 'Quantity', 'Unit', 'Currency'].map((title) => ({ title, width: 10 })), [['Cable', 'Example', '45731', '123.4567', '12.345', 'm', 'USD'], ['Cable', 'Example', '2025-03-15', '1,250', '1', 'm', 'USD'], ['Cable', 'Example', '2025-03-15', '5', '-1', 'm', 'USD']]); return parsePurchases(await s.readSheet(file.buffer ?? await new Blob([file]).arrayBuffer()), [{ code: 'm', name: { ru: 'м', kk: 'м', en: 'm' } }], { kind: 'own', unit: '', vat: 'unknown', delivery: 'unknown' }, '2026-12-28'); })");
+    assert.deepEqual(back, { rows: [{ name: 'Cable', supplier: 'Example', kind: 'own', date: '2025-03-15', priceMinor: '12346', unit: 'm', vat: 'unknown', delivery: 'unknown', currency: 'USD', qty: '12.345' }], bad: [3, 4], missing: [] });
+    await open('#/research/history/add');
+    await choose('purchasesFile', [['Закупки.csv', table]]);
+    await press('Добавить в историю: 5');
+    await says('Добавлено закупок: 1. Уже были в истории: 4.');
+  });
+  await check('a phone, three languages, axe', async () => {
+    const goods = await evaluate("[...document.querySelectorAll('#main table a')].find((x) => x.textContent.startsWith('Кабель ВВГнг')).getAttribute('href')");
+    for (const [hash, name] of [['#/research/history', 'history'], [goods, 'history-goods'], ['#/research/history/add', 'history-load']]) for (const [width, lang] of [[360, 'ru'], [320, 'kk'], [768, 'en']]) { await open(hash, { width, lang }); await look(`${name}-${width}-${lang}`); }
+    assert.deepEqual(problems, []);
+  });
+} finally {
+  await chrome?.close();
+  api.kill();
+  await owner.query('UPDATE research_settings SET enabled = false').catch(() => {});
+  await owner.end().catch(() => {});
+}
+console.log(`research history in a browser: ${passed} checks passed`);

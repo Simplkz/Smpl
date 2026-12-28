@@ -26,6 +26,7 @@ const publish = (ownerUrl, version) => execFileSync(process.execPath, ['dist/leg
 
 /** TAP-104: market research is on in the demo; the ready buyer gets one invented example, named as an example, if there is none yet. */
 async function showResearch(owner, email) {
+  await showHistory(owner, email);
   await showList(owner, email);
   await showExample(owner, email);
   // TAP-118: one invented offer waits to be checked, once: a person who has added or removed documents there is not disturbed.
@@ -39,6 +40,19 @@ async function showResearch(owner, email) {
   const units = (await owner.query('SELECT code, ARRAY[lower(name_ru), lower(name_kk), lower(name_en)] AS names FROM rfq_units')).rows, read = await readDocument(bytes);
   await owner.query("INSERT INTO research_documents (research_id, company_id, kind, name, type, content, sha256, found, created_by) VALUES ($1, $2, 'offer', 'ПРИМЕР: предложение поставщика К.csv', 'csv', $3, $4, $5, $6)",
     [at.id, at.company_id, bytes, createHash('sha256').update(bytes).digest(), JSON.stringify(readFacts(read.lines, units, 'offer')), at.created_by]);
+}
+/** TAP-121: invented past purchases of the ready buyer, once: a company that has its own rows is not touched. */
+async function showHistory(owner, email) {
+  const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
+    WHERE u.email = $1 AND c.is_buyer AND NOT EXISTS (SELECT 1 FROM past_purchases p WHERE p.company_id = c.id) ORDER BY c.created_at LIMIT 1`, [email]);
+  if (!buyer) return;
+  const { purchaseMark } = require('../dist/research/history/history.js');
+  const day = (ago) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10);
+  const rows = [['ПРИМЕР: кабель ВВГнг-LS 3x2,5', 'А', 520, '36800', '400', 'm'], ['ПРИМЕР: кабель ВВГнг-LS 3x2,5', 'Б', 390, '35500', '500', 'm'], ['ПРИМЕР: кабель ВВГнг-LS 3x2,5', 'А', 240, '38900', '300', 'm'], ['ПРИМЕР: кабель ВВГнг-LS 3x2,5', 'В', 95, '40200', '450', 'm'],
+    ['ПРИМЕР: кабель силовой ВВГнг-LS 3x2,5', 'Г', 150, '39400', '200', 'm'], ['ПРИМЕР: автомат 16 А', 'Б', 300, '118000', '10', 'pcs'], ['ПРИМЕР: автомат 16 А', 'А', 60, '112000', '20', 'pcs']]
+    .map(([name, letter, days, priceMinor, qty, unit]) => ({ name, supplier: `ПРИМЕР: выдуманный поставщик ${letter}`, kind: 'own', date: day(days), priceMinor, qty, unit, currency: 'KZT', vat: 'included', delivery: 'excluded' }));
+  for (const x of rows) await owner.query(`INSERT INTO past_purchases (company_id, name, supplier, kind, bought_on, price_minor, qty, unit_code, currency, vat, delivery, mark, created_by)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, decode($12, 'hex'), $13)`, [buyer.company_id, x.name, x.supplier, x.kind, x.date, x.priceMinor, x.qty, x.unit, x.currency, x.vat, x.delivery, purchaseMark(x), buyer.user_id]);
 }
 /** TAP-119: one invented purchase of three positions, once; a list put into the archive is not made again. */
 async function showList(owner, email) {

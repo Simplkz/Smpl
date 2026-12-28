@@ -68,6 +68,9 @@ try {
       const got = await ask(`${at}/${example.id}/versions/${no}/${file}?lang=ru`, { cookie: who.buyer });
       assert.deepEqual([got.status, got.headers.get('content-type')], [200, type]);
     }
+    // TAP-121: the invented past purchases, counted by the built function.
+    const history = await data('buyer', `${at}/history`);
+    assert.ok(history.items.some((x) => x.main.lowest));
     // TAP-119: the invented list, its sum and the position without prices.
     const lists = (await data('buyer', `${at}/groups`)).items;
     assert.ok(lists.length >= 1);

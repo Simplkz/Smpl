@@ -180,6 +180,10 @@ jobs:
         run: npm run test:research-groups
       - name: A purchase of many positions TAP-119 in a browser (synthetic data; the test starts its own API)
         run: npm run test:research-groups-browser
+      - name: The history of purchases TAP-121 (synthetic data; the test starts its own API)
+        run: npm run test:research-history
+      - name: The history of purchases TAP-121 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:research-history-browser
       - name: Closed requests TAP-105, own suppliers, one-time links, rights and the rollback of 098 (synthetic data; the test starts its own API)
         run: npm run test:invites
       - name: Closed requests TAP-105 in a browser (synthetic data; the test starts its own API)

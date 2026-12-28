@@ -39,7 +39,7 @@ function groups(c) {
   return tidy([
     [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus'], hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users']]],
-    c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart']]],
+    c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart'], ['#/research/history', 'navHistory', 'clock']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
     ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'],
