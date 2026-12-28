@@ -193,6 +193,8 @@ try {
     assert.match(href, /^#\/public\?category=[a-z_-]+$/);
     await evaluate("document.querySelector('#catalog .catalog-found a').click(); true");
     await waitFor(`location.hash === ${JSON.stringify(href)} && document.getElementById('catalog').hidden`, 'link opens the feed');
+    // The feed takes the focus to its title when it is drawn: the next opening waits for that.
+    await waitFor("document.activeElement?.tagName === 'H1'", 'the feed is drawn');
     // Nothing is found: a plain message and a way to the whole feed.
     await evaluate("document.getElementById('catalog-toggle').click(); true");
     await waitFor("document.activeElement?.id === 'catalog-search'", 'catalog search again');
@@ -215,7 +217,7 @@ try {
     await open('#/reset');
     await evaluate("(() => { const real = window.fetch; window.fetch = async (path, ...rest) => { const answer = await real(path, ...rest); if (String(path).startsWith('/v1/public/requests')) { await new Promise((r) => setTimeout(r, 700)); window.lateFeed = true; } return answer; }; location.hash = '#/public'; return true; })()");
     await delay(300);
-    await evaluate("document.querySelector('.top-links a[href=\"#/requests\"]').click(); true");
+    await evaluate("document.querySelector('.top-links a[href=\"#/purchases\"]').click(); true");
     await waitFor("location.hash === '#/login' && document.body.classList.contains('is-login')", 'the sign-in');
     await waitFor('window.lateFeed === true', 'the late answer of the feed');
     await delay(300);
