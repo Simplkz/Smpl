@@ -2,8 +2,14 @@ import type { Lang, RequestStatus } from '@/lib/data.ts';
 import { translator, type Key } from '@/lib/i18n.ts';
 import { Icon } from '@/components/Icons.tsx';
 
-const names: Key[] = ['trackDraft', 'trackCheck', 'trackOffers', 'trackChoice', 'trackDone'];
-const place: Partial<Record<RequestStatus, number>> = { draft: 0, open: 2, expired: 3, closed: 4 };
+const names: Key[] = ['trackDraft', 'trackOffers', 'trackChoice', 'trackDone'];
+const place: Partial<Record<RequestStatus, number>> = { draft: 0, open: 1, expired: 2, closed: 3 };
+
+/** "Step 2 of 4: Prices" for the list of purchases. */
+export function stepOf(lang: Lang, status: RequestStatus) {
+  const t = translator(lang), at = place[status];
+  return at === undefined ? t(`status_${status}`) : status === 'closed' ? t('stepsDone') : t('stepN', { n: at + 1, name: t(names[at]) });
+}
 
 // Where a request is now and what happens next. A closed one has every step behind it.
 export function RequestTrack({ lang, status, offers }: { lang: Lang; status: RequestStatus; offers: number }) {

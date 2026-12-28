@@ -27,6 +27,9 @@ export default async function BuyerRequest({ params }: { params: Promise<{ lang:
         <StatusBadge lang={lang} status={request.status} />
       </div>
       <RequestTrack lang={lang} status={request.status} offers={offersFor(request.id).length} />
+      {request.status === 'open' && offersFor(request.id).length > 0 && (
+        <section className="card todo"><div><p>{t('dcEntry')}</p></div><a className="btn btn-primary" href={href(lang, `buyer/requests/${request.id}/decision`)}>{t('dcGo')}</a></section>
+      )}
       <div className="grid-2">
         <div id="offers"><OffersPanel lang={lang} requestId={request.id} /></div>
         <div><RequestFacts lang={lang} request={request} forSupplier={false} /></div>

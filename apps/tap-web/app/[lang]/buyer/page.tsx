@@ -4,6 +4,8 @@ import { formatDate, href, translator } from '@/lib/i18n.ts';
 import { categoryName, StatusBadge } from '@/components/Badges.tsx';
 import { Icon } from '@/components/Icons.tsx';
 import { DueBadge } from '@/components/DueBadge.tsx';
+import { PurchaseLinks } from '@/components/PurchaseLinks.tsx';
+import { stepOf } from '@/components/RequestTrack.tsx';
 
 export default async function BuyerHome({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
@@ -16,6 +18,7 @@ export default async function BuyerHome({ params }: { params: Promise<{ lang: La
         <h1>{t('buyerTitle')}</h1>
         <a className="btn btn-primary" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
       </div>
+      <PurchaseLinks lang={lang} />
       {mine.length === 0 ? <p>{t('noRequests')}</p> : (
         <ul className="list" aria-label={t('buyerTitle')}>
           {mine.map((request, index) => (
@@ -29,9 +32,11 @@ export default async function BuyerHome({ params }: { params: Promise<{ lang: La
               </div>
               <h3><a href={href(lang, `buyer/requests/${request.id}`)}>{request.title[lang]}</a></h3>
               <div className="meta">
+                <span>{stepOf(lang, request.status)}</span>
                 <span>{t('colOffers')}: <b>{counts[index]}</b></span>
                 <span>{t('colDue')}: {formatDate(lang, request.offersDueAt, true)}</span>
               </div>
+              {request.status === 'closed' && <p><a className="btn btn-secondary" href={href(lang, 'buyer/new')}>{t('repeatPurchase')}<span className="sr-only">: {request.publicNo}</span></a></p>}
             </li>
           ))}
         </ul>

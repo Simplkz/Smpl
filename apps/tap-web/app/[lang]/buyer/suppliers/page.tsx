@@ -10,6 +10,7 @@ export default async function SuppliersPage({ params }: { params: Promise<{ lang
   const t = translator(lang);
   return (
     <>
+      <a className="crumb" href={href(lang, 'buyer/settings')}>← {t('navCompany')}</a>
       <div className="page-head"><div><h1>{t('mySuppliers')}</h1><p className="muted">{t('mySuppliersLead')}</p></div></div>
       <ul className="list">
         {known.map((offer) => (
