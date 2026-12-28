@@ -266,9 +266,8 @@ if (existsSync(out)) {
       for (const to of [`${cabinet}/notifications/`, `${cabinet}/analytics/`, `${cabinet}/settings/`, `${other}/home/`, `login/?role=${cabinet}`]) {
         assert.ok(bar.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the cabinet bar`);
       }
-      // The switch of cabinets (TAP-116): two keys, the open cabinet is pressed.
-      assert.match(bar, new RegExp(`class="side-switch" role="group"[\\s\\S]*href="/${lang}/${cabinet}/home/" aria-current="true"`), `${lang}/${cabinet}: the open cabinet in the switch`);
-      assert.equal(bar.split('aria-current="true"').length, 2, `${lang}/${cabinet}: one cabinet is open`);
+      // The switch of cabinets (TAP-120): one capsule, its runner on the side of the open cabinet, a way to the other one.
+      assert.match(bar, new RegExp(`class="side-switch" data-side="${cabinet}" href="/${lang}/${other}/home/"`), `${lang}/${cabinet}: the open cabinet in the switch`);
       // The cabinet of /app (TAP-056): sections with the current one marked, the home page with things to do.
       const menuOf = (html) => html.slice(html.indexOf('class="cabinet-menu"'), html.indexOf('</nav>', html.indexOf('class="cabinet-menu"')));
       const first = readFileSync(join(out, lang, cabinet, 'home', 'index.html'), 'utf8');

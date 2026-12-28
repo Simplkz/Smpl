@@ -4,9 +4,6 @@ export const LANGS = ['ru', 'kk', 'en'];
 
 export const T = {
   // Messages, the assistant, the figures, two cabinets of one company (TAP-099)
-  sideSwitch: ['Какой кабинет открыт', 'Қай кабинет ашық', 'Which account is open'],
-  sideBuyer: ['Покупатель', 'Сатып алушы', 'Buyer'],
-  sideSupplier: ['Поставщик', 'Жеткізуші', 'Supplier'],
   sideAddSupplier: ['Компания ещё и продаёт? Откройте кабинет поставщика: он появится рядом с кабинетом покупателя.', 'Компания тауар да сата ма? Жеткізуші кабинетін ашыңыз: ол сатып алушы кабинетінің қасында пайда болады.', 'Does the company sell too? Open the supplier account: it will appear beside the buyer account.'],
   sideAddBuyer: ['Компания ещё и покупает? Откройте кабинет покупателя: он появится рядом с кабинетом поставщика.', 'Компания тауар да сатып ала ма? Сатып алушы кабинетін ашыңыз: ол жеткізуші кабинетінің қасында пайда болады.', 'Does the company buy too? Open the buyer account: it will appear beside the supplier account.'],
   sideOpenSupplier: ['Открыть кабинет поставщика', 'Жеткізуші кабинетін ашу', 'Open the supplier account'],

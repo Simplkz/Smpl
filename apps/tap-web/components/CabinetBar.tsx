@@ -11,6 +11,8 @@ export const initials = { buyer: { ru: 'П', kk: 'С', en: 'B' }, supplier: { ru
 // In the mock-up "sign out" only returns to the sign-in page: there is no session to end.
 export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'supplier' }) {
   const t = translator(lang);
+  const other = role === 'buyer' ? 'supplier' : 'buyer';
+  const toOther = `${t('sideSwitch')}: ${t(other === 'buyer' ? 'cabBuyer' : 'cabSupplier')}`;
   return (
     <div className="cabinet-bar" role="region" aria-label={role === 'buyer' ? t('cabBuyer') : t('cabSupplier')}>
       <span className="cabinet-who">
@@ -19,13 +21,10 @@ export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'suppli
           <b>{role === 'buyer' ? t('cabBuyer') : t('cabSupplier')}</b>
           <span className="hint">{role === 'buyer' ? t('buyerCompany') : t('supplierCompany')}</span>
         </span>
+        {/* A capsule with a runner (TAP-120): left is the buyer, right is the supplier. */}
+        <a className="side-switch" data-side={role} href={href(lang, `${other}/home`)} aria-label={toOther} title={toOther}><span /></a>
       </span>
       <span className="cabinet-actions">
-        <span className="side-switch" role="group" aria-label={t('sideSwitch')}>
-          {([['buyer', 'sideBuyer'], ['supplier', 'sideSupplier']] as const).map(([side, label]) => (
-            <a key={side} href={href(lang, `${side}/home`)} aria-current={side === role ? 'true' : undefined}>{t(label)}</a>
-          ))}
-        </span>
         <Bell lang={lang} role={role} />
         <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/analytics`)}><Icon name="gauge" /><span>{t('anTitle')}</span></a>
         <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/settings`)}><Icon name="briefcase" /><span>{t('settingsNav')}</span></a>

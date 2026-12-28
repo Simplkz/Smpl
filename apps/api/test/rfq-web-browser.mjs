@@ -896,12 +896,13 @@ try {
       await open('#/home', { width });
       const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/requests', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
       assert.deepEqual(await menu(), ['Кабинет покупателя', true, false]);
-      const lit = () => evaluate("[...document.querySelectorAll('.side-switch button')].map((x) => x.textContent + ' ' + x.getAttribute('aria-pressed'))");
-      assert.deepEqual(await lit(), ['Покупатель true', 'Поставщик false']);
-      await press('.side-switch [data-side="supplier"]');
+      const lit = () => evaluate("(() => { const x = document.querySelector('.side-switch'); return [x.getAttribute('role'), x.getAttribute('aria-label'), x.getAttribute('aria-checked')]; })()");
+      assert.deepEqual(await lit(), ['switch', 'Кабинет поставщика', 'false']);
+      assert.ok(await evaluate("document.querySelector('.side-switch').getBoundingClientRect().width <= 64 && document.querySelector('.side-switch').getBoundingClientRect().height >= 44"), 'short, and wide enough for a finger');
+      await press('.side-switch');
       await has('.cabinet-who b', 'Кабинет поставщика');
       assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);
-      assert.deepEqual(await lit(), ['Покупатель false', 'Поставщик true']);
+      assert.deepEqual(await lit(), ['switch', 'Кабинет поставщика', 'true']);
       await evaluate("location.hash = '#/requests'; true");
       await has('.cabinet-who b', 'Кабинет покупателя');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
@@ -914,8 +915,8 @@ try {
     await open('#/company', { width: 1280 });
     assert.equal(await evaluate("Boolean(document.querySelector('.side-switch'))"), false);
     await press('[data-side-add]');
-    await waitFor("document.querySelectorAll('.side-switch button').length === 2 && !document.querySelector('[data-side-add]')", 'the second cabinet');
-    await press('.side-switch [data-side="supplier"]');
+    await waitFor("document.querySelector('.side-switch') && !document.querySelector('[data-side-add]')", 'the second cabinet');
+    await press('.side-switch');
     await has('.cabinet-who b', 'Кабинет поставщика');
     assert.deepEqual(problems099, [], problems099.join('\n'));
   });
