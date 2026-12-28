@@ -33,7 +33,7 @@ function quantity(value: unknown, field: string): string {
   return value;
 }
 export const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10); // Kazakhstan, UTC+5
-function day(value: unknown, field: string, past: boolean): string {
+export function day(value: unknown, field: string, past: boolean): string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return refuse(field);
   const at = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== value || value < '2000-01-01' || value > '2100-01-01' || (past && value > today())) return refuse(field);
@@ -55,13 +55,21 @@ function readDoc(value: unknown, field: string): Observation['doc'] {
   const no = (n: unknown) => (n === undefined ? undefined : Number.isInteger(n) && Number(n) > 0 && Number(n) < 1e7 ? Number(n) : refuse(field));
   return filled({ id: x.id as string, name: text(x.name, field, 200, 1)!, page: no(x.page), sheet: text(x.sheet, field, 100), row: no(x.row) });
 }
+/** A percent above zero with up to two digits after the point. */
+const percent = (value: unknown, field: string, most: number) => (value === undefined ? undefined : typeof value === 'string' && /^\d{1,2}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= most ? value : refuse(field));
+function readRate(value: unknown, field: string): Observation['rate'] {
+  if (value === undefined) return undefined;
+  const x = object(value, field, ['value', 'date', 'source']);
+  if (typeof x.value !== 'string' || !/^\d{1,6}(\.\d{1,6})?$/.test(x.value) || !/[1-9]/.test(x.value)) refuse(field);
+  return { value: x.value as string, date: day(x.date, field, false), source: text(x.source, field, 200, 2)! };
+}
 export function readLine(row: unknown, at: string): SpecLine {
   const x = object(row, at, ['name', 'value', 'unit', 'must', 'origin', 'source', 'checkedOn', 'doc']);
   return filled({ name: text(x.name, `${at}.name`, 200, 1)!, value: text(x.value, `${at}.value`, 500) ?? '', unit: text(x.unit, `${at}.unit`, 30), must: flag(x.must, `${at}.must`),
     origin: pick(x.origin, `${at}.origin`, ['need', 'system', 'source', 'unverified'] as const), source: text(x.source, `${at}.source`, 500), checkedOn: x.checkedOn ? day(x.checkedOn, `${at}.checkedOn`, true) : undefined, doc: readDoc(x.doc, `${at}.doc`) });
 }
 export function readPrice(row: unknown, at: string): Observation {
-  const x = object(row, at, ['kind', 'source', 'date', 'priceMinor', 'qty', 'unit', 'vat', 'delivery', 'match', 'note', 'skip', 'currency', 'validUntil', 'region', 'offered', 'deliveryMinor', 'checked', 'doc']);
+  const x = object(row, at, ['kind', 'source', 'date', 'priceMinor', 'qty', 'unit', 'vat', 'delivery', 'match', 'note', 'skip', 'currency', 'validUntil', 'region', 'offered', 'deliveryMinor', 'checked', 'doc', 'rate', 'vatRate', 'discount', 'party']);
   return filled({ kind: pick(x.kind, `${at}.kind`, priceKinds), source: text(x.source, `${at}.source`, 300, 2)!, date: day(x.date, `${at}.date`, true), priceMinor: amount(x.priceMinor, `${at}.priceMinor`),
     qty: quantity(x.qty, `${at}.qty`), unit: text(x.unit, `${at}.unit`, 20, 1)!, vat: pick(x.vat, `${at}.vat`, ['included', 'excluded', 'unknown'] as const),
     delivery: pick(x.delivery, `${at}.delivery`, ['included', 'excluded', 'unknown'] as const), match: pick(x.match, `${at}.match`, ['same', 'analog', 'unknown'] as const),
@@ -69,7 +77,8 @@ export function readPrice(row: unknown, at: string): Observation {
     // Tenge and "not looked at" are what stands without these fields, so an older research stays the same document.
     currency: x.currency === undefined || x.currency === 'KZT' ? undefined : pick(x.currency, `${at}.currency`, currencies), validUntil: x.validUntil ? day(x.validUntil, `${at}.validUntil`, false) : undefined,
     region: text(x.region, `${at}.region`, 100), offered: x.offered === undefined ? undefined : quantity(x.offered, `${at}.offered`), deliveryMinor: x.deliveryMinor === undefined ? undefined : amount(x.deliveryMinor, `${at}.deliveryMinor`),
-    checked: x.checked === undefined ? undefined : x.checked === true ? true : refuse(`${at}.checked`), doc: readDoc(x.doc, `${at}.doc`) });
+    checked: x.checked === undefined ? undefined : x.checked === true ? true : refuse(`${at}.checked`), doc: readDoc(x.doc, `${at}.doc`),
+    rate: readRate(x.rate, `${at}.rate`), vatRate: percent(x.vatRate, `${at}.vatRate`, 50), discount: percent(x.discount, `${at}.discount`, 99), party: x.party === undefined ? undefined : x.party === true ? true : refuse(`${at}.party`) });
 }
 
 export interface ResearchBody {
@@ -121,7 +130,8 @@ export function readResearch(input: unknown, saved: boolean) {
 export function count(body: ResearchBody, category: string) {
   const counted = countRange(body.prices, body.basis, body.need, today());
   const equivalents = body.equivalents && compareEquivalents(body.spec.lines, body.equivalents);
-  return { ...counted, summary: summarize(body, counted, today()), warnings: [...findWarnings(body), ...checkSpecification(body.spec.lines, category)], lines: body.spec.lines.map(lineState),
+  const warnings = [...findWarnings(body), ...checkSpecification(body.spec.lines, category)];
+  return { ...counted, summary: summarize(body, counted, today(), warnings), warnings, lines: body.spec.lines.map(lineState),
     ...(equivalents ? { equivalents, verdicts: equivalentVerdicts(body.spec.lines, body.equivalents!, equivalents) } : {}) };
 }
 export const one = async <T>(client: PoolClient, call: string, values: unknown[]): Promise<T> => (await client.query<{ x: T }>(`SELECT public.${call} AS x`, values)).rows[0].x;

@@ -2,7 +2,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import sharp from 'sharp';
 import { readArchive, readWorkbookSheets } from '../../xlsx-reader';
 import { DocumentError, type Line } from './lines';
-import { readPdf } from './pdf-text';
+import { pdfPages, pdfPicture, readPdf } from './pdf-text';
 
 // TAP-118: an uploaded file to lines of text. The type is taken from the bytes, never from the name or from what the browser says.
 export const MAX_FILE = 4 * 1024 * 1024; // the hosting of the demo takes no more in one request
@@ -15,6 +15,8 @@ export interface ReadDocument {
   lines: Line[];
   /** 'scan': no text inside, a person has to look; 'cut': only the beginning was read. */
   notes: Array<'scan' | 'cut' | 'unreadable'>;
+  /** How many pages of a scan can be shown as pictures and recognised in the browser. */
+  pages?: number;
 }
 
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
@@ -65,6 +67,17 @@ export function csvLines(bytes: Buffer): Line[] {
 const cellText = (value: unknown) => (value instanceof Date ? value.toISOString().slice(0, 10) : value === null || value === undefined ? ''
   : typeof value === 'number' ? String(Number(value.toPrecision(15))) : String(value)).replace(/\s+/g, ' ').trim();
 
+/** One page of a scanned PDF as a picture of our own making; null when it cannot be shown. */
+export async function scannedPage(buffer: Buffer, page: number): Promise<Buffer | null> {
+  const found = pdfPicture(buffer, page);
+  if (!found) return null;
+  const { jpeg, dots, turn } = found;
+  try {
+    return await sharp(jpeg ?? dots!.data, { limitInputPixels: 40_000_000, ...(dots ? { raw: { width: dots.width, height: dots.height, channels: dots.channels } } : {}) }).rotate(turn)
+      .resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).toColourspace('srgb').jpeg({ quality: 85 }).toBuffer();
+  } catch { return null; }
+}
+
 let busy = 0;
 export async function readDocument(buffer: Buffer): Promise<ReadDocument> {
   if (buffer.length > MAX_FILE) throw new DocumentError('big');
@@ -82,9 +95,11 @@ async function open(buffer: Buffer): Promise<ReadDocument> {
   if (buffer.subarray(0, 1024).includes('%PDF-')) {
     const { lines, cut, unreadable } = readPdf(buffer);
     const letters = lines.reduce((sum, x) => sum + x.cells.join('').length, 0);
-    return { type: 'pdf', content: buffer, lines: unreadable ? [] : lines, notes: [...(unreadable ? ['unreadable' as const] : letters < 20 ? ['scan' as const] : []), ...(cut ? ['cut' as const] : [])] };
+    const blind = unreadable || letters < 20, pages = blind && pdfPicture(buffer, 1) ? Math.min(pdfPages(buffer), 20) : 0;
+    return { type: 'pdf', content: buffer, ...(pages ? { pages } : {}), lines: unreadable ? [] : lines, notes: [...(unreadable ? ['unreadable' as const] : letters < 20 ? ['scan' as const] : []), ...(cut ? ['cut' as const] : [])] };
   }
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) throw new DocumentError('old'); // .doc and .xls, or a file under a password
+  if (/^ftyp(heic|heix|hevc|heim|heis|mif1|msf1)$/.test(buffer.toString('latin1', 4, 12))) throw new DocumentError('heic');
   if (starts(0x50, 0x4b)) return archive(buffer);
   if (starts(0xff, 0xd8, 0xff) || starts(0x89, 0x50, 0x4e, 0x47) || (buffer.toString('latin1', 0, 4) === 'RIFF' && buffer.toString('latin1', 8, 12) === 'WEBP')) {
     try {

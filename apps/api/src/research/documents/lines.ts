@@ -6,8 +6,10 @@ export interface Line extends Place {
   spans?: Array<[number, number]>;
   /** A row of a table of Word or Excel. */
   table?: boolean;
+  /** Read from a picture, and the reader is not sure of a word in it. */
+  weak?: boolean;
 }
-export type DocumentProblem = 'type' | 'old' | 'locked' | 'broken' | 'big' | 'slow';
+export type DocumentProblem = 'type' | 'old' | 'locked' | 'broken' | 'big' | 'slow' | 'heic';
 export class DocumentError extends Error {
   constructor(readonly code: DocumentProblem) { super(code); }
 }

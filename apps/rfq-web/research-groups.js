@@ -98,11 +98,12 @@ const terms = (x) => `${t('rsVat')}: ${t(`rsSide_${x.vat}`)}, ${t('rsDelivery')}
 function sumPanel({ total, asOf }, rows) {
   const tile = (name, value, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), why ? h('span', { class: 'hint' }, why) : null);
   const names = (numbers) => numbers.map((no) => `№ ${no} ${rows.find((x) => x.no === no)?.title ?? ''}`.trim()).join('; ');
-  return h('section', { class: 'panel', 'aria-labelledby': 'rg-sum' }, h('h2', { id: 'rg-sum' }, t('rgSum')), h('p', { class: 'hint' }, t('rgSumLead', { date: dateText(asOf) })),
-    h('ul', { class: 'tiles figures' }, total.sums.map((x) => tile(total.sums.length > 1 ? terms(x) : t('rgBudget'), money(x.midMinor), `${money(x.minMinor)} - ${money(x.maxMinor)}${total.sums.length > 1 ? `, ${t('rgCount', { n: x.count })}` : ''}`)),
+  return h('section', { class: 'panel', 'aria-labelledby': 'rg-sum' }, h('h2', { id: 'rg-sum' }, t('rgSum')), total.complete === false && rows.length ? h('p', { class: 'notice notice-warn', 'data-incomplete': '' }, h('b', null, t('rgIncomplete')), ` ${t('rgIncompleteWhy', { n: total.priced, all: total.positions })}`) : null, h('p', { class: 'hint' }, t('rgSumLead', { date: dateText(asOf) })),
+    h('ul', { class: 'tiles figures' }, total.sums.map((x) => tile(total.sums.length > 1 ? terms(x) : t(total.complete === false ? 'rgPartial' : 'rgBudget'), money(x.midMinor), `${money(x.minMinor)} - ${money(x.maxMinor)}${total.sums.length > 1 ? `, ${t('rgCount', { n: x.count })}` : ''}`)),
       total.sums.length ? null : tile(t('rgBudget'), '-', t('rgNoBudget')), tile(t('rgWith'), t('rgOf', { n: total.priced, all: total.positions }))),
     total.sums.length > 1 ? h('p', { class: 'notice' }, t('rgMixed')) : null,
     total.without.length && total.sums.length ? h('p', { class: 'notice notice-warn' }, t('rgWithout', { x: names(total.without) })) : null,
+    total.unchecked?.length ? h('p', { class: 'notice notice-warn' }, t('rgUnchecked', { x: names(total.unchecked) })) : null,
     total.single.length ? h('p', { class: 'hint' }, t('rgSingle', { x: names(total.single) })) : null, total.catalog.length ? h('p', { class: 'hint' }, t('rgCatalog', { x: names(total.catalog) })) : null,
     total.sums.length ? h('p', { class: 'hint' }, `${total.sums.length === 1 ? `${terms(total.sums[0])}. ` : ''}${t('rgSumNote')}`) : null);
 }

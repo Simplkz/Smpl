@@ -170,15 +170,15 @@ try {
     const links = await hrefs();
     for (const [name, supplier] of [['КП Электро.docx', null], ['КП таблица.xlsx', 'ИП «Пример Таблица»']]) {
       await open(links[name]);
-      if (supplier) { await set('supplier', supplier); await set('date', '2026-12-19'); }
+      if (supplier) { await set('supplier', supplier); await set('date', '2026-12-19'); await set('currency', 'KZT'); }
       for (const [field, value] of [['offerDelivery', 'excluded'], ['offerVat', 'included'], ['match', 'same']]) await set(field, value);
       await press('Подтвердить и добавить');
       await waitFor(RESEARCH + " && document.querySelector('[data-price]')", 'the research');
     }
     await open(links['Фото.jpg'], { width: 360 });
-    await says('текст не распознаётся');
+    await says('Прочитать текст');
     await waitFor("document.querySelector('.doc-image')?.naturalWidth > 0", 'the picture');
-    for (const [name, value] of [['supplier', 'ТОО «Пример Фото»'], ['date', '2026-12-21'], ['offerVat', 'included'], ['offerDelivery', 'excluded'], ['itemName', 'Кабель 3x2,5'], ['match', 'same'], ['unit', 'm'], ['price', '430,50']]) await set(name, value);
+    for (const [name, value] of [['supplier', 'ТОО «Пример Фото»'], ['date', '2026-12-21'], ['currency', 'KZT'], ['offerVat', 'included'], ['offerDelivery', 'excluded'], ['itemName', 'Кабель 3x2,5'], ['match', 'same'], ['unit', 'm'], ['price', '430,50']]) await set(name, value);
     await look('photo-360-ru');
     await press('Подтвердить и добавить');
     await waitFor(RESEARCH + " && document.querySelectorAll('[data-price]').length === 4", 'four prices');

@@ -34,13 +34,14 @@ export const contextOptions = (now) => options('rsContext_', !now || now === 'co
 // ---------- The figures ----------
 const tenth = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${number((Math.abs(n) / 10).toFixed(1))}%`;
 /** A version fixed before TAP-118 has no summary: its own figures stay as they were. */
-function summaryTiles({ estimate, past, quality }, body, tile) {
+function summaryTiles({ estimate, past, quality, trust, readiness }, body, tile) {
+  const score = (name, x) => (x ? tile(t(name), t(`rsQ_${x.level}`), t('rsQScore', { n: x.score })) : null);
   const amount = `${number(body.need.qty)} ${unitName(body.need.unit)}`;
   return h('ul', { class: 'tiles figures' },
     tile(t('rsBudget', { qty: number(body.need.qty), unit: unitName(body.need.unit) }), estimate ? money(estimate.midMinor) : '-', estimate ? (estimate.count > 1 ? `${money(estimate.minMinor)} - ${money(estimate.maxMinor)}` : t('rsOnePrice')) : t('rsNoEstimate', { amount })),
     estimate ? tile(t('rsUnitPrice'), money(estimate.unitMinor), t(`rsBy_${estimate.by}`, { n: estimate.count })) : null,
     past ? tile(t('rsPast'), past.shift === null ? money(past.meanMinor) : tenth(past.shift), t('rsPastWhy', { price: money(past.meanMinor), n: past.count, from: dateText(past.from), to: dateText(past.to) })) : null,
-    tile(t('rsQuality'), t(`rsQ_${quality.level}`), t('rsQScore', { n: quality.score })));
+    score('rsQuality', quality), score('rsTrust', trust), score('rsReady', readiness));
 }
 function warningsList(warnings, body) {
   const missing = warnings.filter((x) => x.code === 'missing'), rest = warnings.filter((x) => x.code !== 'missing');
@@ -48,23 +49,27 @@ function warningsList(warnings, body) {
   if (missing.length) lines.push(h('li', null, t('rsWarn_missing', { names: missing.map((x) => named(x.name)).join(', ') })));
   return lines.length ? h('details', { open: true }, h('summary', null, t('rsWarnings', { n: lines.length })), h('ul', null, lines)) : null;
 }
+/** Three separate answers: how full the price data is, how far the sources can be believed, whether the specification is ready. */
+const scoreWhy = (name, x) => (x ? h('details', { 'data-score': name }, h('summary', null, t(`${name}Why`)), h('ul', null, x.parts.map((p) => h('li', null, `${t(`${name === 'rsQuality' ? 'rsQPart' : name}_${p.code}`, { have: p.have, of: p.of })} ${t('rsQPoints', { n: p.points, most: p.most })}`))), h('p', { class: 'hint' }, t(`${name}Note`))) : null);
 function resultPanel(result, body, open = true) {
   const tile = (name, value, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), why ? h('span', { class: 'hint' }, why) : null);
   const s = result.summary, out = s ? Object.values(s.excluded).reduce((a, b) => a + b, 0) : 0;
   return h('section', { class: 'panel', 'aria-labelledby': 'rs-result' }, h('h2', { id: 'rs-result' }, t('rsResult')),
     h('p', { class: 'hint' }, t('rsResultLead', { date: dateText(result.asOf), vat: t(`rsSide_${body.basis.vat}`), delivery: t(`rsSide_${body.basis.delivery}`), n: body.basis.maxAgeDays })),
     s ? summaryTiles(s, body, tile) : null,
+    s?.estimate?.market === false ? h('p', { class: 'notice notice-warn' }, t('rsNotMarket')) : null,
     result.ranges.length ? h('details', { open: open || !s }, h('summary', null, t('rsInDetail')), result.ranges.map((r) => [h('h3', null, `${t(`rsKind_${r.kind}`)}: ${t('rsComparable', { n: r.count })}`),
-      h('ul', { class: 'tiles figures' }, tile(t('rsMin'), money(r.minMinor)), r.meanMinor ? tile(t('rsMean'), money(r.meanMinor)) : null, r.enough ? tile(t('rsMedian'), money(r.medianMinor)) : null, tile(t('rsMax'), money(r.maxMinor)),
+      h('ul', { class: 'tiles figures' }, tile(t('rsMin'), money(r.minMinor)), r.meanMinor ? tile(t('rsMean'), money(r.meanMinor)) : null, r.weightedMinor ? tile(t('rsWeighted'), money(r.weightedMinor), t('rsWeightedWhy')) : null, r.enough ? tile(t('rsMedian'), money(r.medianMinor)) : null, tile(t('rsMax'), money(r.maxMinor)),
         tile(t('rsBudget', { qty: number(body.need.qty), unit: unitName(body.need.unit) }), r.enough ? money(r.budget.medianMinor) : `${money(r.budget.minMinor)} - ${money(r.budget.maxMinor)}`, r.enough ? `${money(r.budget.minMinor)} - ${money(r.budget.maxMinor)}` : null)),
       r.enough ? null : h('p', { class: 'notice notice-warn' }, t('rsFew')), r.outliers ? h('p', { class: 'hint' }, t('rsOutliers', { n: r.outliers })) : null,
+      r.spread ? h('div', { class: 'spread' }, h('p', null, t('rsSpread')), h('ul', null, r.spread.map((x) => h('li', null, `${money(x.fromMinor)} - ${money(x.toMinor)}: `, h('b', null, String(x.count)))))) : null,
       h('p', { class: 'hint' }, t('rsPeriod', { from: dateText(r.from), to: dateText(r.to) }))])) : h('p', null, t(body.prices.length ? 'rsNoneComparable' : 'rsNoPrices')),
     out ? h('p', { class: 'hint' }, `${t('rsExcluded', { n: out })} ${Object.entries(s.excluded).map(([code, n]) => `${t(`rsReason_${code}`)} - ${n}`).join(', ')}.`) : null,
-    s ? h('details', null, h('summary', null, t('rsQWhy')), h('ul', null, s.quality.parts.map((x) => h('li', null, `${t(`rsQPart_${x.code}`, { have: x.have, of: x.of })} ${t('rsQPoints', { n: x.points, most: x.most })}`))), h('p', { class: 'hint' }, t('rsQNote'))) : null,
+    s ? [scoreWhy('rsQuality', s.quality), scoreWhy('rsTrust', s.trust), scoreWhy('rsReady', s.readiness)] : null,
     warningsList(result.warnings, body),
     h('p', { class: 'hint' }, t('rsDisclaimer')));
 }
-const rowState = (row) => (!row ? t('rsNotCounted') : row.used ? (row.outlier ? t('rsOutlier') : t('rsUsed')) : `${t('rsOut')}: ${t(`rsReason_${row.reason}`)}`);
+const rowState = (row) => (!row ? t('rsNotCounted') : `${row.used ? (row.outlier ? t('rsOutlier') : t('rsUsed')) : `${t('rsOut')}: ${t(`rsReason_${row.reason}`)}`}${row.steps?.length ? `. ${t('rsSteps', { x: row.steps.map((s) => t(`rsStep_${s}`)).join(', ') })}` : ''}`);
 
 // ---------- The form ----------
 const removeButton = (label) => button(label, { class: 'btn btn-quiet', 'data-remove': '' });
@@ -98,15 +103,18 @@ function priceBlock(x, row, units, open) {
     h('div', { class: 'grid2' }, field(t('unit'), select('priceUnit', units.map((u) => [u.code, named(u.name)]), x?.unit)), field(t('rsMatch'), select('match', options('rsMatch_', ['same', 'analog', 'unknown']), x?.match ?? 'unknown'))),
     h('div', { class: 'grid2' }, field(t('rsVat'), select('priceVat', sided(), x?.vat ?? 'unknown')), field(t('rsDelivery'), select('priceDelivery', sided(), x?.delivery ?? 'unknown'))),
     field(t('rsNote'), input('note', 'text', x?.note, { maxlength: 500 }), { optional: true }), field(t('rsSkip'), input('skip', 'text', x?.skip, { maxlength: 300 }), { hint: t('rsSkipHint'), optional: true }),
-    h('details', { open: Boolean(x?.currency || x?.region || x?.offered || x?.deliveryMinor || x?.validUntil) }, h('summary', null, t('rsPriceMore')),
+    h('details', { open: Boolean(x?.rate || x?.vatRate || x?.discount || x?.currency || x?.region || x?.offered || x?.deliveryMinor || x?.validUntil) }, h('summary', null, t('rsPriceMore')),
       h('div', { class: 'grid2' }, field(t('rdCurrency'), select('currency', CURRENCIES.map((c) => [c, c]), x?.currency ?? 'KZT'), { hint: t('rsCurrencyHint') }), field(t('rdRegion'), input('region', 'text', x?.region, { maxlength: 100 }), { optional: true })),
       h('div', { class: 'grid2' }, field(t('rdOffered'), input('offered', 'text', number(x?.offered ?? ''), { inputmode: 'decimal', maxlength: 20 }), { optional: true }), field(t('rdDeliveryCost'), input('deliveryCost', 'text', number(fromMinor(x?.deliveryMinor)), { inputmode: 'decimal', maxlength: 20 }), { optional: true })),
+      h('div', { class: 'grid2' }, field(t('rsVatRate'), input('vatRate', 'text', number(x?.vatRate ?? ''), { inputmode: 'decimal', maxlength: 5 }), { hint: t('rsVatRateHint'), optional: true }), field(t('rsDiscount'), input('discount', 'text', number(x?.discount ?? ''), { inputmode: 'decimal', maxlength: 5 }), { hint: t('rsDiscountHint'), optional: true })),
+      h('div', { class: 'grid2' }, field(t('rsRate'), input('rate', 'text', number(x?.rate?.value ?? ''), { inputmode: 'decimal', maxlength: 13 }), { hint: t('rsRateHint'), optional: true }), field(t('rsRateDate'), input('rateDate', 'date', x?.rate?.date, { max: today() }), { optional: true })),
+      field(t('rsRateSource'), input('rateSource', 'text', x?.rate?.source, { maxlength: 200 }), { optional: true }),
       field(t('rdValid'), input('validUntil', 'date', x?.validUntil), { optional: true })),
-    x?.doc ? h('p', { class: 'hint' }, `${t('rsFromDoc')}: ${docText(x.doc)}`) : null, check(t('rsChecked'), checked),
+    x?.doc ? h('p', { class: 'hint' }, `${t('rsFromDoc')}: ${docText(x.doc)}`) : null, check(t('rsChecked'), checked), check(t('rsParty'), h('input', { name: 'party', checked: x?.party })),
     removeButton(t('rsRemovePrice')));
   block.saved = x;
   // A changed figure is not the one that was checked.
-  block.addEventListener('input', (event) => { if (['price', 'per', 'priceUnit', 'date', 'currency'].includes(event.target.name)) checked.checked = false; });
+  block.addEventListener('input', (event) => { if (['price', 'per', 'priceUnit', 'date', 'currency', 'vatRate', 'discount', 'rate', 'rateDate', 'rateSource'].includes(event.target.name)) checked.checked = false; });
   return block;
 }
 function pricePaste(list, units, unit) {
@@ -184,8 +192,16 @@ function readForm(form, lines, prices, equivalents) {
     put(row, 'offered', offered && readQty(offered));
     put(row, 'deliveryMinor', cost && readMinor(cost));
     if (x.querySelector('[name="checked"]').checked) row.checked = true;
+    if (x.querySelector('[name="party"]').checked) row.party = true;
+    const percent = (name, most) => { const y = value(x, name).replace(/[\s%]/g, '').replace(',', '.'); return !y ? undefined : /^\d{1,2}(\.\d{1,2})?$/.test(y) && Number(y) > 0 && Number(y) <= most ? y : null; };
+    const vatRate = percent('vatRate', 50), discount = percent('discount', 99), rate = value(x, 'rate').replace(/\s/g, '').replace(',', '.'), rateDate = value(x, 'rateDate'), rateSource = value(x, 'rateSource');
+    if (vatRate) row.vatRate = vatRate;
+    if (discount) row.discount = discount;
+    // A rate counts only whole: how much, on what day, by whom.
+    const rateGiven = Boolean(rate || rateDate || rateSource), rateGood = /^\d{1,6}(\.\d{1,6})?$/.test(rate) && Number(rate) > 0 && rateDate && rateDate <= today() && rateSource.length > 1;
+    if (rateGood) row.rate = { value: rate, date: rateDate, source: rateSource };
     put(row, 'doc', sameDoc(x.saved, row, ['priceMinor', 'qty', 'unit', 'date', 'currency']));
-    const wrong = [[row.source.length > 1, 'rsPriceSource'], [row.date && row.date <= today(), 'rsDate'], [row.priceMinor, 'rsPrice'], [row.qty, 'rsPer'], [!offered || row.offered, 'rdOffered'], [!cost || row.deliveryMinor, 'rdDeliveryCost']].filter(([ok]) => !ok).map(([, name]) => t(name));
+    const wrong = [[row.source.length > 1, 'rsPriceSource'], [row.date && row.date <= today(), 'rsDate'], [row.priceMinor, 'rsPrice'], [row.qty, 'rsPer'], [!offered || row.offered, 'rdOffered'], [!cost || row.deliveryMinor, 'rdDeliveryCost'], [vatRate !== null, 'rsVatRate'], [discount !== null, 'rsDiscount'], [!rateGiven || rateGood, 'rsRate']].filter(([ok]) => !ok).map(([, name]) => t(name));
     if (wrong.length) { x.open = true; errors.push({ message: `${t('rsPriceNo', { n: i + 1 })}: ${wrong.join(', ')}` }); }
     body.prices.push(row);
   });

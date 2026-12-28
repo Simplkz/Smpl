@@ -107,7 +107,7 @@ const bodyOf = (prices, more = {}) => ({ need: { qty: '100', unit: 'm' }, spec: 
 const sum = (body) => { const counted = countRange(body.prices, body.basis, body.need, today); return { counted, ...summarize(body, counted, today) }; };
 
 await check('the budget: median from five, mean below five, one price says so; an earlier or planned price is never today\'s', () => {
-  assert.deepEqual(sum(bodyOf([100, 200, 300, 400, 900].map((x) => price(x)))).estimate, { kind: 'offer', by: 'median', count: 5, unitMinor: '300', minMinor: '10000', midMinor: '30000', maxMinor: '90000' });
+  assert.deepEqual(sum(bodyOf([100, 200, 300, 400, 900].map((x) => price(x)))).estimate, { kind: 'offer', by: 'median', count: 5, unitMinor: '300', minMinor: '10000', midMinor: '30000', maxMinor: '90000', market: true });
   const few = sum(bodyOf([price(100), price(201)]));
   assert.deepEqual([few.estimate.by, few.estimate.unitMinor, few.counted.ranges[0].meanMinor, few.counted.ranges[0].medianMinor], ['mean', '151', '151', null]);
   assert.equal(sum(bodyOf([price(100)])).estimate.by, 'single');
@@ -128,9 +128,58 @@ await check('the quality counts sources, not lines; few sources are never "high"
   assert.equal(many.quality.parts[0].have, 1, 'five offers of one supplier are one source');
   assert.equal(many.quality.level, 'low');
   const wide = sum(bodyOf([1, 2, 3, 4, 5].map((n) => price(100 + n)), tidy));
-  assert.deepEqual([wide.quality.score, wide.quality.level], [100, 'high']);
+  assert.deepEqual([wide.quality.score, wide.quality.level], [91, 'high'], 'no place, quantity or last day is told at the prices');
+  // TAP-141: a tidy form is no reason to believe the prices in it.
+  assert.deepEqual([wide.trust.level, wide.trust.parts.find((x) => x.code === 'document').have, wide.readiness.level], ['low', 0, 'high']);
   assert.deepEqual([sum(bodyOf([])).quality.score, sum(bodyOf([])).quality.level], [0, 'low']);
   assert.equal(sum(bodyOf([price(100)], tidy)).quality.level, 'low');
+});
+
+await check('TAP-141 trust: a paper, a person, a known supplier, independence - each apart; without papers never "high"', () => {
+  const doc = { id: 'x', name: 'КП.pdf' }, full = [1, 2, 3, 4, 5].map((n) => price(100 + n, { doc, checked: true, party: true, validUntil: '2027-01-10' }));
+  assert.deepEqual([sum(bodyOf(full)).trust.score, sum(bodyOf(full)).trust.level], [100, 'high']);
+  assert.equal(sum(bodyOf(full.map(({ doc: _, ...x }) => x))).trust.level, 'low', 'nobody can trace it');
+  assert.equal(sum(bodyOf(full.map(({ party: _, ...x }) => x))).trust.level, 'medium', 'an unknown supplier');
+  assert.notEqual(sum(bodyOf(full.map((x) => ({ ...x, source: 'ТОО «А»' })))).trust.level, 'high', 'one source repeated');
+  assert.deepEqual([sum(bodyOf([])).trust.score, sum(bodyOf([])).trust.level, sum(bodyOf([])).readiness.level], [0, 'low', 'low']);
+  const open = sum(bodyOf([], { need: { qty: '1', unit: 'm', purpose: 'a', neededBy: today, place: 'b' }, spec: { lines: [{ name: 'Ток', value: '', must: true, origin: 'need' }] } }));
+  assert.notEqual(open.readiness.level, 'high', 'an unknown mandatory characteristic');
+});
+
+await check('TAP-141 one basis: VAT, delivery, discount and currency are recalculated only by what the offer names', () => {
+  const unit = (more, basis = {}) => { const body = bodyOf([price(10000, more)]); const x = countRange(body.prices, { ...body.basis, ...basis }, body.need, today).rows[0]; return [x.unitMinor, x.used, x.reason, x.steps]; };
+  assert.deepEqual(unit({ vat: 'excluded', vatRate: '16' }), ['11600', true, undefined, ['vat']]);
+  assert.deepEqual(unit({ vat: 'included', vatRate: '16' }, { vat: 'excluded' }), ['8621', true, undefined, ['vat']]);
+  assert.deepEqual(unit({ vat: 'excluded' }), ['10000', false, 'vat', undefined], 'no rate named, none supposed');
+  assert.deepEqual(unit({ vat: 'unknown', vatRate: '16' }), ['10000', false, 'vat', undefined], 'the offer does not say what is inside');
+  assert.deepEqual(unit({ deliveryMinor: '50000', offered: '100' }, { delivery: 'included' }), ['10500', true, undefined, ['delivery']]);
+  assert.deepEqual(unit({ delivery: 'unknown', deliveryMinor: '50000', offered: '100' }, { delivery: 'included' }), ['10000', false, 'delivery', undefined], 'the cost of delivery is not known');
+  assert.deepEqual(unit({ discount: '12.5' }), ['8750', true, undefined, ['discount']]);
+  assert.deepEqual(unit({ currency: 'USD', rate: { value: '512.34', date: '2026-12-25', source: 'nationalbank.kz' } }), ['5123400', true, undefined, ['rate']]);
+  assert.deepEqual(unit({ currency: 'USD' }), ['10000', false, 'currency', undefined]);
+  assert.deepEqual(unit({ discount: '10', deliveryMinor: '100000', offered: '100', vat: 'excluded', vatRate: '10' }, { delivery: 'included' }), ['11000', true, undefined, ['discount', 'delivery', 'vat']]);
+});
+
+await check('TAP-141 the weighted mean, the spread, and when a figure may not be called a market price', () => {
+  const x = sum(bodyOf([price(100, { offered: '900' }), price(200, { offered: '100' })]));
+  assert.deepEqual([x.counted.ranges[0].weightedMinor, x.counted.ranges[0].meanMinor, x.estimate.market], ['110', '150', false]);
+  assert.equal(sum(bodyOf([price(100, { offered: '900' }), price(200)])).counted.ranges[0].weightedMinor, undefined, 'one quantity is not known');
+  // Of five prices the quartiles themselves are pulled away by a far one; of eight it is seen.
+  const five = sum(bodyOf([100, 105, 110, 115, 120, 125, 130, 900].map((n) => price(n))));
+  assert.deepEqual(five.counted.ranges[0].spread.map((s) => s.count), [7, 0, 0, 0, 1]);
+  assert.equal(five.counted.ranges[0].count, 8);
+  assert.equal(five.counted.ranges[0].outliers, 1, 'marked, not dropped');
+  assert.equal(sum(bodyOf([1, 2, 3, 4, 5].map((n) => price(100 + n, { source: 'ТОО «А»' })))).estimate.market, false, 'five prices of one supplier');
+  assert.equal(five.estimate.market, true);
+});
+
+await check('TAP-141 the lines are added up against the total; a discount is shown and not applied', async () => {
+  const goods = [['Наименование', 'Кол-во', 'Ед.', 'Цена', 'Сумма'], ['Кабель', '10', 'м', '100,00', '1 000,00'], ['Труба', '2', 'шт', '50,00', '100,00']];
+  const told = async (...after) => facts(docx([goods, ...after]));
+  assert.deepEqual((await told('Итого: 1 100,00 тенге')).check, { linesMinor: '110000', totalMinor: '110000', same: true });
+  const wrong = await told('Итого: 1 500,00 тенге', 'Скидка 5%');
+  assert.deepEqual([wrong.check.same, wrong.facts.total.why, wrong.facts.discount.value, wrong.facts.discount.sure, wrong.items[0].priceMinor], [false, 'lines', '5', false, '10000']);
+  assert.equal((await told('Поставка за 5 дней')).check, undefined, 'no total, nothing to compare');
 });
 
 await check('the specification: contradictions, narrow words, what is missing', () => {

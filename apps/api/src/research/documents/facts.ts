@@ -3,17 +3,19 @@ import { type Line, type Place, placeOf } from './lines';
 // TAP-118: what a commercial offer or a technical document says, by rules. No model and no guesses: a value is taken only from
 // the words of the document and keeps its place. `sure: false` asks the person to look closer. The text is data: whatever is
 // written there runs nothing and goes nowhere.
-export type Why = 'no_label' | 'sum' | 'derived' | 'merged' | 'format' | 'several' | 'checksum' | 'iin' | 'counted';
+export type Why = 'no_label' | 'sum' | 'derived' | 'merged' | 'format' | 'several' | 'checksum' | 'iin' | 'counted' | 'lines' | 'discount' | 'ocr';
 export interface Fact { value: string; sure: boolean; why?: Why; at: Place; quote: string }
-export const FACTS = ['supplier', 'bin', 'number', 'date', 'validUntil', 'currency', 'vat', 'delivery', 'deliveryCost', 'payment', 'leadTime', 'warranty', 'total'] as const;
+export const FACTS = ['supplier', 'bin', 'number', 'date', 'validUntil', 'currency', 'vat', 'delivery', 'deliveryCost', 'payment', 'leadTime', 'warranty', 'discount', 'total'] as const;
 export type FactName = (typeof FACTS)[number];
 export interface Item {
   name: string; article?: string; model?: string; maker?: string;
   qty?: string; unit?: string; unitText?: string; priceMinor?: string; sumMinor?: string;
   sure: boolean; why?: Why; at: Place;
 }
-export interface Point { name: string; value: string; unit?: string; sure: boolean; at: Place }
-export interface Found { facts: Partial<Record<FactName, Fact>>; items: Item[]; lines: Point[]; notes: string[] }
+export interface Point { name: string; value: string; unit?: string; sure: boolean; why?: Why; at: Place }
+export interface Found { facts: Partial<Record<FactName, Fact>>; items: Item[]; lines: Point[]; notes: string[];
+  /** TAP-141: the sums of the lines added up against the totals of the document; absent when a line has no sum or there is no total. */
+  check?: { linesMinor: string; totalMinor: string; same: boolean } }
 export interface Unit { code: string; names: string[] }
 
 const MAX_ITEMS = 200, MAX_POINTS = 60;
@@ -184,6 +186,14 @@ function readItems(lines: Line[], units: Unit[]): { items: Item[]; used: Set<Lin
   return { items, used, heads };
 }
 
+/** The sum of a line as written, or counted from its price and quantity; null when neither is there. */
+function lineSum(x: Item): bigint | null {
+  if (x.sumMinor) return BigInt(x.sumMinor);
+  if (!x.priceMinor || !x.qty) return null;
+  const [whole, part = ''] = x.qty.split('.');
+  return (BigInt(x.priceMinor) * (BigInt(whole) * 1000n + BigInt((part + '000').slice(0, 3))) + 500n) / 1000n;
+}
+
 // ---------- The conditions ----------
 const LABELS: Array<[FactName, RegExp]> = [
   ['supplier', /^(?:поставщик|продавец|исполнитель|компания|жеткізуші|сатушы|supplier|seller|vendor)\s*(?:\([^)]*\))?\s*[:-]\s*(.*)$/i],
@@ -206,6 +216,7 @@ export function readFacts(lines: Line[], units: Unit[], kind: 'offer' | 'technic
     if (known && !more.again) { if (known.value !== clean && known.sure && !why) facts[name] = { ...known, sure: false, why: 'several' }; return; }
     facts[name] = { value: clean, sure: !why, ...(why ? { why } : {}), at: placeOf(from.line), quote: quoted(from.text) };
   };
+  const totals: string[] = [];
   let buyer = false;
   texts.forEach((x, n) => {
     const { text } = x, next = texts[n + 1];
@@ -237,7 +248,10 @@ export function readFacts(lines: Line[], units: Unit[], kind: 'offer' | 'technic
         if (day) put('date', day, x, /(?:^|\s)(дата|от|күні|date|dated)[\s:]/i.test(text) ? undefined : 'no_label');
       }
       const total = /^(?:итого|всего|барлығы|жиыны|total|к оплате)/i.test(text) && [...text.matchAll(/\d[\d\s\u00a0\u202f.,]*\d|\d/g)].map((y) => readMoney(y[0])).filter((y) => y !== null).at(-1);
-      if (total && !/ндс|ққс|vat/i.test(text.replace(/(с|вкл\p{L}*|без)\s+(учетом\s+)?(ндс|ққс)/iu, ''))) put('total', total.minor, x, total.sure ? undefined : 'format', { again: true });
+      if (total && !/ндс|ққс|vat/i.test(text.replace(/(с|вкл\p{L}*|без)\s+(учетом\s+)?(ндс|ққс)/iu, ''))) { totals.push(total.minor); put('total', total.minor, x, total.sure ? undefined : 'format', { again: true }); }
+      // Whether the prices already have it in them the document rarely says: it is shown, never applied by itself.
+      const less = /(?:скидк|жеңілдік|discount)[^\d%]{0,40}(\d{1,2}(?:[.,]\d{1,2})?)\s*%/iu.exec(text);
+      if (less && Number(less[1].replace(',', '.')) > 0) put('discount', less[1].replace(',', '.'), x, 'discount');
       const cost = new RegExp(`доставк\\p{L}*(?!\\s*включ)[^\\d]{0,40}?${AMOUNT}`, 'iu').exec(text);
       const money = cost && readMoney(cost[1]);
       if (money) put('deliveryCost', money.minor, x);
@@ -266,8 +280,16 @@ export function readFacts(lines: Line[], units: Unit[], kind: 'offer' | 'technic
       if (facts.date) until.value = new Date(Date.parse(facts.date.value) + Number(until.value) * 86400_000).toISOString().slice(0, 10); else delete facts.validUntil;
     }
   }
+  let check: Found['check'];
+  const sums = items.map(lineSum);
+  if (totals.length && sums.length && items.length < MAX_ITEMS && sums.every((x) => x !== null)) {
+    const all = sums.reduce<bigint>((a, b) => a + b!, 0n), near = (x: string) => { const gap = BigInt(x) - all; return gap <= 100n && gap >= -100n; };
+    const fits = totals.find(near);
+    check = { linesMinor: all.toString(), totalMinor: fits ?? totals.at(-1)!, same: fits !== undefined };
+    if (!check.same && facts.total) { facts.total.sure = false; facts.total.why = 'lines'; }
+  }
   const notes = lines.some((x) => /(ignore|disregard|forget)\s+(all|any|the|previous|prior|above)|system prompt|игнорир\p{L}*\s+(все|предыдущ|инструкц)|ты\s+(теперь\s+)?(ассистент|модель|бот)|act as an? /iu.test(x.cells.join(' '))) ? ['commands'] : [];
-  return { facts, items, lines: kind === 'technical' ? readPoints(lines, used) : [], notes };
+  return { facts, items, lines: kind === 'technical' ? readPoints(lines, used) : [], notes, ...(check ? { check } : {}) };
 }
 
 // ---------- The characteristics ----------
