@@ -1,6 +1,6 @@
 // TAP-121: what the company paid before for the same goods - the list, one goods, and its own table of purchases.
 // The figures come from the server (history.ts). A past price is never shown as a price of today.
-import { act, api, button, can, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, select, setFlash, state, submitting, t, unitName } from './app.js';
+import { act, api, categoryName, button, can, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, select, setFlash, showErrors, ApiError, state, submitting, t, unitName } from './app.js';
 import { splitTable } from './prices.js';
 import { NEEDED, parsePurchases } from './purchases.js';
 import { closed, hasResearch, path, today } from './research.js';
@@ -19,13 +19,14 @@ const changed = (x) => (x.change === null ? '-' : x.change === 0 ? t('rhSame') :
 export async function historyPage() {
   if (!hasResearch(company())) return closed();
   const [{ items, left }] = await Promise.all([api('GET', at()), loadReference()]);
+  const summary = h('a', { class: 'btn btn-secondary', href: `${HERE}/summary` }, t('rhSummary'));
   const load = can('buy') ? h('a', { class: items.length ? 'btn btn-secondary' : 'btn', href: `${HERE}/add` }, t('rhLoad')) : null;
   if (!items.length) return page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'panel' }, h('p', null, t('rhEmpty')), h('ul', null, ['rhFrom1', 'rhFrom2', 'rhFrom3'].map((x) => h('li', null, t(x)))), h('div', { class: 'actions' }, load)));
   const find = input('find', 'search', '', { maxlength: 100, autocomplete: 'off' }), body = h('tbody'), status = h('p', { class: 'hint', role: 'status' }), more = button(t('showMore'), { class: 'btn btn-secondary' });
   let shown = SHOWN;
   const cell = (label, value, cls) => h('td', { 'data-label': t(label), class: cls }, h('div', null, value));
   const draw = () => {
-    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), found = items.filter((x) => { const text = [...x.names.map((y) => y.name), x.main.last.supplier].join(' ').toLowerCase(); return words.every((y) => text.includes(y)); });
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean), found = items.filter((x) => { const text = [...x.names.map((y) => y.name), x.main.last.supplier, x.card?.maker, x.card?.model, x.card?.article, x.card?.gtin, x.card?.code].filter(Boolean).join(' ').toLowerCase(); return words.every((y) => text.includes(y)); });
     body.replaceChildren(...found.slice(0, shown).map(({ key, name, unit, count, main }) => h('tr', null,
       h('td', { 'data-label': t('rgName') }, h('div', null, h('a', { href: `${HERE}/${key}` }, name), h('span', { class: 'hint' }, `${t(`rhKind_${main.kind}`)}, ${t('rhCount', { n: count })}`))),
       cell('rhLast', [`${cash(main.last.unitMinor, main.currency)} / ${unitName(unit)}`, h('span', { class: 'hint' }, who(main.last))]),
@@ -37,9 +38,53 @@ export async function historyPage() {
   find.addEventListener('input', () => { shown = SHOWN; draw(); });
   more.addEventListener('click', () => { const next = shown; shown += SHOWN; draw(); body.children[next]?.querySelector('a').focus(); });
   draw();
-  page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), h('p', { class: 'notice' }, t('rhPastOnly')), h('div', { class: 'actions' }, load),
+  page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), h('p', { class: 'notice' }, t('rhPastOnly')), h('div', { class: 'actions' }, load, summary),
     h('section', { class: 'panel' }, items.length > 5 ? field(t('rhFind'), find) : null, status, h('table', { class: 'stack rh-table' }, h('thead', null, h('tr', null, ['rgName', 'rhLast', 'rhChange', 'rhLowest'].map((x) => h('th', { scope: 'col' }, t(x))))), body), h('div', { class: 'actions' }, more)),
     left ? h('p', { class: 'hint' }, t('rhLeft', { n: left })) : null);
+}
+
+/** Who made it, which one exactly, how the company calls it: the same card for a request, a research and the history. */
+function cardPanel(x, may) {
+  const c = x.card ?? {}, shown = [['rhMaker', c.maker], ['rhModel', c.model], ['rhArticle', c.article], ['rhGtin', c.gtin], ['rhCode', c.code], ['category', c.category ? categoryName(c.category) : null], ...(c.params ?? []).map((p) => [null, p.value, p.name])].filter(([, value]) => value);
+  const facts = shown.length ? h('dl', { class: 'facts' }, shown.map(([key, value, name]) => [h('dt', null, name ?? t(key)), h('dd', null, value)])) : h('p', { class: 'hint' }, t('rhNoCard'));
+  if (!may) return h('section', { class: 'panel' }, h('h2', null, t('rhCard')), facts);
+  const box = (name, max) => input(name, 'text', c[name], { maxlength: max, autocomplete: 'off' }), leaves = state.ref.categories.filter((y) => y.parentCode || !state.ref.categories.some((z) => z.parentCode === y.code));
+  const params = h('textarea', { name: 'params', rows: 3, maxlength: 6000 }, (c.params ?? []).map((p) => `${p.name}: ${p.value}`).join('\n'));
+  const form = h('form', { novalidate: true }, h('div', { class: 'grid2' }, field(t('rhMaker'), box('maker', 100), { optional: true }), field(t('rhModel'), box('model', 100), { optional: true })), h('div', { class: 'grid2' }, field(t('rhArticle'), box('article', 100), { optional: true }), field(t('rhGtin'), box('gtin', 20), { optional: true })),
+    h('div', { class: 'grid2' }, field(t('rhCode'), box('code', 100), { optional: true }), field(t('category'), select('category', [['', t('rdChoose')], ...leaves.map((y) => [y.code, named(y.name)])], c.category ?? ''), { optional: true })), field(t('rhParams'), params, { hint: t('rhParamsHint'), optional: true }), h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const lines = params.value.split('\n').map((y) => y.trim()).filter(Boolean).map((y) => { const i = y.indexOf(':'); return { name: y.slice(0, Math.max(i, 0)).trim(), value: y.slice(i + 1).trim() }; });
+    if (lines.some((y) => !y.name || !y.value)) return showErrors(form, [{ name: 'params', message: t('rhParamsHint') }]);
+    submitting(form, async () => {
+      try { await api('PUT', at(`/${x.key}/card`), { ...Object.fromEntries(['maker', 'model', 'article', 'gtin', 'code', 'category'].flatMap((name) => { const value = form.elements[name].value.trim(); return value ? [[name, value]] : []; })), params: lines }); } catch (error) { if (error instanceof ApiError && error.status === 400) return showErrors(form, [{ name: 'gtin', message: t('rhBadGtin') }]); throw error; }
+      setFlash(t('rhCardSaved'));
+      await historyGoodsPage(x.key);
+    });
+  });
+  return h('section', { class: 'panel' }, h('h2', null, t('rhCard')), facts, h('details', { class: 'dc-costs' }, h('summary', null, t(shown.length ? 'rhCardEdit' : 'rhCardAdd')), form));
+}
+/** What was bought between two days. Sums of different currencies and VAT terms are never added up. */
+export async function historySummaryPage() {
+  if (!hasResearch(company())) return closed();
+  const query = new URLSearchParams(location.hash.split('?')[1] ?? ''), good = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x ?? '') ? x : null), to = good(query.get('to')) ?? today(), from = good(query.get('from')) ?? `${to.slice(0, 4)}-01-01`;
+  const form = h('form', { novalidate: true, class: 'panel' }, h('div', { class: 'grid2' }, field(t('rhFrom'), input('from', 'date', from, { max: today() })), field(t('rhTo'), input('to', 'date', to, { max: today() }))), h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('rhShow'))));
+  form.addEventListener('submit', (event) => { event.preventDefault(); if (!good(form.from.value) || !good(form.to.value) || form.from.value > form.to.value) return showErrors(form, [{ name: 'from', message: t('rhBadPeriod') }]); go(`${HERE}/summary?from=${form.from.value}&to=${form.to.value}`); });
+  const [x] = await Promise.all([api('GET', at(`/report?from=${from}&to=${to}`)), loadReference()]), sum = (y) => `${cash(y.minor, y.currency)}, ${t('rsVat')}: ${t(`rsSide_${y.vat}`)}`;
+  const table = (key, heads, rows, hint) => (rows.length ? h('section', { class: 'panel' }, h('h2', null, t(key)), hint ? h('p', { class: 'hint' }, t(hint)) : null, h('table', { class: 'stack rh-table' }, h('thead', null, h('tr', null, heads.map((y) => h('th', { scope: 'col' }, t(y))))), h('tbody', null, rows.map((row) => h('tr', null, row.map((value, i) => h('td', { 'data-label': t(heads[i]) }, h('div', null, value)))))))) : null);
+  const link = (y) => h('a', { href: `${HERE}/${y.key}` }, y.name), file = button(t('rhExport'), { class: 'btn btn-secondary' });
+  file.addEventListener('click', () => act(file, async () => {
+    const plain = (minor) => fromMinor(minor), columns = [['rhPart', 24], ['rgName', 44], ['rhTimes', 12], ['rhSum', 18], ['rsCurrency', 10], ['rsVat', 20]].map(([key, width]) => ({ title: t(key), width }));
+    const line = (part, name, y) => [t(part), name, String(y.count), plain(y.minor), y.currency, t(`rsSide_${y.vat}`)];
+    download(`klick-${from}-${to}.xlsx`, columns, [...x.sums.map((y) => line('rhSpent', `${from} - ${to}`, y)), ...x.suppliers.map((y) => line('rhSuppliers', y.supplier, y)), ...x.categories.map((y) => line('rhSections', y.category ? categoryName(y.category) : t('rhNoSection'), y))]);
+  }));
+  page(t('rhSummary'), h('p', { class: 'muted' }, t('rhSummaryLead')), form,
+    x.sums.length ? h('ul', { class: 'tiles figures' }, x.sums.map((y) => h('li', { class: 'tile' }, h('span', null, `${t('rhSpent')}, ${t('rsVat')}: ${t(`rsSide_${y.vat}`)}`), h('b', null, cash(y.minor, y.currency)), h('span', { class: 'hint' }, t('rhCount', { n: y.count }))))) : h('p', { class: 'notice' }, t('rhNothing')),
+    x.withoutQty ? h('p', { class: 'notice notice-warn' }, t('rhWithoutQty', { n: x.withoutQty })) : null, x.oneSide ? h('p', { class: 'hint' }, t('rhOneSided', { n: x.oneSide })) : null,
+    table('rhSuppliers', ['rdSupplier', 'rhTimes', 'rhSum'], x.suppliers.map((y) => [y.supplier, String(y.count), sum(y)])), table('rhSections', ['category', 'rhTimes', 'rhSum'], x.categories.map((y) => [y.category ? categoryName(y.category) : t('rhNoSection'), String(y.count), sum(y)]), 'rhSectionsHint'),
+    table('rhVolumes', ['rgName', 'qty', 'rhTimes'], x.goods.map((y) => [link(y), `${comma(y.qty)} ${unitName(y.unit)}`, String(y.count)])), table('rhMoved', ['rgName', 'rhWas', 'rhNow', 'rhChange'], x.changes.map((y) => [link(y), cash(y.beforeMinor, y.currency), cash(y.nowMinor, y.currency), changed(y)]), 'rhMovedHint'),
+    table('rhOver', ['rgName', 'rhDate', 'rhNow', 'rhUsualPrice', 'rhOverSum'], x.above.map((y) => [link(y), who(y), cash(y.unitMinor, y.currency), cash(y.usualMinor, y.currency), cash(y.overMinor, y.currency)]), 'rhOverHint'),
+    x.sums.length ? h('div', { class: 'actions' }, file) : null);
 }
 
 /** The purchases of one series: a bar from zero shows what the figures say, the figures stand beside it. */
@@ -77,20 +122,23 @@ export async function historyGoodsPage(key) {
   const join = (goods, as, told) => async () => { const made = await api('PUT', at(`/${goods}/same`), { as }); setFlash(t(told)); if (made.key !== key) go(`${HERE}/${made.key}`); };
   const other = select('other', [['', t('rdChoose')], ...x.others.map((y) => [y.key, y.name])], ''), same = button(t('rhJoin'), { class: 'btn btn-secondary' }), status = h('p', { role: 'status' });
   same.addEventListener('click', () => { if (!other.value) { status.textContent = t('rhJoinChoose'); other.focus(); return; } act(same, join(x.key, other.value, 'rhJoined')); });
-  const joined = x.names.filter((y) => y.key !== x.key);
-  page(x.name, h('p', { class: 'notice' }, t('rhPastOnly')), x.series.length > 1 ? h('p', { class: 'hint' }, t('rhSeries')) : null, x.series.map((y, i) => seriesPanel(y, x.unit, i, x.count === 1)), h('p', { class: 'hint' }, t('rhVolume')),
+  const joined = x.names.filter((y) => y.key !== x.key), alike = x.others.filter((y) => y.like);
+  const asks = may && alike.length ? h('section', { class: 'panel', 'data-alike': '' }, h('h2', null, t('rhAlike')), h('p', { class: 'hint' }, t('rhAlikeHint')), h('ul', { class: 'rs-lines' }, alike.slice(0, 10).map((y) => { const yes = button(t('rhYesSame'), { class: 'btn btn-secondary', 'aria-label': `${t('rhYesSame')}: ${y.name}` }); yes.addEventListener('click', () => act(yes, join(y.key, x.key, 'rhJoined'))); return h('li', null, h('a', { href: `${HERE}/${y.key}` }, y.name), ' ', h('span', { class: 'hint' }, t(`rhLike_${y.like}`)), ' ', yes); }))) : null;
+  page(x.name, h('p', { class: 'notice' }, t('rhPastOnly')), asks, cardPanel(x, may), x.series.length > 1 ? h('p', { class: 'hint' }, t('rhSeries')) : null, x.series.map((y, i) => seriesPanel(y, x.unit, i, x.count === 1)), h('p', { class: 'hint' }, t('rhVolume')),
     joined.length || (may && x.others.length) ? h('details', { class: 'panel', open: joined.length > 0 }, h('summary', null, t('rhNames')), h('p', { class: 'hint' }, t('rhNamesHint')),
       joined.length ? h('ul', { class: 'rs-lines' }, joined.map((y) => { const apart = button(t('rhApart'), { class: 'btn btn-quiet', 'aria-label': `${t('rhApart')}: ${y.name}` }); apart.addEventListener('click', () => act(apart, async () => { await api('PUT', at(`/${y.key}/same`), { as: null }); setFlash(t('rhParted')); })); return h('li', null, y.name, ' ', may ? apart : null); })) : null,
       may && x.others.length ? [field(t('rhSameAs'), other), h('div', { class: 'actions' }, same), status] : null) : null);
 }
 
+function download(name, columns, rows) {
+  const url = URL.createObjectURL(new Blob([writeSheet(t('navHistory'), columns, rows)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 /** An empty table with the right headings and one invented row. */
 function sample() {
   const columns = [['rgName', 40], ['rdSupplier', 30], ['rhDate', 14], ['rhPrice', 16], ['qty', 14], ['unit', 12], ['rsVat', 18], ['rsDelivery', 18]].map(([title, width]) => ({ title: t(title), width, fill: true }));
-  const url = URL.createObjectURL(new Blob([writeSheet(t('navHistory'), columns, [[t('rhExampleGoods'), t('rhExampleSupplier'), '15.03.2026', '410', '600', unitName('m'), t('rhWordIncluded'), t('rhWordExcluded')]])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const link = h('a', { href: url, download: 'klick-history.xlsx' });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  download('klick-history.xlsx', columns, [[t('rhExampleGoods'), t('rhExampleSupplier'), '15.03.2026', '410', '600', unitName('m'), t('rhWordIncluded'), t('rhWordExcluded')]]);
 }
 export async function historyLoadPage() {
   if (!hasResearch(company()) || !can('buy')) return closed();

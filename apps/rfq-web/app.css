@@ -1005,6 +1005,10 @@ main h1 { margin-bottom: .7em; }
 .rs-mode button[aria-pressed="true"] { background: var(--brand-soft-2); color: var(--ink); }
 .is-unsure > input, .is-unsure > select, .item-block.is-unsure { border-color: var(--warn-ink); }
 .read-from { overflow-wrap: anywhere; } .read-from b { color: var(--warn-ink); font-weight: 500; }
+/* TAP-143: a folded part under the fields of a panel. */
+.dc-costs { margin-top: 16px; }
+.dc-costs > form { margin-top: 12px; }
+.dc-costs table { margin: 16px 0; }
 /* TAP-141: on a wide screen the document stands beside what was read from it. */
 @media (min-width: 1100px) {
   .doc-check:has(> .doc-view) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }

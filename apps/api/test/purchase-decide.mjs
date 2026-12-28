@@ -63,4 +63,32 @@ check('no other way is cheaper: 300 invented purchases against a search over eve
     assert.deepEqual([sums(x)[0], x.options.fastest?.leadDays ?? null], [low, fast], `purchase ${k}`);
   }
 });
+check('TAP-143 the fewest suppliers and the best payment terms; terms nobody has named are taken for a full prepayment', () => {
+  const x = decide(table(LINES, SUPPLIERS), RULES);
+  assert.deepEqual([x.options.fewest.suppliers.length, x.options.fewest.totalMinor, x.options.single.totalMinor], [1, '62340000', '62340000']);
+  assert.deepEqual([x.options.terms.upfrontMinor, x.options.terms.suppliers.map((s) => s.supplierNo), x.options.terms.totalMinor], ['0', [1, 3], '61690000'], 'nothing before the goods, and of such ways the cheapest');
+  const pay = (paymentTerms, more = {}) => [[100], 0, 1, paymentTerms, true, { offer: { paymentTerms, ...more } }];
+  const best = (...who) => decide(table([['Кабель', 10, 'm']], who), RULES).options.terms;
+  assert.equal(best(pay('partial', { prepayPercent: 30 }), pay('prepay')).upfrontMinor, '30000');
+  assert.equal(best(pay(null), pay('partial', { prepayPercent: 90 })).suppliers[0].supplierNo, 2);
+  assert.equal(best(pay('postpay', { paymentDays: 10 }), pay('postpay', { paymentDays: 45 })).suppliers[0].supplierNo, 2, 'the longer deferral');
+});
+check('TAP-143 warranty and documents: what is not stated is not fulfilled; the rule in the way is named', () => {
+  const x = table([['Кабель', 10, 'm']], [[[100], 0, 1, 'postpay', true, { offer: { warrantyMonths: null, documents: null } }], [[200], 0, 1, 'postpay', true, { offer: { warrantyMonths: 12, documents: 'паспорт' } }]]);
+  const w = decide(x, { ...RULES, minWarranty: 12 }), d = decide(x, { ...RULES, documents: true });
+  assert.deepEqual([sums(w)[0], w.excluded, sums(d)[0], d.excluded], [2000, [{ supplierNo: 1, reason: 'warranty' }], 2000, [{ supplierNo: 1, reason: 'documents' }]]);
+  const none = decide(x, { ...RULES, minWarranty: 24 });
+  assert.deepEqual([none.options.cheapest, none.relax], [null, ['minWarranty']]);
+});
+check('TAP-143 the cost of taking in deliveries, the least sum and a discount change the way; then it is called approximate', () => {
+  const x = table(LINES, SUPPLIERS), plain = decide(x, RULES), taking = decide(x, { ...RULES, receivingMinor: '3000000' });
+  assert.deepEqual([plain.approx, plain.options.cheapest.suppliers.length, taking.options.cheapest.suppliers.length], [false, 2, 1], 'two deliveries are not worth it any more');
+  assert.deepEqual([taking.options.cheapest.totalMinor, taking.options.cheapest.receivingMinor], ['65340000', '3000000']);
+  const least = decide(x, { ...RULES, extras: [{ supplierNo: 2, minMinor: '100000000', fromMinor: null, percent: null }] });
+  assert.ok(!least.options.cheapest.suppliers.some((s) => s.supplierNo === 2) && least.approx);
+  const cut = decide(x, { ...RULES, extras: [{ supplierNo: 1, minMinor: null, fromMinor: '60000000', percent: 10 }] }).options;
+  assert.deepEqual([cut.cheapest.totalMinor, cut.cheapest.discountMinor, cut.cheapest.suppliers[0].totalMinor], ['56106000', '6234000', '56106000']);
+  const tooMuch = decide(table([['Кабель', 10, 'm']], [[[100], 0, 1, 'postpay', true]]), { ...RULES, extras: [{ supplierNo: 1, minMinor: '100001', fromMinor: null, percent: null }] });
+  assert.deepEqual([tooMuch.options.cheapest, tooMuch.relax], [null, ['extras']]);
+});
 console.log(`purchase-decide: ${passed} checks passed`);

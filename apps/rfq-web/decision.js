@@ -1,12 +1,12 @@
 // TAP-131, TAP-132: the decision of a purchase and its report. The server counts the ways under the buyer's rules; this page shows them,
 // says why and what can go wrong, and keeps the one a person has chosen. Contacts are opened afterwards, with the consents they always need.
-import { act, announce, api, base, button, can, dateText, dateTimeText, errorText, field, go, h, money, page, route, select, setFlash, showErrors, state, submitting, t, unitName, check, ApiError } from './app.js';
+import { act, announce, fromMinor, input, toMinor, api, base, button, can, dateText, dateTimeText, errorText, field, go, h, money, page, route, select, setFlash, showErrors, state, submitting, t, unitName, check, ApiError } from './app.js';
 import { paymentText } from './deals.js';
 import { loadContact, strict, talksControl, talksPanel } from './legal.js';
 import { purchaseTrack } from './workflow.js';
 
-const KINDS = ['cheapest', 'single', 'fastest'];
-const FLAGS = ['verified', 'noPrepay', 'pickup'];
+const KINDS = ['cheapest', 'single', 'fastest', 'fewest', 'terms'];
+const FLAGS = ['verified', 'noPrepay', 'pickup', 'documents'];
 const DAYS = [1, 2, 3, 5, 7, 10, 14, 30];
 const STATUS = { review: 'badge badge-brand', approved: 'badge badge-ok', returned: 'badge badge-warn' };
 const at = (id, rest = '') => `${base()}/requests/${id}/decision${rest}`;
@@ -28,16 +28,17 @@ export const loadDecisions = () => api('GET', `${base()}/decisions`).then((x) =>
 function sharesList(option) {
   return option.suppliers.map((s) => h('section', { class: 'panel dc-share', 'aria-label': supplier(s.supplierNo) },
     h('h3', null, supplier(s.supplierNo), ' ', s.verified ? h('span', { class: 'badge badge-ok' }, t('verified')) : h('span', { class: 'badge badge-warn' }, t('dcNotVerified'))),
-    h('p', { class: 'meta' }, h('span', null, h('strong', null, money(s.totalMinor))), h('span', null, `${t('deliveryCost')}: ${s.deliveryMode === 'pickup' ? t('odPickup') : money(s.deliveryCostMinor)}`), h('span', null, days(s.leadDays)),
+    h('p', { class: 'meta' }, h('span', null, h('strong', null, money(s.totalMinor))), h('span', null, `${t('deliveryCost')}: ${s.deliveryMode === 'pickup' ? t('odPickup') : money(s.deliveryCostMinor)}`), s.discountMinor ? h('span', null, `${t('dcCutSum')}: -${money(s.discountMinor)}`) : null, h('span', null, days(s.leadDays)),
       h('span', null, `${t('tmPayment')}: ${paymentText(s)}`), h('span', null, `${t('validUntil')}: ${dateText(s.validUntil)}`)),
     h('ul', { class: 'dc-lines' }, s.lines.map((x) => h('li', null, h('span', null, `${x.lineNo}. ${x.name}`, x.analog ? h('span', { class: 'hint' }, ` (${t('analog')}${x.analogNote ? `: ${x.analogNote}` : ''})`) : null),
       h('span', { class: 'hint' }, `${qty(x.qty)} ${unitName(x.unit)} \u00d7 ${money(x.unitPriceMinor)}`), h('strong', null, money(x.lineTotalMinor)))))));
 }
 const excludedText = (list) => list.map((x) => `${supplier(x.supplierNo)} (${t(`dcOut_${x.reason}`)})`).join(', ');
 function whyList(kind, x) {
-  const asked = [...FLAGS.slice(0, 2).filter((name) => x.rules[name]).map((name) => t(`dcRule_${name}`)), x.rules.maxDays === null ? null : t('dcWithin', { n: x.rules.maxDays }), t(x.rules.pickup ? 'dcRule_pickup' : 'dcNoPickup')].filter(Boolean);
+  const asked = [...FLAGS.slice(0, 2).filter((name) => x.rules[name]).map((name) => t(`dcRule_${name}`)), x.rules.maxDays === null ? null : t('dcWithin', { n: x.rules.maxDays }), t(x.rules.pickup ? 'dcRule_pickup' : 'dcNoPickup'), x.rules.documents ? t('dcRule_documents') : null, x.rules.minWarranty ? t('dcWarrantyFrom', { n: x.rules.minWarranty }) : null, x.rules.receivingMinor ? t('dcReceivingIs', { sum: money(x.rules.receivingMinor) }) : null,
+    ...(x.rules.extras ?? []).map((e) => `${supplier(e.supplierNo)}: ${[e.minMinor ? t('dcLeast', { sum: money(e.minMinor) }) : null, e.percent ? t('dcCut', { p: e.percent, sum: money(e.fromMinor ?? '0') }) : null].filter(Boolean).join(', ')}`)].filter(Boolean);
   return h('ul', { class: 'dc-list' }, h('li', null, t(`dcWhy_${kind}`)), h('li', null, t('dcAnswers', { n: x.answers, m: x.considered })), x.limited ? h('li', null, t('dcLimited', { n: x.limited })) : null,
-    h('li', null, `${t('dcRules')}: ${asked.join('; ')}`), x.whole ? h('li', null, t('dcWhole')) : null, x.excluded.length ? h('li', null, `${t('dcExcluded')}: ${excludedText(x.excluded)}`) : null);
+    h('li', null, `${t('dcRules')}: ${asked.join('; ')}`), x.whole ? h('li', null, t('dcWhole')) : null, x.approx ? h('li', { 'data-approx': '' }, t('dcApprox')) : null, x.excluded.length ? h('li', null, `${t('dcExcluded')}: ${excludedText(x.excluded)}`) : null);
 }
 const risksList = (option) => (option.risks.length ? h('ul', { class: 'dc-list' }, option.risks.map((r) => h('li', null, t(`dcRisk_${r}`)))) : h('p', null, t('dcNoRisks')));
 function savingsText(x) {
@@ -50,10 +51,11 @@ const block = (key, ...content) => h('section', { class: 'panel' }, h('h2', null
 const alike = (a, b) => a.totalMinor === b.totalMinor && a.suppliers.map((s) => s.supplierNo).join() === b.suppliers.map((s) => s.supplierNo).join();
 
 // ---------- The decision ----------
-const query = (rules) => { const x = new URLSearchParams(); for (const name of FLAGS) if (rules[name]) x.set(name, '1'); if (rules.maxDays !== null) x.set('maxDays', rules.maxDays); if (rules.analogs.length) x.set('analogs', rules.analogs.join(',')); return x.toString(); };
+const query = (rules) => { const x = new URLSearchParams(); for (const name of FLAGS) if (rules[name]) x.set(name, '1'); if (rules.maxDays !== null) x.set('maxDays', rules.maxDays); if (rules.analogs.length) x.set('analogs', rules.analogs.join(',')); if (rules.minWarranty) x.set('minWarranty', rules.minWarranty); if (rules.receivingMinor) x.set('receivingMinor', rules.receivingMinor); if (rules.extras?.length) x.set('extras', rules.extras.map((e) => [e.supplierNo, e.minMinor ?? '', e.fromMinor ?? '', e.percent ?? ''].join(':')).join(',')); return x.toString(); };
 function rulesHere() {
   const x = new URLSearchParams(location.hash.split('?')[1] ?? ''), limit = x.get('maxDays') ?? '';
-  return { ...Object.fromEntries(FLAGS.map((name) => [name, x.get(name) === '1'])), maxDays: /^\d{1,3}$/.test(limit) ? Number(limit) : null, analogs: (x.get('analogs') ?? '').split(',').filter((key) => /^\d{1,3}:\d{1,4}$/.test(key)) };
+  const months = x.get('minWarranty') ?? '', taking = x.get('receivingMinor') ?? '', extras = (x.get('extras') ?? '').split(',').filter((row) => /^\d{1,4}:\d{0,15}:\d{0,15}:[\d.]{0,5}$/.test(row)).map((row) => { const [no, least, from, percent] = row.split(':'); return { supplierNo: Number(no), minMinor: least || null, fromMinor: from || null, percent: percent ? Number(percent) : null }; });
+  return { minWarranty: /^\d{1,3}$/.test(months) && Number(months) ? Number(months) : null, receivingMinor: /^\d{1,15}$/.test(taking) && Number(taking) ? taking : null, extras, ...Object.fromEntries(FLAGS.map((name) => [name, x.get(name) === '1'])), maxDays: /^\d{1,3}$/.test(limit) ? Number(limit) : null, analogs: (x.get('analogs') ?? '').split(',').filter((key) => /^\d{1,3}:\d{1,4}$/.test(key)) };
 }
 export async function decisionPage(id) {
   let rules = rulesHere(), kind = 'cheapest', turn = 0;
@@ -77,6 +79,26 @@ export async function decisionPage(id) {
   const limits = [...new Set([...DAYS, ...(rules.maxDays === null ? [] : [rules.maxDays])])].sort((a, b) => a - b);
   const within = select('maxDays', [['', t('dcAnyDays')], ...limits.map((n) => [String(n), t('dcUpTo', { n })])], String(rules.maxDays ?? ''));
   within.addEventListener('change', () => ask({ maxDays: within.value ? Number(within.value) : null }));
+  const warranty = select('minWarranty', [['', t('dcAnyWarranty')], ...[...new Set([6, 12, 24, 36, ...(rules.minWarranty ? [rules.minWarranty] : [])])].sort((a, b) => a - b).map((n) => [String(n), t('dcWarrantyFrom', { n })])], String(rules.minWarranty ?? ''));
+  warranty.addEventListener('change', () => ask({ minWarranty: warranty.value ? Number(warranty.value) : null }));
+  /** What the offer has no field for: said by the supplier, entered by the buyer. */
+  const costs = () => {
+    const cash = (name, minor, label) => input(name, 'text', minor ? fromMinor(minor) : '', { inputmode: 'decimal', maxlength: 14, 'aria-label': label }), own = new Map(rules.extras.map((e) => [e.supplierNo, e]));
+    const taking = cash('receiving', rules.receivingMinor, t('dcReceiving')), rows = first.numbers.map((no) => { const e = own.get(no), of = (key) => `${supplier(no)}: ${t(key)}`; return { no, least: cash('least', e?.minMinor, of('dcLeastSum')), from: cash('from', e?.fromMinor, of('dcCutFrom')), percent: input('percent', 'text', e?.percent ?? '', { inputmode: 'decimal', maxlength: 5, 'aria-label': of('dcCutPercent') }) }; });
+    const form = h('form', { novalidate: true }, field(t('dcReceiving'), taking, { hint: t('dcReceivingHint'), optional: true }),
+      rows.length ? h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcSupplier', 'dcLeastSum', 'dcCutPercent', 'dcCutFrom'].map((key) => h('th', { scope: 'col' }, t(key))))),
+        h('tbody', null, rows.map((r) => h('tr', null, h('th', { scope: 'row', 'data-label': t('dcSupplier') }, supplier(r.no)), h('td', { 'data-label': t('dcLeastSum') }, r.least), h('td', { 'data-label': t('dcCutPercent') }, r.percent), h('td', { 'data-label': t('dcCutFrom') }, r.from))))) : null,
+      h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('dcCount'))));
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const wrong = [], sum = (node) => { const raw = node.value.trim(), minor = raw ? toMinor(raw) : null; const bad = Boolean(raw) && !minor; node.setAttribute('aria-invalid', String(bad)); if (bad) wrong.push(node); return minor && String(minor) !== '0' ? String(minor) : null; };
+      const percent = (node) => { const raw = node.value.trim().replace(',', '.').replace('%', ''), bad = Boolean(raw) && !(/^\d{1,2}(\.\d{1,2})?$/.test(raw) && Number(raw) > 0); node.setAttribute('aria-invalid', String(bad)); if (bad) wrong.push(node); return raw && !bad ? Number(raw) : null; };
+      const receivingMinor = sum(taking), extras = rows.map((r) => ({ supplierNo: r.no, minMinor: sum(r.least), fromMinor: sum(r.from), percent: percent(r.percent) })).filter((e) => e.minMinor || e.percent);
+      if (wrong.length) { announce(t('dcBadCost')); wrong[0].focus(); return; }
+      ask({ receivingMinor, extras });
+    });
+    return h('details', { class: 'dc-costs', open: Boolean(rules.receivingMinor || rules.extras.length) }, h('summary', null, t('dcCosts')), h('p', { class: 'hint' }, t('dcCostsHint')), form);
+  };
   const analogs = (x) => (x.analogs.length ? h('section', { class: 'panel' }, h('h2', null, t('dcAnalogs')), h('p', { class: 'hint' }, t('dcAnalogsHint')), x.analogs.map((a) => {
     const box = h('input', { name: 'analog', value: a.key, checked: a.accepted });
     box.addEventListener('change', () => ask({ analogs: box.checked ? [...rules.analogs, a.key] : rules.analogs.filter((key) => key !== a.key) }));
@@ -86,11 +108,12 @@ export async function decisionPage(id) {
     const focus = result.contains(document.activeElement) ? document.activeElement.dataset.kind ?? document.activeElement.value : null;
     for (const chip of chips) chip.setAttribute('aria-pressed', String(rules[chip.dataset.rule]));
     within.value = String(rules.maxDays ?? '');
+    warranty.value = String(rules.minWarranty ?? '');
     if (!x.options.cheapest) {
       const none = x.answers === 0;
       result.replaceChildren(h('section', { class: 'panel', 'data-none': '' }, h('h2', null, t('dcNone')), none ? h('p', null, t('noOffers')) : [
         x.missing.length ? h('p', null, `${t('dcMissing')}: ${x.missing.join(', ')}`) : h('p', null, t('dcNobodyWhole')), x.excluded.length ? h('p', null, `${t('dcExcluded')}: ${excludedText(x.excluded)}`) : null,
-        x.relax.filter((name) => name !== 'analogs').length ? [h('p', null, t('dcRelax')), h('div', { class: 'chips' }, x.relax.filter((name) => name !== 'analogs').map((name) => button(t(`dcRelax_${name}`), { class: 'chip', 'data-relax': name, onclick: () => ask({ [name]: name === 'maxDays' ? null : name === 'pickup' }) })))] : null,
+        x.relax.filter((name) => name !== 'analogs').length ? [h('p', null, t('dcRelax')), h('div', { class: 'chips' }, x.relax.filter((name) => name !== 'analogs').map((name) => button(t(`dcRelax_${name}`), { class: 'chip', 'data-relax': name, onclick: () => ask({ [name]: name === 'extras' ? [] : ['maxDays', 'minWarranty'].includes(name) ? null : name === 'pickup' }) })))] : null,
         x.relax.includes('analogs') ? h('p', null, t('dcRelaxAnalogs')) : null]), analogs(x) ?? '');
       return;
     }
@@ -102,7 +125,7 @@ export async function decisionPage(id) {
       const o = x.options[name], names = ways.filter((other) => alike(x.options[other], o)).map((other) => t(`dcKind_${other}`));
       return h('button', { type: 'button', class: 'dc-way', 'data-kind': name, 'aria-pressed': String(name === kind), onclick: () => { kind = name; draw(x); } },
         h('span', { class: 'dc-name' }, names.join(' · ')), h('span', { class: 'dc-sum' }, money(o.totalMinor)),
-        h('span', { class: 'hint' }, `${days(o.leadDays)} · ${o.suppliers.map((s) => supplier(s.supplierNo)).join(', ')}`), h('span', { class: 'hint' }, name === 'cheapest' ? t('dcWithDelivery') : apart(o.totalMinor, best.totalMinor)));
+        h('span', { class: 'hint' }, `${days(o.leadDays)} · ${o.suppliers.map((s) => supplier(s.supplierNo)).join(', ')}`), h('span', { class: 'hint' }, name === 'cheapest' ? t('dcWithDelivery') : apart(o.totalMinor, best.totalMinor)), h('span', { class: 'hint' }, `${t('dcUpfront')}: ${money(o.upfrontMinor)}`));
     });
     const save = button(t('dcSave'), { 'data-save': '', onclick: (event) => act(event.currentTarget, async () => {
       try { await api('POST', at(id), { kind, rules, totalMinor: option.totalMinor }); } catch (error) {
@@ -122,7 +145,7 @@ export async function decisionPage(id) {
   const saved = first.saved;
   page(`${t('dcTitle')}: ${r.title}`, h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('a', { href: `#/requests/${id}` }, t('dcBack'))), purchaseTrack(2),
     saved ? h('p', { class: `notice ${saved.status === 'returned' ? 'notice-warn' : ''}`.trim() }, t('dcHas', { n: saved.no }), ' ', h('span', { class: STATUS[saved.status] }, t(`dcSt_${saved.status}`)), saved.status === 'returned' ? ` ${saved.remark} ` : ' ', h('a', { href: reportHref(id) }, t('wfOpenReport'))) : null,
-    h('section', { class: 'panel dc-rules' }, h('h2', null, t('dcRulesTitle')), h('p', { class: 'hint' }, t('dcRulesHint')), h('div', { class: 'chips' }, chips), field(t('dcDays'), within)), result);
+    h('section', { class: 'panel dc-rules' }, h('h2', null, t('dcRulesTitle')), h('p', { class: 'hint' }, t('dcRulesHint')), h('div', { class: 'chips' }, chips), h('div', { class: 'grid2' }, field(t('dcDays'), within), field(t('dcWarranty'), warranty)), costs()), result);
   draw(first);
 }
 
@@ -135,7 +158,7 @@ export async function reportPage(id) {
   const who = (x) => (x?.me ? t('rsYou') : x?.name ?? t('apGone'));
   const alive = d.current;
   const facts = h('section', { class: 'panel dc-total' }, h('p', { class: 'dc-name' }, t(`dcKind_${d.kind}`)), h('p', { class: 'dc-sum' }, money(option.totalMinor)),
-    h('dl', { class: 'facts' }, [['itemsTotal', money(option.itemsMinor)], ['deliveryCost', money(option.deliveryMinor)], ['leadDays', String(option.leadDays)], ['dcSuppliers', option.suppliers.map((s) => supplier(s.supplierNo)).join(', ')], ['dcMade', `${who(d.by)}, ${dateTimeText(d.createdAt)}`],
+    h('dl', { class: 'facts' }, [['itemsTotal', money(option.itemsMinor)], ['deliveryCost', money(option.deliveryMinor)], option.discountMinor ? ['dcCutSum', `-${money(option.discountMinor)}`] : null, option.receivingMinor ? ['dcReceivingSum', money(option.receivingMinor)] : null, option.upfrontMinor ? ['dcUpfront', money(option.upfrontMinor)] : null, ['leadDays', String(option.leadDays)], ['dcSuppliers', option.suppliers.map((s) => supplier(s.supplierNo)).join(', ')], ['dcMade', `${who(d.by)}, ${dateTimeText(d.createdAt)}`],
       d.decidedAt ? ['dcAnswered', `${who(d.decidedBy)}, ${dateTimeText(d.decidedAt)}`] : null, d.remark ? ['dcRemark', d.remark] : null].filter(Boolean).map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
   const again = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${decisionHref(id)}?${query(d.body.rules)}` }, t('dcAgain')) : null;
   page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, h('span', { class: STATUS[d.status] }, t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),

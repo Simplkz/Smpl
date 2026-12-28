@@ -112,8 +112,15 @@ try {
     const checked = (await options('verified=1')).body;
     assert.deepEqual([sums(checked), checked.excluded.map((x) => x.reason)], [[601300, 623400, 607800], ['unverified']]);
     assert.deepEqual((await options('maxDays=1&noPrepay=1')).body.relax, ['noPrepay', 'maxDays']);
-    for (const bad of ['maxDays=x', 'verified=yes', 'analogs=1', 'maxDays=999']) assert.equal((await options(bad)).status, 400, bad);
+    for (const bad of ['maxDays=x', 'verified=yes', 'analogs=1', 'maxDays=999', 'minWarranty=0', 'minWarranty=x', 'receivingMinor=-1', 'extras=1:2', 'extras=1:::101', 'extras=1:5::,1:6::', 'documents=yes']) assert.equal((await options(bad)).status, 400, bad);
     assert.doesNotMatch(JSON.stringify(checked), new RegExp(`${runId}\\b.*seller|example\\.test`), 'suppliers have numbers only');
+  });
+  await check('TAP-143 the new rules over the API: warranty, documents, the cost of a delivery, a least sum, a discount', async () => {
+    const x = (await options('maxDays=5&receivingMinor=3000000&extras=1::60000000:10')).body;
+    assert.deepEqual([x.options.cheapest.totalMinor, x.options.cheapest.discountMinor, x.options.cheapest.receivingMinor, x.approx, x.numbers], ['59106000', '6234000', '3000000', true, [1, 2, 3, 4]]);
+    const none = (await options('minWarranty=12')).body;
+    assert.deepEqual([none.options.cheapest, none.excluded.every((y) => y.reason === 'warranty'), none.relax], [null, true, ['minWarranty']], 'nobody has named a warranty');
+    assert.equal((await options('documents=1')).body.excluded[0].reason, 'documents');
   });
   await check('past prices are compared only on the same terms', async () => {
     const past = [455, 1450, 9800, 610, 380, 120];
@@ -134,7 +141,7 @@ try {
     const saved = await save({}, worker);
     assert.equal(saved.status, 201, JSON.stringify(saved.body));
     const { decision } = saved.body;
-    assert.deepEqual([decision.no, decision.status, decision.totalMinor, decision.current, decision.last, decision.body.others.map((x) => x.kind)], [1, 'review', '60130000', true, true, ['single', 'fastest']]);
+    assert.deepEqual([decision.no, decision.status, decision.totalMinor, decision.current, decision.last, decision.body.others.map((x) => x.kind)], [1, 'review', '60130000', true, true, ['single', 'fastest', 'fewest', 'terms']]);
     assert.deepEqual((await buyer.do('GET', 'decisions')).body.items.map((x) => [x.requestId, x.status, x.requestStatus, x.title]), [[id, 'review', 'open', `Электрика для цеха ${runId}`]]);
   });
   await check('returned with a remark, then approved: by an owner or an administrator, once', async () => {
