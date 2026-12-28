@@ -464,7 +464,7 @@ try {
   await check('repeating a request (P1) fills a new form from it, stores nothing until saved, and starts fresh dates', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
-    await evaluate(`[...document.querySelectorAll('#main a')].find((a) => a.textContent === 'Повторить заявку').click(), true`);
+    await evaluate(`[...document.querySelectorAll('#main a')].find((a) => a.textContent === 'Повторить закупку').click(), true`);
     await waitFor(`location.hash === '#/requests/${request.id}/repeat' && document.querySelector('#main form [name="title"]')`, 'the filled form');
     const before = (await call(buyer, 'GET', requests)).body.items.length;
     const filled = await evaluate(`(() => {
