@@ -169,6 +169,25 @@ code, .factor-key { font-family: var(--mono); }
 .chip { min-height: 44px; padding: 8px 14px; border: 1px solid var(--control); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; }
 .chip:hover { border-color: var(--ink); }
 .list-box textarea { min-height: 96px; line-height: 1.7; }
+/* The decision and its report (TAP-131, TAP-132): the ways side by side, the chosen one is filled. */
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-dark); }
+.dc-rules .field { margin: 16px 0 0; max-width: 260px; }
+.dc-ways { display: grid; gap: 12px; margin-bottom: 16px; }
+.dc-way { display: grid; gap: 4px; align-content: start; padding: 18px; text-align: left; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius-lg); cursor: pointer; }
+.dc-way:hover { border-color: var(--ink); }
+.dc-way[aria-pressed="true"] { background: var(--fill); border-color: var(--ink); }
+.dc-way[aria-pressed="true"] .hint { color: var(--ink-2); }
+.dc-name { font-weight: 500; }
+.dc-sum { font-size: 1.6rem; line-height: 1.25; font-weight: 500; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.dc-total .dc-name { margin: 0; } .dc-total .dc-sum { font-size: 2rem; margin-bottom: 14px; }
+.dc-list { margin: 0; padding-left: 20px; list-style: disc; } .dc-list li + li { margin-top: 6px; }
+.dc-share h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.dc-lines { list-style: none; margin: 0; padding: 0; }
+.dc-lines li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dc-lines strong { text-align: right; white-space: nowrap; } .dc-lines li > .hint { grid-row: 2; }
+.dc-next + .dc-next { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+.dc-result[aria-busy="true"] { opacity: .55; }
+@media (min-width: 768px) { .dc-lines li { grid-template-columns: minmax(0, 1fr) 220px 130px; } .dc-lines li > .hint { grid-row: auto; text-align: right; } .dc-ways { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } .dc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
 /* A purchase in the list (TAP-126): what it is on the left, the step and the next action on the right. */
 .wf-card { display: grid; gap: 14px; }
 .wf-main .meta, .wf-side .hint { margin-bottom: 0; }

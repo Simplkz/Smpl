@@ -1,0 +1,200 @@
+// TAP-131, TAP-132: the decision of a purchase and its report - the count on the server, rights, approval, stale offers, files, the rollback of 108. Synthetic data only; local database only.
+// Starts the built API itself. Needs MIGRATION_DATABASE_URL (owner role) and DATABASE_URL (smpl_app).
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+import { unzipSync } from 'fflate';
+import pg from 'pg';
+
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+const appUrl = process.env.DATABASE_URL;
+assert.ok(ownerUrl && appUrl, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
+for (const url of [ownerUrl, appUrl]) assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+const port = Number(process.env.SMPL_DECISIONS_TEST_PORT ?? 3071);
+const origin = `http://127.0.0.1:${port}`;
+const runId = randomUUID().slice(0, 8).replace(/\d/g, (digit) => 'ghijklmnop'[Number(digit)]);
+const owner = new pg.Client({ connectionString: ownerUrl });
+const app = new pg.Client({ connectionString: appUrl });
+let passed = 0;
+async function check(name, body) { await body(); passed += 1; console.log('PASS ' + name); }
+const fingerprint = (token) => createHash('sha256').update(token).digest();
+
+async function user(label) {
+  const token = randomBytes(32).toString('base64url');
+  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`decide-${label}-${runId}@example.test`]);
+  await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [fingerprint(token), id]);
+  return { id, cookie: `smpl_session=${token}` };
+}
+async function call(who, method, path, body) {
+  if (body === undefined && method !== 'GET') body = {};
+  const response = await fetch(origin + path, { method, signal: AbortSignal.timeout(8000),
+    headers: { Origin: origin, Cookie: who?.cookie ?? '', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : undefined };
+}
+const day = 86400_000;
+async function company(label, sides, categories = ['cables']) {
+  const who = await user(label);
+  const made = await call(who, 'POST', '/v1/companies', { legalName: `Решение ${label} ${runId}`, businessType: 'TOO', ...sides });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.id;
+  const own = (method, path, body, by = who) => call(by, method, `/v1/companies/${id}/${path}`, body);
+  assert.equal((await own('PUT', 'contact', { personName: 'Тестовый менеджер', phone: '+7 700 000 00 01', email: 'manager@example.test' })).status, 200);
+  if (sides.isBuyer) {
+    await owner.query('BEGIN');
+    await owner.query('SET LOCAL session_replication_role = replica');
+    await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [id]);
+    await owner.query('COMMIT');
+  }
+  if (sides.isSupplier) assert.equal((await own('PUT', 'supplier-profile', { categories })).status, 200);
+  return { who, id, name: `Решение ${label} ${runId}`, do: own };
+}
+async function colleague(of, role) {
+  const who = await user(`${role}-${of.id.slice(0, 8)}`);
+  await owner.query('INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, $3)', [of.id, who.id, role]);
+  await owner.query("INSERT INTO service_roles (company_id, service, user_id, role) VALUES ($1, 'rfq', $2, $3) ON CONFLICT DO NOTHING", [of.id, who.id, role]);
+  return who;
+}
+
+await owner.connect();
+await app.connect();
+const output = [];
+const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, NOTIFY_WORKER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+api.stdout.on('data', (chunk) => output.push(chunk));
+api.stderr.on('data', (chunk) => output.push(chunk));
+try {
+  const deadline = Date.now() + 15000;
+  while (!(await fetch(origin + '/health/ready').then((r) => r.ok, () => false))) {
+    if (api.exitCode !== null || Date.now() > deadline) assert.fail('API did not start: ' + Buffer.concat(output).toString());
+    await delay(200);
+  }
+  await owner.query('UPDATE deal_settings SET enabled = true');
+  await owner.query('UPDATE research_settings SET enabled = true');
+  const LINES = [['Кабель ВВГнг-LS 3x2,5', '500', 'm'], ['Автомат 1P C16', '40', 'pcs'], ['Светильник LED 36 Вт', '24', 'pcs'], ['Кабель-канал 40x25', '100', 'm'], ['Коробка распределительная', '60', 'pcs'], ['Гофра 20 мм', '300', 'm']];
+  const SELLERS = [[[438, 1390, 9700, 590, 360, 118], 0, 3, { paymentTerms: 'postpay', paymentDays: 14 }], [[452, 1280, 8900, null, 395, 125], 8000, 2, { paymentTerms: 'prepay' }], [[429, null, 9950, 540, 310, 98], 12000, 5, { paymentTerms: 'on_delivery' }], [[470, 1420, 9400, 620, 370, 115], 5000, 1, { paymentTerms: 'prepay' }]];
+  const buyer = await company('buyer', { isBuyer: true, isSupplier: false }), stranger = await company('stranger', { isBuyer: true, isSupplier: false });
+  const worker = await colleague(buyer, 'buyer'), viewer = await colleague(buyer, 'viewer');
+  const sellers = [];
+  for (let i = 0; i < 4; i += 1) sellers.push(await company(`seller${i + 1}`, { isBuyer: false, isSupplier: true }));
+  await owner.query('BEGIN');
+  await owner.query('SET LOCAL session_replication_role = replica');
+  await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = ANY($1)", [sellers.slice(0, 3).map((x) => x.id)]);
+  await owner.query('COMMIT');
+  const made = await buyer.do('POST', 'requests', { title: `Электрика для цеха ${runId}`, categoryCode: 'cables', neededBy: new Date(Date.now() + 14 * day).toISOString().slice(0, 10), offersDueAt: new Date(Date.now() + 3 * day).toISOString(), partialAllowed: true,
+    items: LINES.map(([name, qty, unit]) => ({ name, qty, unit })) });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.id;
+  assert.equal((await buyer.do('POST', `requests/${id}/publish`)).body.status, 'open');
+  const answer = async (i, prices = SELLERS[i][0]) => {
+    const [, delivery, leadDays, terms] = SELLERS[i];
+    const sent = await sellers[i].do('PUT', `feed/${id}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: String(delivery * 100), leadDays, vatIncluded: true, validUntil: new Date(Date.now() + 10 * day).toISOString(), requestRevision: 1, ...terms,
+      items: prices.map((p, n) => ({ lineNo: n + 1, ...(p === null ? { availability: 'unavailable' } : { availability: 'in_stock', unitPriceMinor: String(p * 100) }) })) });
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  };
+  const options = (query = 'maxDays=5', by = buyer.who) => buyer.do('GET', `requests/${id}/decision/options?${query}`, undefined, by);
+  const sums = (x) => ['cheapest', 'single', 'fastest'].map((kind) => x.options[kind] && Number(x.options[kind].totalMinor) / 100);
+  const RULES = { verified: false, noPrepay: false, pickup: false, maxDays: 5, analogs: [] };
+  const save = (extra = {}, by = buyer.who) => buyer.do('POST', `requests/${id}/decision`, { kind: 'cheapest', rules: RULES, totalMinor: '60130000', ...extra }, by);
+  const verdict = (no, body, by = buyer.who) => buyer.do('POST', `requests/${id}/decision/${no}/verdict`, body, by);
+
+  await check('no offers: nothing to choose and nothing to save', async () => {
+    const x = await options();
+    assert.equal(x.status, 200, JSON.stringify(x.body));
+    assert.deepEqual([sums(x.body), x.body.answers, x.body.saved], [[null, null, null], 0, null]);
+    assert.equal((await save()).status, 409);
+  });
+  await check('real offers give the control figures; the rules of the address are obeyed, nonsense is refused', async () => {
+    for (let i = 0; i < 4; i += 1) await answer(i);
+    assert.deepEqual(sums((await options()).body), [601300, 623400, 641100]);
+    assert.deepEqual(sums((await options('maxDays=5&noPrepay=1')).body), [616900, 623400, 623400]);
+    const checked = (await options('verified=1')).body;
+    assert.deepEqual([sums(checked), checked.excluded.map((x) => x.reason)], [[601300, 623400, 623400], ['unverified']]);
+    assert.deepEqual((await options('maxDays=1&noPrepay=1')).body.relax, ['noPrepay', 'maxDays']);
+    for (const bad of ['maxDays=x', 'verified=yes', 'analogs=1', 'maxDays=999']) assert.equal((await options(bad)).status, 400, bad);
+    assert.doesNotMatch(JSON.stringify(checked), new RegExp(`${runId}\\b.*seller|example\\.test`), 'suppliers have numbers only');
+  });
+  await check('past prices are compared only on the same terms', async () => {
+    const past = [455, 1450, 9800, 610, 380, 120];
+    const added = await buyer.do('POST', 'research/history', { rows: LINES.map(([name, qty, unit], i) => ({ name, supplier: 'ТЕСТ Прежний поставщик', kind: 'own', date: '2026-06-01', priceMinor: String(past[i] * 100), qty, unit, currency: 'KZT', vat: 'included', delivery: 'included' })) });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    const { savings } = (await options()).body;
+    assert.deepEqual([savings.single.compared, savings.single.of, savings.single.pastMinor, savings.single.nowMinor], [6, 6, '64050000', '62340000'], 'the delivery is in both prices');
+    assert.deepEqual([savings.cheapest.compared, savings.cheapest.of], [0, 6], 'the delivery is paid apart: nothing to compare with');
+  });
+  await check('saved by whoever buys, with the sum that was shown; a viewer and a stranger cannot', async () => {
+    assert.equal((await save({ totalMinor: '1' })).status, 409);
+    assert.equal((await save({ kind: 'best' })).status, 400);
+    assert.equal((await save({ rules: { ...RULES, extra: 1 } })).status, 400);
+    assert.equal((await save({}, viewer)).status, 403);
+    assert.equal((await options('', viewer)).status, 200);
+    for (const [method, path] of [['GET', 'decision'], ['GET', 'decision/options'], ['GET', 'decision/1/report.pdf']]) assert.equal((await stranger.do(method, `requests/${id}/${path}`)).status, 404, path);
+    assert.equal((await stranger.do('POST', `requests/${id}/decision`, { kind: 'cheapest', rules: RULES, totalMinor: '60130000' })).status, 404);
+    const saved = await save({}, worker);
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    const { decision } = saved.body;
+    assert.deepEqual([decision.no, decision.status, decision.totalMinor, decision.current, decision.last, decision.body.others.map((x) => x.kind)], [1, 'review', '60130000', true, true, ['single', 'fastest']]);
+    assert.deepEqual((await buyer.do('GET', 'decisions')).body.items.map((x) => [x.requestId, x.status]), [[id, 'review']]);
+  });
+  await check('returned with a remark, then approved: by an owner or an administrator, once', async () => {
+    assert.equal((await verdict(1, { verdict: 'approved' }, worker)).status, 403);
+    assert.equal((await verdict(1, { verdict: 'returned' })).status, 400);
+    const back = await verdict(1, { verdict: 'returned', remark: 'Нужен вариант без предоплаты' });
+    assert.deepEqual([back.status, back.body.decision.status, back.body.decision.remark], [200, 'returned', 'Нужен вариант без предоплаты']);
+    assert.equal((await verdict(1, { verdict: 'approved' })).status, 409);
+    assert.equal((await save({ kind: 'single', rules: { ...RULES, noPrepay: true }, totalMinor: '62340000' }, worker)).body.decision.no, 2);
+    assert.equal((await verdict(2, { verdict: 'approved' })).body.decision.status, 'approved');
+    assert.equal((await verdict(9, { verdict: 'approved' })).status, 404);
+    for (const table of ['request_selections', 'request_allocations']) assert.equal((await owner.query(`SELECT count(*)::int AS n FROM ${table} WHERE request_id = $1`, [id])).rows[0].n, 0, 'approval selects nobody');
+  });
+  await check('the report in three formats and two languages, with no names of suppliers', async () => {
+    const get = (path) => fetch(`${origin}/v1/companies/${buyer.id}/requests/${id}/decision/2/${path}`, { headers: { Cookie: buyer.who.cookie } });
+    for (const lang of ['ru', 'kk']) for (const [format, sign] of [['pdf', '%PDF'], ['xlsx', 'PK'], ['docx', 'PK']]) {
+      const answer = await get(`report.${format}?lang=${lang}`), bytes = Buffer.from(await answer.arrayBuffer());
+      assert.deepEqual([answer.status, bytes.subarray(0, sign.length).toString()], [200, sign], `${format} ${lang}`);
+      if (process.env.DECISION_FILES) writeFileSync(`${process.env.DECISION_FILES}/report-${lang}.${format}`, bytes);
+      if (format === 'pdf') continue;
+      const text = Object.values(unzipSync(bytes)).map((x) => Buffer.from(x).toString()).join('');
+      assert.match(text, lang === 'ru' ? /Всё у одного поставщика/ : /Барлығы бір жеткізушіден/);
+      assert.match(text, lang === 'ru' ? /Дешевле на 17 100,00 ₸/ : /17 100,00 ₸ арзан/);
+      assert.doesNotMatch(text, /seller|undefined|\{\w+\}/);
+    }
+    assert.equal((await get('report.pdf?lang=en')).status, 400);
+  });
+  await check('a changed offer makes the decision old: it is said so and cannot be approved', async () => {
+    assert.equal((await save()).body.decision.no, 3);
+    await answer(1, [452, 1300, 8900, null, 395, 125]);
+    const { decision } = (await buyer.do('GET', `requests/${id}/decision`)).body;
+    assert.deepEqual([decision.current, decision.totalMinor], [false, '60130000'], 'the figures of that day stay');
+    assert.equal((await verdict(3, { verdict: 'approved' })).status, 409);
+    assert.equal((await save()).status, 409, 'the sum is another one now');
+    assert.equal((await verdict(3, { verdict: 'returned', remark: 'Цена изменилась' })).status, 200);
+  });
+  await check('the application role has no way past the functions, and a saved decision cannot be rewritten', async () => {
+    await assert.rejects(app.query('SELECT * FROM purchase_decisions'), /permission denied/);
+    await assert.rejects(app.query('SELECT decision_request(gen_random_uuid(), $1)', ['read']), /permission denied/);
+    await assert.rejects(owner.query('UPDATE purchase_decisions SET total_minor = 1 WHERE request_id = $1', [id]), /cannot be changed/);
+  });
+  await check('the rollback of 108 takes back exactly this and runs again; requests and offers stay', async () => {
+    const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const count = async () => (await owner.query('SELECT (SELECT count(*) FROM purchase_requests)::int AS requests, (SELECT count(*) FROM offer_versions)::int AS versions')).rows[0];
+    const own = async () => (await owner.query("SELECT (SELECT count(*) FROM pg_proc WHERE proname LIKE 'decision\\_%' OR proname = 'guard_purchase_decision')::int AS functions, to_regclass('purchase_decisions') IS NOT NULL AS stored")).rows[0];
+    await owner.query('BEGIN');
+    try {
+      const before = await count(), there = await own();
+      await owner.query(read('../migrations/rollback/108_purchase_decisions.down.sql'));
+      assert.deepEqual([await count(), await own()], [before, { functions: 0, stored: false }]);
+      await owner.query(read('../migrations/108_purchase_decisions.sql'));
+      assert.deepEqual(await own(), there);
+    } finally { await owner.query('ROLLBACK'); }
+  });
+  console.log(`purchase-decisions: ${passed} checks passed`);
+} catch (error) {
+  console.error(Buffer.concat(output).toString().slice(-2000));
+  throw error;
+} finally {
+  api.kill();
+  await owner.query('UPDATE deal_settings SET enabled = false; UPDATE research_settings SET enabled = false').catch(() => {}); // the next suite may share the database
+  await Promise.allSettled([owner.end(), app.end()]);
+}

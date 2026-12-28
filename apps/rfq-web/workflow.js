@@ -6,19 +6,25 @@ import {
 } from './app.js';
 import { dueBadge, steps } from './cabinet.js';
 import { versionHref } from './approvals.js';
+import { loadDecisions } from './decision.js';
 import { hasResearch, path as researchPath, statusBadge } from './research.js';
 
 const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfReport'];
 export const stepNames = () => STEPS.map((key) => t(key));
 
 /** Where a price request is: the step, whether it waits for the buyer, and what to do next. */
-export function requestStep(r) {
+export function requestStep(r, decision) {
   const at = `#/requests/${r.id}`, offers = r.offerCount ?? 0;
+  if (decision && ['open', 'expired'].includes(r.status)) {
+    if (decision.status === 'approved') return { step: 3, mine: true, next: 'wfOpenReport', href: `${at}/report` };
+    if (decision.status === 'returned') return { step: 2, mine: true, next: 'wfFix', href: `${at}/decision` };
+    return { step: 2, href: `${at}/report`, ...(can('members') ? { mine: true, next: 'wfDecide' } : { note: 'wfOnReview' }) };
+  }
   switch (r.status) {
     case 'draft': return { step: 0, mine: true, next: 'wfFinishList', href: at };
     case 'pending_moderation': return { step: 0, note: 'wfChecking', href: at };
     case 'open': return offers ? { step: 1, mine: true, next: 'wfCompare', href: at } : { step: 1, note: 'wfWaiting', href: at };
-    case 'expired': return offers ? { step: 2, mine: true, next: 'wfChoose', href: at } : { step: 1, mine: true, next: 'wfNoPrices', href: at };
+    case 'expired': return offers ? { step: 2, mine: true, next: 'wfChoose', href: `${at}/decision` } : { step: 1, mine: true, next: 'wfNoPrices', href: at };
     case 'closed': return { step: 4, note: 'wfDone', href: at };
     default: return { step: 0, over: true, note: 'wfCancelled', href: at };
   }
@@ -91,11 +97,11 @@ export async function purchasesPage() {
   const c = company();
   if (!c.isBuyer) return page(t('navPurchases'), h('p', null, t('buyerOnly')));
   const prepares = hasResearch(c);
-  const [links, requests, researches, groups] = await Promise.all([loadLinks(), api('GET', `${base()}/requests`), prepares ? api('GET', researchPath()) : { items: [] }, prepares ? api('GET', researchPath('groups')) : { items: [] }, loadReference()]);
+  const [links, decisions, requests, researches, groups] = await Promise.all([loadLinks(), loadDecisions(), api('GET', `${base()}/requests`), prepares ? api('GET', researchPath()) : { items: [] }, prepares ? api('GET', researchPath('groups')) : { items: [] }, loadReference()]);
   // A preparation that went into a request is the same purchase: the request speaks for both while it is not cancelled.
   const went = new Set(links.filter(alive).map((x) => x.of)), from = new Set(links.map((x) => x.requestId));
   const all = [
-    ...requests.items.map((r) => ({ ...r, at: requestStep(r), date: r.updatedAt ?? r.publishedAt ?? r.createdAt, kind: 'wfRequest',
+    ...requests.items.map((r) => ({ ...r, at: requestStep(r, decisions.get(r.id)), date: r.updatedAt ?? r.publishedAt ?? r.createdAt, kind: 'wfRequest',
       badges: [r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null, from.has(r.id) ? h('span', { class: 'badge badge-ok' }, t('wfPrepared')) : null],
       facts: [`${t('requestNo')} ${r.publicNo}`, categoryName(r.categoryCode), `${t('items')}: ${r.itemCount}`] })),
     ...researches.items.filter((x) => !x.group && !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x), date: x.updatedAt, kind: 'wfPrepare', publicNo: '',

@@ -1,0 +1,187 @@
+// TAP-131, TAP-132 in a real browser (headless Chrome, no extra driver): the ways, the rules, saving, approval, giving out the lines, a narrow
+// phone, three languages and axe-core.
+// Synthetic data only; local database only. Starts the built API itself. DECISION_SHOTS=<folder> also saves pictures.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import pg from 'pg';
+import { launchChrome } from './chrome.mjs';
+
+const ownerUrl = process.env.MIGRATION_DATABASE_URL;
+assert.ok(ownerUrl && process.env.DATABASE_URL, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
+for (const url of [ownerUrl, process.env.DATABASE_URL]) assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+const port = Number(process.env.SMPL_DECISIONS_BROWSER_TEST_PORT ?? 3072);
+const origin = `http://localhost:${port}`;
+const apiUrl = `http://127.0.0.1:${port}`;
+const shots = process.env.DECISION_SHOTS;
+const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+const owner = new pg.Client({ connectionString: ownerUrl });
+let passed = 0;
+async function check(name, body) { await body(); passed += 1; console.log('PASS ' + name); }
+async function user(label) {
+  const token = randomBytes(32).toString('base64url');
+  const { rows: [{ id }] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ($1, 'synthetic-no-login') RETURNING id", [`decide-web-${label}-${randomUUID().slice(0, 8)}@example.test`]);
+  await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 hour')", [createHash('sha256').update(token).digest(), id]);
+  return { id, token };
+}
+const company = async (who, name, sides) => {
+  const response = await fetch(apiUrl + '/v1/companies', { method: 'POST', headers: { Origin: origin, Cookie: `smpl_session=${who.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ legalName: name, businessType: 'TOO', ...sides }) });
+  const body = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(body));
+  return body.id;
+};
+
+const output = [];
+await owner.connect();
+const api = spawn(process.execPath, ['dist/main.js'], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, RFQ_WEB_DEV: '', NOTIFY_WORKER: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+api.stdout.on('data', (chunk) => output.push(chunk));
+api.stderr.on('data', (chunk) => output.push(chunk));
+let chrome;
+try {
+  const deadline = Date.now() + 15000;
+  while (!(await fetch(apiUrl + '/health/ready').then((r) => r.ok, () => false))) {
+    if (api.exitCode !== null || Date.now() > deadline) assert.fail('API did not start: ' + Buffer.concat(output).toString());
+    await delay(200);
+  }
+  const buyer = await user('buyer'), first = await user('first'), second = await user('second');
+  const ids = { buyer: await company(buyer, 'Склад условий', { isBuyer: true, isSupplier: false }), first: await company(first, 'Кабель с гарантией', { isBuyer: false, isSupplier: true }), second: await company(second, 'Кабель без товара', { isBuyer: false, isSupplier: true }) };
+  await owner.query('BEGIN');
+  await owner.query('SET LOCAL session_replication_role = replica');
+  await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [ids.buyer]);
+  await owner.query('COMMIT');
+  const ask = async (who, id, method, path, body) => {
+    const response = await fetch(`${apiUrl}/v1/companies/${id}/${path}`, { method, headers: { Origin: origin, Cookie: `smpl_session=${who.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const text = await response.text();
+    assert.ok(response.ok, text);
+    return text ? JSON.parse(text) : null;
+  };
+  for (const [who, id] of [[buyer, ids.buyer], [first, ids.first], [second, ids.second]]) await ask(who, id, 'PUT', 'contact', { personName: 'Тестовый менеджер', phone: '+7 700 000 00 01', email: 'manager@example.test' });
+  for (const [who, id] of [[first, ids.first], [second, ids.second]]) await ask(who, id, 'PUT', 'supplier-profile', { categories: ['cables'] });
+  const day = 86400_000;
+  const form = (qty) => ({ title: 'Кабель для мастерской', categoryCode: 'cables', neededBy: new Date(Date.now() + 14 * day).toISOString().slice(0, 10), offersDueAt: new Date(Date.now() + 3 * day).toISOString(), paymentTerms: 'postpay',
+    partialAllowed: true, items: [{ name: 'Кабель ВВГнг 3x1,5', qty, unit: 'm' }, { name: 'Гофра 20 мм', qty, unit: 'm' }] });
+  const { id } = await ask(buyer, ids.buyer, 'POST', 'requests', form('100'));
+  await ask(buyer, ids.buyer, 'POST', `requests/${id}/publish`, {});
+
+  chrome = await launchChrome();
+  const { send } = chrome;
+  await send('Page.enable');
+  await send('Network.enable');
+  await send('Page.setDownloadBehavior', { behavior: 'deny' }).catch(() => {});
+  await send('Page.setBypassCSP', { enabled: true });
+  const evaluate = async (expression) => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  };
+  const waitFor = async (expression, what, ms = 10000) => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) { if (await evaluate(expression).catch(() => false)) return; await delay(80); }
+    assert.fail(`timed out: ${what}; the page says: ${(await evaluate('document.getElementById("main").innerText').catch(() => '')).slice(0, 600)}`);
+  };
+  const says = (text) => waitFor(`document.getElementById('main').innerText.includes(${JSON.stringify(text)})`, text);
+  const signIn = async (who) => {
+    await send('Network.clearBrowserCookies');
+    await send('Network.setCookie', { name: 'smpl_session', value: who.token, url: origin, httpOnly: true, sameSite: 'Strict' });
+  };
+  const open = async (hash, { lang = 'ru', width = 1280 } = {}) => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: width < 700 ? 760 : 900, deviceScaleFactor: 1, mobile: width < 700 });
+    await send('Page.navigate', { url: 'about:blank' });
+    await send('Page.navigate', { url: `${origin}/app/?lang=${lang}${hash}` });
+    await waitFor("document.querySelector('#main h1') && !document.body.classList.contains('is-starting') && document.getElementById('waiting')?.hidden !== false", `the page ${hash}`);
+  };
+  const problems = [];
+  const look = async (name) => {
+    await evaluate(axeSource + '; true');
+    const found = await evaluate("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }).then((r) => r.violations.map((v) => v.id + ': ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')))");
+    problems.push(...found.map((x) => `${name}: ${x}`));
+    const wide = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+    if (wide > 0) problems.push(`${name}: wider than the screen by ${wide} px`);
+    if (shots) {
+      const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+      writeFileSync(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
+    }
+  };
+  const set = (name, value) => evaluate(`(() => { const x = document.querySelector('#main [name="${name}"]'); x.value = ${JSON.stringify(value)}; x.dispatchEvent(new Event(x.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); return x.value; })()`);
+  const press = async (text) => {
+    const found = `[...document.querySelectorAll('#main button, #main a')].find((b) => !b.hidden && !b.disabled && b.textContent.trim() === ${JSON.stringify(text)})`;
+    await waitFor(`Boolean(${found})`, `the button ${text}`);
+    await evaluate(`(${found}).click(), true`);
+  };
+
+
+  await owner.query('UPDATE deal_settings SET enabled = true');
+  const offer = (who, company, prices, delivery, leadDays, paymentTerms) => ask(who, company, 'PUT', `feed/${id}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: delivery, leadDays, vatIncluded: true, paymentTerms, validUntil: new Date(Date.now() + 10 * day).toISOString(), requestRevision: 1,
+    items: prices.map((p, i) => ({ lineNo: i + 1, availability: 'in_stock', unitPriceMinor: p })) });
+  await offer(first, ids.first, ['50000', '20000'], '0', 5, 'postpay');
+  await offer(second, ids.second, ['60000', '10000'], '100000', 1, 'prepay');
+  const ways = () => evaluate("[...document.querySelectorAll('.dc-way')].map((x) => x.dataset.kind + ' ' + x.querySelector('.dc-sum').textContent.replace(/\\D/g, '') + (x.getAttribute('aria-pressed') === 'true' ? ' *' : ''))");
+
+  await check('from the request to the ways: the sums, the chosen one, the rules in the address', async () => {
+    await signIn(buyer);
+    await open(`#/requests/${id}`);
+    await press('Подобрать лучший вариант');
+    await waitFor("document.querySelectorAll('.dc-way').length === 3", 'three ways');
+    assert.deepEqual(await ways(), ['cheapest 61000 *', 'single 70000', 'fastest 71000']);
+    await look('decision-1280-ru');
+    await press('Без предоплаты и аванса');
+    await waitFor("document.querySelectorAll('.dc-way').length === 1", 'one supplier is left');
+    assert.deepEqual([await ways(), await evaluate('location.hash.split("?")[1]')], [['cheapest 70000 *'], 'noPrepay=1']);
+    await set('maxDays', '1');
+    await says('При этих условиях весь список купить нельзя');
+    await press('Снять ограничение срока');
+    await waitFor("document.querySelectorAll('.dc-way').length === 1", 'the way is back');
+    await press('Без предоплаты и аванса');
+    await waitFor("document.querySelectorAll('.dc-way').length === 3", 'three ways again');
+  });
+  await check('saved, returned with a remark, saved again and approved; the list of purchases follows', async () => {
+    await press('Сохранить решение');
+    await says('Решение сохранено, отчёт готов.');
+    await press('Вернуть с замечанием');
+    await says('Напишите, что исправить');
+    await set('remark', 'Проверьте предоплату');
+    await press('Вернуть с замечанием');
+    await says('Решение возвращено с замечанием.');
+    await open('#/purchases');
+    await press('Исправить замечания: Кабель для мастерской');
+    await waitFor("document.querySelectorAll('.dc-way').length === 3", 'the ways');
+    await press('Сохранить решение');
+    await says('Решение сохранено, отчёт готов.');
+    await press('Согласовать');
+    await says('Решение согласовано.');
+    await look('report-1280-ru');
+  });
+  await check('approval opens nothing; the lines are given out only with the consent', async () => {
+    const given = async () => (await owner.query('SELECT line_no FROM request_allocations WHERE request_id = $1 ORDER BY line_no', [id])).rows.map((x) => x.line_no);
+    assert.deepEqual(await given(), []);
+    await press('Распределить и открыть контакты');
+    await says('Подтвердите согласие').catch(() => waitFor("document.querySelector('#main .error-summary')", 'the consent is asked for'));
+    assert.deepEqual(await given(), []);
+    await evaluate("document.querySelector('#main [name=consent]').click(), true");
+    await press('Распределить и открыть контакты');
+    await waitFor(`location.hash === '#/requests/${id}'`, 'the page of the request');
+    await waitFor("document.getElementById('alloc-h')", 'the lines are given out');
+    assert.deepEqual(await given(), [1, 2]);
+  });
+  await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
+    for (const [at, lang, width, name] of [['decision', 'kk', 360, 'decision-360-kk'], ['decision?maxDays=1&noPrepay=1', 'kk', 360, 'none-360-kk'], ['report', 'kk', 360, 'report-360-kk'], ['decision', 'en', 1280, 'decision-1280-en'], ['report', 'en', 1280, 'report-1280-en']]) {
+      await open(`#/requests/${id}/${at}`, { lang, width });
+      assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\bdc[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
+      await look(name);
+    }
+    assert.deepEqual(problems, [], problems.join('\n'));
+  });
+  console.log(`decisions in a browser: ${passed} checks passed`);
+} catch (error) {
+  console.error(Buffer.concat(output).toString().slice(-2000));
+  throw error;
+} finally {
+  await chrome?.close();
+  api.kill();
+  await owner.query('UPDATE deal_settings SET enabled = false').catch(() => {});
+  await owner.end();
+}

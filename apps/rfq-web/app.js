@@ -15,7 +15,8 @@ import { historyGoodsPage, historyLoadPage, historyPage } from './research-histo
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
-import { keepList, loadLinks, preparationOf, purchasesPage, takeList } from './workflow.js';
+import { keepList, loadLinks, preparationOf, purchasesPage, requestStep, takeList } from './workflow.js';
+import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
@@ -881,6 +882,8 @@ const routes = [
   [/^\/requests\/new$/, () => requestFormPage(null)],
   [/^\/requests\/([0-9a-f-]{36})\/edit$/, (m) => requestFormPage(m[1])],
   [/^\/requests\/([0-9a-f-]{36})\/repeat$/, (m) => requestFormPage(null, m[1])],
+  [/^\/requests\/([0-9a-f-]{36})\/decision$/, (m) => decisionPage(m[1])],
+  [/^\/requests\/([0-9a-f-]{36})\/report$/, (m) => reportPage(m[1])],
   [/^\/requests\/([0-9a-f-]{36})$/, (m) => requestPage(m[1])],
   [/^\/feed$/, () => feedPage('matching')],
   [/^\/feed\/invited$/, () => feedPage('invited')],
@@ -1881,7 +1884,7 @@ async function requestPage(id) {
     const deciding = status === 'open' || status === 'expired', offered = deciding || status === 'closed';
     const part = (allowed, name) => (allowed ? api('GET', `${base()}/requests/${id}/${name}`).catch(() => null) : null);
     return Promise.all([part(offered, 'comparison'), part(deciding, 'offers'), part(offered, 'selection')?.then((x) => x?.selection ?? x) ?? null, part(offered, 'allocations'),
-      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines')]);
+      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines'), part(offered, 'decision')]);
   };
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
@@ -1889,7 +1892,7 @@ async function requestPage(id) {
   const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const [comparison, offerList, selection, split, contact, reached, declines] = await (r.status === expected ? early : parts(r.status));
+  const [comparison, offerList, selection, split, contact, reached, declines, decided] = await (r.status === expected ? early : parts(r.status));
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1913,11 +1916,12 @@ async function requestPage(id) {
       act(event.target, async () => { await api('POST', `${base()}/requests/${id}/cancel`); setFlash(t('cancelled')); });
     } }));
   }
+  const decision = decided?.decision ?? null;
   const reach = isClosed(r) ? null : reached?.suppliers ?? null;
   const offers = h('div', null);
   const root = page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
-    requestTrack(r, comparison?.offers?.length ?? 0, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
+    requestTrack(r, comparison?.offers?.length ?? 0, decision && deciding ? requestStep({ ...r, offerCount: comparison?.offers?.length ?? 0 }, decision).step : undefined, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
       const title = document.getElementById('offers-h');
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
@@ -1929,6 +1933,8 @@ async function requestPage(id) {
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
     await audiencePanel(r),
     declinesNote(declines),
+    deciding && comparison?.offers?.length || decision ? h('div', { class: 'panel', 'data-decision': decision?.status ?? 'none' }, h('p', null, decision ? [t('dcHas', { n: decision.no }), ' ', h('strong', null, t(`dcSt_${decision.status}`)), `, ${money(decision.totalMinor)}`] : t('dcEntry')),
+      h('div', { class: 'actions' }, decision ? h('a', { class: 'btn', href: reportHref(id) }, t('wfOpenReport')) : null, deciding && comparison?.offers?.length ? h('a', { class: decision ? 'btn btn-secondary' : 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo')) : null)) : null,
     offers,
     h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },

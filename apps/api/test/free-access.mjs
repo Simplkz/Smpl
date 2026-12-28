@@ -146,6 +146,8 @@ GET /v1/companies/:companyId/contact-person|POST /v1/companies/:companyId/contac
 POST /v1/companies/:companyId/contact-person/offers|POST /v1/companies/:companyId/contact-person/:id/end
 GET /v1/companies/:companyId/requests/:requestId/disclosures|POST /v1/companies/:companyId/requests/:requestId/disclosures
 POST /v1/companies/:companyId/disclosures/:id/view|POST /v1/companies/:companyId/disclosures/:id/finish
+GET /v1/companies/:companyId/decisions|GET /v1/companies/:companyId/requests/:id/decision|POST /v1/companies/:companyId/requests/:id/decision|GET /v1/companies/:companyId/requests/:id/decision/options
+POST /v1/companies/:companyId/requests/:id/decision/:no/verdict|GET /v1/companies/:companyId/requests/:id/decision/:no/report.pdf|GET /v1/companies/:companyId/requests/:id/decision/:no/report.xlsx|GET /v1/companies/:companyId/requests/:id/decision/:no/report.docx
 GET /v1/companies/:companyId/requests/:requestId/questions|POST /v1/companies/:companyId/requests/:requestId/questions
 POST /v1/companies/:companyId/questions/:id/answer|GET /v1/companies/:companyId/risk
 PUT /v1/companies/:companyId/reviews/:id|POST /v1/companies/:companyId/reviews/:id/reply|POST /v1/companies/:companyId/reviews/:id/appeal

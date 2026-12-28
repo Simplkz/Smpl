@@ -115,6 +115,11 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* The list on the front page (TAP-128) */
 .list-label { margin: 0 0 8px; font-weight: 500; }
 .entry .list-area { width: 100%; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--control); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; line-height: 1.6; resize: vertical; }
+/* What a preparation gives: fills the second card beside the taller first one (TAP-132) */
+.entry-gets { list-style: none; width: 100%; margin: 0 0 22px; padding: 0; }
+.entry-gets li { padding: 13px 0; border-top: 1px solid var(--line); }
+.entry-gets li:last-child { border-bottom: 1px solid var(--line); }
+@media (max-width: 699px) { .entry-gets { display: none; } }
 /* Two ways in: equal cards, the buttons on one line (TAP-107) */
 .entries { display: grid; gap: 14px; max-width: 920px; margin: 30px auto 0; }
 .entry { display: flex; flex-direction: column; align-items: flex-start; padding: 26px; border: 1px solid var(--line); border-radius: 24px; }

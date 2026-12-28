@@ -190,8 +190,8 @@ export function steps(label, names, current) {
     h('span', null, name, i < current ? h('span', { class: 'sr-only' }, ` (${t('stepDone')})`) : null))));
 }
 /** Where the request is now and what happens next. A cancelled one has no way to show. */
-export function requestTrack(r, offers, toOffers) {
-  const at = { draft: 0, pending_moderation: 0, open: 1, expired: offers ? 2 : 1, closed: 4 }[r.status];
+export function requestTrack(r, offers, step, toOffers) {
+  const at = step ?? { draft: 0, pending_moderation: 0, open: 1, expired: offers ? 2 : 1, closed: 4 }[r.status];
   if (at === undefined) return null;
   const now = r.status === 'open' ? (offers ? 'now_open_offers' : state.invites && r.visibility === 'invited' ? 'ivNowOpen' : 'now_open') : `now_${r.status}`;
   return h('section', { class: 'panel track', 'aria-labelledby': 'track-h' }, h('h2', { id: 'track-h', class: 'sr-only' }, t('trackTitle')),
