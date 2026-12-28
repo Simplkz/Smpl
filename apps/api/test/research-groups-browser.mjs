@@ -173,7 +173,7 @@ try {
     await waitFor(LIST, 'back in the list');
     await open('#/research');
     assert.equal(await evaluate("document.querySelectorAll('#main .cards > li').length"), 1);
-    await says('Список, позиций: 4');
+    await says('С ценами: 2 из 4');
     await look('lists-1280-ru');
   });
 
