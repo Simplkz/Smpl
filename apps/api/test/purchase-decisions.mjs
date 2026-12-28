@@ -183,9 +183,11 @@ try {
     await owner.query('BEGIN');
     try {
       const before = await count(), there = await own();
+      await owner.query(read('../migrations/rollback/109_supplier_answers.down.sql'));
       await owner.query(read('../migrations/rollback/108_purchase_decisions.down.sql'));
       assert.deepEqual([await count(), await own()], [before, { functions: 0, stored: false }]);
       await owner.query(read('../migrations/108_purchase_decisions.sql'));
+      await owner.query(read('../migrations/109_supplier_answers.sql'));
       assert.deepEqual(await own(), there);
     } finally { await owner.query('ROLLBACK'); }
   });

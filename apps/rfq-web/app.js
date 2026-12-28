@@ -16,6 +16,7 @@ import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isCl
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
 import { keepList, loadLinks, preparationOf, purchasesPage, requestStep, takeList } from './workflow.js';
+import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, keptInvite, loadBetter } from './answers.js';
 import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
@@ -806,6 +807,7 @@ function setLang(code) {
 export async function signOut() {
   try { await api('DELETE', '/v1/auth/sessions/current'); } catch { /* already signed out */ }
   dropAllUnfinished();
+  dropAnswer();
   state.me = null;
   state.companies = [];
   state.access = null;
@@ -833,9 +835,13 @@ function go(hash) {
 }
 let pendingInvite = null; // an invitation opened before the person had an account or a company
 function keepInvite(hash) { pendingInvite = hash; }
+let resumed = false; // prices typed on the page of a link are offered again once in a tab
 let pendingPlan = null; // picked on the front page before the person had an account or a company
 function home() {
   if (!state.me) return '#/public';
+  // The letter that confirms an address opens another tab: the invitation goes on there, once.
+  const c0 = company();
+  if (!pendingInvite && !resumed && (!c0 || c0.isSupplier)) { pendingInvite = keptInvite(); resumed = true; }
   if (pendingInvite) {
     const hash = pendingInvite;
     pendingInvite = null;
@@ -1884,7 +1890,7 @@ async function requestPage(id) {
     const deciding = status === 'open' || status === 'expired', offered = deciding || status === 'closed';
     const part = (allowed, name) => (allowed ? api('GET', `${base()}/requests/${id}/${name}`).catch(() => null) : null);
     return Promise.all([part(offered, 'comparison'), part(deciding, 'offers'), part(offered, 'selection')?.then((x) => x?.selection ?? x) ?? null, part(offered, 'allocations'),
-      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines'), part(offered, 'decision')]);
+      strict() && deciding && can('buy') ? loadContact() : null, part(['draft', 'pending_moderation', 'open'].includes(status), 'reach'), part(state.deals && offered, 'declines'), part(offered, 'decision'), status === 'open' ? loadBetter(id).catch(() => null) : null]);
   };
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
@@ -1892,7 +1898,7 @@ async function requestPage(id) {
   const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const [comparison, offerList, selection, split, contact, reached, declines, decided] = await (r.status === expected ? early : parts(r.status));
+  const [comparison, offerList, selection, split, contact, reached, declines, decided, asks] = await (r.status === expected ? early : parts(r.status));
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
   const buys = can('buy');
@@ -1955,7 +1961,7 @@ async function requestPage(id) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
     const ids = new Map((offerList?.items ?? []).map((o) => [o.supplierNo, o]));
     const withIds = { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) };
-    offers.append(comparisonPanel(id, r, withIds, allocated, contact));
+    offers.append(comparisonPanel(id, r, withIds, allocated, contact, asks));
     if (split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) offers.append(allocationPanel(id, withIds, split, deciding && buys));
   }
   if (buys && (r.status === 'open' || r.status === 'expired')) {
@@ -2003,7 +2009,7 @@ function itemsTable(items) {
       h('td', { 'data-label': t('qty'), class: 'num' }, `${x.qty} ${unitName(x.unit)}`),
       h('td', { 'data-label': t('analogsAllowed') }, x.analogsAllowed ? t('yes') : t('no'))))));
 }
-function comparisonPanel(id, r, comparison, allocated, contact) {
+function comparisonPanel(id, r, comparison, allocated, contact, asks) {
   const offers = comparison.offers ?? [];
   const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
@@ -2053,6 +2059,7 @@ function comparisonPanel(id, r, comparison, allocated, contact) {
       rows.length ? h('details', { class: 'offer-lines', open: !onPhone() }, h('summary', null, `${t('secItems')} (${rows.length})`), h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
         h('tbody', null, rows))) : null);
+    if (!allocated) append(card, [betterControl(r, o, [...lines.values()], asks)]);
     if (r.status === 'open' || r.status === 'expired') {
       if (o.status !== 'expired' && !o.outdated && o.id && !allocated && can('buy')) {
         card.append(strict() ? talksControl(r, o, [...lines.values()].filter((line) =>
@@ -2165,7 +2172,7 @@ function downloadComparison(r, offers, lines) {
 function selectForm(id, o) {
   const form = h('form', { novalidate: true, class: 'select-form' },
     h('details', null, h('summary', { class: 'btn btn-secondary' }, t('selectOffer')),
-      h('p', null, t('selectLead')),
+      h('p', null, t('selectLead')), h('p', { class: 'hint' }, t('saWhyBuyer')),
       check(t('consent'), h('input', { name: 'consent', required: true })),
       h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('confirmSelect')))));
   form.addEventListener('submit', (event) => {
@@ -2347,7 +2354,7 @@ function allocCancelForm(id, a) {
 }
 function finishPanel(id) {
   const form = h('form', { novalidate: true },
-    h('p', null, t('allocFinishLead')),
+    h('p', null, t('allocFinishLead')), h('p', { class: 'hint' }, t('saWhyBuyer')),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('allocFinishSubmit'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -2417,7 +2424,11 @@ async function feedItemPage(id, draft = null) {
       can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
   }
   if (r) append(root, [purposeNote(r), r.declined ? declinePanel(id, r, offer) : null]);
-  if (offer) root.append(myOfferPanel(id, offer));
+  if (offer) {
+    const toForm = () => { const title = document.getElementById('offer-form-h'); if (!title) return; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
+    const [ask, why] = await feedbackPanel(id, toForm).catch(() => []);
+    append(root, [ask, myOfferPanel(id, offer), why]);
+  }
   if (offer?.outcome === 'selected') {
     const contacts = await api('GET', `${base()}/feed/${id}/offer/contacts`).catch(() => null);
     const buyer = contacts?.buyer ?? contacts?.selection?.buyer ?? null;
@@ -2521,7 +2532,9 @@ function offerRevisionChanges(before, after) {
 function offerForm(id, r, offer, contact, draft) {
   const { companyId } = state;
   const legal = strict() ? offerConsents(id, contact) : null;
-  const prior = new Map((offer?.items ?? []).map((x) => [x.lineNo, x]));
+  // Prices typed on the page of the link, before there was an account (TAP-133).
+  const typedBefore = !offer && !draft ? answerFor(id, r.revision) : null;
+  const prior = new Map((offer?.items ?? typedBefore?.items ?? []).map((x) => [x.lineNo, x]));
   const revision = offer?.outdated && r.changesSinceOffer?.revision === offer.requestRevision ? r.changesSinceOffer : null;
   const savedChanges = new Map((revision?.items ?? []).map((x) => [x.lineNo, x]));
   const reopened = draft && draft.request.revision < r.revision;
@@ -2584,7 +2597,7 @@ function offerForm(id, r, offer, contact, draft) {
   const fromFile = lines.length > 1 ? offerFilePanel(r, lines, () => form.dispatchEvent(new Event('change'))) : null;
   const form = h('form', { novalidate: true },
     reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
-    todo,
+    todo, answerNote(typedBefore),
     h('p', { class: 'hint' }, t(state.invites && r.invited ? 'ivOfferLead' : 'offerLead')),
     removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
@@ -2594,9 +2607,9 @@ function offerForm(id, r, offer, contact, draft) {
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),
       h('div', { class: 'grid2' },
-        redo(t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? '0', { inputmode: 'decimal', maxlength: 16 })),
+        redo(t('deliveryCostTenge'), input('deliveryCost', 'text', start?.deliveryCost ?? (typedBefore?.deliveryCost || '0'), { inputmode: 'decimal', maxlength: 16 })),
         redo(t('leadDays'),
-          input('leadDays', 'number', start?.leadDays ?? 3, { min: 0, max: 365, inputmode: 'numeric' }))),
+          input('leadDays', 'number', start?.leadDays ?? (typedBefore?.leadDays || 3), { min: 0, max: 365, inputmode: 'numeric' }))),
       terms?.node,
       field(t('validUntil'), input('validUntil', 'date', start ? start.validUntil : validDefault, { min: dueDay, max: aktobeToday(90) })),
       check(t('vatIncluded'), h('input', { name: 'vatIncluded', checked: r.vatRequired || (start?.vatIncluded ?? true), disabled: r.vatRequired })),
@@ -2728,6 +2741,7 @@ function offerForm(id, r, offer, contact, draft) {
         reload.focus();
         return;
       }
+      if (typedBefore) dropAnswer();
       setFlash(t('offerSent'));
       route();
     });
@@ -2765,13 +2779,15 @@ const noticeKinds = {
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
   approval_asked: 'nk_apAsked', approval_approved: 'nk_apApproved', approval_returned: 'nk_apReturned', approval_recalled: 'nk_apRecalled', approval_comment: 'nk_apComment',
+  better_asked: 'nk_better_asked', better_answered: 'nk_better_answered', decision_asked: 'nk_decision_asked', decision_approved: 'nk_decision_approved', decision_returned: 'nk_decision_returned',
 };
 function noticeTarget(n) {
   if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
   if (n.approval) return versionHref(n.approval);
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
-  return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
+  if (n.kind.startsWith('decision_')) return reportHref(n.requestId);
+  return ['offer_received', 'request_rejected', 'question_asked', 'better_answered'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;
 }
 async function notificationsPage() {
   const box = '/v1/rfq/notifications';

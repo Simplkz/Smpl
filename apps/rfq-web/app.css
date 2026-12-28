@@ -188,6 +188,17 @@ code, .factor-key { font-family: var(--mono); }
 .dc-next + .dc-next { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
 .dc-result[aria-busy="true"] { opacity: .55; }
 @media (min-width: 768px) { .dc-lines li { grid-template-columns: minmax(0, 1fr) 220px 130px; } .dc-lines li > .hint { grid-row: auto; text-align: right; } .dc-ways { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } .dc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+/* The supplier's side (TAP-133 - TAP-135): lines of a link, prices typed there, reasons. */
+.sa-list, .sa-rows { list-style: none; } .sa-rows { margin: 0 0 16px; padding: 0; } .panel > .sa-list { margin: 0 0 12px; padding: 0; }
+.sa-list li { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px 16px; padding: 10px 0; }
+.sa-list li + li, .sa-rows li + li { border-top: 1px solid var(--line); }
+.sa-list li .hint, .sa-rows li .hint { display: block; } .sa-list strong { white-space: nowrap; } .sa-list .badge { flex: none; }
+.sa-rows li { display: grid; gap: 8px; padding: 14px 0; } .sa-rows .check { margin: 0; }
+.sa-price { display: grid; gap: 4px; } .sa-price .hint:empty { display: none; }
+.sa-sum { font-size: 1.2rem; font-weight: 500; }
+.notice > h2:first-child { margin-top: 0; } .sa-ask { margin-top: 14px; } .sa-ask[open] > summary { margin-bottom: 14px; }
+@media (max-width: 767px) { .sa-list li:has(> .badge) { flex-direction: column; } }
+@media (min-width: 768px) { .sa-rows li { grid-template-columns: minmax(0, 1fr) 200px 170px; align-items: center; gap: 16px; } }
 /* A purchase in the list (TAP-126): what it is on the left, the step and the next action on the right. */
 .wf-card { display: grid; gap: 14px; }
 .wf-main .meta, .wf-side .hint { margin-bottom: 0; }

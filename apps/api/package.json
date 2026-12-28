@@ -54,6 +54,7 @@
     "test:decide": "node test/purchase-decide.mjs",
     "test:decisions": "node test/purchase-decisions.mjs",
     "test:decisions-browser": "node test/purchase-decisions-browser.mjs",
+    "test:answers": "node test/supplier-answers.mjs",
     "test:deals": "node test/deals.mjs",
     "test:deals-browser": "node test/deals-browser.mjs",
     "test:invites": "node test/invites.mjs",

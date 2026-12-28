@@ -202,6 +202,8 @@ jobs:
         run: npm run test:decisions
       - name: The decision of a purchase in a browser (synthetic data; the test starts its own API)
         run: npm run test:decisions-browser
+      - name: The supplier's side TAP-133 to TAP-136, links, a better price, why not, notices and the rollback of 109 (synthetic data; the test starts its own API)
+        run: npm run test:answers
       - name: Quick request TAP-107 - the short form in a browser, the city of a request, the rollback of 100 (synthetic data; the test starts its own API)
         run: npm run test:quick-request
       - name: An answer from Excel TAP-108 in a browser - download, preview, move into the form (synthetic data; the test starts its own API)

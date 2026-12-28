@@ -28,6 +28,7 @@ const types: Record<string, string> = {
   'research-history.js': 'text/javascript; charset=utf-8',
   'approvals.js': 'text/javascript; charset=utf-8',
   'purchases.js': 'text/javascript; charset=utf-8',
+  'answers.js': 'text/javascript; charset=utf-8',
   'decision.js': 'text/javascript; charset=utf-8',
   'workflow.js': 'text/javascript; charset=utf-8',
   'ask.js': 'text/javascript; charset=utf-8',

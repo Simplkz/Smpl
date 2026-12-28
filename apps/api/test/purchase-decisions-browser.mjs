@@ -167,6 +167,32 @@ try {
     await waitFor("document.getElementById('alloc-h')", 'the lines are given out');
     assert.deepEqual(await given(), [1, 2]);
   });
+  await check('a better price: asked for on the card of an offer, seen by the supplier, answered', async () => {
+    const other = (await ask(buyer, ids.buyer, 'POST', 'requests', form('10'))).id;
+    await ask(buyer, ids.buyer, 'POST', `requests/${other}/publish`, {});
+    const answer = (prices) => ask(first, ids.first, 'PUT', `feed/${other}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: '0', leadDays: 2, vatIncluded: true, validUntil: new Date(Date.now() + 10 * day).toISOString(), requestRevision: 1, items: prices.map((p, i) => ({ lineNo: i + 1, availability: 'in_stock', unitPriceMinor: p })) });
+    await answer(['50000', '20000']);
+    await signIn(buyer);
+    await open(`#/requests/${other}`, { width: 360 });
+    await evaluate("document.querySelector('#main .sa-ask').open = true, true");
+    await look('ask-360-ru');
+    await press('Отправить просьбу');
+    await says('Ждём ответа.');
+    await signIn(first);
+    await open(`#/feed/${other}`, { width: 360 });
+    await says('Покупатель просит цену лучше');
+    await look('asked-360-ru');
+    await answer(['45000', '20000']);
+    await signIn(buyer);
+    await open(`#/requests/${other}`);
+    await says('Поставщик обновил предложение после вашей просьбы');
+    await ask(buyer, ids.buyer, 'POST', `requests/${id}/close`, { reason: 'supplier_selected' });
+    await signIn(second);
+    await open(`#/feed/${id}`, { lang: 'kk', width: 360 });
+    await says('Неге сіз таңдалмадыңыз');
+    await look('why-360-kk');
+    await signIn(buyer);
+  });
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
     for (const [at, lang, width, name] of [['decision', 'kk', 360, 'decision-360-kk'], ['decision?maxDays=1&noPrepay=1', 'kk', 360, 'none-360-kk'], ['report', 'kk', 360, 'report-360-kk'], ['decision', 'en', 1280, 'decision-1280-en'], ['report', 'en', 1280, 'report-1280-en']]) {
       await open(`#/requests/${id}/${at}`, { lang, width });

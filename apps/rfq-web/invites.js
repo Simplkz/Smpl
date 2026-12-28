@@ -1,9 +1,10 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
 import {
-  act, announce, api, ApiError, base, button, can, categoryName, clearErrors, company, companyName, dateText, dateTimeText, field, h, input, keepInvite, loadReference, page, radios, required, select, setFlash,
+  act, announce, api, ApiError, base, button, can, clearErrors, company, companyName, dateText, dateTimeText, field, h, input, keepInvite, loadReference, page, radios, required, select, setFlash,
   showErrors, state, submitting, t, go,
 } from './app.js';
+import { bindAnswer, dropAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
 
 /** The section exists only where the server has it and the role may see it. */
 export const hasInvites = (c) => Boolean(state.invites && c?.isBuyer && c.serviceRole !== 'sales');
@@ -112,34 +113,36 @@ export async function suppliersPage() {
 // ---------- The supplier ----------
 export async function requestInvitePage(token) {
   const hash = `#/request-invite/${token}`;
-  const show = (...content) => page(t('ivAcceptTitle'), h('div', { class: 'panel' }, ...content));
   const link = (href, key, quiet) => h('a', { class: `btn${quiet ? ' btn-secondary' : ''}`, href }, t(key));
+  let x;
+  try {
+    [x] = await Promise.all([api('POST', '/v1/public/request-links/look', { token }), loadReference()]);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+    if (hasAnswer(token)) dropAnswer();
+    return page(t('ivAcceptTitle'), h('div', { class: 'panel' }, h('p', null, t('ivGone'))));
+  }
+  const c = company(), title = x.title ?? t('ivAcceptTitle');
+  const show = (...content) => page(title, x.title ? h('p', { class: 'muted' }, t('saLead')) : null, purposeNote(x), h('div', { class: 'panel' }, linkFacts(x)), linkLines(x), content);
   if (!state.me) {
     keepInvite(hash);
-    return show(h('p', null, t('ivGuest')), h('p', { class: 'actions' }, link('#/login', 'navLogin'), link('#/signup', 'navSignup', true)));
+    if (!x.items) return show(h('div', { class: 'panel' }, h('p', null, t('ivGuest')), h('p', { class: 'actions' }, link('#/login', 'navLogin'), link('#/signup', 'navSignup', true))));
+    return page(title, h('p', { class: 'muted' }, t('saLead')), purposeNote(x), h('div', { class: 'panel' }, linkFacts(x)), linkPrices(token, x, (way) => go(`#/${way}`)));
   }
-  let seen;
-  try {
-    [seen] = await Promise.all([api('POST', '/v1/request-links/look', { token }), loadReference()]);
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return show(h('p', null, t('ivGone')));
-    throw error;
-  }
-  const c = company();
-  const facts = h('dl', { class: 'facts' }, h('dt', null, t('requestNo')), h('dd', null, seen.publicNo), h('dt', null, t('category')), h('dd', null, categoryName(seen.categoryCode)),
-    h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(seen.offersDueAt)));
+  const typed = hasAnswer(token) ? h('p', { class: 'notice notice-ok' }, t('saWaiting')) : null;
   if (!c) {
     keepInvite(hash);
-    return show(facts, h('p', null, t('ivNeedCompany')), h('p', { class: 'actions' }, link('#/company/new', 'createCompany')));
+    return show(typed, h('div', { class: 'panel' }, h('p', null, t('ivNeedCompany')), h('p', { class: 'actions' }, link('#/company/new', 'createCompany'))));
   }
-  if (!c.isSupplier) return show(facts, h('p', null, t('supplierOnly')), h('p', { class: 'actions' }, link('#/company', 'navProfile')));
-  if (!can('sell')) return show(facts, h('p', null, t('roleCannot')));
-  show(facts, h('p', null, t('ivAgree', { name: companyName(c) })), state.plans ? h('p', { class: 'hint' }, t('ivCounts')) : null,
+  if (!c.isSupplier) return show(h('div', { class: 'panel' }, h('p', null, t('supplierOnly')), h('p', { class: 'actions' }, link('#/company', 'navProfile'))));
+  if (!can('sell')) return show(h('p', { class: 'hint' }, t('roleCannot')));
+  show(typed, h('div', { class: 'panel' }, h('p', null, t('ivAgree', { name: companyName(c) })), state.plans ? h('p', { class: 'hint' }, t('ivCounts')) : null,
     h('div', { class: 'actions' }, button(t('ivAccept'), { onclick: (event) => act(event.target, async () => {
       const { requestId } = await api('POST', `${base()}/request-links/accept`, { token });
+      bindAnswer(token, requestId);
       setFlash(t('ivAccepted'));
       go(`#/feed/${requestId}`);
-    }) })));
+    }) }))));
 }
 /** Under the invitations: who may invite this company, and the way out. */
 export async function invitingPanel() {

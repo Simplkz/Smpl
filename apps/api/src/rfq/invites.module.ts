@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Module, NotFoundException, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
+import { AuthRateLimit } from '../auth/auth-rate-limit';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 
@@ -124,5 +125,22 @@ class LinkController {
   }
 }
 
-@Module({ imports: [AuthModule, DatabaseModule], controllers: [InvitesController, LinkController] })
+/** TAP-133: whoever holds the link sees what is asked for and can work out the prices before an account. It is read here and not used up. */
+@Controller('v1/public/request-links')
+class PublicLinkController {
+  constructor(private readonly database: Database, private readonly limits: AuthRateLimit) {}
+
+  @Post('look')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store, private')
+  async look(@Req() request: { ip?: string }, @Body() input: unknown) {
+    const token = fingerprint(only(input, 'token'));
+    await this.limits.check('invite-look', request.ip ?? 'unknown', 120);
+    const { rows: [{ x }] } = await this.database.pool.query('SELECT public.invite_peek($1) AS x', [token]);
+    if (!x) throw new NotFoundException('Invitation not found');
+    return x;
+  }
+}
+
+@Module({ imports: [AuthModule, DatabaseModule], controllers: [InvitesController, LinkController, PublicLinkController] })
 export class InvitesModule {}

@@ -152,11 +152,17 @@ try {
   });
   const hash = () => link.slice(link.indexOf('#'));
 
-  await check('a guest is asked to sign in; without a company the way leads through its creation; nothing is told before the agreement', async () => {
+  await check('a guest sees the lines and types the prices; they wait through the sign-in and the creation of a company; the buyer is not named', async () => {
     await send('Network.clearBrowserCookies');
     await open(hash(), { width: 360 });
-    await says('Войдите или зарегистрируйтесь');
+    await says('Кабель для подстанции');
+    await waitFor("document.querySelector('#main .sa-rows [name=price]')", 'the prices');
+    await set('price', '450,50');
+    await set('leadDays', '4');
+    await waitFor("document.querySelector('#main .sa-sum').textContent.replace(/\\D/g, '').length > 2", 'the sum');
     await look('guest-360-ru');
+    await press('Войти и продолжить');
+    await waitFor("location.hash === '#/login'", 'the sign-in');
     await signIn(late);
     await open(hash(), { width: 360, lang: 'kk' });
     await says('жеткізуші компания құрыңыз');
@@ -166,7 +172,7 @@ try {
     await open(hash(), { width: 360 });
     await says('Покупатель увидит название «ТОО Кабель знакомый»');
     const text = await evaluate("document.getElementById('main').innerText");
-    assert.ok(!text.includes('подстанции') && !text.includes('Склад закрытый'));
+    assert.ok(text.includes('подстанции') && text.includes('Введённые цены сохранены') && !text.includes('Склад закрытый'));
     await look('agree-360-ru');
   });
 
@@ -175,6 +181,8 @@ try {
     await waitFor(`location.hash === '#/feed/${id}'`, 'the request');
     await says('Кабель для подстанции');
     await says('Покупатель оценивает бюджет');
+    await says('Цены, введённые по ссылке, подставлены');
+    assert.deepEqual([await evaluate("document.querySelector('#main .item-block [name=price]').value"), await evaluate("document.querySelector('#main [name=leadDays]').value")], ['450.5', '4']);
     await look('request-360-ru');
     await open(hash());
     await says('ссылка уже использована, отозвана или её срок истёк');
