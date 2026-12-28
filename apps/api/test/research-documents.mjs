@@ -392,6 +392,13 @@ try {
     assert.deepEqual([stopped.status, stopped.body.quota, (await buyer.do('GET', `/${id}`)).body.documents.length], [429, 'intelligence_documents', 0]);
     await owner.query("INSERT INTO company_intelligence (company_id, plan) VALUES ($1, 'enterprise')", [buyer.id]);
     assert.equal((await buyer.send(id, offerDocx(), { name: 'КП.docx' })).status, 201, 'no limit in this plan');
+    // TAP-141: requests to an AI are counted like the rest; this plan has none, so with the limits on the first one is refused.
+    await owner.query('DELETE FROM company_intelligence WHERE company_id = $1', [buyer.id]);
+    await owner.query('BEGIN');
+    try {
+      await owner.query("SELECT set_config('smpl.company_id', $1, true), set_config('smpl.user_id', $2, true)", [buyer.id, buyer.who.id]);
+      await assert.rejects(owner.query("SELECT intelligence_spend('ai')"), /intelligence_ai/);
+    } finally { await owner.query('ROLLBACK'); }
     await owner.query('UPDATE research_settings SET limits_enforced = false');
     const { sources, templates } = (await buyer.do('GET', '/about')).body;
     assert.deepEqual(sources.filter((x) => x.outside && x.state === 'works'), [], 'no outside source pretends to work');

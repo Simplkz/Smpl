@@ -85,7 +85,7 @@ for (const [name, source] of Object.entries(pages)) {
 }
 check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|көтерме/i.test(html + i18nJs + appJs), 'price requests only: no platform for distributors, no retail (TAP-074)');
 // TAP-107: two ways in, the second one only where the server has it; the example is called an example and its figures are right.
-check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && count('research') === 1 && [...pages.index.matchAll(/ data-research>/g)].length === 2 && /legal\.research === false/.test(appJs), 'two ways in: find a supplier and prepare a purchase');
+check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && count('research') === 1 && [...pages.index.matchAll(/ data-research>/g)].length === 3 && /legal\.research === false/.test(appJs), 'two ways in: find a supplier and prepare a purchase');
 {
   const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
   const prices = (/sample-prices">([^<]*)</.exec(sample)?.[1] ?? '').split('·').map((x) => parseInt(x, 10));

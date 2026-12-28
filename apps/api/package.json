@@ -46,6 +46,7 @@
     "test:research-approvals": "node test/research-approvals.mjs",
     "test:research-approvals-browser": "node test/research-approvals-browser.mjs",
     "test:research-documents-browser": "node test/research-documents-browser.mjs",
+    "test:research-ocr-browser": "node test/research-ocr-browser.mjs",
     "test:quick-request": "node test/quick-request.mjs",
     "test:offer-file-browser": "node test/offer-file-browser.mjs",
     "test:unfinished-browser": "node test/unfinished-browser.mjs",

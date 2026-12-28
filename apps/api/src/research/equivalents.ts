@@ -17,10 +17,18 @@ function amount(text: string) {
   const found = /^(\d+(?:[ \u00a0]\d{3})*(?:[.,]\d+)?)\s*([^\d\s][^\d]*[23]?)$/u.exec(plain(text));
   return found ? { n: Number(found[1].replace(/\s/g, '').replace(',', '.')), unit: found[2].trim() } : null;
 }
+/** "220-240 В", "от 220 до 240 В": two numbers in order and one unit. A minus sign is not read as a range. */
+function between(text: string) {
+  const found = /^(?:от |from )?(\d+(?:[.,]\d+)?)\s*(?:-|\u2013|\u2014|\.{2,3}|\u2026| до | to )\s*(\d+(?:[.,]\d+)?)\s*([^\d\s][^\d]*[23]?)$/u.exec(plain(text));
+  const [from, to] = found ? [found[1], found[2]].map((x) => Number(x.replace(',', '.'))) : [1, 0];
+  return found && from < to ? { from, to, unit: found[3].trim() } : null;
+}
 /** true: the numbers fit, false: they do not, null: cannot be told from the words. */
 export function fits(asked: string, given: string): boolean | null {
   const text = plain(asked), low = LOW.test(text), high = HIGH.test(text);
   const wanted = amount(text.slice(text.indexOf(':') + 1).replace(low ? LOW : high ? HIGH : /$^/, '').replace(/\(.*\)$/, '').trim()), have = amount(given);
+  const range = low || high || !have ? null : between(text.slice(text.indexOf(':') + 1).replace(/\(.*\)$/, '').trim());
+  if (range && have) return range.unit === have.unit ? have.n >= range.from && have.n <= range.to : null;
   if (!wanted || !have || wanted.unit !== have.unit || (low && high)) return null;
   return low ? have.n >= wanted.n : high ? have.n <= wanted.n : have.n === wanted.n;
 }

@@ -3,8 +3,8 @@
 // The interface itself was walked through by hand on synthetic data (docs/CURRENT_STATUS.md).
 // Starts the built API itself. Needs DATABASE_URL (smpl_app) for the API to start.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -38,6 +38,13 @@ await check('every text has Russian, Kazakh and English, with plain hyphens only
   for (const label of Object.values(FIELD_LABELS)) assert.ok(T[label], `field label ${label}`);
 });
 
+await check('every file of the interface is a module a browser can read', async () => {
+  const web = join(process.cwd(), '../rfq-web');
+  for (const name of readdirSync(web).filter((x) => x.endsWith('.js') && x !== 'sw.js')) {
+    const read = spawnSync(process.execPath, ['--input-type=module', '--check', '-'], { input: readFileSync(join(web, name)) });
+    assert.equal(read.status, 0, `${name}: ${read.stderr}`);
+  }
+});
 await check('the interface uses only defined texts and builds no markup from strings', async () => {
   const used = new Set([...app.matchAll(/\bt\('([A-Za-z_]+)'/g)].map((m) => m[1]));
   assert.ok(used.size > 150, 'texts are looked up');

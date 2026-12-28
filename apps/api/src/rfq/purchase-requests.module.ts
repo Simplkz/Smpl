@@ -365,6 +365,14 @@ export class PurchaseRequestsService {
     });
   }
 
+  pilot(auth: AuthSession) {
+    return this.moderator(auth, async (client) => {
+      const { rows: [{ report }] } = await client.query('SELECT public.pilot_report() AS report');
+      await recordModeratorAudit(client, 'metrics_view', 'succeeded', null);
+      return report;
+    });
+  }
+
   comparison(userId: string, companyId: string, request: string) {
     return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ comparison }] } = await client.query('SELECT public.rfq_buyer_comparison($1) AS comparison', [request]);
@@ -903,6 +911,12 @@ class TrustModerationController {
   @Header('Cache-Control', 'no-store, private')
   metrics(@Req() request: AuthenticatedRequest) {
     return this.requests.metrics(request.auth);
+  }
+
+  @Get('pilot')
+  @Header('Cache-Control', 'no-store, private')
+  pilot(@Req() request: AuthenticatedRequest) {
+    return this.requests.pilot(request.auth);
   }
 }
 
