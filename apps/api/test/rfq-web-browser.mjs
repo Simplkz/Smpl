@@ -899,6 +899,8 @@ try {
       const lit = () => evaluate("(() => { const x = document.querySelector('.side-switch'); return [x.getAttribute('role'), x.getAttribute('aria-label'), x.getAttribute('aria-checked')]; })()");
       assert.deepEqual(await lit(), ['switch', 'Кабинет поставщика', 'false']);
       assert.ok(await evaluate("document.querySelector('.side-switch').getBoundingClientRect().width <= 64 && document.querySelector('.side-switch').getBoundingClientRect().height >= 44"), 'short, and wide enough for a finger');
+      const box = (at) => evaluate(`(() => { const s = getComputedStyle(document.querySelector('${at}')); return [s.borderTopWidth, s.borderTopLeftRadius, s.backgroundColor, s.height]; })()`);
+      assert.deepEqual(await box('.side-switch'), await box('#nav-notices'), 'the same box as the buttons beside it');
       await press('.side-switch');
       await has('.cabinet-who b', 'Кабинет поставщика');
       assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);

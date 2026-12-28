@@ -22,10 +22,10 @@ function takeSide(value) { state.side = value; safeSet('klick-side', value); }
 /** The company as its open cabinet shows it. */
 const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
 const openSide = (value) => { takeSide(value); if (location.hash === '#/home') redraw(); else go('#/home'); };
-/** A capsule with a runner beside the name of the open cabinet: left is the buyer, right is the supplier (TAP-115, TAP-120). */
+/** A switch in the box of the bar's buttons beside the name of the open cabinet: left is the buyer, right is the supplier (TAP-115, TAP-122). */
 function sideSwitch(c) {
   const selling = side(c) === 'supplier';
-  return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, h('span'));
+  return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, h('span', null, icon('swap')));
 }
 /** To the other cabinet of the same company, in words. */
 function otherSide(c) {
