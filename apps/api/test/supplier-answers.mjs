@@ -180,9 +180,11 @@ try {
     await owner.query('BEGIN');
     try {
       const before = await count();
+      await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // the later one goes first and takes its notices away
       await owner.query(read('../migrations/rollback/109_supplier_answers.down.sql'));
       assert.deepEqual([await count(), (await owner.query("SELECT to_regclass('better_asks') IS NULL AS gone")).rows[0].gone], [before, true]);
       await owner.query(read('../migrations/109_supplier_answers.sql'));
+      await owner.query(read('../migrations/115_guest_answers.sql'));
       assert.deepEqual(await count(), before);
       assert.equal((await owner.query('SELECT count(*)::int AS n FROM request_links WHERE shows_lines')).rows[0].n, 0, 'links made before show the number only');
     } finally { await owner.query('ROLLBACK'); }
