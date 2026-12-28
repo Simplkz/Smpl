@@ -39,6 +39,8 @@
     "test:research": "node test/research.mjs",
     "test:research-browser": "node test/research-browser.mjs",
     "test:research-documents": "node test/research-documents.mjs",
+    "test:research-groups": "node test/research-groups.mjs",
+    "test:research-groups-browser": "node test/research-groups-browser.mjs",
     "test:research-documents-browser": "node test/research-documents-browser.mjs",
     "test:quick-request": "node test/quick-request.mjs",
     "test:offer-file-browser": "node test/offer-file-browser.mjs",

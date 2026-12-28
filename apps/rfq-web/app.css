@@ -981,3 +981,10 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 
 /* The steps of putting Klick on a phone (TAP-111). */
 .install-steps { display: grid; gap: 8px; margin: 0; padding-left: 1.3em; }
+/* TAP-119: a list of positions in a form */
+.rg-form td { padding: 8px 6px; }
+.rg-form td > div > input, .rg-form td > div > select { width: 100%; min-width: 0; }
+.rg-form td:nth-child(2) { width: 110px; } .rg-form td:nth-child(3) { width: 130px; } .rg-form td:nth-child(4) { width: 30%; }
+.rg-form .hint { display: block; margin-top: 4px; overflow-wrap: anywhere; }
+@media (max-width: 599px) { .rg-form td:nth-child(n) { width: auto; grid-template-columns: 34% minmax(0, 1fr); } .rg-form td:last-child { display: block; } }
+.nowrap { white-space: nowrap; }

@@ -4,6 +4,7 @@
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { categoryFinder } from './unfinished.js';
 import { docText, documentsPanel } from './research-docs.js';
+import { groupCard } from './research-groups.js';
 import {
   act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
@@ -17,7 +18,7 @@ export const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().sli
 const options = (prefix, codes) => codes.map((code) => [code, t(prefix + code)]);
 const sided = () => options('rsSide_', ['included', 'excluded', 'unknown']);
 const number = (value) => (state.lang === 'en' ? value : String(value).replace('.', ','));
-const statusBadge = (status) => h('span', { class: `badge ${status === 'approved' ? 'badge-ok' : 'badge-warn'}` }, t(`rsStatus_${status}`));
+export const statusBadge = (status) => h('span', { class: `badge ${status === 'approved' ? 'badge-ok' : 'badge-warn'}` }, t(`rsStatus_${status}`));
 const CURRENCIES = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'];
 export const path = (id = '') => `${base()}/research${id && `/${id}`}`;
 /** The section exists only where the server has it and the role may see it. */
@@ -26,15 +27,16 @@ export const closed = () => page(t('navResearch'), h('p', { class: 'panel' }, t(
 
 export async function researchListPage() {
   if (!hasResearch(company())) return closed();
-  const [{ items }] = await Promise.all([api('GET', path()), loadReference()]);
+  const [{ items: all }, { items: groups }] = await Promise.all([api('GET', path()), api('GET', path('groups')), loadReference()]), items = all.filter((x) => !x.group);
   const card = (x) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/research/${x.id}` }, x.title)),
     h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge' }, t(`rsContext_${x.context}`))), x.version ? h('li', null, statusBadge(x.versionStatus)) : null),
     h('p', { class: 'hint' }, [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), x.version ? t('rsVersionNo', { n: x.version }) + (x.changed ? `, ${t('rsChangedAfter')}` : '') : t('rsNoVersion'), dateText(x.updatedAt)].join(' · ')));
-  const live = items.filter((x) => !x.archived), old = items.filter((x) => x.archived);
+  const live = items.filter((x) => !x.archived), old = items.filter((x) => x.archived), lists = groups.filter((x) => !x.archived), oldLists = groups.filter((x) => x.archived);
   page(t('navResearch'), h('p', { class: 'muted' }, t('rsLead')),
-    can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/research/new' }, t('rsNew'))) : null,
-    live.length ? h('ul', { class: 'cards' }, live.map(card)) : h('p', { class: 'panel' }, t('rsEmpty')),
-    old.length ? h('details', { class: 'panel' }, h('summary', null, t('rsArchived', { n: old.length })), h('ul', { class: 'cards' }, old.map(card))) : null);
+    can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/research/new' }, t('rsNew')), h('a', { class: 'btn btn-secondary', href: '#/research/groups/new' }, t('rgNew'))) : null,
+    lists.length ? h('ul', { class: 'cards' }, lists.map(groupCard)) : null,
+    live.length ? h('ul', { class: 'cards' }, live.map(card)) : lists.length ? null : h('p', { class: 'panel' }, t('rsEmpty')),
+    old.length + oldLists.length ? h('details', { class: 'panel' }, h('summary', null, t('rsArchived', { n: old.length + oldLists.length })), h('ul', { class: 'cards' }, oldLists.map(groupCard), old.map(card))) : null);
 }
 
 export const categorySelect = (ref, value) => h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
@@ -251,7 +253,7 @@ function pastPrices(id, add) {
 export async function researchPage(id) {
   if (!hasResearch(company())) return closed();
   const [ref, found, about] = await Promise.all([loadReference(), api('GET', path(id)), api('GET', path('about'))]);
-  const may = can('buy') && !found.archived;
+  const may = can('buy') && !found.archived, up = found.group ? `#/research/groups/${found.group.id}` : '#/research';
   const { need, spec, basis, prices, equivalents: known = [] } = found.body;
   const category = categorySelect(ref, found.categoryCode);
   const unit = select('unit', ref.units.map((u) => [u.code, named(u.name)]), need.unit ?? ref.units[0]?.code);
@@ -285,7 +287,7 @@ export async function researchPage(id) {
       h('div', { 'data-pro': '' }, h('div', { class: 'grid2' }, field(t('rsBasisVat'), select('basisVat', sided().slice(0, 2), basis.vat)), field(t('rsBasisDelivery'), select('basisDelivery', sided().slice(0, 2), basis.delivery))),
       field(t('rsMaxAge'), select('maxAge', [30, 90, 180, 365, 730].map((n) => [String(n), t('rsDays', { n })]), String(basis.maxAgeDays)))),
       pricePaste(priceList, ref.units, unit), priceList, h('div', { class: 'actions' }, addPrice, past.show), past.list),
-    may ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn', value: 'save' }, t('rsSave')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'fix' }, t('rsFix')), h('a', { class: 'btn btn-quiet', href: '#/research' }, t('cancel'))) : null));
+    may ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn', value: 'save' }, t('rsSave')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'fix' }, t('rsFix')), h('a', { class: 'btn btn-quiet', href: up }, t(found.group ? 'rgBack' : 'cancel'))) : null));
   const sync = () => syncEquivalents(lines, equivalents);
   renumber(lines);
   sync();
@@ -343,9 +345,10 @@ export async function researchPage(id) {
       }
     });
   });
-  const archive = found && can('buy') ? button(t(found.archived ? 'rsUnarchive' : 'rsArchive'), { class: 'btn btn-quiet' }) : null;
-  archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', `${path(id)}/archive`, { archived: !found.archived }); setFlash(t(found.archived ? 'rsUnarchived' : 'rsArchivedDone')); go('#/research'); }));
+  const archive = found && can('buy') ? button(t(found.group ? (found.archived ? 'rgPutBack' : 'rgTakeOut') : found.archived ? 'rsUnarchive' : 'rsArchive'), { class: 'btn btn-quiet' }) : null;
+  archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', `${path(id)}/archive`, { archived: !found.archived }); setFlash(t(found.group ? 'rgSaved' : found.archived ? 'rsUnarchived' : 'rsArchivedDone')); go(up); }));
   page(found.title, mode.node,
+    found.group ? h('p', null, h('a', { href: up }, found.group.title), `, ${t('rgLine', { n: found.group.no })}`) : null,
     found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : null,
     resultPanel(found.result, found.body, pro),
     documentsPanel(id, found.documents, may),

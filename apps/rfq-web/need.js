@@ -86,3 +86,10 @@ export function likeNeed(title, name) {
   const a = parts(title), b = parts(name);
   return [...a].filter((x) => b.has(x)).length / Math.max(1, Math.min(a.size, b.size));
 }
+
+/** A row of a list from Excel: the name, the make and the model together, and the characteristics that stand beside it. */
+export function needOfRow(x, { units, index, templates }) {
+  const title = [x.name, x.brand, x.model].filter(Boolean).join(' ').slice(0, 200), read = (text) => parseNeed(text, { units, cities: [], index, templates });
+  const own = read(title), specs = x.specs ? read(`x; ${x.specs}`).points : [];
+  return { ...own, title, qty: x.qty, unit: x.unit, points: [...own.points, ...specs.filter((y) => !own.points.some((z) => z.name === y.name))] };
+}

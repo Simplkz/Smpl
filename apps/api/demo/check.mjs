@@ -57,7 +57,7 @@ try {
     assert.ok((await data('supplier', `/v1/companies/${supplier}/feed`)).items.length >= 2);
     assert.ok((await data('moderator', '/v1/moderation/requests')).items.length >= 1);
     // TAP-104: the invented research, counted by the server, and its files made by the built function.
-    const at = `/v1/companies/${buyer}/research`, [example] = (await data('buyer', at)).items.slice(-1);
+    const at = `/v1/companies/${buyer}/research`, [example] = (await data('buyer', at)).items.filter((x) => !x.group).slice(-1);
     const research = await data('buyer', `${at}/${example.id}`);
     assert.ok(research.result.ranges.length >= 1);
     const fixed = await ask(`${at}/${example.id}/versions`, { cookie: who.buyer, json: { revision: research.revision } });
@@ -68,6 +68,11 @@ try {
       const got = await ask(`${at}/${example.id}/versions/${no}/${file}?lang=ru`, { cookie: who.buyer });
       assert.deepEqual([got.status, got.headers.get('content-type')], [200, type]);
     }
+    // TAP-119: the invented list, its sum and the position without prices.
+    const lists = (await data('buyer', `${at}/groups`)).items;
+    assert.ok(lists.length >= 1);
+    const list = await data('buyer', `${at}/groups/${lists.at(-1).id}`);
+    if (lists.at(-1).title.startsWith('ПРИМЕР')) assert.ok(list.rows.length && list.result.total.positions === list.rows.length);
     assert.equal((await ask(at, { cookie: who.supplier })).status, 404, 'another company');
     // TAP-118: an invented offer goes through the built function, is read there and is taken away again.
     const form = new FormData();

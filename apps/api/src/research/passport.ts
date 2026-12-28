@@ -8,7 +8,7 @@ export type Block = { p: string; muted?: true; strong?: true } | { pairs: Array<
 export interface Section { title: string; sheet: number; blocks: Block[] }
 export interface Passport { title: string; name: string; about: string; banner: string; sheets: string[]; sections: Section[]; end: string; footer: string }
 
-const more = {
+export const more = {
   ru: {
     title: 'Паспорт закупки', sheets: ['Паспорт', 'Спецификация', 'Аналоги', 'Цены', 'Источники'], formed: 'Сформирован', regulated: 'Внутренний вспомогательный материал. В открытую заявку не переносится.',
     s: ['Описание потребности', 'Проект технической спецификации', 'Сравнение аналогов', 'Ценовая аналитика', 'Ориентировочный бюджет', 'Условия сопоставления', 'Качество исследования', 'Риски и что проверить', 'Неподтверждённые сведения', 'Перечень источников', 'Все цены', 'Замечания и решения'],
@@ -38,9 +38,10 @@ const more = {
     all: ['№', 'Түрі', 'Дереккөз', 'Күні', 'Бірлік бағасы', 'Валюта', 'ҚҚС', 'Жеткізу', 'Өңір', 'Тексеру', 'Есепте'], checked: 'адам тексерген', unchecked: 'тексерілмеген', until: '{d} дейін жарамды', cost: 'жеткізу {m}', offered: 'ұсынылған {q}', noRemarks: 'Ескертулер мен шешімдер жоқ.',
   },
 };
-const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+export const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 
-export function passport(x: ResearchDocument, language: DocumentLanguage): Passport {
+/** One research, part by part: the passport of one position and of a whole list are put together from the same parts. */
+export function passportParts(x: ResearchDocument, language: DocumentLanguage) {
   const old = texts[language], word: Record<string, string> = words[language], own = more[language], say: Record<string, unknown> = own;
   const t = (key: string, values: Record<string, string | number> = {}) => fill(String(say[key]), values);
   const { need, spec, basis, prices, equivalents } = x.body, { result } = x, { summary } = result;
@@ -109,18 +110,29 @@ export function passport(x: ResearchDocument, language: DocumentLanguage): Passp
   });
   const quality: Block[] = summary ? [{ p: t('q', { s: summary.quality.score, l: t(summary.quality.level) }), strong: true }, { list: summary.quality.parts.map((q) => `${t(`q_${q.code}`, { a: q.have, b: q.of })} (${q.points}/${q.most})`) }] : [{ p: '-' }];
 
-  const contents: Array<[number, Block[]] | null> = [
-    [0, [{ pairs: [[old.category, x.category?.[language] ?? '-'], [old.context, word[x.context]], [old.purpose, need.purpose ?? old.none], [old.conditions, need.conditions ?? old.none], [old.qty, `${number(need.qty)} ${unit(need.unit)}`], [old.neededBy, need.neededBy ? dated(need.neededBy) : old.none], [old.place, need.place ?? old.none]] },
-      ...(x.context === 'commercial' ? [] : [{ p: own.regulated, strong: true as const }])]],
-    [1, specification], compared.length ? [2, compared] : null, [0, priced], [0, budget],
-    [0, [{ p: `${old.basis}: ${old.head[7]} ${word[basis.vat]}, ${old.head[8]} ${word[`delivery_${basis.delivery}`]}, ${old.age} ${basis.maxAgeDays}. ${old.asOf} ${dated(result.asOf)}.` }, { p: old.methodText, muted: true }]],
-    [0, quality], [0, [risks.length ? { list: risks } : { p: own.noRisks }]], [0, [unconfirmed.length ? { list: unconfirmed } : { p: own.noUnconfirmed }]],
-    [4, [sources.size ? { head: own.src, widths: [34, 24, 12, 30], rows: [...sources.values()] } : { p: own.noSources }]],
-    [3, [prices.length ? { head: own.all, widths: [4, 10, 17, 9, 10, 7, 8, 9, 8, 9, 9], rows: all } : { p: old.none }]],
-    [0, [x.remarks.length ? { list: x.remarks.map((r) => `${dated(r.at)}, ${word[r.role] ?? r.role}: ${word[r.kind]}${r.ownVersion && r.kind === 'approved' ? ` (${old.own})` : ''}${r.body ? `. ${r.body}` : ''}`) } : { p: own.noRemarks }]],
-  ];
+  return { specification, compared, priced, budget, risks, unconfirmed, sources: [...sources.values()], all, quality,
+    need: [{ pairs: [[old.category, x.category?.[language] ?? '-'], [old.context, word[x.context]], [old.purpose, need.purpose ?? old.none], [old.conditions, need.conditions ?? old.none], [old.qty, `${number(need.qty)} ${unit(need.unit)}`], [old.neededBy, need.neededBy ? dated(need.neededBy) : old.none], [old.place, need.place ?? old.none]] }] as Block[],
+    basis: `${old.basis}: ${old.head[7]} ${word[basis.vat]}, ${old.head[8]} ${word[`delivery_${basis.delivery}`]}, ${old.age} ${basis.maxAgeDays}. ${old.asOf} ${dated(result.asOf)}.` };
+}
+export const remarkLine = (r: ResearchDocument['remarks'][number], language: DocumentLanguage) => { const word: Record<string, string> = words[language]; return `${dated(r.at)}, ${word[r.role] ?? r.role}: ${word[r.kind]}${r.ownVersion && r.kind === 'approved' ? ` (${texts[language].own})` : ''}${r.body ? `. ${r.body}` : ''}`; };
+export const HEADS = { sources: [34, 24, 12, 30], all: [4, 10, 17, 9, 10, 7, 8, 9, 8, 9, 9] };
+/** Sections with their numbers; what is empty has no number. */
+export function numbered(titles: string[], contents: Array<[number, Block[]] | null>): Section[] {
   const sections: Section[] = [];
-  contents.forEach((content, i) => { if (content) sections.push({ title: `${sections.length + 1}. ${own.s[i]}`, sheet: content[0], blocks: content[1] }); });
+  contents.forEach((content, i) => { if (content) sections.push({ title: `${sections.length + 1}. ${titles[i]}`, sheet: content[0], blocks: content[1] }); });
+  return sections;
+}
+
+export function passport(x: ResearchDocument, language: DocumentLanguage): Passport {
+  const old = texts[language], word: Record<string, string> = words[language], own = more[language], one = passportParts(x, language), { risks, unconfirmed } = one;
+  const sections = numbered(own.s, [
+    [0, [...one.need, ...(x.context === 'commercial' ? [] : [{ p: own.regulated, strong: true as const }])]],
+    [1, one.specification], one.compared.length ? [2, one.compared] : null, [0, one.priced], [0, one.budget], [0, [{ p: one.basis }, { p: old.methodText, muted: true }]],
+    [0, one.quality], [0, [risks.length ? { list: risks } : { p: own.noRisks }]], [0, [unconfirmed.length ? { list: unconfirmed } : { p: own.noUnconfirmed }]],
+    [4, [one.sources.length ? { head: own.src, widths: HEADS.sources, rows: one.sources } : { p: own.noSources }]],
+    [3, [one.all.length ? { head: own.all, widths: HEADS.all, rows: one.all } : { p: old.none }]],
+    [0, [x.remarks.length ? { list: x.remarks.map((r) => remarkLine(r, language)) } : { p: own.noRemarks }]],
+  ]);
   const trial = x.trial ? ` · ${old.trial}` : '';
   return { title: own.title, name: x.title, about: `${old.version} ${x.no}, ${word[x.status]}. ${own.formed} ${dated(x.createdAt)}`, banner: `Klick · ${old.draft}${trial}`, sheets: own.sheets, sections, end: old.end, footer: `${old.draft}${trial} · ${old.version} ${x.no}` };
 }

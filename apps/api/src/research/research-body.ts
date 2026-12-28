@@ -6,7 +6,7 @@ import { checkSpecification } from './specification';
 import { summarize } from './summary';
 
 // TAP-104, TAP-118: the strict readers of what a page sends as a research, and its figures. Used by the research and its documents.
-const contexts = ['commercial', 'state', 'quasi', 'subsoil', 'internal'] as const;
+export const contexts = ['commercial', 'state', 'quasi', 'subsoil', 'internal'] as const;
 export const MAX_PRICES = 200;
 export const MAX_LINES = 60;
 
