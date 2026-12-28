@@ -104,15 +104,31 @@ function priceBlock(x, row, units, open) {
     h('div', { class: 'grid2' }, field(t('rsVat'), select('priceVat', sided(), x?.vat ?? 'unknown')), field(t('rsDelivery'), select('priceDelivery', sided(), x?.delivery ?? 'unknown'))),
     field(t('rsNote'), input('note', 'text', x?.note, { maxlength: 500 }), { optional: true }), field(t('rsSkip'), input('skip', 'text', x?.skip, { maxlength: 300 }), { hint: t('rsSkipHint'), optional: true }),
     h('details', { open: Boolean(x?.rate || x?.vatRate || x?.discount || x?.currency || x?.region || x?.offered || x?.deliveryMinor || x?.validUntil) }, h('summary', null, t('rsPriceMore')),
-      h('div', { class: 'grid2' }, field(t('rdCurrency'), select('currency', CURRENCIES.map((c) => [c, c]), x?.currency ?? 'KZT'), { hint: t('rsCurrencyHint') }), field(t('rdRegion'), input('region', 'text', x?.region, { maxlength: 100 }), { optional: true })),
+      h('div', { class: 'grid2' }, field(t('rdCurrency'), select('currency', CURRENCIES.map((c) => [c, c]), x?.currency ?? 'KZT'), { hint: t('rdCurrencyHint') }), field(t('rdRegion'), input('region', 'text', x?.region, { maxlength: 100 }), { optional: true })),
       h('div', { class: 'grid2' }, field(t('rdOffered'), input('offered', 'text', number(x?.offered ?? ''), { inputmode: 'decimal', maxlength: 20 }), { optional: true }), field(t('rdDeliveryCost'), input('deliveryCost', 'text', number(fromMinor(x?.deliveryMinor)), { inputmode: 'decimal', maxlength: 20 }), { optional: true })),
       h('div', { class: 'grid2' }, field(t('rsVatRate'), input('vatRate', 'text', number(x?.vatRate ?? ''), { inputmode: 'decimal', maxlength: 5 }), { hint: t('rsVatRateHint'), optional: true }), field(t('rsDiscount'), input('discount', 'text', number(x?.discount ?? ''), { inputmode: 'decimal', maxlength: 5 }), { hint: t('rsDiscountHint'), optional: true })),
+      h('p', { 'data-official': '', hidden: (x?.currency ?? 'KZT') === 'KZT' }, button(t('rsRateTake'), { class: 'btn btn-secondary', 'data-rate-take': '' }), ' ', h('span', { class: 'hint', role: 'status' })),
       h('div', { class: 'grid2' }, field(t('rsRate'), input('rate', 'text', number(x?.rate?.value ?? ''), { inputmode: 'decimal', maxlength: 13 }), { hint: t('rsRateHint'), optional: true }), field(t('rsRateDate'), input('rateDate', 'date', x?.rate?.date, { max: today() }), { optional: true })),
       field(t('rsRateSource'), input('rateSource', 'text', x?.rate?.source, { maxlength: 200 }), { optional: true }),
       field(t('rdValid'), input('validUntil', 'date', x?.validUntil), { optional: true })),
     x?.doc ? h('p', { class: 'hint' }, `${t('rsFromDoc')}: ${docText(x.doc)}`) : null, check(t('rsChecked'), checked), check(t('rsParty'), h('input', { name: 'party', checked: x?.party })),
     removeButton(t('rsRemovePrice')));
   block.saved = x;
+  const of = (name) => block.querySelector(`[name="${name}"]`), official = block.querySelector('[data-official]'), said = official.querySelector('[role=status]');
+  of('currency').addEventListener('change', () => { official.hidden = of('currency').value === 'KZT'; said.textContent = ''; for (const name of ['rate', 'rateDate', 'rateSource']) of(name).value = ''; });
+  // TAP-146: put in by a press, with its day and source; the person still checks the price.
+  official.querySelector('button').addEventListener('click', async (event) => {
+    const take = event.currentTarget, currency = of('currency').value;
+    take.disabled = true;
+    try {
+      const found = await api('GET', path('rates')), rate = found.rates[currency];
+      if (of('currency').value !== currency) return;
+      if (!rate) { said.textContent = t('rsRateNone'); return; }
+      of('rate').value = number(rate); of('rateDate').value = found.date; of('rateSource').value = found.source;
+      checked.checked = false;
+      said.textContent = t('rsRateTaken', { rate: number(rate), currency, date: dateText(found.date) });
+    } catch (error) { said.textContent = errorText(error); } finally { take.disabled = false; }
+  });
   // A changed figure is not the one that was checked.
   block.addEventListener('input', (event) => { if (['price', 'per', 'priceUnit', 'date', 'currency', 'vatRate', 'discount', 'rate', 'rateDate', 'rateSource'].includes(event.target.name)) checked.checked = false; });
   return block;

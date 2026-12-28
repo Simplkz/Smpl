@@ -33,7 +33,7 @@ export function demoEnvironment(env: NodeJS.ProcessEnv): Record<string, string> 
   if (!host) throw new Error('DEMO_ORIGIN or VERCEL_PROJECT_PRODUCTION_URL is required');
   return {
     NODE_ENV: 'demo', DEMO_MODE: 'on', DATABASE_URL: url.href, APP_ORIGIN: new URL(host).origin,
-    NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', TRUST_PROXY: '1', DATABASE_CONNECT_TIMEOUT_MS: '8000',
+    NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'on', TRUST_PROXY: '1', DATABASE_CONNECT_TIMEOUT_MS: '8000',
     MODERATOR_MFA_KEY: demoSecret('mfa', env.DEMO_KEY).toString('hex'),
     // Requests may meet different copies of the function: they share the key of the one-time codes.
     DEMO_CODE_KEY: demoSecret('codes', env.DEMO_KEY).toString('hex'), ...own,
