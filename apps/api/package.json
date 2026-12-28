@@ -43,6 +43,8 @@
     "test:research-groups-browser": "node test/research-groups-browser.mjs",
     "test:research-history": "node test/research-history.mjs",
     "test:research-history-browser": "node test/research-history-browser.mjs",
+    "test:research-approvals": "node test/research-approvals.mjs",
+    "test:research-approvals-browser": "node test/research-approvals-browser.mjs",
     "test:research-documents-browser": "node test/research-documents-browser.mjs",
     "test:quick-request": "node test/quick-request.mjs",
     "test:offer-file-browser": "node test/offer-file-browser.mjs",

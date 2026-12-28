@@ -901,6 +901,7 @@ try {
       assert.ok(await evaluate("document.querySelector('.side-switch').getBoundingClientRect().width <= 64 && document.querySelector('.side-switch').getBoundingClientRect().height >= 44"), 'short, and wide enough for a finger');
       const box = (at) => evaluate(`(() => { const s = getComputedStyle(document.querySelector('${at}')); return [s.borderTopWidth, s.borderTopLeftRadius, s.backgroundColor, s.height]; })()`);
       assert.deepEqual(await box('.side-switch'), await box('#nav-notices'), 'the same box as the buttons beside it');
+      assert.equal(await evaluate("document.querySelector('.side-switch').nextElementSibling.id"), 'nav-notices', 'the switch stands right before the notifications');
       await press('.side-switch');
       await has('.cabinet-who b', 'Кабинет поставщика');
       assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);

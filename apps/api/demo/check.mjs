@@ -71,6 +71,9 @@ try {
     // TAP-121: the invented past purchases, counted by the built function.
     const history = await data('buyer', `${at}/history`);
     assert.ok(history.items.some((x) => x.main.lowest));
+    // TAP-123: what a colleague asked the ready buyer; decided by a visitor or not, it is there.
+    const asked = await data('buyer', `${at}/approvals`);
+    assert.ok([...asked.waiting, ...asked.sent, ...asked.done].length >= 1);
     // TAP-119: the invented list, its sum and the position without prices.
     const lists = (await data('buyer', `${at}/groups`)).items;
     assert.ok(lists.length >= 1);

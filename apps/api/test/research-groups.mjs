@@ -250,6 +250,7 @@ try {
     const all = async () => (await owner.query('SELECT count(*)::int AS n, (SELECT count(*)::int FROM research_versions) AS v FROM researches')).rows[0], before = await all();
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/106_purchase_approvals.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/104_research_groups.down.sql', 'utf8'));
       assert.deepEqual(await all(), before);
       assert.equal((await owner.query("SELECT to_regclass('research_groups') AS x")).rows[0].x, null);

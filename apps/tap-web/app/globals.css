@@ -920,7 +920,7 @@ main h1:not(.hero-copy *, .auth-card *) { font-size: clamp(1.6rem, 4.4vw, 2.5rem
 .kicker { margin: 0 0 8px; color: var(--brand); font-size: .88rem; font-weight: 500; }
 .h3 { font-size: 1.1rem; letter-spacing: -.01em; }
 /* The same box as the buttons beside it (TAP-122): height, line and corners; the dark runner with arrows stands left or right. */
-.side-switch { display: flex; align-items: center; flex: none; width: 60px; height: 40px; margin-left: 4px; padding: 4px; border: 1px solid var(--control); border-radius: var(--pill); background: var(--surface); cursor: pointer; }
+.side-switch { display: flex; align-items: center; flex: none; width: 60px; height: 40px; padding: 4px; border: 1px solid var(--control); border-radius: var(--pill); background: var(--surface); cursor: pointer; }
 .side-switch > span { display: grid; place-items: center; width: 28px; height: 30px; border-radius: 7px; background: var(--ink); color: var(--fill); }
 .side-switch .icon { width: 17px; height: 17px; }
 .side-switch[data-side="supplier"] { justify-content: flex-end; }
@@ -945,10 +945,16 @@ main h1 + .badge, main h1 + .badges, main h1 + .meta { margin-top: 12px; }
 form details { margin-bottom: 20px; }
 form details > summary { display: flex; align-items: center; min-height: 48px; font-weight: 500; cursor: pointer; }
 @media (max-width: 767px) {
-  .side-switch { width: 64px; height: 44px; margin-left: auto; }
+  .side-switch { width: 64px; height: 44px; justify-self: end; }
+  .cabinet-bar { grid-template-columns: minmax(0, 1fr) 64px repeat(4, 44px); }
   .side-switch > span { width: 30px; height: 34px; }
   /* Five sections: a short name where the full one does not fit, and each as wide as its words. */
   .cabinet-menu li { flex: 1 1 auto; min-width: min-content; }
   .cabinet-menu a { justify-content: flex-start; padding-top: 6px; }
   .cabinet-menu .wide-name { display: none; }
+}
+@media (max-width: 419px) {
+  .cabinet-bar { grid-template-columns: repeat(4, 1fr); }
+  .cabinet-who { grid-column: 1 / 4; }
+  .cabinet-actions .btn { width: 100%; }
 }

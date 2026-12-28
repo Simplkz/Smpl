@@ -29,6 +29,7 @@ async function showResearch(owner, email) {
   await showHistory(owner, email);
   await showList(owner, email);
   await showExample(owner, email);
+  await showApproval(owner, email);
   // TAP-118: one invented offer waits to be checked, once: a person who has added or removed documents there is not disturbed.
   const { rows: [at] } = await owner.query(`SELECT r.id, r.company_id, r.created_by FROM researches r JOIN users u ON u.id = r.created_by AND u.email = $1
     WHERE r.title = 'ПРИМЕР: кабель 3x2,5 для нового склада' AND r.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM research_journal j WHERE j.research_id = r.id AND j.action IN ('uploaded', 'removed'))
@@ -67,6 +68,30 @@ async function showList(owner, email) {
   await owner.query(`WITH g AS (INSERT INTO research_groups (company_id, title, context, created_by) VALUES ($1, 'ПРИМЕР: электрика для нового склада', 'commercial', $2) RETURNING id)
     INSERT INTO researches (company_id, title, category_code, context, body, created_by, group_id, group_no)
     SELECT $1, x->>0, x->>1, 'commercial', x->2, $2, g.id, n FROM g, jsonb_array_elements($3::jsonb) WITH ORDINALITY AS t(x, n)`, [buyer.company_id, buyer.user_id, JSON.stringify(positions.map(([a, b, c]) => [a, known.includes(b) ? b : 'cables', c]))]);
+}
+/** TAP-123: an invented colleague, who cannot sign in, has asked the ready buyer to decide about one purchase; once. */
+async function showApproval(owner, email) {
+  const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
+    WHERE u.email = $1 AND c.is_buyer AND NOT EXISTS (SELECT 1 FROM research_approvals a WHERE a.company_id = c.id) ORDER BY c.created_at LIMIT 1`, [email]);
+  if (!buyer) return;
+  const { count } = require('../dist/research/research-body.js'), title = 'ПРИМЕР: автоматы 16 А для мастерской';
+  const price = (letter, days, priceMinor) => ({ kind: 'offer', source: `ПРИМЕР: выдуманный поставщик ${letter}`, date: date(-days), priceMinor, qty: '1', unit: 'pcs', vat: 'included', delivery: 'excluded', match: 'same' });
+  const body = { need: { qty: '24', unit: 'pcs', place: 'Актобе', neededBy: date(21) }, spec: { lines: [{ name: 'Номинальный ток', value: '16', unit: 'А', must: true, origin: 'need' }] }, basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 }, prices: [price('А', 4, '118000'), price('Б', 7, '112000'), price('В', 9, '124000')] };
+  await owner.query('BEGIN');
+  try {
+    const { rows: [mate] } = await owner.query("INSERT INTO users (email, password_hash) VALUES ('primer.zakupshik@example.test', 'no-login') ON CONFLICT DO NOTHING RETURNING id");
+    if (mate) {
+      await owner.query("INSERT INTO company_members (company_id, user_id, role) VALUES ($1, $2, 'admin')", [buyer.company_id, mate.id]);
+      await owner.query("INSERT INTO service_roles (company_id, service, user_id, role) VALUES ($1, 'rfq', $2, 'admin') ON CONFLICT DO NOTHING", [buyer.company_id, mate.id]);
+      const { rows: [made] } = await owner.query("INSERT INTO researches (company_id, title, category_code, context, body, created_by) VALUES ($1, $2, (SELECT code FROM rfq_categories WHERE code IN ('breakers', 'cables') ORDER BY code LIMIT 1), 'commercial', $3, $4) RETURNING id, revision, category_code",
+        [buyer.company_id, title, JSON.stringify(body), mate.id]);
+      await owner.query("INSERT INTO research_versions (research_id, version_no, revision, title, category_code, context, body, result, created_by) VALUES ($1, 1, $2, $3, $4, 'commercial', $5, $6, $7)",
+        [made.id, made.revision, title, made.category_code, JSON.stringify(body), JSON.stringify(count(body, made.category_code)), mate.id]);
+      await owner.query(`WITH a AS (INSERT INTO research_approvals (company_id, research_id, version_no, sent_by, sent_to, note) VALUES ($1, $2, 1, $3, $4, 'ПРИМЕР: проверьте цену, поставить нужно до конца месяца') RETURNING id)
+        INSERT INTO approval_notices (recipient_id, company_id, approval_id, kind) SELECT $4, $1, a.id, 'approval_asked' FROM a`, [buyer.company_id, made.id, mate.id, buyer.user_id]);
+    }
+    await owner.query('COMMIT');
+  } catch (error) { await owner.query('ROLLBACK'); throw error; }
 }
 async function showExample(owner, email) {
   await owner.query('UPDATE research_settings SET enabled = true');
