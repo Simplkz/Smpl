@@ -3,6 +3,7 @@
 // which the buyer checks and publishes by hand.
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { approvalPanel } from './approvals.js';
+import { purchaseTrack } from './workflow.js';
 import { categoryFinder } from './unfinished.js';
 import { docText, documentsPanel } from './research-docs.js';
 import { groupCard } from './research-groups.js';
@@ -254,7 +255,7 @@ function pastPrices(id, add) {
 export async function researchPage(id) {
   if (!hasResearch(company())) return closed();
   const [ref, found, about] = await Promise.all([loadReference(), api('GET', path(id)), api('GET', path('about'))]);
-  const may = can('buy') && !found.archived, up = found.group ? `#/research/groups/${found.group.id}` : '#/research';
+  const may = can('buy') && !found.archived, up = found.group ? `#/research/groups/${found.group.id}` : '#/purchases';
   const { need, spec, basis, prices, equivalents: known = [] } = found.body;
   const category = categorySelect(ref, found.categoryCode);
   const unit = select('unit', ref.units.map((u) => [u.code, named(u.name)]), need.unit ?? ref.units[0]?.code);
@@ -350,7 +351,7 @@ export async function researchPage(id) {
   archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', `${path(id)}/archive`, { archived: !found.archived }); setFlash(t(found.group ? 'rgSaved' : found.archived ? 'rsUnarchived' : 'rsArchivedDone')); go(up); }));
   page(found.title, mode.node,
     found.group ? h('p', null, h('a', { href: up }, found.group.title), `, ${t('rgLine', { n: found.group.no })}`) : null,
-    found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : null,
+    found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : purchaseTrack(1),
     resultPanel(found.result, found.body, pro),
     documentsPanel(id, found.documents, may),
     found ? equivalentsPanel(found.body, found.result) : null,
@@ -398,7 +399,7 @@ export async function researchVersionPage(id, no) {
     });
   });
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`,
-    h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)),
+    h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)), purchaseTrack(v.status === 'approved' ? 3 : 2),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rsVersionOld')),
     approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), file('table.csv', t('rsCsv')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))),

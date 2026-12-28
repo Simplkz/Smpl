@@ -101,7 +101,7 @@ try {
   await check('switched off: no section in the menu and no page', async () => {
     await signIn(buyer);
     await open('#/home');
-    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research"]'))`), false);
+    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research/history"]'))`), false);
     await open('#/research');
     await says('Не найдено или нет доступа');
     await owner.query('UPDATE research_settings SET enabled = true');
@@ -110,7 +110,7 @@ try {
   let id;
   await check('a buyer pastes prices from a spreadsheet, sees what was not understood, and gets the range', async () => {
     await open('#/home');
-    await waitFor(`Boolean(document.querySelector('#side a[href="#/research"]'))`, 'the section in the menu');
+    await waitFor(`Boolean(document.querySelector('#side a[href="#/research/history"]'))`, 'the section in the menu');
     await open('#/research/new');
     await set('title', 'Кабель ВВГнг-LS 3x2,5');
     await set('categoryCode', 'cables');
@@ -221,7 +221,7 @@ try {
   await check('a supplier has neither the section nor the page', async () => {
     await signIn(supplier);
     await open('#/home');
-    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research"]'))`), false);
+    assert.equal(await evaluate(`Boolean(document.querySelector('#side a[href="#/research/history"]'))`), false);
     await open(`#/research/${id}`);
     await says('Ваша роль в компании не позволяет');
     await signIn(buyer);

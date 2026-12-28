@@ -87,6 +87,6 @@ export async function approvalsPage() {
     data[kind].length ? h('ul', { class: 'cards' }, data[kind].map((x) => card(x, kind))) : h('p', { class: 'panel' }, t(empty))) : null);
   const none = !data.waiting.length && !data.sent.length && !data.done.length;
   page(t('navApprovals'), h('p', { class: 'muted' }, t('apLead')),
-    none ? h('section', { class: 'panel' }, h('p', null, t('apEmpty')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/research' }, t('navResearch'))))
+    none ? h('section', { class: 'panel' }, h('p', null, t('apEmpty')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/purchases' }, t('navPurchases'))))
       : [can('members') ? part('waiting', 'apNoWaiting') : null, part('sent'), part('done')]);
 }

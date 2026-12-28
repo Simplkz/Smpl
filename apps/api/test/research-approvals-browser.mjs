@@ -113,9 +113,8 @@ try {
   const unfold = () => evaluate("(() => { const x = [...document.querySelectorAll('#main summary')].find((y) => y.textContent === 'Отправить на согласование'); x.click(); return x.parentElement.open; })()").then((x) => assert.equal(x, true));
 
   await check('the section is in the menu; empty, it says how to begin', async () => {
-    await open('#/home');
-    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'Согласование' && x.getAttribute('href') === '#/research/approvals')"));
     await open('#/research/approvals');
+    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'Согласование' && x.getAttribute('href') === '#/research/approvals')"), 'inside \"Purchases\", open now');
     await says('Согласований пока нет.');
     await look('approvals-empty-1280-ru');
   });
@@ -140,7 +139,7 @@ try {
     await signIn(boss);
     await open('#/home');
     await says('Ждут вашего решения: 1');
-    await waitFor("document.querySelector('#nav a[href=\"#/research/approvals\"] .count')?.textContent === '1'", 'the number in the menu');
+    await waitFor("document.querySelector('#nav a[href=\"#/purchases\"] .count')?.textContent === '1'", 'the number in the menu');
     await look('approvals-home-1280-ru');
     await open('#/notifications');
     await says('Закупка ждёт вашего решения');

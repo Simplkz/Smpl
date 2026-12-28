@@ -10,6 +10,7 @@ import { waitingForMe } from './approvals.js';
 import { hasInvites, purposeBadge } from './invites.js';
 import { declinedBadge } from './deals.js';
 import { dockTodo, renderDock } from './dock.js';
+import { stepNames } from './workflow.js';
 
 // ---------- The side of a company that both buys and supplies (TAP-099) ----------
 /** The open cabinet: a company on both sides has two, and the last one chosen is remembered. */
@@ -35,20 +36,24 @@ function otherSide(c) {
 }
 
 // ---------- Side menu ----------
-/** The sections of the member's company, by what the company does and what the role allows. */
-function groups(c) {
-  return tidy([
-    [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
-    c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus'], hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users']]],
-    c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart'], ['#/research/approvals', 'navApprovals', 'check'], ['#/research/history', 'navHistory', 'clock']]],
-    c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
-      ['#/offers', 'navOffers', 'send']]],
-    ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'],
-      c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']]],
-    ['groupMarket', [['#/public', 'navPublic', 'globe']]],
-  ]);
+/**
+ * The sections of the member's company (TAP-126): few, by what the company does and what the role allows. The pages inside
+ * a section are listed only while the section is open. of: the addresses that belong to it.
+ */
+function sections(c) {
+  return [
+    { link: ['#/home', 'navHome', 'home'], of: /^\/home$/ },
+    c.isBuyer && hasResearch(c) && { link: ['#/research/history', 'navHistory', 'clock'], of: /^\/research\/history(\/|$)/ },
+    c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(purchases|requests|research|suppliers)(\/|$)/,
+      inside: [can('buy', c) && ['#/requests/new', 'newRequest', 'plus'], hasResearch(c) && ['#/research/approvals', 'navApprovals', 'check'], hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users']] },
+    c.isSupplier && { link: ['#/feed', 'navFeed', 'search'], of: /^\/(feed|saved|offers)(\/|$)/,
+      inside: [['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'], ['#/offers', 'navOffers', 'send'], ['#/public', 'navPublic', 'globe']] },
+    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer)(\/|$)/,
+      inside: [['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'], c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']] },
+  ].filter(Boolean).map((x) => ({ ...x, inside: (x.inside ?? []).filter(Boolean) }));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
+const ORDER = ['navHome', 'navPurchases', 'navHistory', 'navFeed', 'groupCompany'];
 /** Draws the menu; on a narrow screen it opens under a button that names the current section. */
 export function renderSide(route) {
   const menu = document.getElementById('side');
@@ -56,7 +61,7 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const own = state.me ? company() : null;
   // A page of the other cabinet opens that cabinet.
-  const of = /^\/(requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  const of = /^\/(purchases|requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.classList.toggle('with-side', Boolean(c));
@@ -71,20 +76,20 @@ export function renderSide(route) {
   renderBack(null);
   if (!c) return;
   nav.setAttribute('aria-label', t('mainNav'));
-  // Notifications stand in the cabinet bar.
-  const all = groups(c).map(([title, links]) => [title, links.filter(([, key]) => key !== 'navNotices')]);
-  // The longest address that fits is the current one: "Invitations" lies inside "Requests for me".
-  const current = all.flatMap(([, links]) => links.map(([href]) => href.slice(1)))
-    .filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
+  const all = sections(c);
+  // The first section that knows the address is the open one: the prices are asked before the purchases they lie beside.
+  const section = all.find((x) => x.of.test(route));
+  // Inside it the longest address that fits is the current page; any other page of the section marks the section itself.
+  const current = section && ([section.link, ...section.inside].map(([href]) => href.slice(1))
+    .filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0] ?? section.link[0].slice(1));
   let name = t('navMenu');
-  for (const [title, links] of all) {
-    const id = title ? `side-${title}` : null;
-    nav.append(...[title ? h('p', { class: 'side-title', id }, t(title)) : null, h('ul', { 'aria-labelledby': id }, links.map(([href, key, picture]) => {
-      const here = href.slice(1) === current;
-      if (here) name = t(key);
-      return h('li', null, h('a', { href, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
-    }))].filter(Boolean));
-  }
+  const line = ([href, key, picture], more) => {
+    const here = href.slice(1) === current;
+    if (here) name = t(key);
+    return h('li', null, h('a', { href, 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))), more);
+  };
+  const shown = [...all].sort((a, b) => ORDER.indexOf(a.link[1]) - ORDER.indexOf(b.link[1]));
+  nav.append(h('ul', null, shown.map((x) => line(x.link, x === section && x.inside.length ? h('ul', { class: 'nav-inside' }, x.inside.map((y) => line(y))) : null))));
   if (current && route !== current) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
   if (opened(c)) showCounts(c);
   toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), icon('chevron', 'acc-chevron'));
@@ -101,13 +106,15 @@ function renderBack(to, name) {
 function renderTabs(c, route) {
   const bar = document.getElementById('tabbar');
   const site = (part) => `/${state.lang === 'ru' ? '' : `?lang=${state.lang}`}${part}`;
-  const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/requests', 'tabMine', 'list'], c.isBuyer && can('buy', c) && ['#/requests/new', 'tabCreate', 'plus'],
+  const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/purchases', 'navPurchases', 'list'], c.isBuyer && can('buy', c) && ['#/requests/new', 'tabCreate', 'plus'],
     c.isSupplier && ['#/feed', 'tabFeed', 'search'], c.isSupplier && !c.isBuyer && ['#/offers', 'tabOffers', 'send']]]])[0][1]
     : state.me ? [] : [[site(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [site('#prices'), 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
   bar.hidden = !links.length;
   document.body.classList.toggle('with-tabs', links.length > 0);
   bar.setAttribute('aria-label', t('tabsLabel'));
-  const current = links.map(([href]) => href.slice(1)).filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
+  // A request, a preparation, an approval - all of them are inside "Purchases" (TAP-126).
+  const inPurchases = c?.isBuyer && route !== '/requests/new' && sections(c).find((x) => x.of.test(route))?.link[1] === 'navPurchases';
+  const current = inPurchases ? '/purchases' : links.map(([href]) => href.slice(1)).filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0];
   bar.replaceChildren(...links.map(([href, key, picture]) => h('a', { href, class: key === 'tabCreate' ? 'tab-new' : null, 'aria-current': href.slice(1) === current ? 'page' : null }, icon(picture), h('span', null, t(key)))),
     ...(c ? [h('button', { type: 'button', 'data-more': '', class: current ? null : 'is-here', 'aria-expanded': 'false', 'aria-controls': 'nav', onclick: () => {
       const open = document.getElementById('nav-toggle').getAttribute('aria-expanded') !== 'true';
@@ -122,7 +129,7 @@ async function showCounts(c) {
   if (!data || !state.me || company()?.id !== c.id) return;
   dockTodo(data);
   const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
-  for (const [href, n, key] of [['#/requests', waits, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed'], ['#/research/approvals', asked, 'cntApprovals']]) {
+  for (const [href, n, key] of [['#/purchases', waits + asked, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed'], ['#/research/approvals', asked, 'cntApprovals']]) {
     for (const link of document.querySelectorAll(`#nav a[href="${href}"], #tabbar a[href="${href}"]`)) {
       link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
       if (n) link.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, ` (${t(key, { n })})`));
@@ -184,11 +191,11 @@ export function steps(label, names, current) {
 }
 /** Where the request is now and what happens next. A cancelled one has no way to show. */
 export function requestTrack(r, offers, toOffers) {
-  const at = { draft: 0, pending_moderation: 1, open: 2, expired: 3, closed: 5 }[r.status];
+  const at = { draft: 0, pending_moderation: 0, open: 1, expired: offers ? 2 : 1, closed: 4 }[r.status];
   if (at === undefined) return null;
   const now = r.status === 'open' ? (offers ? 'now_open_offers' : state.invites && r.visibility === 'invited' ? 'ivNowOpen' : 'now_open') : `now_${r.status}`;
   return h('section', { class: 'panel track', 'aria-labelledby': 'track-h' }, h('h2', { id: 'track-h', class: 'sr-only' }, t('trackTitle')),
-    steps(t('trackTitle'), ['trackDraft', 'trackCheck', 'trackOffers', 'trackChoice', 'trackDone'].map((key) => t(key)), at),
+    steps(t('trackTitle'), stepNames(), at),
     h('p', null, t(now, { n: offers })),
     offers && toOffers && r.status !== 'closed' ? h('div', { class: 'actions' }, toOffers) : null);
 }
@@ -345,7 +352,7 @@ export async function homePage() {
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
     start, todo,
     more('fresh-h', 'freshTitle', fresh.map((r) => feedCard(r, null, 'h3')), '#/feed', 'freshAll'),
-    more('going-h', 'goingTitle', going.map(goingCard), '#/requests', 'goingAll'),
+    more('going-h', 'goingTitle', going.map(goingCard), '#/purchases', 'goingAll'),
     buyer ? tiles('buy-h', 'groupBuy', [tile(buyer.open, 'tl_open', '#/requests?status=open'), tile(buyer.offers, 'tl_offers', '#/requests?sort=due'),
       buyer.moderation ? tile(buyer.moderation, 'tl_moderation', '#/requests?status=pending_moderation') : null,
       tile(buyer.draft, 'tl_draft', '#/requests?status=draft')].filter(Boolean)) : null,

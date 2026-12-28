@@ -515,6 +515,24 @@ try {
     await waitFor(`document.querySelectorAll('#main .cards h2').length === 0 && location.hash.startsWith('#/feed?q=')`, 'an empty feed');
   });
 
+  await check('TAP-126: purchases in one list, each with its step and the next action; the filter is kept in the address', async () => {
+    await signIn(buyer);
+    await open('#/purchases');
+    await waitFor("document.querySelector('#main h1')?.textContent === 'Закупки'", 'the list');
+    const rows = () => evaluate("JSON.stringify([...document.querySelectorAll('#main .wf-card')].map((x) => ({ title: x.querySelector('h2').textContent, step: x.querySelector('.wf-steps')?.textContent, next: x.querySelector('.btn')?.childNodes[0].textContent })))").then(JSON.parse);
+    const all = await rows();
+    assert.equal(all.length, (await call(buyer, 'GET', requests)).body.items.length, 'every request is here');
+    assert.ok(all.some((x) => x.step === 'Шаг 1 из 4: Список' && x.next === 'Дополнить список'), 'a draft asks for the rest of the list');
+    assert.ok(all.some((x) => x.title === request.title && x.step === 'Шаг 2 из 4: Цены' && x.next === 'Сравнить цены'), 'an open request with offers asks to compare');
+    await open('#/purchases?status=mine');
+    const mine = await rows();
+    assert.ok(mine.length && mine.every((x) => x.next), 'only what waits for the buyer');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/purchases']);
+    assert.ok(await evaluate("Boolean(document.querySelector('#nav .nav-inside a[href=\"#/requests/new\"]'))"), 'the pages inside the open section');
+    await open(`#/requests/${request.id}`);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.track .steps li > span:last-child')].map((x) => x.firstChild.textContent)"), ['Список', 'Цены', 'Решение', 'Отчёт']);
+  });
+
   await check('supplier matching (P1): the buyer sees a count, the operator sees scored suppliers and invites one', async () => {
     // CI runs every suite against one database: other suites leave suppliers of cables too, so the count comes from the API.
     const reach = (await call(buyer, 'GET', `${requests}/${request.id}/reach`)).body.suppliers;
@@ -566,7 +584,7 @@ try {
   await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
-    assert.equal(await evaluate("document.querySelector('.track [aria-current=\"step\"]').textContent.includes('Приём предложений')"), true, 'the way of the request');
+    assert.equal(await evaluate("document.querySelector('.track [aria-current=\"step\"]').textContent.includes('Цены')"), true, 'the way of the request');
     await evaluate("document.querySelector('.track .btn').click(); true");
     assert.equal(await evaluate("document.activeElement.id"), 'offers-h', 'one press leads to the offers');
     await evaluate(`(() => {
@@ -751,7 +769,7 @@ try {
     await open('#/');
     await waitFor("location.hash === '#/home' && document.getElementById('todo-h')", 'the home page comes first');
     const menu = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))");
-    assert.ok(menu.includes('#/requests/new') && !menu.includes('#/feed'), 'a buyer has no sales section');
+    assert.ok(menu.includes('#/purchases') && !menu.includes('#/feed') && menu.length <= 4, 'a buyer has no sales section');
     assert.equal(await evaluate("document.querySelector('#nav [aria-current=\"page\"]').getAttribute('href')"), '#/home');
     assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().right <= document.getElementById('main').getBoundingClientRect().left"), true, 'beside the page');
     await open('#/requests/new');
@@ -773,7 +791,7 @@ try {
       const got = await phone(`const bar = box('#tabbar'); return { bottom: Math.round(innerHeight - bar.bottom), links: [...document.querySelectorAll('#tabbar a')].map((a) => a.getAttribute('href')), current: document.querySelector('#tabbar [aria-current]').getAttribute('href'),
         low: [...document.querySelectorAll('#tabbar > *, .cabinet-actions .btn')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length, oneRow: new Set([...document.querySelectorAll('.cabinet-actions .btn')].map((x) => x.getBoundingClientRect().top)).size,
         names: [...document.querySelectorAll('.cabinet-actions .btn')].every((x) => x.textContent.trim()), folded: document.querySelector('.fold .actions').offsetParent === null, fits: document.documentElement.scrollWidth <= innerWidth };`);
-      assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/requests', '#/requests/new'], current: '#/requests', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
+      assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/purchases', '#/requests/new'], current: '#/purchases', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
     }
     await evaluate("document.querySelector('.filter-more').click(); true");
     assert.deepEqual(await phone("return [document.querySelector('.filter-more').getAttribute('aria-expanded'), document.querySelector('.fold .actions').offsetParent !== null];"), ['true', true]);
@@ -786,7 +804,7 @@ try {
     assert.equal(await phone("return box('#nav').height;"), 0, 'a touch outside closes the menu');
     await open(`#/requests/${request.id}`, { width: 375 });
     await waitFor("!document.getElementById('back-link').hidden", 'the way back');
-    assert.equal(await phone("return document.getElementById('back-link').getAttribute('href');"), '#/requests');
+    assert.equal(await phone("return document.getElementById('back-link').getAttribute('href');"), '#/purchases');
     await open('#/requests');
     assert.equal(await phone("return getComputedStyle(document.getElementById('tabbar')).display;"), 'none', 'a wide screen keeps the side menu');
     await signIn(supplier);
@@ -894,7 +912,7 @@ try {
     for (const width of [1280, 320]) {
       await evaluate("localStorage.removeItem('klick-side'); true");
       await open('#/home', { width });
-      const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/requests', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
+      const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/purchases', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
       assert.deepEqual(await menu(), ['Кабинет покупателя', true, false]);
       const lit = () => evaluate("(() => { const x = document.querySelector('.side-switch'); return [x.getAttribute('role'), x.getAttribute('aria-label'), x.getAttribute('aria-checked')]; })()");
       assert.deepEqual(await lit(), ['switch', 'Кабинет поставщика', 'false']);
@@ -976,7 +994,7 @@ try {
     [null, '#/public', {}], [null, '#/login', {}], [null, '#/signup', {}], [null, `#/public/${request.publicNo}`, {}],
     [null, '#/public', { lang: 'en' }], [null, '#/login', { lang: 'kk' }],
     [buyer, '#/home', {}], [buyer, '#/home', { lang: 'kk', width: 375 }], [supplier, '#/home', { lang: 'en' }], [buyerWatcher, '#/home', {}], [supplier, '#/saved', {}],
-    [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, '#/requests/new', { pasted: true }], [buyer, '#/requests/new', { pasted: true, lang: 'kk', width: 375 }], [buyer, `#/requests/${request.id}`, {}],
+    [buyer, '#/purchases', {}], [buyer, '#/purchases', { lang: 'kk', width: 360 }], [buyer, '#/requests', {}], [buyer, '#/requests/new', {}], [buyer, '#/requests/new', { pasted: true }], [buyer, '#/requests/new', { pasted: true, lang: 'kk', width: 375 }], [buyer, `#/requests/${request.id}`, {}],
     [buyer, `#/requests/${request.id}/repeat`, { lang: 'kk' }], [buyer, '#/requests?status=draft&sort=due', { lang: 'en' }],
     [buyer, `#/requests/${request.id}`, { lang: 'en' }], [buyer, `#/requests/${request.id}`, { lang: 'kk' }],
     [buyer, '#/company', {}], [buyer, '#/notifications', {}], [buyer, '#/reports', {}], [buyer, '#/transfer', {}],
