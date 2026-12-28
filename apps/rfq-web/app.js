@@ -6,7 +6,7 @@ import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { analyticsPage } from './analytics.js';
-import { researchListPage, researchPage, researchVersionPage } from './research.js';
+import { researchPage, researchVersionPage } from './research.js';
 import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
@@ -23,13 +23,14 @@ import { analogFields, analogSection, pointsText, priorityFields, readAnalog } f
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { installed, installPage, setupInstall } from './install.js';
-import { dueBadge, feedCard, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
+import { dueBadge, feedCard, feedTabs, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
-  contactPanel, heroPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
+  contactPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
   privacyQueuePage, privacyRequestPage, questionsPanel, receivedReview, renderFooter, reviewAppealsPage, riskPanel, signupConsents, strict, talksControl, talksPanel,
 } from './legal.js';
 
 export {
+  seen,
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, listFilters, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
   act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, T, toMinor, unitName,
@@ -867,7 +868,7 @@ const routes = [
   [/^\/saved$/, () => savedPage()],
   [/^\/analytics$/, () => analyticsPage()],
   [/^\/company$/, () => companyPage()],
-  [/^\/research$/, () => researchListPage()],
+  [/^\/research$/, () => moved('#/purchases')],
   [/^\/research\/new$/, () => researchStartPage()],
   [/^\/research\/approvals$/, () => approvalsPage()],
   [/^\/research\/history$/, () => historyPage()],
@@ -882,7 +883,7 @@ const routes = [
   [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
   [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
   [/^\/purchases$/, () => purchasesPage()],
-  [/^\/requests$/, () => requestsPage()],
+  [/^\/requests$/, () => moved('#/purchases')],
   [/^\/suppliers$/, () => suppliersPage()],
   [/^\/request-invite\/([A-Za-z0-9_-]{43})$/, (m) => requestInvitePage(m[1]), { open: true }],
   [/^\/requests\/new$/, () => requestFormPage(null)],
@@ -1524,7 +1525,7 @@ function verificationPanel(v, owner) {
 // P1 (TAP-042): filters for the buyer's requests and the supplier's feed. At most 200 rows come at once, so the
 // page filters them itself; the choice lives in the address, so Back and a reload keep it.
 /** Search and order of a list. groups: [code, name, test] - shown above the search with their numbers, empty ones left out. */
-function listFilters(path, items, { groups = [], plain = false } = {}) {
+function listFilters(path, items, { groups = [], plain = false, found = 'publicFound' } = {}) {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
   const category = params.get('category') ?? '';
@@ -1553,7 +1554,9 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
   foldFilter(form, (category ? 1 : 0) + (sort === 'due' ? 1 : 0));
   const shown = items.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
     && (!category || r.categoryCode === category) && (!group || group[2](r)));
-  if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
+  // What has no deadline, a preparation, stands after what has one.
+  const due = (r) => new Date(r.offersDueAt ?? 8.64e15).getTime();
+  if (sort === 'due') shown.sort((a, b) => due(a) - due(b));
   const tab = (code, name, n) => {
     const query = new URLSearchParams(params);
     if (code) query.set('status', code); else query.delete('status');
@@ -1561,31 +1564,17 @@ function listFilters(path, items, { groups = [], plain = false } = {}) {
   };
   const used = groups.map(([code, name, test]) => [code, name, items.filter(test).length]).filter(([code, , n]) => n || code === group?.[0]);
   const tabs = used.length > 1 || group ? h('nav', { class: 'tabs', 'aria-label': t('statusLabel') }, tab('', t('tabAll'), items.length), used.map((x) => tab(...x))) : null;
-  const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t('publicFound', { n: shown.length }) : t('filterNothing'));
+  const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t(found, { n: shown.length }) : t('filterNothing'));
   return { nodes: [tabs, form, count].filter(Boolean), items: shown };
 }
 
-async function requestsPage() {
-  if (!company().isBuyer) return page(t('requestsTitle'), h('p', null, t('buyerOnly')));
-  const [{ items }] = await Promise.all([api('GET', `${base()}/requests`), loadReference()]);
-  for (const r of items) lastStatus.set(r.id, r.status);
-  const { node } = head(t('requestsTitle'), can('buy') ? h('a', { class: 'btn', href: '#/requests/new' }, icon('plus'), t('newRequest')) : null);
-  const root = page(t('requestsTitle'));
-  root.querySelector('h1').replaceWith(node);
-  node.querySelector('h1').focus();
-  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noRequests')), heroPanel());
-  const filtered = listFilters('/requests', items, { groups: ['open', 'expired', 'pending_moderation', 'draft', 'closed', 'cancelled'].map((s) => [s, t(`st_${s}`), (r) => r.status === s]) });
-  root.append(...filtered.nodes);
-  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => h('li', { class: 'card' },
-    h('h2', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
-    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)),
-      r.offerCount ? h('li', null, h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount }))) : null,
-      r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${r.publicNo}`),
-      h('span', null, categoryName(r.categoryCode)),
-      h('span', null, `${t('items')}: ${r.itemCount}`),
-      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`))))));
+/** The state of a request seen in a list lets its page ask for everything at once. */
+const seen = (items) => { for (const r of items) lastStatus.set(r.id, r.status); };
+/** An address of an earlier menu: the words of a search go along, the way back does not stop here. */
+function moved(to) {
+  const words = location.hash.split('?')[1];
+  history.replaceState(null, '', `${to}${words ? `?${words}` : ''}`);
+  return route();
 }
 
 // TAP-129: the questions stand under a line of a request that can still be changed freely.
@@ -2377,9 +2366,7 @@ function closePanel(id) {
 async function feedPage(scope) {
   if (!company().isSupplier) return page(t('feedTitle'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=${scope}`), loadReference()]);
-  const tabs = h('nav', { class: 'tabs', 'aria-label': t('feedTitle') },
-    h('a', { class: 'btn btn-secondary', href: '#/feed', 'aria-current': scope === 'matching' ? 'page' : null }, t('feedMatching')),
-    h('a', { class: 'btn btn-secondary', href: '#/feed/invited', 'aria-current': scope === 'invited' ? 'page' : null }, t('feedInvited')));
+  const tabs = feedTabs(scope === 'invited' ? '#/feed/invited' : '#/feed');
   const root = page(t('feedTitle'), tabs);
   const inviting = scope === 'invited' ? await invitingPanel() : null;
   if (!items.length) {
@@ -2752,7 +2739,7 @@ function offerForm(id, r, offer, contact, draft) {
 async function myOffersPage() {
   if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
   const { items } = await api('GET', `${base()}/offers`);
-  const root = page(t('offersListTitle'));
+  const root = page(t('offersListTitle'), feedTabs('#/offers'));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
   const live = (o) => o.status === 'active' && !o.outcome;
   const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],

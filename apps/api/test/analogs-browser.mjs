@@ -208,7 +208,7 @@ try {
     const changed = form('10');
     await ask(buyer, ids.buyer, 'POST', `requests/${id}/revisions`, { ...changed, items: [form('100').items[0], { ...changed.items[1], qty: '150' }] });
     await submit();
-    await press('Открыть актуальную редакцию');
+    await press('Открыть новую версию заявки');
     await waitFor("document.querySelector('[data-refill]') && !document.querySelector('[data-refill]').hidden && document.querySelector('#main [name=analogDocument]')?.value === 'Паспорт изделия, 2026'", 'the typed answers');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#main [data-param]')].map((x) => [x.querySelector('[name=paramAnswer]').value, x.querySelector('[name=paramValue]').value])"),
       [['meets', '10 А'], ['meets', '400 В'], ['differs', '2 шт'], ['', ''], ['', '']]);

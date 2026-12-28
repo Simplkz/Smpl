@@ -112,9 +112,11 @@ try {
   // For the owner, who may decide alone, the form is folded.
   const unfold = () => evaluate("(() => { const x = [...document.querySelectorAll('#main summary')].find((y) => y.textContent === 'Отправить на согласование'); x.click(); return x.parentElement.open; })()").then((x) => assert.equal(x, true));
 
-  await check('the section is in the menu; empty, it says how to begin', async () => {
-    await open('#/research/approvals');
-    assert.ok(await evaluate("[...document.querySelectorAll('#nav a')].some((x) => x.textContent === 'Согласование' && x.getAttribute('href') === '#/research/approvals')"), 'inside \"Purchases\", open now');
+  await check('the way there is in "Purchases"; empty, it says how to begin', async () => {
+    await open('#/purchases');
+    await press('Согласование');
+    await waitFor("location.hash === '#/research/approvals'", 'the approvals');
+    assert.equal(await evaluate("document.querySelector('#nav [aria-current=page]').getAttribute('href')"), '#/purchases', 'a page of this section');
     await says('Согласований пока нет.');
     await look('approvals-empty-1280-ru');
   });
@@ -147,7 +149,7 @@ try {
     await says('Нужно ваше решение');
     assert.ok((await text()).includes('Нужно до пятницы'));
     const order = await evaluate("[...document.querySelectorAll('#main h2')].map((x) => x.textContent)");
-    assert.equal(order.indexOf('Решение по версии'), order.indexOf('Нужно ваше решение') + 1, 'the decision stands beside the question: ' + order.join(' | '));
+    assert.equal(order.indexOf('Решение по отчёту'), order.indexOf('Нужно ваше решение') + 1, 'the decision stands beside the question: ' + order.join(' | '));
     await look('approvals-decide-1280-ru');
     await press('Вернуть на доработку');
     await waitFor("document.querySelector('#main .error-summary')", 'a remark is asked for');

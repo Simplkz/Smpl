@@ -6,9 +6,8 @@ import { approvalPanel } from './approvals.js';
 import { loadLinks, purchaseTrack, requestsOf } from './workflow.js';
 import { categoryFinder } from './unfinished.js';
 import { docText, documentsPanel } from './research-docs.js';
-import { groupCard } from './research-groups.js';
 import {
-  act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
+  act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
 import { parsePrices, readMinor, readQty } from './prices.js';
@@ -26,20 +25,6 @@ export const path = (id = '') => `${base()}/research${id && `/${id}`}`;
 /** The section exists only where the server has it and the role may see it. */
 export const hasResearch = (c) => Boolean(state.research && c?.isBuyer && c.serviceRole !== 'sales');
 export const closed = () => page(t('navResearch'), h('p', { class: 'panel' }, t(state.research ? 'roleCannot' : 'errNotFound')));
-
-export async function researchListPage() {
-  if (!hasResearch(company())) return closed();
-  const [{ items: all }, { items: groups }] = await Promise.all([api('GET', path()), api('GET', path('groups')), loadReference()]), items = all.filter((x) => !x.group);
-  const card = (x) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/research/${x.id}` }, x.title)),
-    h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge' }, t(`rsContext_${x.context}`))), x.version ? h('li', null, statusBadge(x.versionStatus)) : null),
-    h('p', { class: 'hint' }, [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), x.version ? t('rsVersionNo', { n: x.version }) + (x.changed ? `, ${t('rsChangedAfter')}` : '') : t('rsNoVersion'), dateText(x.updatedAt)].join(' · ')));
-  const live = items.filter((x) => !x.archived), old = items.filter((x) => x.archived), lists = groups.filter((x) => !x.archived), oldLists = groups.filter((x) => x.archived);
-  page(t('navResearch'), h('p', { class: 'muted' }, t('rsLead')),
-    can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/research/new' }, t('rsNew')), h('a', { class: 'btn btn-secondary', href: '#/research/groups/new' }, t('rgNew'))) : null,
-    lists.length ? h('ul', { class: 'cards' }, lists.map(groupCard)) : null,
-    live.length ? h('ul', { class: 'cards' }, live.map(card)) : lists.length ? null : h('p', { class: 'panel' }, t('rsEmpty')),
-    old.length + oldLists.length ? h('details', { class: 'panel' }, h('summary', null, t('rsArchived', { n: old.length + oldLists.length })), h('ul', { class: 'cards' }, oldLists.map(groupCard), old.map(card))) : null);
-}
 
 export const categorySelect = (ref, value) => h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
   ref.categories.filter((x) => !x.parentCode).map((g) => h('optgroup', { label: named(g.name) }, ref.categories.filter((x) => x.parentCode === g.code).map((x) => h('option', { value: x.code, selected: x.code === value }, named(x.name))))));

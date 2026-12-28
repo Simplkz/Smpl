@@ -144,7 +144,7 @@ export async function reportPage(id) {
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),
     others.length ? block('dcOthers', h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcWay', 'total', 'dcApart', 'leadDays'].map((key, i) => h('th', { scope: 'col', class: i ? 'num' : null }, t(key))))),
       h('tbody', null, others.map((o) => h('tr', null, h('th', { scope: 'row', 'data-label': t('dcWay') }, t(`dcKind_${o.kind}`)), h('td', { 'data-label': t('total'), class: 'num' }, money(o.totalMinor)), h('td', { 'data-label': t('dcApart'), class: 'num' }, apart(o.totalMinor, option.totalMinor)), h('td', { 'data-label': t('leadDays'), class: 'num' }, String(o.leadDays))))))) : null,
-    block('dcPast', savingsText(savings)), h('section', { class: 'panel' }, h('h2', null, t('dcFiles')), h('div', { class: 'actions' }, file('pdf', 'PDF'), file('docx', 'Word'), file('xlsx', 'Excel'), again)));
+    block('dcPast', savingsText(savings)), h('section', { class: 'panel' }, h('h2', null, t('dcFiles')), h('div', { class: 'actions' }, file('pdf', 'PDF'), file('docx', 'Word'), file('xlsx', 'Excel'), again, can('buy') ? h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/repeat` }, t('repeatRequest')) : null)));
 }
 function verdictPanel(id, d) {
   if (!can('members')) return h('p', { class: 'notice' }, t('dcWaits'));

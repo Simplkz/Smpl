@@ -38,18 +38,18 @@ function otherSide(c) {
 // ---------- Side menu ----------
 /**
  * The sections of the member's company (TAP-126): few, by what the company does and what the role allows. The pages inside
- * a section are listed only while the section is open. of: the addresses that belong to it.
+ * a section are listed only while the section is open. of: the addresses that belong to it; beside: pages of the same level,
+ * reached by the tabs or the buttons of the section itself (TAP-137).
  */
 function sections(c) {
   return [
     { link: ['#/home', 'navHome', 'home'], of: /^\/home$/ },
     c.isBuyer && hasResearch(c) && { link: ['#/research/history', 'navHistory', 'clock'], of: /^\/research\/history(\/|$)/ },
-    c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(purchases|requests|research|suppliers)(\/|$)/,
-      inside: [can('buy', c) && ['#/requests/new', 'newRequest', 'plus'], hasResearch(c) && ['#/research/approvals', 'navApprovals', 'check'], hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users']] },
+    c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(purchases|requests|research)(\/|$)/ },
     c.isSupplier && { link: ['#/feed', 'navFeed', 'search'], of: /^\/(feed|saved|offers)(\/|$)/,
-      inside: [['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'], ['#/offers', 'navOffers', 'send'], ['#/public', 'navPublic', 'globe']] },
-    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer)(\/|$)/,
-      inside: [['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'], c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']] },
+      beside: ['/feed/invited', '/saved', '/offers'] },
+    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer|suppliers)(\/|$)/,
+      inside: [hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'], c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']] },
   ].filter(Boolean).map((x) => ({ ...x, inside: (x.inside ?? []).filter(Boolean) }));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
@@ -90,7 +90,7 @@ export function renderSide(route) {
   };
   const shown = [...all].sort((a, b) => ORDER.indexOf(a.link[1]) - ORDER.indexOf(b.link[1]));
   nav.append(h('ul', null, shown.map((x) => line(x.link, x === section && x.inside.length ? h('ul', { class: 'nav-inside' }, x.inside.map((y) => line(y))) : null))));
-  if (current && route !== current) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
+  if (current && route !== current && !section.beside?.includes(route)) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
   if (opened(c)) showCounts(c);
   toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), icon('chevron', 'acc-chevron'));
 }
@@ -129,7 +129,7 @@ async function showCounts(c) {
   if (!data || !state.me || company()?.id !== c.id) return;
   dockTodo(data);
   const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
-  for (const [href, n, key] of [['#/purchases', waits + asked, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed'], ['#/research/approvals', asked, 'cntApprovals']]) {
+  for (const [href, n, key] of [['#/purchases', waits + asked, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed']]) {
     for (const link of document.querySelectorAll(`#nav a[href="${href}"], #tabbar a[href="${href}"]`)) {
       link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
       if (n) link.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, ` (${t(key, { n })})`));
@@ -270,10 +270,13 @@ export function feedCard(r, onSave, heading = 'h2') {
 }
 
 // ---------- Saved requests ----------
+/** One feed of a supplier: what fits, invitations, saved and answered are its tabs (TAP-137). */
+export const feedTabs = (now) => h('nav', { class: 'tabs', 'aria-label': t('feedTitle') }, [['#/feed', 'feedMatching'], ['#/feed/invited', 'feedInvited'], ['#/saved', 'navSaved'], ['#/offers', 'navOffers']]
+  .map(([href, key]) => h('a', { class: 'btn btn-secondary', href, 'aria-current': href === now ? 'page' : null }, t(key))));
 export async function savedPage() {
   if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
-  page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
+  page(t('navSaved'), feedTabs('#/saved'), h('p', { class: 'muted' }, t('savedLead')),
     items.length ? h('ul', { class: 'cards' }, items.map((r) => feedCard(r)))
       : h('div', { class: 'panel' }, h('p', null, t('savedEmpty')), h('p', null, h('a', { href: '#/feed' }, t('homeFeed')))));
 }

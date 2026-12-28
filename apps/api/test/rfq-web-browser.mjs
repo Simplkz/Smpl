@@ -238,7 +238,7 @@ try {
     await evaluate("(() => { const real = window.fetch; window.fetch = async (path, ...rest) => { const answer = await real(path, ...rest); if (String(path).endsWith('/requests')) await new Promise((r) => setTimeout(r, 900)); return answer; }; location.hash = '#/requests'; return true; })()");
     await waitFor("!document.getElementById('waiting').hidden && document.getElementById('main').getAttribute('aria-busy') === 'true'", 'the loading note');
     assert.ok((await evaluate("document.getElementById('waiting').textContent")).trim().length > 3);
-    await waitFor("document.querySelector('#main h1').textContent === 'Мои заявки'", 'the page');
+    await waitFor("document.querySelector('#main h1').textContent === 'Закупки'", 'the page');
     assert.deepEqual(await evaluate("[document.getElementById('waiting').hidden, document.getElementById('main').hasAttribute('aria-busy')]"), [true, false]);
   });
 
@@ -496,18 +496,18 @@ try {
     assert.ok(all.length >= 3, 'the published request and two drafts');
     const apply = (script) => evaluate(`(() => { const form = document.querySelector('#main form[role=search]'); ${script}; form.requestSubmit(); return true; })()`);
     await apply(`form.q.value = 'двойной КЛИК'`);
-    await waitFor(`location.hash.startsWith('#/requests?q=') && document.querySelectorAll('#main .cards h2').length === 1`, 'one match');
+    await waitFor(`location.hash.startsWith('#/purchases?q=') && document.querySelectorAll('#main .cards h2').length === 1`, 'one match');
     assert.deepEqual(await titles(), [`Двойной клик ${runId}`], 'the search ignores letter case');
     assert.match(await evaluate(`document.querySelector('#main [role=status]').textContent`), /1/);
-    await apply(`form.q.value = ''; form.elements.status.value = 'open'`);
-    await waitFor(`location.hash === '#/requests?status=open' && document.querySelector('#main form[role=search]')?.elements.status.value === 'open'`
-      + ` && [...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent).join() === ${JSON.stringify(request.title)}`, 'only the open request');
-    await apply(`form.q.value = '${request.publicNo}'; form.elements.status.value = 'draft'`);
+    await apply(`form.q.value = ''; form.elements.status.value = 'mine'`);
+    await waitFor(`location.hash === '#/purchases?status=mine' && document.querySelector('#main form[role=search]')?.elements.status.value === 'mine'`
+      + ` && [...document.querySelectorAll('#main .cards h2')].some((x) => x.textContent === ${JSON.stringify(request.title)})`, 'what waits for the buyer');
+    await apply(`form.q.value = 'нет такого ${runId}'`);
     await waitFor(`document.querySelector('#main [role=status]')?.textContent === 'По этим условиям заявок нет.'`, 'nothing matches');
     await evaluate(`[...document.querySelectorAll('#main a')].find((a) => a.textContent === 'Сбросить').click(), true`);
-    await waitFor(`location.hash === '#/requests' && document.querySelectorAll('#main .cards h2').length === ${all.length}`, 'the reset list');
+    await waitFor(`location.hash === '#/purchases' && document.querySelectorAll('#main .cards h2').length === ${all.length}`, 'the reset list');
     await apply(`form.elements.sort.value = 'due'`);
-    await waitFor(`location.hash === '#/requests?sort=due' && document.querySelector('#main form[role=search]')?.elements.sort.value === 'due'`, 'the order kept in the address and the form');
+    await waitFor(`location.hash === '#/purchases?sort=due' && document.querySelector('#main form[role=search]')?.elements.sort.value === 'due'`, 'the order kept in the address and the form');
     await signIn(supplier);
     await open('#/feed');
     await waitFor(`document.querySelector('#main form[role=search]')`, 'the feed filter');
@@ -530,7 +530,13 @@ try {
     const mine = await rows();
     assert.ok(mine.length && mine.every((x) => x.next), 'only what waits for the buyer');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/purchases']);
-    assert.ok(await evaluate("Boolean(document.querySelector('#nav .nav-inside a[href=\"#/requests/new\"]'))"), 'the pages inside the open section');
+    // TAP-137: the menu holds the sections only; the addresses of the earlier menu lead here and are not left in the history.
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/company']);
+    for (const old of ['#/requests?q=двойной', '#/research']) {
+      await open(old);
+      await waitFor("location.hash.startsWith('#/purchases') && document.querySelector('#main h1')?.textContent === 'Закупки'", old);
+    }
+    assert.equal(await evaluate("location.hash.includes('?')"), false);
     await open(`#/requests/${request.id}`);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.track .steps li > span:last-child')].map((x) => x.firstChild.textContent)"), ['Список', 'Цены', 'Решение', 'Отчёт']);
   });
@@ -801,7 +807,7 @@ try {
     assert.equal(await evaluate("document.querySelector('#nav [aria-current=\"page\"]').getAttribute('href')"), '#/home');
     assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().right <= document.getElementById('main').getBoundingClientRect().left"), true, 'beside the page');
     await open('#/requests/new');
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/requests/new'], 'one current section');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/purchases'], 'one current section');
     for (const width of [320, 375]) {
       await open('#/home', { width, lang: 'kk' });
       assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.documentElement.scrollWidth <= innerWidth]"), [0, true], `${width} px`);
@@ -840,6 +846,8 @@ try {
     await evaluate("document.querySelector('.save-btn').click(); true");
     await waitFor("document.querySelector('.save-btn').getAttribute('aria-pressed') === 'true'", 'saved');
     await open('#/saved');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .tabs a')].map((x) => [x.getAttribute('href'), x.getAttribute('aria-current')])"), [['#/feed', null], ['#/feed/invited', null], ['#/saved', 'page'], ['#/offers', null]], 'one feed with tabs');
+    assert.equal(await evaluate("document.getElementById('back-link').hidden"), true, 'a tab is not a page inside');
     assert.equal(await evaluate(`Boolean(document.querySelector('#main a[href="#/feed/${request.id}"]'))`), true);
     await signIn(null);
     await open('#/login');
@@ -882,7 +890,7 @@ try {
     await has('.dock-log', 'Есть ли сертификаты?');
     assert.equal(await evaluate("document.querySelector('#dock-text').value"), '');
     await evaluate("location.hash = '#/requests'; true");
-    await waitFor("document.querySelector('#main h1')?.textContent === 'Мои заявки'", 'another page');
+    await waitFor("document.querySelector('#main h1')?.textContent === 'Закупки'", 'another page');
     assert.match(await text('.dock-log'), /Есть ли сертификаты/, 'the window stays open between pages');
     await evaluate("document.querySelector('#dock-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
     assert.deepEqual(await evaluate("[document.getElementById('dock-panel').hidden, document.activeElement.dataset.view]"), [true, 'chat']);
@@ -1033,6 +1041,11 @@ try {
     [null, `#/invite/${'A'.repeat(43)}`, {}], [moderator, '#/moderation/risk', {}], [moderator, '#/moderation/appeals', {}],
     [buyer, '#/privacy', {}], [null, '#/privacy-request', { lang: 'kk' }], [moderator, '#/moderation/privacy', {}], [moderator, '#/moderation/review-appeals', { lang: 'en' }],
     [supplier, '#/plan', { plans: true }], [supplier, '#/plan', { plans: true, lang: 'kk', width: 375 }], [moderator, '#/moderation/plans', { plans: true }],
+    // TAP-139: what no list had yet, and the main pages on the narrowest phone.
+    [buyer, '#/research/approvals', {}], [buyer, `#/requests/${request.id}/decision`, {}], [buyer, '#/analytics', { lang: 'kk' }], [supplier, '#/analytics', {}], [buyer, '#/install', { lang: 'en' }], [supplier, '#/feed/invited', {}], [buyer, '#/security', { width: 360 }],
+    ...['#/home', '#/company', '#/team', '#/reviews', '#/reports', '#/notifications', '#/research/approvals', '#/analytics', '#/requests/new', `#/requests/${request.id}`, `#/requests/${request.id}/decision`].map((at) => [buyer, at, { lang: 'kk', width: 320 }]),
+    ...['#/home', '#/feed', '#/feed/invited', '#/saved', '#/offers', '#/company', `#/feed/${request.id}`].map((at) => [supplier, at, { lang: 'kk', width: 320 }]),
+    ...['#/public', '#/login', '#/signup', `#/public/${request.publicNo}`].map((at) => [null, at, { width: 320 }]),
     [buyer, '#/reviews', {}], [supplier, '#/reviews', { lang: 'en' }], [moderator, '#/moderation/reviews', { lang: 'kk' }],
   ];
   await check('plans (TAP-077): the free limit gives way to the plans, a plan is chosen, the operator records a payment', async () => {
@@ -1098,8 +1111,8 @@ try {
     const other = await chrome.newTab();
     await other.send('Page.setBypassCSP', { enabled: true });
     const tabs = [
-      { lang: 'ru', channel: send, extra: 0, warning: 'Предложение не отправлено', reload: 'Открыть актуальную редакцию', qty: 'Количество изменилось: 10 → 12', title: 'Заполните заново', field: 'Заполните заново: заявка изменилась.' },
-      { lang: 'kk', channel: other.send, extra: 1000, warning: 'Ұсыныс жіберілген жоқ', reload: 'Соңғы редакцияны ашу', qty: 'Саны өзгерді: 10 → 12', title: 'Қайта толтырыңыз', field: 'Қайта толтырыңыз: өтінім өзгерді.' },
+      { lang: 'ru', channel: send, extra: 0, warning: 'Предложение не отправлено', reload: 'Открыть новую версию заявки', qty: 'Количество изменилось: 10 → 12', title: 'Заполните заново', field: 'Заполните заново: заявка изменилась.' },
+      { lang: 'kk', channel: other.send, extra: 1000, warning: 'Ұсыныс жіберілген жоқ', reload: 'Өтінімнің жаңа нұсқасын ашу', qty: 'Саны өзгерді: 10 → 12', title: 'Қайта толтырыңыз', field: 'Қайта толтырыңыз: өтінім өзгерді.' },
     ];
     const ready = (tab, what) => (tick ? waitFor("document.querySelector('form:has(.offer-sum) [name=offerConsent]')", what, 10000, tab.channel) : null);
     const fits = async (tab, what) => assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth', tab.channel), true, `360 px, ${tab.lang}: ${what}`);
@@ -1435,6 +1448,8 @@ try {
       // TAP-076: the preview of a list, with a unit and a quantity to check.
       if (options.pasted) assert.equal(await evaluate("(() => { const p = document.querySelector('.paste'); p.open = true; const a = p.querySelector('textarea'); a.value = 'Кабель\\tм\\t500\\nЛента\\tрулон\\t1,500'; a.dispatchEvent(new Event('input')); return p.querySelectorAll('tbody tr').length; })()"), 2, 'the preview');
       problems.push(...await runAxe(`${hash} ${JSON.stringify(options)}`));
+      const wide = await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth');
+      if (wide > 0) problems.push(`${hash} ${JSON.stringify(options)}: wider than the screen by ${wide} px`);
       if (options.plans) await owner.query('UPDATE plan_settings SET enabled = false');
     }
     // The open account menu, the open language list and the open catalog.

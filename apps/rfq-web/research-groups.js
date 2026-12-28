@@ -25,10 +25,6 @@ let prepared = null;
 /** From the quick start: the same file, all of its lines. */
 export function startList(items) { prepared = items; go('#/research/groups/new'); }
 
-export const groupCard = (x) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: here(x.id) }, x.title)),
-  h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge badge-ok' }, t('rgBadge', { n: x.positions }))), h('li', null, h('span', { class: 'badge' }, t(`rsContext_${x.context}`))), x.version ? h('li', null, statusBadge(x.versionStatus)) : null),
-  h('p', { class: 'hint' }, [t('rgPriced', { n: x.priced, all: x.positions }), x.version ? t('rsVersionNo', { n: x.version }) : t('rsNoVersion'), dateText(x.updatedAt)].join(' · ')));
-
 // ---------- The list from a file ----------
 export async function groupFormPage(id = null) {
   if (!hasResearch(company()) || !can('buy')) return closed();

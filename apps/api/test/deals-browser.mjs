@@ -150,7 +150,7 @@ try {
   await check('the buyer changed the request meanwhile: the chosen terms are asked for again, not lost and not sent', async () => {
     await ask(buyer, ids.buyer, 'POST', `requests/${id}/revisions`, form('120'));
     await send_();
-    await press('Открыть актуальную редакцию');
+    await press('Открыть новую версию заявки');
     await waitFor("document.querySelector('[data-refill]') && !document.querySelector('[data-refill]').hidden && document.querySelector('#main [name=paymentTerms]')?.value === ''", 'the terms are empty');
     assert.match(await evaluate("document.querySelector('[data-refill]').innerText"), /Условия оплаты, Гарантия, Возврат исправного товара/);
     assert.deepEqual(await evaluate("(() => { const x = document.querySelector('#main [name=kit]'), d = x.closest('details'); return [x.value, d.open, d.innerText.includes('у вас было: Кабель и бирка'), d.innerText.includes('у вас было: Паспорт изделия'), d.querySelectorAll(':checked[type=checkbox]').length]; })()"), ['', true, true, true, 0]);

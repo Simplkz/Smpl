@@ -135,11 +135,11 @@ try {
     await says('Не хватает, можно уточнить позже:');
     await look('start-1280-ru');
     await set('qty', '');
-    await press('Начать исследование');
+    await press('Начать подготовку');
     await waitFor("document.querySelector('#main .error-summary')?.innerText.includes('Количество')", 'the missing quantity');
     await set('qty', '600');
     await choose('offerFiles', [['КП 27.pdf', await offerPdf()]]);
-    await press('Начать исследование');
+    await press('Начать подготовку');
     await waitFor("/\\/doc\\//.test(location.hash) && document.querySelector('#main [name=supplier]')", 'the document to check');
     id = (await evaluate('location.hash')).split('/')[2];
     assert.deepEqual(await values('supplier', 'date', 'validUntil', 'currency', 'offerVat', 'region'), { supplier: 'ТОО «Пример Кабель»', date: '2026-12-20', validUntil: '2027-01-20', currency: 'KZT', offerVat: 'included', region: 'Актобе' });
@@ -200,7 +200,7 @@ try {
     assert.deepEqual([voltage.value, voltage.origin, voltage.doc.name], ['660', 'source', 'Паспорт.docx']);
     await evaluate("(() => { const x = [...document.querySelectorAll('[data-spec]')].find((y) => y.querySelector('[name=lineName]').value === 'Номинальное напряжение').querySelector('[name=lineValue]'); x.value = '380'; x.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
     await press('Сохранить и посчитать');
-    await says('Исследование сохранено');
+    await says('Подготовка сохранена');
     const after = await saved();
     assert.deepEqual(after.spec.lines.map((x) => x.name), ['Число жил', 'Сечение жилы', 'Номинальное напряжение'], 'a value that was there already gets its source, not a twin');
     assert.equal(after.spec.lines[0].must, true);
@@ -230,7 +230,7 @@ try {
     await open('#/research/new');
     await set('fromResearch', id);
     await waitFor("document.querySelector('#main [name=title]').value === 'Кабель ВВГнг-LS 3x2,5'", 'the copy');
-    await press('Начать исследование');
+    await press('Начать подготовку');
     await waitFor(RESEARCH + " && document.querySelector('[data-spec]')", 'the second research');
     assert.notEqual((await evaluate('location.hash')).split('/')[2], id);
     await press('Прошлые закупки компании');
@@ -238,7 +238,7 @@ try {
     await press('Добавить');
     assert.equal(await evaluate("document.querySelectorAll('[data-price]').length"), 1);
     await press('Сохранить и посчитать');
-    await says('Исследование сохранено');
+    await says('Подготовка сохранена');
   });
 
   await check('a list from Excel gives one line to a research', async () => {
@@ -251,7 +251,7 @@ try {
 
   await check('the passport downloads as PDF, Word and Excel; a hostile name in a document is only text', async () => {
     await open('#/research/' + id);
-    await press('Зафиксировать версию');
+    await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1') && document.querySelectorAll('#main a[download]').length === 4", 'the version and its files');
     const files = await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then(async (r) => [r.status, (await r.arrayBuffer()).byteLength > 500])))");
     assert.deepEqual(files, [[200, true], [200, true], [200, true], [200, true]]);

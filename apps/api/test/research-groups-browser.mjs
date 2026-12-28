@@ -196,10 +196,10 @@ try {
   });
 
   await check('a version, its files, the decision, and one request form with all positions and no prices', async () => {
-    await press('Зафиксировать версию');
+    await press('Сформировать отчёт');
     await waitFor("location.hash.endsWith('/v/1') && document.querySelectorAll('#main a[download]').length === 3", 'the version');
     assert.deepEqual(await evaluate("Promise.all([...document.querySelectorAll('#main a[download]')].map((x) => fetch(x.href).then(async (r) => [r.status, (await r.arrayBuffer()).byteLength > 1000])))"), [[200, true], [200, true], [200, true]]);
-    await press('Утвердить');
+    await press('Согласовать');
     await waitFor("document.querySelector('#main [name=carryConfirmed]')", 'the way to a request');
     await look('list-version-1280-ru');
     const button = "[...document.querySelectorAll('#main form button')].find((x) => x.textContent === " + JSON.stringify(await evaluate("document.querySelector('#main [name=carryConfirmed]').form.querySelector('button').textContent")) + ")";

@@ -79,7 +79,13 @@ class DecisionsController {
   @Get('decisions')
   @Header('Cache-Control', 'no-store, private')
   async all(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
-    return { items: await this.run(request, company, (client) => one(client, 'decision_list()', [])) };
+    return this.run(request, company, async (client) => {
+      const items = await one<Array<{ requestId: string }>>(client, 'decision_list()', []);
+      // The requests are read under the person's own rights: the title for the list of approvals, the status for "it waits for nobody".
+      const { rows } = await client.query<{ id: string; title: string; publicNo: string; status: string }>('SELECT id, title, public_no AS "publicNo", status FROM purchase_requests WHERE id = ANY($1)', [items.map((x) => x.requestId)]);
+      const of = new Map(rows.map((r) => [r.id, r]));
+      return { items: items.map((x) => ({ ...x, title: of.get(x.requestId)?.title, publicNo: of.get(x.requestId)?.publicNo, requestStatus: of.get(x.requestId)?.status })) };
+    });
   }
 
   /** The three ways under the rules of the address, and the last decision that was saved. */

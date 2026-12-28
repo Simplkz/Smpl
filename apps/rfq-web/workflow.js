@@ -2,11 +2,12 @@
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
 import {
-  api, base, can, categoryName, company, dateText, field, go, h, listFilters, loadReference, page, state, t,
+  api, base, can, categoryName, company, dateText, field, go, h, listFilters, loadReference, page, seen, t,
 } from './app.js';
 import { dueBadge, steps } from './cabinet.js';
-import { versionHref } from './approvals.js';
+import { versionHref, waitingForMe } from './approvals.js';
 import { loadDecisions } from './decision.js';
+import { heroPanel } from './legal.js';
 import { hasResearch, path as researchPath, statusBadge } from './research.js';
 
 const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfReport'];
@@ -25,8 +26,9 @@ export function requestStep(r, decision) {
     case 'pending_moderation': return { step: 0, note: 'wfChecking', href: at };
     case 'open': return offers ? { step: 1, mine: true, next: 'wfCompare', href: at } : { step: 1, note: 'wfWaiting', href: at };
     case 'expired': return offers ? { step: 2, mine: true, next: 'wfChoose', href: `${at}/decision` } : { step: 1, mine: true, next: 'wfNoPrices', href: at };
-    case 'closed': return { step: 4, note: 'wfDone', href: at };
-    default: return { step: 0, over: true, note: 'wfCancelled', href: at };
+    // K-08: the list and the answers go into a new purchase, prices and dates do not.
+    case 'closed': return { step: 4, note: 'wfDone', href: at, again: `${at}/repeat` };
+    default: return { step: 0, over: true, note: 'wfCancelled', href: at, again: `${at}/repeat` };
   }
 }
 /** The same for a preparation: one position (a research) or a list of them (a group). */
@@ -59,7 +61,8 @@ function card({ title, kind, badges, facts, at }) {
       h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge' }, t(kind))), badges.filter(Boolean).map((x) => h('li', null, x))),
       h('p', { class: 'meta' }, facts.filter(Boolean).map((x) => h('span', null, x)))),
     h('div', { class: 'wf-side' }, at.over ? null : stepBar(at.step),
-      at.next && can('buy') ? h('a', { class: 'btn btn-secondary', href: at.href }, t(at.next), h('span', { class: 'sr-only' }, `: ${title}`)) : at.note ? h('p', { class: 'hint' }, t(at.note)) : null));
+      at.next && can('buy') ? h('a', { class: 'btn btn-secondary', href: at.href }, t(at.next), h('span', { class: 'sr-only' }, `: ${title}`)) : at.note ? h('p', { class: 'hint' }, t(at.note)) : null,
+      at.again && can('buy') ? h('a', { class: 'btn btn-secondary', href: at.again }, t('repeatRequest'), h('span', { class: 'sr-only' }, `: ${title}`)) : null));
 }
 
 // ---------- One purchase out of a preparation and its request (TAP-127) ----------
@@ -97,7 +100,8 @@ export async function purchasesPage() {
   const c = company();
   if (!c.isBuyer) return page(t('navPurchases'), h('p', null, t('buyerOnly')));
   const prepares = hasResearch(c);
-  const [links, decisions, requests, researches, groups] = await Promise.all([loadLinks(), loadDecisions(), api('GET', `${base()}/requests`), prepares ? api('GET', researchPath()) : { items: [] }, prepares ? api('GET', researchPath('groups')) : { items: [] }, loadReference()]);
+  const [asked, links, decisions, requests, researches, groups] = await Promise.all([waitingForMe(c), loadLinks(), loadDecisions(), api('GET', `${base()}/requests`), prepares ? api('GET', researchPath()) : { items: [] }, prepares ? api('GET', researchPath('groups')) : { items: [] }, loadReference()]);
+  seen(requests.items);
   // A preparation that went into a request is the same purchase: the request speaks for both while it is not cancelled.
   const went = new Set(links.filter(alive).map((x) => x.of)), from = new Set(links.map((x) => x.requestId));
   const all = [
@@ -109,10 +113,11 @@ export async function purchasesPage() {
     ...groups.items.filter((x) => !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [t('rgPriced', { n: x.priced, all: x.positions }), dateText(x.updatedAt)] })),
   ].sort((a, b) => Boolean(a.at.over || a.at.step > 3) - Boolean(b.at.over || b.at.step > 3) || when(b.date) - when(a.date));
-  const buys = can('buy'), ahead = buys && prepares ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/research/new' }, t('wfPrepareAhead'))) : null;
+  const buys = can('buy'), ahead = h('div', { class: 'actions' }, buys && prepares ? h('a', { class: 'btn btn-secondary', href: '#/research/new' }, t('wfPrepareAhead')) : null,
+    c.serviceRole === 'sales' ? null : h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('navApprovals'), asked ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(asked)), h('span', { class: 'sr-only' }, ` (${t('cntApprovals', { n: asked })})`)] : null));
   const root = page(t('navPurchases'), ahead, buys ? listBox() : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
-  if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))));
+  if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? heroPanel() : '');
   const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
-  const list = listFilters('/purchases', all, { plain: true, groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });
+  const list = listFilters('/purchases', all, { found: 'wfFound', groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });
   root.append(...list.nodes, h('ul', { class: 'cards' }, list.items.map(card)));
 }

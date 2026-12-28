@@ -151,6 +151,10 @@ try {
     await waitFor("document.querySelectorAll('.dc-way').length === 3", 'the ways');
     await press('Сохранить решение');
     await says('Решение сохранено, отчёт готов.');
+    await open('#/research/approvals');
+    await says('Решения по закупкам');
+    await look('approvals-1280-ru');
+    await press('Рассмотреть: Кабель для мастерской');
     await press('Согласовать');
     await says('Решение согласовано.');
     await look('report-1280-ru');
@@ -192,6 +196,12 @@ try {
     await says('Неге сіз таңдалмадыңыз');
     await look('why-360-kk');
     await signIn(buyer);
+  });
+  await check('TAP-138: a finished purchase is repeated with one press: the list goes along, prices and dates do not', async () => {
+    await open('#/purchases');
+    await press('Повторить закупку: Кабель для мастерской');
+    await waitFor(`location.hash === '#/requests/${id}/repeat' && document.querySelector('#main [name=name]')`, 'the form');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#main [name=name]')].map((x) => x.value)"), ['Кабель ВВГнг 3x1,5', 'Гофра 20 мм']);
   });
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
     for (const [at, lang, width, name] of [['decision', 'kk', 360, 'decision-360-kk'], ['decision?maxDays=1&noPrepay=1', 'kk', 360, 'none-360-kk'], ['report', 'kk', 360, 'report-360-kk'], ['decision', 'en', 1280, 'decision-1280-en'], ['report', 'en', 1280, 'report-1280-en']]) {

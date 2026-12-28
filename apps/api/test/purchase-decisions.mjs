@@ -135,7 +135,7 @@ try {
     assert.equal(saved.status, 201, JSON.stringify(saved.body));
     const { decision } = saved.body;
     assert.deepEqual([decision.no, decision.status, decision.totalMinor, decision.current, decision.last, decision.body.others.map((x) => x.kind)], [1, 'review', '60130000', true, true, ['single', 'fastest']]);
-    assert.deepEqual((await buyer.do('GET', 'decisions')).body.items.map((x) => [x.requestId, x.status]), [[id, 'review']]);
+    assert.deepEqual((await buyer.do('GET', 'decisions')).body.items.map((x) => [x.requestId, x.status, x.requestStatus, x.title]), [[id, 'review', 'open', `Электрика для цеха ${runId}`]]);
   });
   await check('returned with a remark, then approved: by an owner or an administrator, once', async () => {
     assert.equal((await verdict(1, { verdict: 'approved' }, worker)).status, 403);
