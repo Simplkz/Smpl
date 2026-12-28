@@ -919,12 +919,13 @@ main h1:not(.hero-copy *, .auth-card *) { font-size: clamp(1.6rem, 4.4vw, 2.5rem
 .hero-copy .lead { margin-bottom: 0; }
 .kicker { margin: 0 0 8px; color: var(--brand); font-size: .88rem; font-weight: 500; }
 .h3 { font-size: 1.1rem; letter-spacing: -.01em; }
-.side-switch { display: flex; align-items: center; flex: none; min-height: 44px; margin-left: 4px; padding: 0 2px; border: 0; border-radius: 999px; background: none; cursor: pointer; }
-.side-switch > span { position: relative; width: 56px; height: 30px; border: 3px solid var(--ink); border-radius: 999px; background: var(--surface); }
-.side-switch > span::before { content: ""; position: absolute; top: 3px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); }
-.side-switch[data-side="supplier"] > span::before { left: auto; right: 4px; }
-.side-switch:hover > span { background: var(--fill); }
-@media (forced-colors: active) { .side-switch > span::before { background: ButtonText; } }
+/* The same box as the buttons beside it (TAP-122): height, line and corners; the dark runner with arrows stands left or right. */
+.side-switch { display: flex; align-items: center; flex: none; width: 60px; height: 40px; margin-left: 4px; padding: 4px; border: 1px solid var(--control); border-radius: var(--pill); background: var(--surface); cursor: pointer; }
+.side-switch > span { display: grid; place-items: center; width: 28px; height: 30px; border-radius: 7px; background: var(--ink); color: var(--fill); }
+.side-switch .icon { width: 17px; height: 17px; }
+.side-switch[data-side="supplier"] { justify-content: flex-end; }
+.side-switch:hover { background: var(--surface-3); }
+@media (forced-colors: active) { .side-switch > span { background: ButtonText; color: ButtonFace; } }
 .cabinet-actions { align-items: center; }
 .bars { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 14px; }
 .bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; }
@@ -944,7 +945,8 @@ main h1 + .badge, main h1 + .badges, main h1 + .meta { margin-top: 12px; }
 form details { margin-bottom: 20px; }
 form details > summary { display: flex; align-items: center; min-height: 48px; font-weight: 500; cursor: pointer; }
 @media (max-width: 767px) {
-  .side-switch { margin-left: auto; }
+  .side-switch { width: 64px; height: 44px; margin-left: auto; }
+  .side-switch > span { width: 30px; height: 34px; }
   /* Five sections: a short name where the full one does not fit, and each as wide as its words. */
   .cabinet-menu li { flex: 1 1 auto; min-width: min-content; }
   .cabinet-menu a { justify-content: flex-start; padding-top: 6px; }
