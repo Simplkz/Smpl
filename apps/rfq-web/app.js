@@ -13,7 +13,7 @@ import { searchPage } from './search.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
 import { approvalsPage, versionHref } from './approvals.js';
 import { historyGoodsPage, historyLoadPage, historyPage, historySummaryPage } from './research-history.js';
-import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
+import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, supplierPage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
 import { keepList, loadLinks, preparationOf, newPurchasePage, purchasesPage, requestStep, takeList } from './workflow.js';
@@ -890,6 +890,7 @@ const routes = [
   [/^\/purchases$/, () => purchasesPage()],
   [/^\/requests$/, () => moved('#/purchases')],
   [/^\/suppliers$/, () => suppliersPage()],
+  [/^\/suppliers\/([0-9a-f-]{36})$/, (m) => supplierPage(m[1])],
   [/^\/request-invite\/([A-Za-z0-9_-]{43})$/, (m) => requestInvitePage(m[1]), { open: true }],
   [/^\/new$/, () => newPurchasePage()],
   [/^\/requests\/new$/, () => requestFormPage(null)],

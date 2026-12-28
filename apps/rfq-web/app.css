@@ -1073,3 +1073,7 @@ p.se-why { padding-left: 0; }
 .dc-matrix td > strong, .dc-matrix td > small { display: block; } .dc-matrix td.is-chosen { background: var(--fill); }
 .dc-costs .grid2 .field { max-width: none; margin: 12px 0 0; } .panel > .dc-costs { margin: 12px 0 16px; } [data-plan] form { margin-top: 16px; }
 .nw-ways { margin-top: 16px; } @media (min-width: 900px) { .nw-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; } .nw-ways > .card { margin: 0; } }
+/* TAP-153: the card of an own supplier. */
+.sp-block > .meta + .cards, .sp-block > .facts + .hint { margin-top: 14px; }
+.sp-block > details { margin-top: 16px; }
+.sp-block > details > form { margin-top: 12px; }
