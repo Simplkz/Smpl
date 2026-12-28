@@ -123,7 +123,7 @@ try {
   await check('a version is sent from its page; the only colleague is chosen already', async () => {
     await open(cable);
     await unfold();
-    await says('или отправить её коллеге');
+    await says('или отправить его коллеге');
     await look('approvals-send-1280-ru');
     await evaluate("(() => { const x = document.querySelector('#main [name=to]'); window.was = x.value; x.value = ''; })()");
     await press('Отправить на согласование');

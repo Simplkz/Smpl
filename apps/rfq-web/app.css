@@ -424,7 +424,7 @@ tbody tr:hover td { background: var(--surface-3); }
   table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   table.stack tr { display: block; border-bottom: 1px solid var(--line); padding: 10px 0; }
   table.stack tbody tr:last-child { border-bottom: 0; }
-  table.stack td, table.stack th[scope="row"] { display: grid; grid-template-columns: 45% 1fr; gap: 8px; border: 0; padding: 4px 0; text-align: left; }
+  table.stack td, table.stack th[scope="row"] { display: grid; grid-template-columns: 45% minmax(0, 1fr); gap: 8px; border: 0; padding: 4px 0; text-align: left; overflow-wrap: anywhere; }
   table.stack td::before, table.stack th[scope="row"]::before { content: attr(data-label); color: var(--muted); font-size: .86rem;
     font-weight: 400; }
 }
@@ -746,7 +746,6 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   table.stack tbody tr:first-child { padding-top: 0; } table.stack tbody tr:last-child { padding-bottom: 0; }
   td.num + td:not(.num), th.num + th:not(.num) { padding-left: 0; }
   table.stack td > .badge { grid-column: 2; justify-self: start; }
-  .offer-lines table.stack td, .offer-lines table.stack th[scope="row"] { grid-template-columns: 45% minmax(0, 1fr); }
   table.items tr { display: flex; flex-wrap: wrap; gap: 0 8px; }
   table.items td { flex: 1 1 100%; }
   table.items td:nth-child(1) { flex: 0 0 auto; display: block; color: var(--muted); }
