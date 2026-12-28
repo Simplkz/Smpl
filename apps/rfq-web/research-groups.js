@@ -4,6 +4,7 @@ import { categoryIndex } from './categories.js';
 import {
   act, api, ApiError, button, can, check, company, dateText, errorText, field, go, h, input, loadReference, money, named, page, required, select, setFlash, showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
+import { approvalPanel } from './approvals.js';
 import { needOfRow } from './need.js';
 import { parseItems, readQty } from './paste.js';
 import { documentsPanel } from './research-docs.js';
@@ -140,6 +141,7 @@ export async function groupPage(id) {
 export async function groupVersionPage(id, no) {
   if (!hasResearch(company())) return closed();
   const [, v] = await Promise.all([loadReference(), api('GET', at(id, `/versions/${no}`))]);
+  const approval = await approvalPanel(id, v, () => groupVersionPage(id, no));
   const file = (name, label) => h('a', { class: 'btn btn-secondary', href: `${at(id, `/versions/${v.no}/${name}`)}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '' }, label);
   const decide = can('members') && v.status === 'review';
   const form = can('buy') ? h('form', { novalidate: true, class: 'panel' }, h('h2', null, t(decide ? 'rsDecision' : 'rsRemark')), decide ? h('p', { class: 'hint' }, t('rgDecisionHint')) : null, field(t('rsRemark'), h('textarea', { name: 'remark', maxlength: 2000, rows: 3 }), { hint: decide ? t('rsRemarkHint') : null }),
@@ -167,9 +169,10 @@ export async function groupVersionPage(id, no) {
   });
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`, h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rgVersionOld')),
+    approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), h('a', { class: 'btn btn-quiet', href: here(id) }, t('rgBack'))),
     state.lang === 'en' ? h('p', { class: 'hint' }, t('rsFilesRu')) : null, v.context === 'commercial' ? null : h('p', { class: 'hint' }, t('rsRegulated')),
     sumPanel(v.result, v.result.rows), h('section', { class: 'panel' }, h('h2', null, t('rgPositions')), positionsTable(v.result.rows, false)),
     v.remarks.length ? h('section', { class: 'panel' }, h('h2', null, t('rsRemarks')), h('ul', { class: 'rs-lines' }, v.remarks.map((x) => h('li', null, h('b', null, t(`rsDid_${x.kind}`)), h('span', { class: 'hint' }, ` ${[x.mine ? t('rsYou') : t(`role_${x.role}`), dateText(x.at), x.kind === 'approved' && x.ownVersion ? t('rsOwnVersion') : null].filter(Boolean).join(' · ')}`), x.body ? h('p', null, x.body) : null)))) : null,
-    form, carry);
+    approval.mine ? null : form, carry);
 }

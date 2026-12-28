@@ -2,6 +2,7 @@
 // The figures come from the server; nothing here is sent to suppliers. A commercial need can be carried into a request form,
 // which the buyer checks and publishes by hand.
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
+import { approvalPanel } from './approvals.js';
 import { categoryFinder } from './unfinished.js';
 import { docText, documentsPanel } from './research-docs.js';
 import { groupCard } from './research-groups.js';
@@ -362,6 +363,7 @@ export async function researchPage(id) {
 export async function researchVersionPage(id, no) {
   if (!hasResearch(company())) return closed();
   const [, v] = await Promise.all([loadReference(), api('GET', `${path(id)}/versions/${no}`)]);
+  const approval = await approvalPanel(id, v, () => researchVersionPage(id, no));
   const { need, spec, prices } = v.body;
   const pair = (name, value) => [h('dt', null, name), h('dd', null, value || t('rsNotGiven'))];
   const file = (name, label) => h('a', { class: 'btn btn-secondary', href: `${path(id)}/versions/${v.no}/${name}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '' }, label);
@@ -398,6 +400,7 @@ export async function researchVersionPage(id, no) {
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`,
     h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)),
     h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rsVersionOld')),
+    approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), file('table.csv', t('rsCsv')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('rsBack'))),
     state.lang === 'en' ? h('p', { class: 'hint' }, t('rsFilesRu')) : null,
     v.context === 'commercial' ? null : h('p', { class: 'hint' }, t('rsRegulated')),
@@ -413,5 +416,5 @@ export async function researchVersionPage(id, no) {
     h('details', { class: 'panel' }, h('summary', null, t('rsAllPrices', { n: prices.length })), h('ol', { class: 'rs-lines' }, prices.map((x, i) => h('li', null, h('b', null, x.source), `, ${t(`rsKind_${x.kind}`)}, ${dateText(x.date)}: ${x.currency ? `${number(fromMinor(x.priceMinor))} ${x.currency}` : money(x.priceMinor)} / ${number(x.qty)} ${unitName(x.unit)} `,
       h('span', { class: 'hint' }, [rowState(v.result.rows[i]), x.region, x.checked ? t('rsCheckedShort') : t('rsUncheckedShort'), docText(x.doc), x.note, x.skip].filter(Boolean).join(' · ')))))),
     v.remarks.length ? h('section', { class: 'panel' }, h('h2', null, t('rsRemarks')), h('ul', { class: 'rs-lines' }, v.remarks.map((x) => h('li', null, h('b', null, t(`rsDid_${x.kind}`)), h('span', { class: 'hint' }, ` ${[x.mine ? t('rsYou') : t(`role_${x.role}`), dateText(x.at), x.kind === 'approved' && x.ownVersion ? t('rsOwnVersion') : null].filter(Boolean).join(' · ')}`), x.body ? h('p', null, x.body) : null)))) : null,
-    form, carryForm);
+    approval.mine ? null : form, carryForm);
 }

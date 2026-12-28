@@ -10,6 +10,7 @@ import { researchListPage, researchPage, researchVersionPage } from './research.
 import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
 import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
+import { approvalsPage, versionHref } from './approvals.js';
 import { historyGoodsPage, historyLoadPage, historyPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
@@ -859,6 +860,7 @@ const routes = [
   [/^\/company$/, () => companyPage()],
   [/^\/research$/, () => researchListPage()],
   [/^\/research\/new$/, () => researchStartPage()],
+  [/^\/research\/approvals$/, () => approvalsPage()],
   [/^\/research\/history$/, () => historyPage()],
   [/^\/research\/history\/add$/, () => historyLoadPage()],
   [/^\/research\/history\/([0-9a-f]{32})$/, (m) => historyGoodsPage(m[1])],
@@ -2714,9 +2716,11 @@ const noticeKinds = {
   contact_confirm: 'nk_contact_confirm', contacts_opened: 'nk_contacts_opened', contact_revoked: 'nk_contact_revoked',
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
+  approval_asked: 'nk_apAsked', approval_approved: 'nk_apApproved', approval_returned: 'nk_apReturned', approval_recalled: 'nk_apRecalled', approval_comment: 'nk_apComment',
 };
 function noticeTarget(n) {
   if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
+  if (n.approval) return versionHref(n.approval);
   if (n.kind === 'report_resolved') return '#/reports';
   if (n.kind === 'contact_confirm') return '#/privacy';
   return ['offer_received', 'request_rejected', 'question_asked'].includes(n.kind) ? `#/requests/${n.requestId}` : `#/feed/${n.requestId}`;

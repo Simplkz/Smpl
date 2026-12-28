@@ -6,6 +6,7 @@ import {
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
 import { hasResearch } from './research.js';
+import { waitingForMe } from './approvals.js';
 import { hasInvites, purposeBadge } from './invites.js';
 import { declinedBadge } from './deals.js';
 import { dockTodo, renderDock } from './dock.js';
@@ -22,7 +23,7 @@ function takeSide(value) { state.side = value; safeSet('klick-side', value); }
 /** The company as its open cabinet shows it. */
 const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
 const openSide = (value) => { takeSide(value); if (location.hash === '#/home') redraw(); else go('#/home'); };
-/** A switch in the box of the bar's buttons beside the name of the open cabinet: left is the buyer, right is the supplier (TAP-115, TAP-122). */
+/** A switch in the box of the bar's buttons, right before "Notifications": left is the buyer, right is the supplier (TAP-115, TAP-122, TAP-124). */
 function sideSwitch(c) {
   const selling = side(c) === 'supplier';
   return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, h('span', null, icon('swap')));
@@ -39,7 +40,7 @@ function groups(c) {
   return tidy([
     [null, [['#/home', 'navHome', 'home'], ['#/notifications', 'navNotices', 'bell']]],
     c.isBuyer && ['groupBuy', [['#/requests', 'navRequests', 'list'], can('buy', c) && ['#/requests/new', 'newRequest', 'plus'], hasInvites(c) && ['#/suppliers', 'navSuppliers', 'users']]],
-    c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart'], ['#/research/history', 'navHistory', 'clock']]],
+    c.isBuyer && hasResearch(c) && ['groupResearch', [['#/research', 'navResearch', 'chart'], ['#/research/approvals', 'navApprovals', 'check'], ['#/research/history', 'navHistory', 'clock']]],
     c.isSupplier && ['groupSell', [['#/feed', 'navFeed', 'search'], ['#/feed/invited', 'feedInvited', 'mail'], ['#/saved', 'navSaved', 'bookmark'],
       ['#/offers', 'navOffers', 'send']]],
     ['groupCompany', [['#/company', 'navProfile', 'briefcase'], ['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'],
@@ -117,11 +118,11 @@ function renderTabs(c, route) {
 /** What waits for the member stands beside the section; the number has words for a screen reader. */
 async function showCounts(c) {
   const path = `${base()}/home`;
-  const data = await api('GET', path).catch(() => null);
+  const [data, asked] = await Promise.all([api('GET', path).catch(() => null), waitingForMe(c)]);
   if (!data || !state.me || company()?.id !== c.id) return;
   dockTodo(data);
   const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
-  for (const [href, n, key] of [['#/requests', waits, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed']]) {
+  for (const [href, n, key] of [['#/requests', waits, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed'], ['#/research/approvals', asked, 'cntApprovals']]) {
     for (const link of document.querySelectorAll(`#nav a[href="${href}"], #tabbar a[href="${href}"]`)) {
       link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
       if (n) link.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(n)), h('span', { class: 'sr-only' }, ` (${t(key, { n })})`));
@@ -140,8 +141,8 @@ function renderBar(c, route) {
   const link = (href, key, picture, id) => h('a', { class: 'btn btn-secondary', href, id, 'aria-current': route === href.slice(1) ? 'page' : null }, icon(picture), h('span', null, t(key)));
   bar.setAttribute('aria-label', title);
   bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
-    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`)), c.isBuyer && c.isSupplier ? sideSwitch(c) : null),
-  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
+    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`)),),
+  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), c.isBuyer && c.isSupplier ? sideSwitch(c) : null, link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
     opened(c) && side(c) ? link('#/analytics', 'navAnalytics', 'chart') : null,
     link('#/company', 'barSettings', 'briefcase'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
 }
@@ -285,8 +286,8 @@ export async function homePage() {
   const view = side(c), both = c.isBuyer && c.isSupplier;
   const buying = c.isBuyer && (!both || view === 'buyer'), selling = c.isSupplier && (!both || view === 'supplier');
   const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
-  const [data, inbox, plan, mine, feed, sent] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
-    loadPlan(), buying ? get('requests') : [], selling ? get('feed?scope=matching') : [], selling && can('sell') ? get('offers') : [], loadReference()]);
+  const [data, inbox, plan, mine, feed, sent, asked] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
+    loadPlan(), buying ? get('requests') : [], selling ? get('feed?scope=matching') : [], selling && can('sell') ? get('offers') : [], buying ? waitingForMe(c) : 0, loadReference()]);
   const buyer = both && view !== 'buyer' ? null : data.buyer, supplier = both && view !== 'supplier' ? null : data.supplier, { setup } = data;
   const here = (x) => !both || (TODO[x.kind][0] === 'requests') === (view === 'buyer');
   const there = data.todo.filter((x) => !here(x)).length;
@@ -322,6 +323,7 @@ export async function homePage() {
   };
   const list = [
     inbox ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
+    asked ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_approve', { n: asked })), h('p', null, t('td_approveWhy'))), h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('apOpen'), h('span', { class: 'sr-only' }, `: ${t('navApprovals')}`))) : null,
     ...jobs.map(row), supplier ? planJob(plan) : null].filter(Boolean);
   const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
     list.length ? h('ul', { class: 'cards' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')),
