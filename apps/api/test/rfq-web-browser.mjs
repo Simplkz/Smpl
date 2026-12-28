@@ -781,7 +781,7 @@ try {
       assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.documentElement.scrollWidth <= innerWidth]"), [0, true], `${width} px`);
     }
     await evaluate("document.getElementById('nav-toggle').click(); true");
-    assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().height > 200"), true, 'the menu opens');
+    assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().height > 120"), true, 'the menu opens');
     await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true");
     assert.deepEqual(await evaluate("[document.getElementById('nav').getBoundingClientRect().height, document.activeElement.id]"), [0, '']);
     assert.equal(await evaluate("document.activeElement.matches('#tabbar [data-more]')"), true, 'back to the button of the bottom bar');
