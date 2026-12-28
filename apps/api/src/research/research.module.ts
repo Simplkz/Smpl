@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { Database, DatabaseModule } from '../database';
 import { databaseError } from '../database-error';
 import { DocumentsController } from './documents/documents.controller';
+import { GroupsController } from './groups/groups.controller';
 import { readDocumentLanguage } from '../document-language';
 import { passport } from './passport';
 import { passportDocx, passportPdf, passportXlsx } from './passport-files';
@@ -195,5 +196,5 @@ class ResearchController {
   }
 }
 
-@Module({ imports: [AuthModule, DatabaseModule], controllers: [ResearchController, DocumentsController] })
+@Module({ imports: [AuthModule, DatabaseModule], controllers: [GroupsController, ResearchController, DocumentsController] })
 export class ResearchModule {}

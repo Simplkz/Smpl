@@ -9,6 +9,7 @@ import { analyticsPage } from './analytics.js';
 import { researchListPage, researchPage, researchVersionPage } from './research.js';
 import { researchDocumentPage } from './research-docs.js';
 import { researchStartPage } from './research-start.js';
+import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { offerFilePanel } from './offerfile.js';
@@ -856,6 +857,11 @@ const routes = [
   [/^\/company$/, () => companyPage()],
   [/^\/research$/, () => researchListPage()],
   [/^\/research\/new$/, () => researchStartPage()],
+  [/^\/research\/groups\/new$/, () => groupFormPage()],
+  [/^\/research\/groups\/([0-9a-f-]{36})$/, (m) => groupPage(m[1])],
+  [/^\/research\/groups\/([0-9a-f-]{36})\/add$/, (m) => groupFormPage(m[1])],
+  [/^\/research\/groups\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => groupVersionPage(m[1], m[2])],
+  [/^\/research\/groups\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, (m) => researchDocumentPage(m[1], m[2], true)],
   [/^\/research\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, (m) => researchDocumentPage(m[1], m[2])],
   [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
   [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
@@ -1814,7 +1820,7 @@ function showItemErrors(form, errors) {
     const errorId = `${control.id}-err`;
     control.setAttribute('aria-invalid', 'true');
     control.setAttribute('aria-describedby', `${control.getAttribute('aria-describedby') ?? ''} ${errorId}`.trim());
-    control.closest('.field, .check').querySelector('label').after(h('span', { class: 'error-text', id: errorId }, message));
+    (control.closest('.field, .check')?.querySelector('label') ?? control).after(h('span', { class: 'error-text', id: errorId }, message));
     summary.querySelector('ul').append(h('li', null, h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, `${label}: ${message}`)));
   }
   unfold(form);

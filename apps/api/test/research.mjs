@@ -274,6 +274,7 @@ try {
   await check('the rollback of 096 and the migration again both work; the price requests stay', async () => {
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/104_research_groups.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/103_research_documents.down.sql', 'utf8'));
       assert.equal((await owner.query('SELECT count(*)::int AS n FROM research_versions')).rows[0].n > 0, true, 'the rollback of 103 leaves the researches');
       await owner.query(readFileSync('migrations/rollback/096_research.down.sql', 'utf8'));
@@ -281,6 +282,7 @@ try {
       assert.equal((await owner.query("SELECT to_regclass('purchase_requests') IS NOT NULL AS x")).rows[0].x, true);
       await owner.query(readFileSync('migrations/096_research.sql', 'utf8'));
       await owner.query(readFileSync('migrations/103_research_documents.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/104_research_groups.sql', 'utf8'));
       assert.equal((await owner.query('SELECT research_enabled() AS x')).rows[0].x, false);
     } finally { await owner.query('ROLLBACK'); }
   });

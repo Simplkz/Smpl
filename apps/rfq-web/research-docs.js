@@ -41,12 +41,13 @@ export const fileField = (name, label, hint) => field(t(label), h('input', { typ
 const placeText = (at) => [at?.page && t('rdPage', { n: at.page }), at?.sheet && t('rdSheet', { n: at.sheet }), at?.row && t('rdRow', { n: at.row })].filter(Boolean).join(', ');
 export const docText = (doc) => (doc ? [doc.name, placeText(doc)].filter(Boolean).join(', ') : null);
 
-export function documentsPanel(id, documents, may) {
+/** `group`: a list of positions. Its offers serve several positions; a data sheet belongs to the position it is about. */
+export function documentsPanel(id, documents, may, group = false) {
   const list = h('ul', { class: 'rs-lines' }), status = h('p', { role: 'status' }), offers = fileField('offerFiles', 'rdOffers'), technical = fileField('technicalFiles', 'rdTechnical');
   const box = h('section', { class: 'panel', 'aria-labelledby': 'rs-docs' }, h('h2', { id: 'rs-docs' }, t('rdTitle')), list,
-    may ? [trialFiles(), h('div', { class: 'grid2 rd-files' }, offers, technical), h('p', { class: 'hint' }, t('rdFormats'))] : null, status);
+    may ? [trialFiles(), group ? offers : h('div', { class: 'grid2 rd-files' }, offers, technical), h('p', { class: 'hint' }, [group ? t('rgOffersHint') : '', t('rdFormats')].join(' ').trim())] : null, status);
   const show = (items) => {
-    list.replaceChildren(...items.map((x) => h('li', null, h('a', { href: `#/research/${id}/doc/${x.id}` }, x.name), ' ', h('span', { class: `badge ${x.confirmedAt ? 'badge-ok' : 'badge-warn'}` }, t(x.confirmedAt ? 'rdConfirmed' : 'rdToCheck')), ' ',
+    list.replaceChildren(...items.map((x) => h('li', null, h('a', { href: `#/research/${group || x.group ? `groups/${x.group ?? id}` : id}/doc/${x.id}` }, x.name), ' ', h('span', { class: `badge ${x.confirmedAt ? 'badge-ok' : 'badge-warn'}` }, t(x.confirmedAt ? 'rdConfirmed' : 'rdToCheck')), ' ',
       h('span', { class: 'hint' }, [t(`rdKind_${x.kind}`), x.items ? t('rdItems', { n: x.items }) : x.lines ? t('rdLines', { n: x.lines }) : null, dateText(x.createdAt)].filter(Boolean).join(' · ')))));
     if (!items.length) list.replaceChildren(h('li', null, t('rdNone')));
   };
@@ -61,7 +62,7 @@ export function documentsPanel(id, documents, may) {
       control.value = '';
       control.disabled = false;
       // Only this list is drawn again: what is typed in the form below stays.
-      try { show((await api('GET', path(id))).documents); } catch (error) { failed.push(documentError(error)); }
+      try { show((await api('GET', path(group ? `groups/${id}` : id))).documents); } catch (error) { failed.push(documentError(error)); }
       status.className = failed.length ? 'notice notice-warn' : '';
       status.textContent = failed.length ? failed.join('\n') : t('rdSent', { n: files.length });
     });
@@ -81,47 +82,57 @@ function known(label, control, fact, more = {}) {
 }
 const choose = [['', 'rdChoose'], ['included', 'rsSide_included'], ['excluded', 'rsSide_excluded'], ['unknown', 'rsSide_unknown']];
 
-function itemBlock(x, units, take) {
+/** `positions`: in a list the person says which position the line is for; "not needed" is the empty choice. */
+function itemBlock(x, units, take, positions) {
   // A line with only a sum: the sum is for the whole quantity.
   const whole = x && !x.priceMinor && x.sumMinor && x.qty;
-  const tick = h('input', { name: 'take', checked: take });
+  const tick = positions ? select('position', [['', t('rgSkipLine')], ...positions.map((p) => [p.id, `№ ${p.no} ${p.title}`])], take || '') : h('input', { name: 'take', checked: take });
   const block = h('fieldset', { class: `item-block${x && !x.sure ? ' is-unsure' : ''}`, 'data-item': '' }, h('legend', null, x ? t('rdItem', { n: placeText(x.at) }) : t('rdOwnItem')),
     x ? h('p', null, h('b', null, x.name), [x.model, x.article, x.maker].filter(Boolean).length ? ` (${[x.model, x.article, x.maker].filter(Boolean).join(', ')})` : '') : field(t('rdItemName'), input('itemName', 'text', '', { maxlength: 300 })),
     x && !x.sure ? h('p', { class: 'read-from' }, h('b', null, t(`rdWhy_${x.why ?? 'no_label'}`))) : null,
-    check(t('rdTake'), tick),
+    positions ? field(t('rgForPosition'), tick) : check(t('rdTake'), tick),
     h('div', { 'data-values': '' },
       h('div', { class: 'grid2' }, field(t('rdMatch'), select('match', [['', t('rdChoose')], ['same', t('rsMatch_same')], ['analog', t('rsMatch_analog')], ['unknown', t('rsMatch_unknown')]], '')), field(t('unit'), select('unit', [['', t('rdChoose')], ...units.map((u) => [u.code, named(u.name)])], x?.unit ?? ''), { hint: x?.unitText && !x.unit ? t('rdUnitWas', { x: x.unitText }) : null })),
       h('div', { class: 'grid2' }, field(t('rdPrice'), input('price', 'text', comma(fromMinor(x?.priceMinor ?? (whole ? x.sumMinor : undefined))), { inputmode: 'decimal', maxlength: 20 })), field(t('rsPer'), input('per', 'text', comma(whole ? x.qty : '1'), { inputmode: 'decimal', maxlength: 20 }))),
       field(t('rdOffered'), input('offered', 'text', comma(x?.qty), { inputmode: 'decimal', maxlength: 20 }), { optional: true })));
-  const values = block.querySelector('[data-values]'), sync = () => { values.hidden = !tick.checked; };
+  block.taken = () => (positions ? tick.value : tick.checked);
+  const values = block.querySelector('[data-values]'), sync = () => { values.hidden = !block.taken(); };
   tick.addEventListener('change', sync);
   sync();
   block.found = x;
   return block;
 }
 
-function offerForm(id, doc, research, ref) {
+/** The position a line most looks like; only a proposal, and none when two look alike or nothing does. */
+function likeliest(name, positions) {
+  const fits = positions.map((p) => likeNeed(p.title, name)), top = Math.max(0, ...fits);
+  return top >= 0.5 && fits.filter((x) => x === top).length === 1 ? positions[fits.indexOf(top)].id : '';
+}
+function offerForm(id, doc, research, ref, positions) {
   const { facts, items } = doc.found, value = (name) => facts[name]?.value ?? '';
   const fits = items.map((x) => likeNeed(research.title, x.name)), top = Math.max(0, ...fits);
-  const rows = h('div', null, (items.length ? items : [null]).map((x, i) => itemBlock(x, ref.units, items.length < 2 || (top >= 0.5 && fits[i] === top))));
+  const rows = h('div', null, (items.length ? items : [null]).map((x, i) => (positions ? itemBlock(x, ref.units, x ? likeliest(x.name, positions) : '', positions) : itemBlock(x, ref.units, items.length < 2 || (top >= 0.5 && fits[i] === top)))));
   const side = (name) => select(name, choose.map(([code, key]) => [code, t(key)]), value(name === 'offerVat' ? 'vat' : 'delivery'));
   const add = button(t('rdAddItem'), { class: 'btn btn-secondary' });
-  add.addEventListener('click', () => { rows.append(itemBlock(null, ref.units, true)); rows.lastElementChild.querySelector('input').focus(); });
+  add.addEventListener('click', () => { rows.append(itemBlock(null, ref.units, !positions, positions)); rows.lastElementChild.querySelector('input').focus(); });
+  // Many lines, one answer: it fills only what is still empty.
+  const all = positions ? select('matchAll', [['', t('rdChoose')], ['same', t('rsMatch_same')], ['analog', t('rsMatch_analog')], ['unknown', t('rsMatch_unknown')]], '') : null;
+  all?.addEventListener('change', () => { for (const x of rows.querySelectorAll('[name="match"]')) if (!x.value && x.closest('[data-item]').taken()) x.value = all.value; });
   const form = h('form', { novalidate: true },
     h('fieldset', null, h('legend', null, t('rdWho')),
       h('div', { class: 'grid2' }, known('rdSupplier', input('supplier', 'text', value('supplier'), { required: true, maxlength: 200 }), facts.supplier), known('rdNumber', input('number', 'text', value('number'), { maxlength: 60 }), facts.number, { optional: true })),
       facts.bin ? h('p', { class: facts.bin.sure ? 'hint' : 'read-from' }, facts.bin.value ? `${t('rdBin')}: ${facts.bin.value}. ` : '', facts.bin.sure ? placeText(facts.bin.at) : h('b', null, t(`rdWhy_${facts.bin.why}`))) : null,
       h('div', { class: 'grid2' }, known('rdDate', input('date', 'date', value('date') <= today() ? value('date') : '', { required: true, max: today() }), facts.date), known('rdValid', input('validUntil', 'date', value('validUntil')), facts.validUntil, { optional: true }))),
     h('fieldset', null, h('legend', null, t('rdTerms')),
-      h('div', { class: 'grid2' }, known('rdCurrency', select('currency', CURRENCIES.map((x) => [x, x]), value('currency') || 'KZT'), facts.currency ?? { sure: false, why: 'absent' }, { hint: t('rdCurrencyHint') }), field(t('rdRegion'), input('region', 'text', research.body.need.place, { maxlength: 100 }), { optional: true, hint: t('rdRegionHint') })),
+      h('div', { class: 'grid2' }, known('rdCurrency', select('currency', CURRENCIES.map((x) => [x, x]), value('currency') || 'KZT'), facts.currency ?? { sure: false, why: 'absent' }, { hint: t('rdCurrencyHint') }), field(t('rdRegion'), input('region', 'text', positions ? positions[0]?.place : research.body.need.place, { maxlength: 100 }), { optional: true, hint: t('rdRegionHint') })),
       h('div', { class: 'grid2' }, known('rsVat', side('offerVat'), facts.vat ?? { sure: false, why: 'absent' }), known('rsDelivery', side('offerDelivery'), facts.delivery ?? { sure: false, why: 'absent' })),
       known('rdDeliveryCost', input('deliveryCost', 'text', comma(fromMinor(facts.deliveryCost?.value)), { inputmode: 'decimal', maxlength: 20 }), facts.deliveryCost, { optional: true }),
       [['payment', 'rdPayment'], ['leadTime', 'eqLeadTime'], ['warranty', 'rsWarranty']].map(([name, label]) => known(label, input(name, 'text', value(name), { maxlength: 150 }), facts[name], { optional: true }))),
-    h('fieldset', null, h('legend', null, t('rdGoods')), h('p', { class: 'hint' }, t(items.length ? 'rdGoodsHint' : 'rdGoodsNone', { title: research.title })), rows, h('div', { class: 'actions' }, add)),
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('rdConfirm')), h('a', { class: 'btn btn-quiet', href: `#/research/${id}` }, t('cancel'))));
+    h('fieldset', null, h('legend', null, t('rdGoods')), h('p', { class: 'hint' }, t(positions ? (items.length ? 'rgGoodsHint' : 'rgGoodsNone') : items.length ? 'rdGoodsHint' : 'rdGoodsNone', { title: research.title })), all && items.length > 1 ? field(t('rgMatchAll'), all, { hint: t('rgMatchAllHint') }) : null, rows, h('div', { class: 'actions' }, add)),
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('rdConfirm')), h('a', { class: 'btn btn-quiet', href: `#/research/${positions ? 'groups/' : ''}${id}` }, t('cancel'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const errors = required(form, ['supplier', 'date', 'offerVat', 'offerDelivery']), chosen = [...rows.children].filter((x) => x.querySelector('[name="take"]').checked);
+    const errors = required(form, ['supplier', 'date', 'offerVat', 'offerDelivery']), chosen = [...rows.children].filter((x) => x.taken());
     const cost = form.deliveryCost.value.trim(), deliveryMinor = cost ? readMinor(cost) : undefined;
     if (cost && !deliveryMinor) errors.push({ name: 'deliveryCost', message: t('errField') });
     if (form.date.value > today()) errors.push({ name: 'date', message: t('errField') });
@@ -138,7 +149,10 @@ function offerForm(id, doc, research, ref) {
         ...(offered ? { offered: readQty(offered) } : {}), ...(deliveryMinor ? { deliveryMinor } : {}), doc: { id: doc.id, name: doc.name, ...(x?.at ?? {}) } };
     });
     if (errors.length) return complain(form, errors);
-    confirm(form, id, doc, research, { prices, lines: [] });
+    if (!positions) return confirm(form, id, doc, research, { prices, lines: [] });
+    const spread = new Map();
+    chosen.forEach((block, i) => { const p = block.taken(); spread.set(p, [...(spread.get(p) ?? []), prices[i]]); });
+    confirm(form, id, doc, research, { positions: positions.filter((p) => spread.has(p.id)).map((p) => ({ id: p.id, revision: p.revision, prices: spread.get(p.id) })) });
   });
   return form;
 }
@@ -169,28 +183,29 @@ function technicalForm(id, doc, research) {
   return form;
 }
 const confirm = (form, id, doc, research, body) => submitting(form, async () => {
-  try { await api('POST', `${path(id)}/documents/${doc.id}/confirm`, { revision: research.revision, ...body }); } catch (error) {
+  const group = Boolean(body.positions);
+  try { await api('POST', `${path(group ? `groups/${id}` : id)}/documents/${doc.id}/confirm`, group ? body : { revision: research.revision, ...body }); } catch (error) {
     if (error instanceof ApiError && error.status === 409) return complain(form, [{ message: documentError(error) }]);
     throw error;
   }
-  setFlash(t('rdAccepted', { n: body.prices.length + body.lines.length }));
-  go(`#/research/${id}`);
+  setFlash(group ? t('rgAccepted', { n: body.positions.reduce((n, p) => n + p.prices.length, 0), all: body.positions.length }) : t('rdAccepted', { n: body.prices.length + body.lines.length }));
+  go(`#/research/${group ? 'groups/' : ''}${id}`);
 });
 
-export async function researchDocumentPage(id, docId) {
+export async function researchDocumentPage(id, docId, group = false) {
   if (!hasResearch(company())) return closed();
-  const [ref, research, doc] = await Promise.all([loadReference(), api('GET', path(id)), api('GET', `${path(id)}/documents/${docId}`)]);
+  const [ref, research, doc] = await Promise.all([loadReference(), api('GET', path(group ? `groups/${id}` : id)), api('GET', `${path(id)}/documents/${docId}`)]), back = `#/research/${group ? 'groups/' : ''}${id}`;
   const url = `${path(id)}/documents/${docId}/file`, may = can('buy') && !research.archived, notes = doc.found.notes ?? [];
   const remove = may ? button(t('rdRemove'), { class: 'btn btn-quiet' }) : null;
-  remove?.addEventListener('click', () => act(remove, async () => { await api('DELETE', `${path(id)}/documents/${docId}`); setFlash(t('rdRemoved')); go(`#/research/${id}`); }));
+  remove?.addEventListener('click', () => act(remove, async () => { await api('DELETE', `${path(id)}/documents/${docId}`); setFlash(t('rdRemoved')); go(back); }));
   const read = [...Object.entries(doc.found.facts).filter(([, x]) => x.value).map(([name, x]) => [t(`rdFact_${name}`), ['total', 'deliveryCost'].includes(name) ? comma(fromMinor(x.value)) : ['vat', 'delivery'].includes(name) ? t(`rsSide_${x.value}`) : /^\d{4}-\d{2}-\d{2}$/.test(x.value) ? dateText(x.value) : x.value]),
     ...doc.found.items.map((x) => [x.name, [x.qty && `${comma(x.qty)} ${x.unit ? unitName(x.unit) : x.unitText ?? ''}`, x.priceMinor && comma(fromMinor(x.priceMinor))].filter(Boolean).join(' · ')]), ...doc.found.lines.map((x) => [x.name, `${x.value}${x.unit ? ` ${x.unit}` : ''}`])];
   page(t('rdCheckTitle'),
-    h('p', null, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`)),
+    h('p', null, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${group ? `${t('rgPurchase')}: ${research.title}` : `${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`}`)),
     doc.confirmedAt ? h('p', { class: 'notice notice-ok' }, t('rdIsConfirmed', { date: dateText(doc.confirmedAt) })) : h('p', { class: 'notice' }, t('rdLead')),
     ['scan', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => h('p', { class: 'notice notice-warn' }, t(`rdNote_${x}`))),
     h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: url, download: '' }, t('rdOpen')), remove),
     doc.type === 'image' ? h('img', { class: 'doc-image', src: url, alt: t('rdImage', { name: doc.name }) }) : null,
-    doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: `#/research/${id}` }, t('rsBack')))
-      : doc.kind === 'offer' ? offerForm(id, doc, research, ref) : technicalForm(id, doc, research));
+    doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: back }, t(group ? 'rgBack' : 'rsBack')))
+      : doc.kind === 'offer' ? offerForm(id, doc, research, ref, group ? research.positions : null) : technicalForm(id, doc, research));
 }

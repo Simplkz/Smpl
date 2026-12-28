@@ -26,6 +26,7 @@ const publish = (ownerUrl, version) => execFileSync(process.execPath, ['dist/leg
 
 /** TAP-104: market research is on in the demo; the ready buyer gets one invented example, named as an example, if there is none yet. */
 async function showResearch(owner, email) {
+  await showList(owner, email);
   await showExample(owner, email);
   // TAP-118: one invented offer waits to be checked, once: a person who has added or removed documents there is not disturbed.
   const { rows: [at] } = await owner.query(`SELECT r.id, r.company_id, r.created_by FROM researches r JOIN users u ON u.id = r.created_by AND u.email = $1
@@ -39,6 +40,20 @@ async function showResearch(owner, email) {
   await owner.query("INSERT INTO research_documents (research_id, company_id, kind, name, type, content, sha256, found, created_by) VALUES ($1, $2, 'offer', 'ПРИМЕР: предложение поставщика К.csv', 'csv', $3, $4, $5, $6)",
     [at.id, at.company_id, bytes, createHash('sha256').update(bytes).digest(), JSON.stringify(readFacts(read.lines, units, 'offer')), at.created_by]);
 }
+/** TAP-119: one invented purchase of three positions, once; a list put into the archive is not made again. */
+async function showList(owner, email) {
+  const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
+    WHERE u.email = $1 AND c.is_buyer AND NOT EXISTS (SELECT 1 FROM research_groups g WHERE g.company_id = c.id) ORDER BY c.created_at LIMIT 1`, [email]);
+  if (!buyer) return;
+  const price = (letter, days, priceMinor, unit) => ({ kind: 'offer', source: `ПРИМЕР: выдуманный поставщик ${letter}`, date: date(-days), priceMinor, qty: '1', unit, vat: 'included', delivery: 'excluded', match: 'same' });
+  const position = (title, category, qty, unit, prices) => [title, category, { need: { qty, unit, place: 'Актобе', neededBy: date(30) }, spec: { lines: [] }, basis: { vat: 'included', delivery: 'excluded', maxAgeDays: 180 }, prices }];
+  const positions = [position('ПРИМЕР: кабель ВВГнг-LS 3x2,5', 'cables', '600', 'm', [price('А', 6, '41500', 'm'), price('Б', 9, '39800', 'm'), price('В', 11, '43000', 'm')]),
+    position('ПРИМЕР: автомат 16 А', 'breakers', '12', 'pcs', [price('А', 6, '125000', 'pcs')]), position('ПРИМЕР: гофра 20 мм', 'wiring', '300', 'm', [])];
+  const known = (await owner.query('SELECT code FROM rfq_categories WHERE code = ANY($1)', [positions.map((x) => x[1])])).rows.map((x) => x.code);
+  await owner.query(`WITH g AS (INSERT INTO research_groups (company_id, title, context, created_by) VALUES ($1, 'ПРИМЕР: электрика для нового склада', 'commercial', $2) RETURNING id)
+    INSERT INTO researches (company_id, title, category_code, context, body, created_by, group_id, group_no)
+    SELECT $1, x->>0, x->>1, 'commercial', x->2, $2, g.id, n FROM g, jsonb_array_elements($3::jsonb) WITH ORDINALITY AS t(x, n)`, [buyer.company_id, buyer.user_id, JSON.stringify(positions.map(([a, b, c]) => [a, known.includes(b) ? b : 'cables', c]))]);
+}
 async function showExample(owner, email) {
   await owner.query('UPDATE research_settings SET enabled = true');
   const { rows: [buyer] } = await owner.query(`SELECT m.company_id, m.user_id FROM company_members m JOIN users u ON u.id = m.user_id JOIN companies c ON c.id = m.company_id
@@ -49,7 +64,7 @@ async function showExample(owner, email) {
   // TAP-115: an example nobody has changed since it was made shows equivalents too; a changed one is left alone.
   if (buyer) await owner.query(`UPDATE researches SET body = body || jsonb_build_object('equivalents', $2::jsonb), revision = revision + 1, updated_at = now()
     WHERE company_id = $1 AND title = 'ПРИМЕР: кабель 3x2,5 для нового склада' AND revision = 1 AND archived_at IS NULL AND NOT body ? 'equivalents' AND jsonb_array_length(body->'spec'->'lines') = 4`, [buyer.company_id, JSON.stringify(equivalents)]);
-  if (!buyer || (await owner.query('SELECT 1 FROM researches WHERE company_id = $1 LIMIT 1', [buyer.company_id])).rowCount) return;
+  if (!buyer || (await owner.query('SELECT 1 FROM researches WHERE company_id = $1 AND group_id IS NULL LIMIT 1', [buyer.company_id])).rowCount) return;
   const price = (letter, days, priceMinor, more = {}) => ({ kind: 'offer', source: `ПРИМЕР: выдуманный прайс ${letter}`, date: date(-days), priceMinor, qty: '1', unit: 'm', vat: 'included', delivery: 'excluded', match: 'same', ...more });
   const body = {
     need: { purpose: 'Освещение и розетки нового склада (выдуманный пример)', conditions: 'Внутри помещения, прокладка в кабель-канале', qty: '600', unit: 'm', neededBy: date(30), place: 'Актобе' },

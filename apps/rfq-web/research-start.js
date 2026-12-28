@@ -1,12 +1,12 @@
 // TAP-118: the quick start of a research. One phrase, a file or an earlier research fills the fields; the person corrects them.
 // The phrase is read by rules in the browser (need.js); what it does not say is named as missing, never filled in.
-import { api, ApiError, can, cityName, company, field, go, h, input, loadReference, named, page, select, setFlash, showItemErrors, state, submitting, t } from './app.js';
+import { api, ApiError, button, can, cityName, company, field, go, h, input, loadReference, named, page, select, setFlash, showItemErrors, state, submitting, t } from './app.js';
 import { categoryIndex } from './categories.js';
-import { parseNeed } from './need.js';
-import { parseItems, readQty } from './paste.js';
+import { needOfRow, parseNeed } from './need.js';
+import { readQty } from './paste.js';
 import { fileField, sendDocuments, trialFiles } from './research-docs.js';
 import { categorySelect, closed, contextOptions, hasResearch, path } from './research.js';
-import { readSheet } from './sheet.js';
+import { rowsOfFile, startList } from './research-groups.js';
 import { categoryFinder } from './unfinished.js';
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));
@@ -45,14 +45,13 @@ export async function researchStartPage() {
   what.addEventListener('input', () => take(parseNeed(what.value, { units: ref.units, cities: ref.cities, index, templates: about.templates })));
   title.addEventListener('input', finder.refresh);
 
-  // A list of goods from Excel: one research is about one line, so the person picks it.
+  // A list of goods from Excel: all of it as a purchase of many positions, or one line of it here.
   const list = h('input', { type: 'file', name: 'listFile', accept: '.xlsx,.csv' }), picked = h('div', { role: 'status' });
   list.addEventListener('change', async () => {
     const [file] = list.files;
     picked.replaceChildren();
     if (!file) return;
-    let items;
-    try { items = (await readSheet(await file.arrayBuffer())).flatMap((rows) => parseItems(rows.map((row) => row.map((cell) => String(cell ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'), ref.units).items); } catch { items = []; }
+    const items = await rowsOfFile(file, ref.units);
     if (!items.length) { picked.textContent = t('rqListNone'); return; }
     const row = select('listRow', [['', t('rdChoose')], ...items.map((x, i) => [String(i), `${x.name}${x.qty ? `, ${comma(x.qty)}` : ''}`])], '');
     row.addEventListener('change', () => {
@@ -60,10 +59,9 @@ export async function researchStartPage() {
       if (!row.value || !x) return;
       for (const name of ['title', 'qty', 'unit', 'categoryCode']) touched.delete(name);
       what.value = '';
-      const own = parseNeed([x.name, x.brand, x.model].filter(Boolean).join(' '), { units: ref.units, cities: [], index, templates: about.templates });
-      const specs = parseNeed(`x; ${x.specs ?? ''}`, { units: ref.units, cities: [], index, templates: about.templates }).points;
-      take({ ...own, title: [x.name, x.brand, x.model].filter(Boolean).join(' ').slice(0, 200), qty: x.qty, unit: x.unit, points: [...own.points, ...specs.filter((y) => !own.points.some((z) => z.name === y.name))] });
+      take(needOfRow(x, { units: ref.units, index, templates: about.templates }));
     });
+    if (items.length > 1) picked.append(h('div', { class: 'actions' }, button(t('rgAllRows', { n: items.length }), { class: 'btn btn-secondary', onclick: () => startList(items) })));
     picked.append(field(t('rqListRow', { n: items.length }), row));
   });
 
