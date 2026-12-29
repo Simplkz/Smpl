@@ -26,7 +26,7 @@ import {
 } from './legal.js';
 
 export {
-  seen,
+  seen, soon,
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, listFilters, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
   act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, toMinor, unitName,
@@ -1939,11 +1939,14 @@ async function requestPage(id) {
   const expected = lastStatus.get(id);
   const early = expected ? parts(expected) : null;
   early?.catch(() => {}); // read below, if the request itself has come
+  // TAP-174: the panels below need only the number of the request, so for a request already seen they ask in the same breath.
+  const at = `${base()}/requests/${id}`, before = Boolean(expected) && expected !== 'draft', ahead = (allowed, path) => (allowed ? soon(api('GET', path)) : undefined);
+  const board = ahead(state.invites && expected === 'open', `${at}/invitations`), talks0 = ahead(before && strict(), `${at}/disclosures`), questions0 = ahead(before, `${at}/questions`)?.catch(() => ({ items: [] })), reviews0 = expected && strict() ? loadReviews(id) : null;
   const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
   const asked = r.status === expected ? early : parts(r.status), buys = can('buy'), live = r.status !== 'draft';
-  const audience = soon(audiencePanel(r, asked.then((x) => x.at(-1)))), talking = live && strict() ? soon(talksPanel(id, buys)) : null, questions = live ? soon(questionsPanel(id, 'buyer', false)) : null, reviews = strict() ? loadReviews(id) : null;
+  const audience = soon(audiencePanel(r, asked.then((x) => x.at(-1)), board)), talking = live && strict() ? soon(talksPanel(id, buys, talks0)) : null, questions = live ? soon(questionsPanel(id, 'buyer', false, questions0)) : null, reviews = strict() ? reviews0 ?? loadReviews(id) : null;
   const [comparison, offerList, selection, split, contact, reached, declines, decided, asks, guests] = await asked;
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');

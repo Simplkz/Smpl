@@ -546,8 +546,8 @@ function talksCard(x, right) {
     x.selfReported && x.result ? h('p', { class: 'hint' }, resultText(x.result), choices.length ? ` ${t('tmFix')}` : null) : null,
     out, actions.childElementCount ? actions : null);
 }
-export async function talksPanel(requestId, right) {
-  const { items } = await api('GET', `${base()}/requests/${requestId}/disclosures`);
+export async function talksPanel(requestId, right, asked = api('GET', `${base()}/requests/${requestId}/disclosures`)) {
+  const { items } = await asked;
   if (!items.length) return null;
   return section('talks-h', t('lgTalks'), h('p', { class: 'hint' }, t('lgShowNote')), h('ul', { class: 'cards' }, items.map((x) => talksCard(x, right))));
 }

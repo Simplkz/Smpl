@@ -4,7 +4,7 @@ import { categoryIndex } from './categories.js';
 import {
   act, api, ApiError, button, can, check, company, dateText, errorText, field, go, h, input, loadReference, money, named, page, required, select, setFlash, showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
-import { approvalPanel } from './approvals.js';
+import { approvalPanel, askApproval } from './approvals.js';
 import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
 import { needOfRow } from './need.js';
 import { parseItems, readQty } from './paste.js';
@@ -138,8 +138,9 @@ export async function groupPage(id) {
 
 export async function groupVersionPage(id, no) {
   if (!hasResearch(company())) return closed();
+  const asked = askApproval(id, no);
   const [, v, links] = await Promise.all([loadReference(), api('GET', at(id, `/versions/${no}`)), loadLinks()]);
-  const approval = await approvalPanel(id, v, () => groupVersionPage(id, no));
+  const approval = await approvalPanel(id, v, () => groupVersionPage(id, no), asked);
   const file = (name, label) => h('a', { class: 'btn btn-secondary', href: `${at(id, `/versions/${v.no}/${name}`)}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '' }, label);
   const decide = can('members') && v.status === 'review';
   const form = can('buy') ? h('form', { novalidate: true, class: 'panel' }, h('h2', null, t(decide ? 'rsDecision' : 'rsRemark')), decide ? h('p', { class: 'hint' }, t('rgDecisionHint')) : null, field(t('rsRemark'), h('textarea', { name: 'remark', maxlength: 2000, rows: 3 }), { hint: decide ? t('rsRemarkHint') : null }),

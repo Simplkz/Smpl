@@ -40,8 +40,8 @@ const linkBox = (token) => {
       try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
     } }), navigator.share ? button(t('gaShare'), { class: 'btn btn-secondary', onclick: () => navigator.share({ text: t('gaShareText'), url: link }).catch(() => {}) }) : null));
 };
-/** Who sees this request: the own suppliers and the links; `guests` may still be on their way. */
-export async function audiencePanel(r, guests) {
+/** Who sees this request: the own suppliers and the links; `guests` and the first `asked` list may still be on their way. */
+export async function audiencePanel(r, guests, asked) {
   if (!hasInvites(company())) return null;
   const closed = isClosed(r), at = `${base()}/requests/${r.id}`;
   const frame = (...content) => (closed ? h('section', { class: 'panel', 'aria-labelledby': 'who-h' }, h('h2', { id: 'who-h' }, t('ivWho')), ...content)
@@ -52,7 +52,8 @@ export async function audiencePanel(r, guests) {
   const works = can('buy');
   const lists = h('div', { class: 'iv-part', tabindex: '-1' }), made = h('div', { class: 'iv-part' });
   const draw = async () => {
-    const board = await api('GET', `${at}/invitations`);
+    const board = await (asked ?? api('GET', `${at}/invitations`));
+    asked = null; // after a change the list is asked for anew
     const change = (label, name, work, done, attrs = {}) => button(label, { class: 'btn btn-secondary', 'aria-label': `${label}: ${name}`, ...attrs, onclick: (event) => act(event.target, async () => {
       if (await work() === false) { event.target.disabled = false; return; }
       await draw();

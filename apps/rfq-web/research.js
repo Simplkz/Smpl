@@ -2,7 +2,7 @@
 // The figures come from the server; nothing here is sent to suppliers. A commercial need can be carried into a request form,
 // which the buyer checks and publishes by hand.
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
-import { approvalPanel } from './approvals.js';
+import { approvalPanel, askApproval } from './approvals.js';
 import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
 import { categoryFinder } from './unfinished.js';
 import { describeBlock } from './describe.js';
@@ -371,8 +371,9 @@ export async function researchPage(id) {
 
 export async function researchVersionPage(id, no) {
   if (!hasResearch(company())) return closed();
+  const asked = askApproval(id, no);
   const [, v, links] = await Promise.all([loadReference(), api('GET', `${path(id)}/versions/${no}`), loadLinks()]);
-  const approval = await approvalPanel(id, v, () => researchVersionPage(id, no));
+  const approval = await approvalPanel(id, v, () => researchVersionPage(id, no), asked);
   const { need, spec, prices } = v.body;
   const pair = (name, value) => [h('dt', null, name), h('dd', null, value || t('rsNotGiven'))];
   const file = (name, label) => h('a', { class: 'btn btn-secondary', href: `${path(id)}/versions/${v.no}/${name}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '' }, label);
