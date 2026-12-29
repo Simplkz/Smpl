@@ -193,6 +193,7 @@ export async function reportPage(id) {
   if (!d) return go(decisionHref(id));
   const { option, others, savings, request } = d.body;
   const file = (format, label) => h('a', { class: 'btn btn-secondary', href: `${at(id, `/${d.no}/report.${format}`)}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '' }, label);
+  const pack = (format, label) => h('a', { class: 'btn btn-secondary', href: `${at(id, `/${d.no}/package/${format}`)}?lang=${state.lang === 'kk' ? 'kk' : 'ru'}`, download: '', 'aria-label': `${t('dcPackage')}, ${label}` }, label);
   const who = (x) => (x?.me ? t('rsYou') : x?.name ?? t('apGone'));
   const alive = d.current;
   const facts = h('section', { class: 'panel dc-total' }, h('p', { class: 'dc-name' }, t(`dcKind_${d.kind}`)), h('p', { class: 'dc-sum' }, money(option.totalMinor)),
@@ -205,7 +206,8 @@ export async function reportPage(id) {
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),
     others.length ? block('dcOthers', h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcWay', 'total', 'dcApart', 'leadDays'].map((key, i) => h('th', { scope: 'col', class: i ? 'num' : null }, t(key))))),
       h('tbody', null, others.map((o) => h('tr', null, h('th', { scope: 'row', 'data-label': t('dcWay') }, t(`dcKind_${o.kind}`)), h('td', { 'data-label': t('total'), class: 'num' }, money(o.totalMinor)), h('td', { 'data-label': t('dcApart'), class: 'num' }, apart(o.totalMinor, option.totalMinor)), h('td', { 'data-label': t('leadDays'), class: 'num' }, String(o.leadDays))))))) : null,
-    matrix(d.body.prices, [...new Set(d.body.prices.flatMap((x) => x.offers.map((o) => o.supplierNo)))].sort((a, b) => a - b), option), block('dcPast', savingsText(savings)), planPanel(id, d), h('section', { class: 'panel' }, h('h2', null, t('dcFiles')), h('div', { class: 'actions' }, file('pdf', 'PDF'), file('docx', 'Word'), file('xlsx', 'Excel'), again, can('buy') ? h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/repeat` }, t('repeatRequest')) : null)));
+    matrix(d.body.prices, [...new Set(d.body.prices.flatMap((x) => x.offers.map((o) => o.supplierNo)))].sort((a, b) => a - b), option), block('dcPast', savingsText(savings)), planPanel(id, d), h('section', { class: 'panel' }, h('h2', null, t('dcFiles')), h('div', { class: 'actions' }, file('pdf', 'PDF'), file('docx', 'Word'), file('xlsx', 'Excel'), again, can('buy') ? h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/repeat` }, t('repeatRequest')) : null)),
+    h('section', { class: 'panel', 'data-package': '' }, h('h2', null, t('dcPackage')), h('p', { class: 'hint' }, t('dcPackageHint')), h('div', { class: 'actions' }, pack('pdf', 'PDF'), pack('docx', 'Word'), pack('xlsx', 'Excel'))));
 }
 /** The plan, the decision and what was really paid: an expected difference is never called a saving that has been got. */
 function planPanel(id, d) {

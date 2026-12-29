@@ -169,6 +169,36 @@ try {
     }
     assert.equal((await get('report.pdf?lang=en')).status, 400);
   });
+  await check('TAP-159 the package: the request, the preparation and the decision in one file; what is missing is said; rights', async () => {
+    const get = (path, who = buyer.who, of = buyer.id) => fetch(`${origin}/v1/companies/${of}/requests/${id}/decision/2/package/${path}`, { headers: { Cookie: who.cookie } });
+    const read = async (path) => { const answer = await get(path); assert.equal(answer.status, 200, path); const bytes = Buffer.from(await answer.arrayBuffer()); if (process.env.DECISION_FILES) writeFileSync(`${process.env.DECISION_FILES}/package-${path.replace(/(\w+)\?lang=(\w+)/, '$2.$1')}`, bytes); return bytes; };
+    const words = (bytes) => Object.values(unzipSync(bytes)).map((x) => Buffer.from(x).toString()).join(' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const bare = words(await read('docx?lang=ru'));
+    for (const text of ['Чего не хватает', 'Нет подготовки', 'В решении нет плана', 'Нет требований в заявке у позиций: 6', '1.1 Условия заявки', '1.2 Позиции заявки', '3.1 Что предлагается', 'Светильник LED 36 Вт', 'не юридическое заключение']) assert.ok(bare.includes(text), text);
+    assert.doesNotMatch(bare, / 2\.1 |undefined|\{\w+\}/);
+    const list = await buyer.do('POST', 'research/groups', { title: 'ТЕСТ Подготовка электрики', context: 'commercial', items: [{ title: 'Кабель ВВГнг-LS 3x2,5', categoryCode: 'cables', qty: '500', unit: 'm', lines: [{ name: 'Сечение', value: '2,5', unit: 'мм²', must: true, origin: 'need' }] }] });
+    assert.equal(list.status, 201, JSON.stringify(list.body));
+    const group = list.body, fixed = await buyer.do('POST', `research/groups/${group.id}/versions`, { positions: group.positions.map((x) => ({ id: x.id, revision: x.revision })) });
+    assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
+    const version = fixed.body.no;
+    assert.equal((await buyer.do('POST', `research/groups/${group.id}/versions/${version}/remarks`, { kind: 'approved' })).status, 200);
+    assert.equal((await buyer.do('POST', 'research/links', { requestId: id, of: group.id, no: version })).status, 204);
+    for (const lang of ['ru', 'kk']) {
+      const full = words(await read(`docx?lang=${lang}`)), book = unzipSync(await read(`xlsx?lang=${lang}`)), names = [...Buffer.from(book['xl/workbook.xml']).toString().matchAll(/<sheet name="([^"]+)"/g)].map((x) => x[1]);
+      for (const text of lang === 'ru' ? ['2.1 Общие сведения', 'ТЕСТ Подготовка электрики', 'Проекты технических спецификаций', 'Сечение', '3.1 Что предлагается', 'не все позиции: 1 из 6', 'у позиций подготовки: 1 из 1', ' 500 м '] : ['2.1 Жалпы мәліметтер', '1.2 Өтінім позициялары', '3.1 ']) assert.ok(full.includes(text), text);
+      assert.doesNotMatch(full, /500,000|Сумма ниже|Нет подготовки|Дайындық жоқ|undefined|\{\w+\}/);
+      assert.ok(names.length > 4 && new Set(names).size === names.length && names.every((x) => x.length <= 31), names.join());
+      assert.equal((await read(`pdf?lang=${lang}`)).subarray(0, 5).toString(), '%PDF-');
+    }
+    await owner.query('UPDATE research_settings SET enabled = false');
+    assert.ok(words(await read('docx?lang=ru')).includes('Нет подготовки'), 'the preparation is switched off: the rest is still there');
+    await owner.query('UPDATE research_settings SET enabled = true');
+    assert.equal((await get('pdf?lang=ru', viewer)).status, 200);
+    assert.equal((await get('pdf?lang=ru', stranger.who)).status, 404);
+    assert.equal((await get('pdf?lang=ru', stranger.who, stranger.id)).status, 404, 'the number of another company opens nothing');
+    assert.equal((await get('pdf?lang=ru', sellers[0].who, sellers[0].id)).status >= 400, true);
+    for (const bad of ['zip?lang=ru', 'pdf?lang=en']) assert.equal((await get(bad)).status, 400, bad);
+  });
   await check('a changed offer makes the decision old: it is said so and cannot be approved', async () => {
     assert.equal((await save()).body.decision.no, 3);
     await answer(1, [452, 1300, 8900, null, 395, 125]);

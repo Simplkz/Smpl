@@ -8,7 +8,8 @@ import { readDocumentLanguage } from '../../document-language';
 import { passportDocx, passportPdf, passportXlsx } from '../passport-files';
 import type { ResearchDocument } from '../report';
 import { checkDocuments, contexts, count, flag, list, MAX_PRICES, object, one, pick, readPrice, readResearch, refuse, text, today } from '../research-body';
-import { groupPassport, type GroupDocument } from './group-passport';
+import { groupDocument, type GroupVersion } from '../version-document';
+import { groupPassport } from './group-passport';
 import { type Position, row, total } from './total';
 
 // TAP-119: a purchase of many positions (migration 104, ADR 0009). A position is an ordinary research; here is what belongs to the
@@ -17,7 +18,6 @@ const uuid = new ParseUUIDPipe({ version: '4' });
 export const MAX_POSITIONS = 50;
 
 interface Group { id: string; title: string; context: string; archived: boolean; positions: Position[]; versions: Array<{ no: number; status: string; createdAt: string; title: string; positions: Array<{ id: string; no: number }> }> }
-type Version = Omit<GroupDocument, 'trial' | 'units' | 'positions'> & { positions: Array<{ id: string; no: number }>; current: boolean };
 
 /** Positions as a list gives them: a name, a section, a quantity, characteristics. The rest of a research starts empty. */
 function readItems(input: unknown, common: { context: string; place?: unknown; neededBy?: unknown }) {
@@ -177,7 +177,7 @@ export class GroupsController {
   carry(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Body() input: unknown) {
     if (object(input, 'body', ['confirmed']).confirmed !== true) refuse('confirmed');
     return this.run(request, company, async (client) => {
-      const positions = await one<ResearchDocument[]>(client, 'research_group_carry($1, $2)', [id, no]), { title } = await one<Version>(client, 'research_group_version($1, $2)', [id, no]);
+      const positions = await one<ResearchDocument[]>(client, 'research_group_carry($1, $2)', [id, no]), { title } = await one<GroupVersion>(client, 'research_group_version($1, $2)', [id, no]);
       const sections = new Set((positions as unknown as Array<{ categoryCode: string }>).map((x) => x.categoryCode)), dates = positions.flatMap((x) => (x.body.need.neededBy ? [x.body.need.neededBy] : [])).sort();
       // A request has one section: with several in the list the person chooses. The earliest date holds for all.
       return { title, categoryCode: sections.size === 1 ? [...sections][0] : null, neededBy: dates[0] ?? null,
@@ -188,15 +188,7 @@ export class GroupsController {
   /** A version as a file: the figures of that version, not of today. */
   private async file(request: AuthenticatedRequest, company: string, id: string, no: number, format: string, lang: unknown) {
     const language = readDocumentLanguage(lang);
-    const found = await this.run(request, company, async (client) => {
-      const version = await one<Version>(client, 'research_group_version($1, $2)', [id, no]), content = await one<Array<ResearchDocument & { categoryCode: string }>>(client, 'research_group_content($1, $2)', [id, no]);
-      const { rows: [names] } = await client.query<{ sections: Record<string, { ru: string; kk: string }>; units: ResearchDocument['units'] }>(`SELECT (SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) FROM rfq_categories WHERE code = ANY($1)) AS sections,
-        (SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) FROM rfq_units) AS units`, [content.map((x) => x.categoryCode)]);
-      await one(client, "intelligence_spend('exports')", []);
-      await one(client, "research_log($1, 'exported', $2)", [id, format]);
-      const trial = process.env.DEMO_MODE === 'on';
-      return { ...version, trial, units: names.units, positions: content.map((x) => ({ ...x, trial, units: names.units, category: names.sections[x.categoryCode] })) };
-    });
+    const found = await this.run(request, company, (client) => groupDocument(client, id, no, format));
     return { language, createdAt: found.createdAt, passport: groupPassport(found, language) };
   }
 

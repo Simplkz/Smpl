@@ -9,9 +9,13 @@ import { readDocumentLanguage } from '../document-language';
 import { goodsKey } from '../research/history/history';
 import { historyOf } from '../research/history/history.controller';
 import { passportDocx, passportPdf, passportXlsx } from '../research/passport-files';
+import { groupPassport } from '../research/groups/group-passport';
+import { passport } from '../research/passport';
+import { groupDocument, researchDocument } from '../research/version-document';
 import { flag, list, object, one, pick, refuse, text } from '../research/research-body';
 import { type Comparison, decide, type Extra, KINDS as kinds, type Kind, lineTotal, type Option, type Rules, type Weights, WEIGHTS } from './decide';
 import { type GuestAnswer, withGuests } from './guests';
+import { type Needed, type Prepared, purchasePackage } from './purchase-package';
 import { type Baseline, type DecisionBody, decisionReport, type Saved, type Savings } from './decision-report';
 
 // TAP-131: the decision of a buyer. The server counts the ways and keeps the chosen one; a person chooses, another may approve. No supplier
@@ -56,15 +60,17 @@ function rulesOf(query: Record<string, unknown>): Rules {
   return readRules({ weights: marks && Object.fromEntries(WEIGHTS.map((name, i) => [name, marks[i]])), minWarranty: minWarranty === undefined ? null : Number(minWarranty), documents: yes('documents'), receivingMinor: receivingMinor ?? null, extras: more, verified: yes('verified'), noPrepay: yes('noPrepay'), pickup: yes('pickup'), maxDays: maxDays === undefined ? null : Number(maxDays), analogs: analogs ? (analogs as string).split(',') : [] });
 }
 
-/** What the same goods cost the last time, on the same terms. No table of past purchases, or no right to see it: nothing to compare with. */
-async function past(client: PoolClient): Promise<Awaited<ReturnType<typeof historyOf>> | null> {
-  await client.query('SAVEPOINT past');
-  try { return await historyOf(client); } catch (error) {
+/** Asks the preparation side; it may be switched off, or closed to this person: then there is nothing to add. */
+async function ifOpen<T>(client: PoolClient, ask: () => Promise<T>): Promise<T | null> {
+  await client.query('SAVEPOINT preparation');
+  try { return await ask(); } catch (error) {
     if (!String((error as { code?: string }).code).startsWith('SM')) throw error;
-    await client.query('ROLLBACK TO SAVEPOINT past');
+    await client.query('ROLLBACK TO SAVEPOINT preparation');
     return null;
   }
 }
+/** What the same goods cost the last time, on the same terms. No table of past purchases, or no right to see it: nothing to compare with. */
+const past = (client: PoolClient) => ifOpen(client, () => historyOf(client));
 export function savingsOf(option: Option, request: string, history: Awaited<ReturnType<typeof historyOf>> | null): Savings | null {
   if (!history) return null;
   const x: Savings = { compared: 0, of: 0, nowMinor: '0', pastMinor: '0', lines: [] };
@@ -92,6 +98,16 @@ function readBaseline(value: unknown): Baseline | null {
   const x = object(value, 'baseline', ['minor', 'source']);
   if (typeof x.minor !== 'string' || !/^[1-9]\d{0,14}$/.test(x.minor)) refuse('baseline.minor');
   return { minor: x.minor as string, source: text(x.source, 'baseline.source', 200, 3)! };
+}
+
+/** The request as it was when the decision was made, read under the person's own rights. */
+async function needOf(client: PoolClient, id: string, revision: number): Promise<Needed> {
+  const { rows: [need] } = await client.query<Needed>(`SELECT p.public_no AS "publicNo", r.title, r.revision_no AS revision, r.description, r.needed_by::text AS "neededBy", r.payment_terms AS "paymentTerms", r.vat_required AS "vatRequired", r.delivery_mode AS "deliveryMode",
+      r.partial_allowed AS "partialAllowed", r.budget_minor::text AS "budgetMinor", (SELECT jsonb_agg(jsonb_build_object('lineNo', i.line_no, 'name', i.name, 'brand', i.brand, 'model', i.model, 'specs', i.specs, 'qty', i.requested_qty::text, 'unit', i.unit_code,
+        'analogsAllowed', i.analogs_allowed) ORDER BY i.line_no) FROM request_items i WHERE i.request_id = r.request_id AND i.revision_no = r.revision_no) AS items
+    FROM purchase_requests p JOIN request_revisions r ON r.request_id = p.id WHERE p.id = $1 AND r.revision_no = $2`, [id, revision]);
+  if (!need?.items) throw new NotFoundException('Request not found');
+  return need;
 }
 
 @Controller('v1/companies/:companyId')
@@ -191,6 +207,27 @@ class DecisionsController {
       const units = await client.query<{ units: Record<string, { ru: string; kk: string }> }>("SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) AS units FROM rfq_units");
       return { language, createdAt: saved.createdAt, report: decisionReport(saved, units.rows[0].units, language, process.env.DEMO_MODE === 'on') };
     });
+  }
+
+  /** TAP-159: the request, its preparation and the decision in one file. */
+  @Get('requests/:id/decision/:no/package/:format')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async package(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string, @Param('no', ParseIntPipe) no: number, @Param('format') wanted: string, @Query('lang') lang: unknown) {
+    const language = readDocumentLanguage(lang), format = pick(wanted, 'format', ['pdf', 'docx', 'xlsx'] as const);
+    const made = await this.run(request, company, async (client) => {
+      const saved = await one<Saved | null>(client, 'decision_read($1, $2)', [id, no]);
+      if (!saved) throw new NotFoundException('Decision not found');
+      const need = await needOf(client, id, saved.revision), { rows: [{ units }] } = await client.query<{ units: Record<string, { ru: string; kk: string }> }>("SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) AS units FROM rfq_units");
+      const links = await ifOpen(client, () => one<Array<{ requestId: string; place: 'research' | 'group'; of: string; no: number }>>(client, 'purchase_link_list()', [])), from = links?.find((x) => x.requestId === id);
+      let prepared: Prepared | null = null;
+      if (from?.place === 'group') { const x = await groupDocument(client, from.of, from.no, format); prepared = { report: groupPassport(x, language), positions: x.result.total.positions, priced: x.result.total.priced }; }
+      else if (from) { const x = await researchDocument(client, from.of, from.no, format); prepared = { report: passport(x, language), positions: 1, priced: x.result.summary?.estimate || (!x.result.summary && x.result.ranges.length) ? 1 : 0 }; }
+      return { createdAt: saved.createdAt, file: purchasePackage(saved, need, prepared, decisionReport(saved, units, language, process.env.DEMO_MODE === 'on'), units, language) };
+    });
+    const [content, type] = format === 'pdf' ? [await passportPdf(made.file, language, made.createdAt), 'application/pdf'] : format === 'docx' ? [passportDocx(made.file), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+      : [passportXlsx(made.file), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
+    return new StreamableFile(content, { type, disposition: `attachment; filename="klick-package-${no}.${format}"` });
   }
 
   @Get('requests/:id/decision/:no/report.pdf')

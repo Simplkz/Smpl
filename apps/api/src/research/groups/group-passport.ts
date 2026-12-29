@@ -37,7 +37,7 @@ export function groupPassport(x: GroupDocument, language: DocumentLanguage): Pas
   const isDraft = (b: Block) => 'p' in b && b.p === own.draft;
   const or = (blocks: Block[], empty: string): Block[] => (blocks.length ? blocks : [{ p: empty }]);
   const budget: Block[] = total.sums.length ? total.sums.map((s) => ({ p: fill(t.sum, { mid: money(s.midMinor), min: money(s.minMinor), max: money(s.maxMinor), n: s.count, vat: word[s.vat], delivery: word[`delivery_${s.delivery}`] }), strong: true as const })) : [{ p: t.none }];
-  if (total.complete === false) budget.unshift({ p: fill(t.partial, { n: total.priced, all: total.positions }), strong: true });
+  if (total.complete === false && total.sums.length) budget.unshift({ p: fill(t.partial, { n: total.priced, all: total.positions }), strong: true });
   if (total.sums.length > 1) budget.push({ p: t.mixed });
   if (total.unchecked?.length) budget.push({ p: fill(t.unchecked, { x: names(total.unchecked) }) });
   for (const key of ['without', 'single', 'catalog'] as const) if (total[key].length && (key !== 'without' || total.sums.length)) budget.push({ p: fill(t[key], { x: names(total[key]) }) });

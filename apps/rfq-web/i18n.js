@@ -1055,6 +1055,8 @@ export const T = {
   dcRemarkHint: ['Обязательно, если возвращаете решение.', 'Шешімді қайтарсаңыз, міндетті.', 'Required when you return the decision.'],
   dcNeedRemark: ['Напишите, что исправить', 'Нені түзету керегін жазыңыз', 'Write what to fix'],
   dcOthers: ['Другие варианты', 'Басқа нұсқалар', 'Other options'],
+  dcPackage: ['Пакет подготовки закупки', 'Сатып алуды дайындау пакеті', 'Purchase package'],
+  dcPackageHint: ['Заявка, подготовка и решение в одном файле. На первой странице сказано, чего не хватает. Это не тендерная документация.', 'Өтінім, дайындық және шешім бір файлда. Бірінші бетте не жетіспейтіні айтылған. Бұл тендерлік құжаттама емес.', 'The request, the preparation and the decision in one file. The first page says what is missing. It is not a tender document.'],
   dcFiles: ['Скачать отчёт', 'Есепті жүктеу', 'Download the report'],
   dcWaits: ['Решение ждёт ответа владельца или администратора. Уведомление ему отправлено.', 'Шешім иесінің немесе әкімшінің жауабын күтуде. Оған хабарлама жіберілді.', 'The decision waits for the owner or an administrator, who has been notified.'],
   dcYourTurn: ['Ваш ответ', 'Сіздің жауабыңыз', 'Your answer'],
