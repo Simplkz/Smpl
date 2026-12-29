@@ -155,7 +155,7 @@ PUT /v1/companies/:companyId/reviews/:id|POST /v1/companies/:companyId/reviews/:
 GET /v1/moderation/review-appeals|POST /v1/moderation/review-appeals/:id
 GET /v1/companies/:companyId/block|POST /v1/companies/:companyId/block/appeal
 GET /v1/companies/:companyId/messages|GET /v1/companies/:companyId/messages/:offerId|POST /v1/companies/:companyId/messages/:offerId
-POST /v1/companies/:companyId/message-reports/:id|GET /v1/companies/:companyId/analytics|GET /v1/companies/:companyId/plan-results
+POST /v1/companies/:companyId/message-reports/:id|GET /v1/companies/:companyId/analytics|GET /v1/companies/:companyId/plan-results|GET /v1/companies/:companyId/preparation-times
 GET /v1/moderation/risk|POST /v1/moderation/risk/:id/decision|GET /v1/moderation/appeals|POST /v1/moderation/appeals/:id/decision
 `.trim().split(/[|\n]/);
 // Mapped because their modules serve the RFQ service too, but closed before authentication (legacy-paid-routes.ts).

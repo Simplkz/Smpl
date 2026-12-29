@@ -144,6 +144,14 @@ class DecisionsController {
     return this.run(request, company, (client) => one(client, 'plan_results($1)', [n]));
   }
 
+  /** Calendar time from the beginning to the report, the approval and the decision; a median only from five cases. */
+  @Get('preparation-times')
+  @Header('Cache-Control', 'no-store, private')
+  times(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query('months') months: unknown) {
+    const n = months === undefined ? 6 : typeof months === 'string' && /^\d{1,2}$/.test(months) ? Number(months) : null;
+    return this.run(request, company, (client) => one(client, 'preparation_times($1)', [n]));
+  }
+
   /** The three ways under the rules of the address, and the last decision that was saved. */
   @Get('requests/:id/decision/options')
   @Header('Cache-Control', 'no-store, private')

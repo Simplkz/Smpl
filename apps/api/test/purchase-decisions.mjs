@@ -270,6 +270,48 @@ try {
       assert.equal(await there(), true);
     } finally { await owner.query('ROLLBACK'); }
   });
+  await check('TAP-163 how long a preparation takes: calendar time, a list once, a median from five cases, only the own company', async () => {
+    const times = (by = stranger.who, query = '') => stranger.do('GET', `preparation-times${query}`, undefined, by);
+    const none = { n: 0, hours: null, of: 0 };
+    assert.deepEqual((await times()).body, { months: 6, report: none, approval: none, decision: none });
+    const begun = "now() - interval '1 day' * 20", made = [];
+    const research = async (of, hours, { group = null, no = null, approved = null, started = begun } = {}) => {
+      const { rows: [r] } = await owner.query(`INSERT INTO researches (company_id, title, category_code, context, body, created_by, created_at, group_id, group_no) VALUES ($1, 'ТЕСТ время', 'cables', 'commercial', '{}', $2, ${started}, $3, $4) RETURNING id, created_at`, [of.id, of.who.id, group, no]);
+      made.push(r.id);
+      if (hours !== null) await owner.query("INSERT INTO research_versions (research_id, version_no, revision, title, category_code, context, body, result, created_by, created_at) VALUES ($1, 1, 1, 'ТЕСТ', 'cables', 'commercial', '{}', '{}', $2, $3::timestamptz + make_interval(hours => $4))", [r.id, of.who.id, r.created_at, hours]);
+      if (approved !== null) await owner.query("INSERT INTO research_remarks (research_id, version_no, kind, author, author_role, created_at) VALUES ($1, 1, 'approved', $2, 'owner', $3::timestamptz + make_interval(hours => $4))", [r.id, of.who.id, r.created_at, approved]);
+      return r;
+    };
+    for (const hours of [2, 4, 30]) await research(stranger, hours, { approved: hours + 1 });
+    await research(stranger, null);
+    await research(stranger, 1, { started: "now() - interval '2 years'" });
+    const before = (await buyer.do('GET', 'preparation-times')).body.report;
+    await research(buyer, 200);
+    const { rows: [group] } = await owner.query(`INSERT INTO research_groups (company_id, title, context, created_by, created_at) VALUES ($1, 'ТЕСТ список', 'commercial', $2, ${begun}) RETURNING id, created_at`, [stranger.id, stranger.who.id]);
+    await research(stranger, 1, { group: group.id, no: 1 });
+    await research(stranger, 1, { group: group.id, no: 2 });
+    await owner.query("INSERT INTO research_group_versions (group_id, version_no, title, context, positions, result, created_by, created_at) VALUES ($1, 1, 'ТЕСТ', 'commercial', '[]', '{}', $2, $3::timestamptz + interval '8 hours')", [group.id, stranger.who.id, group.created_at]);
+    assert.deepEqual((await times()).body.report, { n: 4, hours: null, of: 5 }, 'four cases are not a figure; an old one, one of another company and the positions of a list are not counted');
+    await research(stranger, 100);
+    const five = (await times()).body;
+    assert.deepEqual([five.report, five.approval], [{ n: 5, hours: 8, of: 6 }, { n: 3, hours: null, of: 6 }], 'the middle one of 2, 4, 8, 30, 100');
+    const mine = (await buyer.do('GET', 'preparation-times')).body;
+    assert.deepEqual([mine.report.n, mine.report.of, mine.decision], [before.n + 1, before.of + 1, { n: 1, hours: null, of: 1 }], 'one request with several decisions is one case');
+    assert.equal((await buyer.do('GET', 'preparation-times', undefined, viewer)).status, 200);
+    assert.equal((await buyer.do('GET', 'preparation-times', undefined, stranger.who)).status, 404);
+    assert.equal((await sellers[0].do('GET', 'preparation-times')).status >= 400, true, 'a supplier has no such figures');
+    for (const bad of ['4', 'x', '-3']) assert.equal((await times(stranger.who, `?months=${bad}`)).status, 400, bad);
+    await owner.query('DELETE FROM researches WHERE id = ANY($1)', [made]);
+    await owner.query('DELETE FROM research_groups WHERE id = $1', [group.id]);
+    await owner.query('BEGIN');
+    try {
+      const there = async () => (await owner.query("SELECT to_regprocedure('preparation_times(integer)') IS NOT NULL AS x")).rows[0].x;
+      await owner.query(readFileSync(new URL('../migrations/rollback/120_preparation_times.down.sql', import.meta.url), 'utf8'));
+      assert.equal(await there(), false);
+      await owner.query(readFileSync(new URL('../migrations/120_preparation_times.sql', import.meta.url), 'utf8'));
+      assert.equal(await there(), true);
+    } finally { await owner.query('ROLLBACK'); }
+  });
   await check('the application role has no way past the functions, and a saved decision cannot be rewritten', async () => {
     await assert.rejects(app.query('SELECT * FROM purchase_decisions'), /permission denied/);
     await assert.rejects(app.query('SELECT decision_request(gen_random_uuid(), $1)', ['read']), /permission denied/);
