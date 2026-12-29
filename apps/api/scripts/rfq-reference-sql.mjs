@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const web = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'tap-web', 'lib');
 
 // Decimal places a quantity may have in each unit.
-export const unitScale = { pcs: 0, m: 2, kg: 3, pack: 0, job: 0, hour: 1, m2: 2 };
+export const unitScale = { pcs: 0, m: 2, kg: 3, pack: 0, job: 0, hour: 1, m2: 2, t: 3, m3: 3, l: 3 };
 
 export async function referenceRows() {
   const { catalog } = await import(pathToFileURL(join(web, 'catalog.ts')).href);

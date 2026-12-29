@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 
@@ -313,6 +314,21 @@ try {
     }
   });
 
+  await check('TAP-181: tonnes, cubic metres and litres are units of a request; a unit in use cannot be taken back', async () => {
+    const items = [{ name: 'Цемент М400', qty: '5.125', unit: 't' }, { name: 'Бетон М300', qty: '12.5', unit: 'm3' }, { name: 'Дизтопливо', qty: 200, unit: 'l' }];
+    const saved = await call(buyer, 'POST', base, form({ items }));
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.items.map((x) => [Number(x.qty), x.unit]), [[5.125, 't'], [12.5, 'm3'], [200, 'l']]);
+    const back = readFileSync('migrations/rollback/123_bulk_units.down.sql', 'utf8'), put = readFileSync('migrations/123_bulk_units.sql', 'utf8');
+    await owner.query('BEGIN');
+    try {
+      await owner.query('SAVEPOINT s');
+      await assert.rejects(owner.query(back), { code: '23503' });
+    } finally { await owner.query('ROLLBACK'); }
+    assert.equal((await call(buyer, 'PUT', `${base}/${saved.body.id}`, form())).status, 200);
+    await owner.query('BEGIN');
+    try { await owner.query(back); await owner.query(put); assert.equal((await owner.query("SELECT count(*)::int AS n FROM rfq_units WHERE code IN ('t', 'm3', 'l')")).rows[0].n, 3); } finally { await owner.query('ROLLBACK'); }
+  });
   console.log(`RFQ request checks passed: ${passed}.`);
 } finally {
   api.kill();

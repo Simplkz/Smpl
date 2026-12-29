@@ -160,7 +160,7 @@ await check('TAP-104: prices from a table: headings in any order, no guesses, un
 
 await check('TAP-076: a list from Excel is read, and what is unclear is left to the buyer', async () => {
   const { parseItems, readQty, splitCells } = await import(pathToFileURL(join(root, 'paste.js')).href);
-  const units = [['pcs', 0, 'шт', 'дана'], ['m', 2, 'м', 'м'], ['kg', 3, 'кг', 'кг'], ['pack', 0, 'уп', 'қаптама'], ['job', 0, 'услуга', 'қызмет'], ['hour', 1, 'ч', 'сағ'], ['m2', 2, 'м²', 'м²']]
+  const units = [['pcs', 0, 'шт', 'дана'], ['m', 2, 'м', 'м'], ['kg', 3, 'кг', 'кг'], ['pack', 0, 'уп', 'қаптама'], ['job', 0, 'услуга', 'қызмет'], ['hour', 1, 'ч', 'сағ'], ['m2', 2, 'м²', 'м²'], ['t', 3, 'т', 'т'], ['m3', 3, 'м³', 'м³'], ['l', 3, 'л', 'л']]
     .map(([code, scale, ru, kk]) => ({ code, scale, name: { ru, kk, en: code } }));
   const short = (text) => parseItems(text, units).items.map((x) => [x.name, x.qty, x.unit]);
   const full = parseItems('Смета цеха\r\n№ п/п\tНаименование товара\tЕд. изм.\tКол-во\tЦена, тг\tГОСТ\r\n1\t2\t3\t4\t5\t6\r\n\tЭлектрика\t\t\t\t\r\n1\tКабель ВВГнг 3х2,5\tпог. м\t1\u00a0500,50\t520\t31996\r\n2\tАвтомат "С16"\tшт.\t40\t1850\t\r\n3\tЛента\tрулон\t10\t300\t\r\n4\tБолт\tкг\t1,500\t900\t\r\n\tИтого:\t\t\t99999\t\r\n', units);
@@ -174,6 +174,7 @@ await check('TAP-076: a list from Excel is read, and what is unclear is left to 
   assert.deepEqual(short('Кабель\t500\tм\t520\nРозетка\t20\tшт\t900'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
   assert.deepEqual(short('Кабель\t500 м\nРозетка\t20 шт'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
   assert.deepEqual(short('Кабель;500;м\nРозетка;20;шт'), [['Кабель', '500', 'm'], ['Розетка', '20', 'pcs']]);
+  assert.deepEqual(short('Цемент\t5\tтонн\nБетон\t12,5\tкуб.м\nБензин\t200\tл.\nПесок\t3\tм3'), [['Цемент', '5', 't'], ['Бетон', '12.5', 'm3'], ['Бензин', '200', 'l'], ['Песок', '3', 'm3']], 'TAP-181');
   assert.deepEqual(short('Атауы\tСаны\tӨлшем бірлігі\nБояу\t12,5\tкг'), [['Бояу', '12.5', 'kg']]);
   assert.deepEqual(short('Кабель\nРозетка'), [['Кабель', '', 'pcs'], ['Розетка', '', 'pcs']], 'names alone');
   assert.deepEqual(short('Розетка\t2,5\tшт'), [['Розетка', '', 'pcs']], 'half a piece is not a quantity');
@@ -189,6 +190,21 @@ await check('TAP-076: a list from Excel is read, and what is unclear is left to 
     ['Светильник 36 Вт', '', 'pcs'], ['Кабель 3×2,5 м', '', 'pcs'], ['Бояу', '12.5', 'kg']]);
   assert.deepEqual(hand('кабель 500 м, автомат 40 шт'), [['кабель', '500', 'm'], ['автомат', '40', 'pcs']], 'one line with commas');
   assert.deepEqual(hand('Кабель медный, гибкий 50 м'), [['Кабель медный, гибкий', '50', 'm']], 'a comma inside a name');
+});
+
+await check('TAP-181: tonnes, cubic metres and litres: how much is read, what the goods are is not taken for it', async () => {
+  const { parseItems } = await import(pathToFileURL(join(root, 'paste.js')).href), { parseNeed } = await import(pathToFileURL(join(root, 'need.js')).href);
+  const units = [['pcs', 0, 'шт', 'дана'], ['m', 2, 'м', 'м'], ['kg', 3, 'кг', 'кг'], ['t', 3, 'т', 'т'], ['m3', 3, 'м³', 'м³'], ['l', 3, 'л', 'л']].map(([code, scale, ru, kk]) => ({ code, scale, name: { ru, kk, en: code } }));
+  const need = (text) => { const x = parseNeed(text, { units, cities: [], index: [], templates: {} }); return [x.title, x.qty, x.unit, x.unsureUnit]; };
+  assert.deepEqual(['5 тонн цемента М400', 'Нужно 12,5 м3 бетона М300', '10 куб.м песка', '200 литров дизтоплива', 'Щебень 20-40, 15 т', '5 тонна цемент керек', '5 tonnes of cement'].map((x) => need(x).slice(1)),
+    [['5', 't', false], ['12.5', 'm3', false], ['10', 'm3', false], ['200', 'l', false], ['15', 't', false], ['5', 't', false], ['5', 't', false]]);
+  assert.match(need('5 тонн цемента М400')[0], /^Цемент\p{L}* М400$/u);
+  // The load of a jack and the volume of a can.
+  assert.deepEqual(need('Домкрат гидравлический 10 т, 2 шт').slice(1), ['2', 'pcs', false]);
+  assert.deepEqual(need('3 домкрата 10 т').slice(1), ['3', 'pcs', true]);
+  assert.deepEqual(need('Канистра 20 л'), ['Канистра 20 л', '20', 'l', true], 'a proposal to be looked at, and nothing leaves the name');
+  const hand = (text) => parseItems(text, units).items.map((x) => [x.name, x.qty, x.unit, x.qtyNote]);
+  assert.deepEqual(hand('5 т цемента\nПесок - 10 м3\nКанистра 20 л\nДомкрат 10 т, 2 шт'), [['цемента', '5', 't', undefined], ['Песок', '10', 'm3', undefined], ['Канистра 20 л', '', 'l', '20'], ['Домкрат 10 т', '2', 'pcs', undefined]]);
 });
 
 await check('TAP-157: a list of goods: repeats, names alike and unclear rows, each with its row; different goods stay apart', async () => {

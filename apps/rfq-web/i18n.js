@@ -2507,6 +2507,7 @@ export const T = {
   rqExample: ['600 метров кабеля ВВГнг-LS 3x2,5 с доставкой в Актобе', '600 метр ВВГнг-LS 3x2,5 кабелі, Ақтөбеге жеткізу', '600 m of VVGng-LS 3x2.5 cable, delivery to Aktobe'],
   rqKnown: ['Характеристики:', 'Сипаттамалар:', 'Characteristics:'],
   rqMissing: ['Не хватает, можно уточнить позже:', 'Жетіспейді, кейін нақтылауға болады:', 'Missing, can be added later:'],
+  rqSize: ['Число рядом с названием может быть размером или грузоподъёмностью, а не количеством. Проверьте количество и единицу.', 'Атаудың жанындағы сан мөлшер емес, көлем немесе жүк көтергіштік болуы мүмкін. Мөлшері мен бірлігін тексеріңіз.', 'The number beside the name may be a size or a load, not a quantity. Check the quantity and the unit.'],
   rqUnit: ['Единица не названа. Проверьте, что считаем штуками.', 'Бірлігі аталмаған. Данамен саналатынын тексеріңіз.', 'No unit was named. Check that pieces are right.'],
   rqHowMany: ['Сколько и куда', 'Қанша және қайда', 'How many and where'],
   rqWhere: ['Куда доставить', 'Қайда жеткізу керек', 'Where to deliver'],
