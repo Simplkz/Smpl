@@ -121,6 +121,53 @@ try {
   await offer(second, ids.second, ['60000', '10000'], '100000', 1, 'prepay');
   const ways = () => evaluate("[...document.querySelectorAll('.dc-way')].map((x) => x.dataset.kind + ' ' + x.querySelector('.dc-sum').textContent.replace(/\\D/g, '') + (x.getAttribute('aria-pressed') === 'true' ? ' *' : ''))");
 
+  await check('TAP-176: the offers in one table and the recommendation beside them', async () => {
+    await signIn(buyer);
+    await open(`#/requests/${id}`);
+    const sum = () => evaluate("document.querySelector('.aside .dc-sum')?.textContent.replace(/\\D/g, '') ?? null");
+    await waitFor("document.querySelector('.aside .dc-sum')", 'the recommendation');
+    assert.equal(await sum(), '61000');
+    await set('scene', 'single');
+    assert.equal(await sum(), '70000', 'one supplier');
+    assert.match(await evaluate("document.querySelector('.aside').innerText.replace(/\\s+/g, ' ')"), /Ближайшая альтернатива[^]*61 000[^]*расчёт, а не решение/);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM purchase_decisions WHERE request_id = $1', [id])).rows[0].n, 0, 'the panel saves nothing');
+    // The limits recount what has come; the decision opens with the same limits.
+    await set('scene', 'cheapest');
+    await evaluate("document.querySelector('[name=asAfter]').click(), true");
+    await waitFor("document.querySelector('.aside .dc-sum')?.textContent.replace(/\\D/g, '') === '70000'", 'without prepayment');
+    assert.equal(await evaluate("document.querySelector('.aside .actions a').getAttribute('href')"), `#/requests/${id}/decision?noPrepay=1`);
+    assert.match(await evaluate("document.querySelector('.aside').innerText.replace(/\\s+/g, ' ')"), /Другого варианта нет/, 'what the limits exclude is no alternative');
+    await set('asDays', '1');
+    await waitFor("document.querySelector('.aside-none')", 'nothing fits');
+    assert.equal(await sum(), null, 'and no sum is shown');
+    await evaluate("document.querySelector('[name=asAfter]').click(), true");
+    await set('asDays', '');
+    await waitFor("document.querySelector('.aside .dc-sum')?.textContent.replace(/\\D/g, '') === '61000'", 'back');
+    await press('По позициям');
+    const rows = () => evaluate("[...document.querySelectorAll('.dt [data-row]')].map((x) => x.dataset.row)");
+    assert.deepEqual((await rows()).sort(), ['1-1', '1-2', '2-1', '2-2']);
+    await evaluate("document.querySelector('[data-sort=price]').click(), true");
+    assert.deepEqual(await rows(), ['2-2', '2-1', '1-1', '1-2'], 'the cheapest first');
+    await evaluate("document.querySelector('[data-sort=price]').click(), true");
+    assert.deepEqual([await rows(), await evaluate("document.querySelector('[data-sort=price]').parentElement.getAttribute('aria-sort')")], [['1-2', '1-1', '2-1', '2-2'], 'descending']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dt-box .chip')].map((x) => x.textContent)"), ['Все 4', 'Как в заявке, со слов поставщика 4', 'В расчёте 4']);
+    await set('dtFind', 'гофра');
+    assert.deepEqual(await rows(), ['2-1', '2-2'], 'found by the name');
+    await evaluate("document.querySelector('.dt [data-row=\"2-2\"] input').click(), true");
+    await waitFor("[...document.querySelectorAll('.dt-tools button')].some((x) => x.textContent === 'Скачать выбранные: 1')", 'one line is marked');
+    await evaluate("document.querySelector('.dt [data-row=\"2-2\"] .link-btn').click(), true");
+    assert.match(await evaluate("document.querySelector('.dt-more:not([hidden])').innerText"), /Предложение в Klick[^]*Klick их не проверял/);
+    assert.equal(await evaluate("document.querySelectorAll('.dt .badge-ok').length === document.querySelectorAll('.dt [data-row]').length"), true, 'only the term of the price is green: nobody confirmed the goods');
+    await look('lines-1280-ru');
+    await evaluate("document.querySelector('.dt-cols').open = true, document.querySelector('[name=dtColumn][value=vat]').click(), true");
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-sort=vat]'))"), false, 'a column is put away');
+    await open(`#/requests/${id}`, { lang: 'kk', width: 360 });
+    await waitFor("document.querySelector('.dt [data-row]')", 'the view is kept');
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-sort=vat]'))"), false, 'and stays away');
+    await evaluate("document.querySelector('.aside').open = true, document.querySelector('.dt .link-btn').click(), true");
+    await look('lines-360-kk');
+    await evaluate("localStorage.removeItem('klick-view'), localStorage.removeItem('klick-columns'), true");
+  });
   await check('from the request to the ways: the sums, the chosen one, the rules in the address', async () => {
     await signIn(buyer);
     await open(`#/requests/${id}`);

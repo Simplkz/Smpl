@@ -167,6 +167,8 @@ try {
     const id = await opened('the request');
     const r = await ok(buyer, ids.buyer, 'GET', `requests/${id}`);
     assert.deepEqual([r.title, r.cityCode, r.status, r.deliveryMode, r.paymentTerms, r.vatRequired, r.partialAllowed, r.items.length], ['Кабель ВВГнг 3x1,5', 'astana', 'open', 'any', 'any', false, true, 1]);
+    await waitFor("document.querySelector('.track [data-step=\"0\"]')", 'the stages');
+    await evaluate("document.querySelector('.track [data-step=\"0\"]').click(), true"); // TAP-176: the terms are the stage "Потребность"
     await says('Астана');
     await look('request-360-ru');
   });

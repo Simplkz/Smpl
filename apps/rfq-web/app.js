@@ -10,16 +10,17 @@ import { approvalsPage, versionHref } from './approvals.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, supplierPage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
-import { keepList, loadLinks, preparationOf, newPurchasePage, purchasesPage, requestStep, takeList } from './workflow.js';
-import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, loadOwnPrices, ownPrices, keptInvite, loadBetter } from './answers.js';
+import { keepList, linkOf, loadLinks, preparationOf, newPurchasePage, purchasesPage, requestStep, stageWays, takeList } from './workflow.js';
+import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, loadOwnPrices, ownPrices, ownTerms, keptInvite, loadBetter } from './answers.js';
 import { guestsPanel, liveGuests, loadGuests } from './guests.js';
-import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
+import { leftOut, offerLines } from './compare.js';
+import { decisionAside, decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { installed, installPage, setupInstall } from './install.js';
-import { dueBadge, feedCard, feedTabs, homePage, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
+import { dueBadge, feedCard, feedTabs, homePage, openQuick, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
 import {
   contactPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
   privacyQueuePage, privacyRequestPage, questionsPanel, receivedReview, renderFooter, reviewAppealsPage, riskPanel, signupConsents, strict, talksControl, talksPanel,
@@ -1950,7 +1951,7 @@ async function requestPage(id) {
   const [comparison, offerList, selection, split, contact, reached, declines, decided, asks, guests] = await asked;
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
-  const actions = h('div', { class: 'actions' });
+  const actions = h('div', { class: 'actions request-actions' });
   if (r.status === 'draft' && buys) {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
     actions.append(button(t('publish'), { onclick: (event) => act(event.target, async () => {
@@ -1972,26 +1973,25 @@ async function requestPage(id) {
   }
   const decision = decided?.decision ?? null, answered = Boolean(comparison?.offers?.length || liveGuests(guests).length);
   const reach = isClosed(r) ? null : reached?.suppliers ?? null;
-  const offers = h('div', null);
-  const root = page(r.title,
+  const offers = h('div', null), staged = ['open', 'expired', 'closed'].includes(r.status);
+  const work = h('div', { class: 'stage', 'data-stage': 'offers' }), need = h('div', { class: 'stage', 'data-stage': 'need' });
+  const show = (name) => { if (!staged) return; for (const x of [work, need]) x.hidden = x.dataset.stage !== name; for (const x of document.querySelectorAll('#main .track [data-step]')) x.classList.toggle('is-open', x.dataset.step === (name === 'need' ? '0' : '2')); };
+  page(r.title,
     h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
     requestTrack(r, (comparison?.offers?.length ?? 0) + liveGuests(guests).length, decision && deciding ? requestStep({ ...r, offerCount: comparison?.offers?.length ?? 0 }, decision).step : undefined, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
+      show('offers');
       const title = document.getElementById('offers-h') ?? document.getElementById('guests-h');
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
       title.scrollIntoView();
-    } })),
-    preparationOf(links, id),
-    reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
+    } }), staged ? stageWays(id, { answered: deciding && answered, decided: Boolean(decision), from: linkOf(links, id) }) : undefined),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
-    buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
-    await audience,
-    declinesNote(declines),
-    deciding && answered || decision ? h('div', { class: 'panel', 'data-decision': decision?.status ?? 'none' }, h('p', null, decision ? [t('dcHas', { n: decision.no }), ' ', h('strong', null, t(`dcSt_${decision.status}`)), `, ${money(decision.totalMinor)}`] : t('dcEntry')),
-      h('div', { class: 'actions' }, decision ? h('a', { class: 'btn', href: reportHref(id) }, t('wfOpenReport')) : null, deciding && answered ? h('a', { class: decision ? 'btn btn-secondary' : 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo')) : null)) : null,
-    offers,
-    guestsPanel(r, guests),
-    h('h2', null, t('secConditions')),
+    buys ? actions : h('p', { class: 'hint' }, t('roleCannot')), work, need);
+  append(need, [preparationOf(links, id),
+    reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone'))]);
+  append(work, [declinesNote(declines),
+    h('div', { class: deciding && answered || decision ? 'work-grid' : null }, h('div', { class: 'work-main' }, offers, guestsPanel(r, guests)), deciding && answered || decision ? decisionAside(id, { decision, counts: deciding && answered, offers: (comparison?.offers ?? []).filter((o) => !comparison.lines.some((line) => line.offers.some((x) => x.supplierNo === o.supplierNo && leftOut(x, o)))) }) : null), await audience]);
+  append(need, [h('h2', null, t('secConditions')),
     h('div', { class: 'panel' }, h('dl', { class: 'facts' },
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
@@ -2004,7 +2004,7 @@ async function requestPage(id) {
       h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
-    itemsTable(r.items));
+    itemsTable(r.items)]);
   if (selection?.offerId) offers.append(selectionPanel(id, selection));
   else if (comparison && (comparison.offers?.length || !liveGuests(guests).length)) {
     // The comparison is anonymous (supplier numbers); the offer ids for the selection come from the offer list.
@@ -2014,17 +2014,25 @@ async function requestPage(id) {
     if (split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) offers.append(allocationPanel(id, withIds, split, deciding && buys));
   }
   if (buys && (r.status === 'open' || r.status === 'expired')) {
-    if (allocated) root.append(finishPanel(id));
-    else if (!selection?.offerId) root.append(closePanel(id));
+    if (allocated) work.append(finishPanel(id));
+    else if (!selection?.offerId) work.append(closePanel(id));
   }
   if (r.status !== 'draft') {
     const talks = await talking;
-    if (talks) offers.prepend(talks);
-    append(root, [await questions]);
+    if (talks) work.append(talks);
+    append(work, [await questions]);
   }
-  if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id, reviews ?? loadReviews(id));
-  root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
+  if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(work, id, reviews ?? loadReviews(id));
+  need.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${hasText(`ev_${e.action}`) ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
+  show(new URLSearchParams(location.hash.split('?')[1] ?? '').get('stage') === 'need' ? 'need' : 'offers');
+  for (const link of document.querySelectorAll('#main .track [data-step="0"], #main .track [data-step="2"]')) link.addEventListener('click', (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    history.replaceState(null, '', link.getAttribute('href'));
+    show(link.dataset.step === '0' ? 'need' : 'offers');
+    announce(link.textContent);
+  });
 }
 async function act(control, work, { stay = false } = {}) {
   if (control.disabled) return;
@@ -2069,11 +2077,13 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks) {
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
   top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
-  const list = h('div', null);
+  const list = h('div', null), whole = h('details', { class: 'offers-whole', open: offers.length === 1 }, h('summary', null, `${t('offersFull')} (${offers.length})`), list);
+  const toCard = (o) => { const title = document.getElementById(`sup-${o.supplierNo}`); whole.open = true; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
+  const byLine = offerLines(r, offers, lines, { toCard, exportRows: (rows) => downloadComparison(r, offers, lines, new Set(rows.map((x) => x.id))) });
   const analogs = analogSection(r, offers, lines);
-  if (offers.length > 1) section.append(...compareTables(offers, lines, needsUpdate, (order) => list.append(...order.map((o) => cards.get(o.supplierNo))), analogs));
-  else if (analogs) section.append(analogs);
-  section.append(list);
+  if (offers.length > 1) append(section, compareTables(offers, lines, needsUpdate, (order) => list.append(...order.map((o) => cards.get(o.supplierNo))), analogs, toCard, byLine));
+  else append(section, [byLine, analogs]);
+  section.append(whole);
   for (const o of offers) {
     const badges = [];
     if (o.supplierVerified) badges.push(h('span', { class: 'badge badge-ok' }, t('verified')));
@@ -2123,15 +2133,10 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks) {
   return section;
 }
 /** All offers side by side: the terms, then the unit prices line by line. The buyer picks the order; nothing is advised. */
-function compareTables(offers, lines, needsUpdate, reorder, analogs) {
+function compareTables(offers, lines, needsUpdate, reorder, analogs, show, byLine) {
   const live = (o) => o.status !== 'expired' && !o.outdated;
   const by = { no: () => 0, total: (x, y) => Number(BigInt(x.totalMinor) - BigInt(y.totalMinor)), lead: (x, y) => x.leadDays - y.leadDays };
-  const toCard = (o) => button(t('supplierN', { n: o.supplierNo }), { class: 'link-btn', onclick: () => {
-    const title = document.getElementById(`sup-${o.supplierNo}`);
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
-    title.scrollIntoView();
-  } });
+  const toCard = (o) => button(t('supplierN', { n: o.supplierNo }), { class: 'link-btn', onclick: () => show(o) });
   const row = (o) => h('tr', null,
     h('th', { scope: 'row', 'data-label': t('supplierCol') }, h('div', null, toCard(o), live(o) ? null : h('div', { class: 'hint' }, t(needsUpdate(o) ? 'offerUpdateRequired' : o.outdated ? 'outdated' : 'offerExpired')))),
     h('td', { 'data-label': t('total'), class: 'num' }, h('div', { class: o.lowestTotal ? 'is-best' : null }, money(o.totalMinor), o.lowestTotal ? h('div', { class: 'hint' }, t('lowestTotal')) : null)),
@@ -2165,22 +2170,27 @@ function compareTables(offers, lines, needsUpdate, reorder, analogs) {
   } }));
   reorder = ((move) => (order) => { if (terms.isConnected) move(order); })(reorder);
   draw('no');
-  return [h('div', { class: 'tabs comparison-sort', role: 'group', 'aria-label': t('sortBy') }, sorts),
-    h('div', { class: 'panel' }, h('table', { class: 'stack', 'aria-label': t('compareTerms') },
+  // Three views of the same offers; all are built at once, so a choice made in one is not lost in another.
+  const views = [['sellers', 'cpBySeller'], ['lines', 'cpByLine'], ['prices', 'cpMatrix']].map(([key, text]) => button(t(text), { 'data-view': key, onclick: () => { look(key); safeSet('klick-view', key); announce(t(text)); } }));
+  const parts = {};
+  const look = (key) => { for (const x of views) x.setAttribute('aria-pressed', String(x.dataset.view === key)); for (const [name, node] of Object.entries(parts)) node.hidden = name !== key; };
+  parts.sellers = append(h('div', { 'data-part': 'sellers' }), [h('div', { class: 'tabs comparison-sort', role: 'group', 'aria-label': t('sortBy') }, sorts),
+    h('div', { class: 'panel scroll-x', role: 'region', tabindex: '0', 'aria-label': t('compareTerms') }, h('table', { class: 'stack', 'aria-label': t('compareTerms') },
       h('thead', null, h('tr', null, [['supplierCol'], ['total', 1], ['leadDays', 1], ['deliveryCost', 1], ['linesOffered', 1], ...(state.deals ? [['tmPayment'], ['tmWarranty']] : []), ['validUntil']].map(([key, num]) => h('th', { scope: 'col', class: num ? 'num' : null }, t(key))))), terms)),
     state.deals && offers.length ? [h('h3', null, t('tmMore')), offers.some(isComplete)
-      ? [h('p', { class: 'hint' }, t('tmMoreNotice')), h('div', { class: 'panel' }, h('table', { class: 'stack', 'data-completeness': '', 'aria-label': t('tmMore') },
+      ? [h('p', { class: 'hint' }, t('tmMoreNotice')), h('div', { class: 'panel scroll-x', role: 'region', tabindex: '0', 'aria-label': t('tmMore') }, h('table', { class: 'stack', 'data-completeness': '', 'aria-label': t('tmMore') },
         h('thead', null, h('tr', null, ['supplierCol', ...COMPLETENESS.map(([key]) => key)].map((key) => h('th', { scope: 'col' }, t(key))))), rest))]
-      : h('p', { class: 'hint' }, t('tmMoreNone'))] : '',
-    h('h3', { id: 'prices-h' }, t('pricesByLine')),
-    h('div', { class: 'panel scroll-x', role: 'region', 'aria-labelledby': 'prices-h', tabindex: '0' }, prices),
-    analogs ?? '',
-    h('h3', null, t('offersFull'))].flat(2);
+      : h('p', { class: 'hint' }, t('tmMoreNone'))] : '']);
+  parts.lines = h('div', null, byLine);
+  parts.prices = h('div', null, h('h3', { id: 'prices-h' }, t('pricesByLine')),
+    h('div', { class: 'panel scroll-x', role: 'region', 'aria-labelledby': 'prices-h', tabindex: '0' }, prices));
+  look(parts[safeGet('klick-view')] ? safeGet('klick-view') : 'sellers');
+  return [h('div', { class: 'views', role: 'group', 'aria-label': t('cpViews') }, views), Object.values(parts), analogs ?? ''];
 }
 // The comparison as a CSV file for a spreadsheet: one row per offer and line, as the buyer sees it (suppliers stay
 // numbered, no names or contacts). Russian and Kazakh use ";" and a decimal comma, as their spreadsheets expect.
 // A cell that could start a formula gets a leading apostrophe. Built in the browser: nothing is sent anywhere.
-function downloadComparison(r, offers, lines) {
+function downloadComparison(r, offers, lines, only) {
   const en = state.lang === 'en';
   const sep = en ? ',' : ';';
   const amount = (minor) => {
@@ -2201,7 +2211,7 @@ function downloadComparison(r, offers, lines) {
       amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil), ...(state.deals ? [paymentText(o), warrantyText(o), ...COMPLETENESS.map(([, text]) => text(o))] : [])];
     for (const [lineNo, line] of lines) {
       const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
-      if (!mine) continue;
+      if (!mine || (only && !only.has(`${lineNo}-${o.supplierNo}`))) continue;
       rows.push([t('supplierN', { n: o.supplierNo }), lineNo, line.name, t(`av_${mine.availability}`),
         mine.analog ? t('yes') : t('no'), mine.analog ? mine.analogNote ?? '' : '',
         mine.qty ? (en ? mine.qty : String(mine.qty).replace('.', ',')) : '', unitName(line.unit),
@@ -2438,7 +2448,7 @@ async function feedPage(scope) {
   const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items, { groups: [['new', t('tabNew'), (r) => !r.answered && !r.declined], ['answered', t('answered'), (r) => r.answered],
     ...(state.deals ? [['declined', t('tmDeclined'), (r) => r.declined]] : [])] });
   root.append(...filtered.nodes);
-  root.append(h('ul', { class: 'cards' }, filtered.items.map((r) => feedCard(r))));
+  root.append(h('ul', { class: 'cards rows' }, filtered.items.map((r) => feedCard(r))));
   append(root, [inviting]);
 }
 
@@ -2701,6 +2711,7 @@ function offerForm(id, r, offer, contact, draft, before) {
       h('dt', null, t('deliveryCost')), h('dd', null, pickup ? t('odPickup') : money(delivery)),
       h('dt', null, t('total')), h('dd', null, h('strong', null, money(goods + BigInt(delivery)))));
   };
+  if (!offer && !reopened) form.querySelector('[name=deliveryMode]').closest('fieldset').before(ownTerms(id, form, () => form.dispatchEvent(new Event('change'))));
   form.addEventListener('input', count);
   form.addEventListener('change', count);
   count();
@@ -2810,7 +2821,7 @@ async function myOffersPage() {
   const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],
     ['selected', t('oc_selected'), (o) => o.outcome === 'selected'], ['done', t('tabDone'), (o) => !live(o) && o.outcome !== 'selected']] });
   root.append(...filtered.nodes);
-  root.append(h('ul', { class: 'cards' }, filtered.items.map((o) => h('li', { class: 'card' },
+  root.append(h('ul', { class: 'cards rows' }, filtered.items.map((o) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title)),
     h('p', { class: 'badges' }, h('span', { class: `badge ${o.outcome === 'selected' ? 'badge-ok' : ''}` }, o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`)),
       live(o) && o.outdated ? h('span', { class: 'badge badge-warn' }, t('nk_revised')) : null),
@@ -4001,7 +4012,8 @@ async function start() {
   renderAccount();
   renderLangPicker();
   let ready = false; // a link pressed before the session is known waits for it
-  window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); if (ready) route(); });
+  document.addEventListener('keydown', (event) => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.code === 'KeyK' && state.me) { event.preventDefault(); openQuick(); } });
+window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) setLangOpen(false); syncFind(); if (ready) route(); });
   setupCatalog();
   setupFind();
   syncFind();

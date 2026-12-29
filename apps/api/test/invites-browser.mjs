@@ -128,7 +128,9 @@ try {
     await says('Теперь пригласите поставщиков');
     await says('Заявку видят только приглашённые.');
     await says('Её видят только приглашённые вами компании');
+    await evaluate("document.querySelector('.track [data-step=\"0\"]').click(), true"); // TAP-176: the terms are the stage "Потребность"
     await says('Оценка бюджета');
+    await evaluate("document.querySelector('.track [data-step=\"2\"]').click(), true");
     const { rows: [r] } = await owner.query('SELECT visibility, purpose, status FROM purchase_requests WHERE id = $1', [id]);
     assert.deepEqual(r, { visibility: 'invited', purpose: 'budget', status: 'open' });
   });

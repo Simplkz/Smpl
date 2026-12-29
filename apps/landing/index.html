@@ -101,6 +101,27 @@
           <li><h3 data-i18n="how.s2t">Получите предложения от поставщиков</h3><p data-i18n="how.s2">После проверки заявку видят подходящие поставщики - без названия вашей компании и контактов.</p></li>
           <li><h3 data-i18n="how.s3t">Сравните условия и откройте контакты</h3><p data-i18n="how.s3">Цена, наличие, сроки и доставка рядом. Контакты открываются только с согласия обеих сторон. О покупке договариваетесь напрямую.</p></li>
         </ol>
+        <!-- TAP-176: what the comparison looks like. The figures are invented, marked so, and add up (check.mjs). -->
+        <div class="desk">
+          <div class="desk-main">
+            <p class="tag" data-i18n="prep.example">Пример, данные выдуманы</p>
+            <h3 id="desk-title" data-i18n="desk.title">Сравнение предложений</h3>
+            <table aria-labelledby="desk-title">
+              <thead><tr><th scope="col" data-i18n="desk.who">Поставщик</th><th scope="col" data-i18n="desk.goods">Товары</th><th scope="col" data-i18n="desk.way">Доставка</th><th scope="col" data-i18n="desk.sum">Итого</th><th scope="col" data-i18n="desk.days">Срок, дней</th><th scope="col" data-i18n="desk.fit">Соответствие</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><span data-i18n="desk.who">Поставщик</span> 1</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>540 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>0 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>540 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>5</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
+                <tr><th scope="row"><span data-i18n="desk.who">Поставщик</span> 2</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>512 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>40 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>552 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>3</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
+                <tr class="is-best"><th scope="row"><span data-i18n="desk.who">Поставщик</span> 3</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>498 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>25 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>523 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>12</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-ask" data-i18n="desk.ask">Аналог, уточнить</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="desk-side">
+            <h3 data-i18n="desk.rec">Рекомендация</h3>
+            <p class="desk-sum">523 000 ₸</p>
+            <ul><li data-i18n="desk.why">Самая низкая сумма с доставкой</li><li data-i18n="desk.next">Следующий вариант дороже на 17 000 ₸, но на 7 дней быстрее</li><li data-i18n="desk.risk">Аналог: уточните характеристики у поставщика</li></ul>
+            <p class="desk-note" data-i18n="desk.you">Klick считает, решение принимаете вы.</p>
+          </div>
+        </div>
         <p class="aside" data-i18n="how.direct">Оплата, доставка и документы - напрямую между компаниями, вне платформы.</p>
       </div>
     </section>

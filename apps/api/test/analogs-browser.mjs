@@ -233,6 +233,11 @@ try {
       assert.equal(await evaluate("document.querySelectorAll('#main [data-analogs]').length"), 1, 'only the line with equivalents');
       assert.ok(await evaluate("document.getElementById('main').innerText.includes('Klick их не проверял')"));
       await look(`compare-${width}-ru`);
+      // TAP-176: an equivalent waits for the buyer, as in the calculation of the server; the table and the recommendation say so.
+      await waitFor("document.querySelector('.aside [data-left]')", 'the recommendation names the equivalents left out');
+      const left = await evaluate("(() => { document.querySelector('[data-view=lines]').click(); const by = (kind) => { document.querySelector(`.dt-box .chip[data-kind=${kind}]`).click(); return [...document.querySelectorAll('.dt-box tbody tr')].map((x) => x.textContent); }; const out = by('out'), count = by('count'); document.querySelector('[data-view=sellers]').click(); return { out, count }; })()");
+      assert.equal(left.out.filter((x) => /Аналог/.test(x)).length, 2, JSON.stringify(left));
+      assert.ok(left.count.length > 0 && !left.count.some((x) => /Аналог/.test(x)), JSON.stringify(left));
     }
   });
 

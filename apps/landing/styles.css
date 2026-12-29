@@ -319,6 +319,21 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .strip li + li { border-top: 1px solid var(--line); }
 .strip p { margin: 0; color: var(--ink-2); }
 .aside { margin: 18px 0 0; color: var(--ink-2); }
+/* TAP-176: the comparison with its recommendation, as in the cabinet. */
+.desk { display: grid; margin-top: 24px; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; }
+.desk-main { min-width: 0; padding: 26px; } .desk-side { padding: 26px; border-top: 1px solid var(--line); background: var(--surface-3); }
+.desk h3 { margin: 0 0 12px; } .desk table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.desk thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.desk tbody tr { display: block; padding: 12px 0; border-top: 1px solid var(--line); } .desk tbody th { display: block; padding: 0 0 4px; font-weight: 500; text-align: left; }
+.desk td { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; } .desk-label { color: var(--muted); } .desk b { font-weight: 500; }
+.desk-fit2, .desk-ask { padding: 1px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-3); font-size: .88rem; } .desk-ask { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+.desk-sum { margin: 0 0 10px; font-size: 1.9rem; font-weight: 450; letter-spacing: -.02em; } .desk ul { margin: 0 0 14px; padding-left: 20px; } .desk li { margin-bottom: 6px; } .desk-note { margin: 0; color: var(--ink-2); font-size: .92rem; }
+@media (min-width: 980px) {
+  .desk { grid-template-columns: minmax(0, 1fr) 330px; } .desk-side { border-top: 0; border-left: 1px solid var(--line); }
+  .desk thead { position: static; width: auto; height: auto; clip: auto; } .desk thead th { padding: 8px 10px; color: var(--muted); font-size: .86rem; font-weight: 400; text-align: right; }
+  .desk tbody tr { display: table-row; } .desk tbody th, .desk td { display: table-cell; padding: 13px 10px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; } .desk-label { display: none; }
+  .desk :is(thead, tbody) th:first-child { text-align: left; } .desk .is-best > * { background: var(--brand-soft); }
+}
 
 .sides { display: grid; gap: 14px; }
 .side { display: flex; flex-direction: column; align-items: flex-start; padding: 28px 26px; border: 1px solid var(--line); border-radius: 24px; }

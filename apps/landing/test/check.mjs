@@ -87,7 +87,14 @@ check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|к
 // TAP-107: two ways in, the second one only where the server has it; the example is called an example and its figures are right.
 check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && count('research') === 1 && [...pages.index.matchAll(/ data-research>/g)].length === 3 && /legal\.research === false/.test(appJs), 'two ways in: find a supplier and prepare a purchase');
 {
-  const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
+  // TAP-176: the example of a comparison is marked as invented and its sums add up.
+{
+  const desk = /<div class="desk">([\s\S]*?)<p class="aside" data-i18n="how\.direct">/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
+  const lines = [...desk.matchAll(/<tr[^>]*><th scope="row">[\s\S]*?<\/tr>/g)].map(([row]) => [...row.matchAll(/([\d ]+) ₸/g)].map((m) => num(m[1])));
+  const totals = lines.map((x) => x[2]).sort((a, b) => a - b), said = num(/desk-sum">([^<]*)</.exec(desk)?.[1] ?? '');
+  check(/prep\.example/.test(desk) && lines.length === 3 && lines.every(([a, b, c]) => a + b === c) && said === totals[0] && totals[1] - totals[0] === 17000, 'the comparison example must be marked and add up');
+}
+const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
   const prices = (/sample-prices">([^<]*)</.exec(sample)?.[1] ?? '').split('·').map((x) => parseInt(x, 10));
   const said = [...sample.matchAll(/<dd>([^<]*)<\/dd>/g)].map((m) => m[1]).join('|');
   check(/prep\.example/.test(sample) && said === `${prices.length}|${Math.min(...prices)}-${Math.max(...prices)} ₸|${[...prices].sort((a, b) => a - b)[2]} ₸`, 'the example must be marked and add up');

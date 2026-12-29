@@ -250,6 +250,12 @@ try {
     assert.deepEqual(await prices(), ['1300', '900', '', ''], 'what is typed stays');
     assert.equal(await evaluate("document.querySelector('[data-own-prices] [role=status]').textContent"), 'Заполнено пустых цен: 1. Проверьте их перед отправкой.');
     assert.equal(await evaluate("document.querySelector('.offer-sum').innerText.replace(/\\s/g, ' ').includes('42 600 ₸')"), true);
+    // TAP-176: the terms of an earlier offer are a template: by a press, without prices and without sending.
+    await evaluate("document.querySelector('[data-own-terms] button').click(), true");
+    await waitFor("document.querySelector('[name=ownTerms]')", 'the terms are taken');
+    assert.deepEqual(await evaluate("(() => { const f = document.querySelector('#main form:has([name=leadDays])'); return [f.elements.deliveryMode.value, f.leadDays.value, f.vatIncluded.checked]; })()"), ['pickup', '2', true]);
+    assert.deepEqual(await prices(), ['1300', '900', '', ''], 'the prices stay');
+    await look('own-terms-360-ru');
     assert.equal((await owner.query('SELECT 1 FROM offers WHERE request_id = $1', [next.id])).rowCount, 0, 'nothing has been sent');
   });
 

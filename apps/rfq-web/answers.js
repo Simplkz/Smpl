@@ -1,6 +1,6 @@
 // TAP-133, TAP-134, TAP-135: the supplier's side of a price request - prices typed on the page of a link before there is an account, one
 // request for a better price, and why an offer was not chosen. The server says nothing about the prices or the names of others.
-import { api, base, button, can, categoryName, check, cityName, dateText, dateTimeText, field, fromMinor, h, input, money, showErrors, showItemErrors, state, submitting, t, toMinor, unitName, route, setFlash } from './app.js';
+import { api, base, button, can, categoryName, check, cityName, dateText, dateTimeText, errorText, field, fromMinor, h, input, money, showErrors, showItemErrors, state, submitting, t, toMinor, unitName, route, select, setFlash } from './app.js';
 
 // ---------- Prices typed before an account ----------
 // In this browser only and until the offers close: the letter that confirms an address opens another tab, so a tab alone would lose them.
@@ -123,6 +123,44 @@ export async function feedbackPanel(id, toForm) {
 }
 
 // ---------- What this company asked for the same goods before (TAP-172) ----------
+/**
+ * TAP-176: the terms of an own earlier offer as a template. Only by a press, and only into this form: prices, the date and the
+ * consents stay as they are. Past offers are the templates, so there is nothing more to keep up to date.
+ */
+export function ownTerms(id, form, changed) {
+  const said = h('p', { class: 'hint', role: 'status' }), box = h('div', { class: 'own-terms', 'data-own-terms': '' });
+  const put = (o) => {
+    const set = (name, value) => { const x = form.elements[name]; if (!x || value === undefined || x.disabled) return; if (x.tagName === 'SELECT' && ![...x.options].some((y) => y.value === String(value))) x.append(h('option', { value }, String(value))); x.value = value; x.dispatchEvent(new Event('change', { bubbles: true })); };
+    const way = [...form.querySelectorAll('[name=deliveryMode]')].find((x) => x.value === o.deliveryMode);
+    if (way) way.checked = true;
+    set('deliveryCost', fromMinor(o.deliveryCostMinor ?? '0')); set('leadDays', o.leadDays);
+    for (const name of ['paymentTerms', 'warrantyMonths', 'returnDays']) set(name, o[name] ?? 'none');
+    set('prepayPercent', o.prepayPercent ?? ''); set('paymentDays', o.paymentDays ?? ''); set('kit', o.kit ?? '');
+    if (!form.vatIncluded.disabled) form.vatIncluded.checked = Boolean(o.vatIncluded);
+    for (const x of form.querySelectorAll('[name=documents]')) x.checked = Boolean(o.documents?.includes(x.value));
+    changed();
+  };
+  const press = button(t('otTake'), { class: 'btn btn-secondary', onclick: async () => {
+    press.disabled = true;
+    try {
+      const { items } = await api('GET', `${base()}/offers`), past = items.filter((x) => x.requestId !== id).slice(0, 10);
+      if (!past.length) { said.textContent = t('otNone'); return press.remove(); }
+      const pick = select('ownTerms', past.map((x) => [x.requestId, `${x.publicNo}: ${x.title}`]), past[0].requestId);
+      const take = async () => {
+        const from = pick.value, x = await api('GET', `${base()}/feed/${from}/offer`);
+        if (from !== pick.value) return;
+        put(x.offer ?? x);
+        said.textContent = t('otDone', { no: past.find((y) => y.requestId === from).publicNo });
+      };
+      pick.addEventListener('change', () => take().catch((error) => { said.textContent = errorText(error); }));
+      await take();
+      press.replaceWith(field(t('otFrom'), pick));
+      pick.focus();
+    } catch (error) { said.textContent = errorText(error); press.disabled = false; }
+  } });
+  box.append(press, said);
+  return box;
+}
 export const loadOwnPrices = (id) => api('GET', `${base()}/feed/${id}/earlier-answers`).then((x) => x.items).catch(() => []);
 /** The last own price stands under the field of each line. It goes into the form only by a press; the date and the VAT are always named. */
 export function ownPrices(found, lines, changed) {

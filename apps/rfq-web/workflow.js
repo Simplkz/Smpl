@@ -1,4 +1,4 @@
-// TAP-126, TAP-151: one purchase, five steps - the need, the prices, the decision, the approval, the report. "Purchases" shows price requests,
+// TAP-126, TAP-151, TAP-176: one purchase, six stages - the need, the market, the offers, the decision, the approval, the report. "Purchases" shows price requests,
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
 import {
@@ -10,22 +10,22 @@ import { loadDecisions } from './decision.js';
 import { heroPanel } from './legal.js';
 import { hasResearch, path as researchPath, statusBadge } from './preparation.js';
 
-const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfApprove', 'wfReport'];
+const STEPS = ['wfList', 'wfMarket', 'wfPrices', 'wfChoice', 'wfApprove', 'wfReport'];
 export const stepNames = () => STEPS.map((key) => t(key));
 
 /** Where a price request is: the step, whether it waits for the buyer, and what to do next. */
 export function requestStep(r, decision) {
   const at = `#/requests/${r.id}`, offers = r.offerCount ?? 0;
   if (decision && ['open', 'expired'].includes(r.status)) {
-    if (decision.status === 'approved') return { step: 4, mine: true, next: 'wfOpenReport', href: `${at}/report` };
-    if (decision.status === 'returned') return { step: 2, mine: true, next: 'wfFix', href: `${at}/decision` };
-    return { step: 3, href: `${at}/report`, ...(can('members') ? { mine: true, next: 'wfDecide' } : { note: 'wfOnReview' }) };
+    if (decision.status === 'approved') return { step: 5, mine: true, next: 'wfOpenReport', href: `${at}/report` };
+    if (decision.status === 'returned') return { step: 3, mine: true, next: 'wfFix', href: `${at}/decision` };
+    return { step: 4, href: `${at}/report`, ...(can('members') ? { mine: true, next: 'wfDecide' } : { note: 'wfOnReview' }) };
   }
   switch (r.status) {
     case 'draft': return { step: 0, mine: true, next: 'wfFinishList', href: at };
     case 'pending_moderation': return { step: 0, note: 'wfChecking', href: at };
-    case 'open': return offers ? { step: 1, mine: true, next: 'wfCompare', href: at } : { step: 1, note: 'wfWaiting', href: at };
-    case 'expired': return offers ? { step: 2, mine: true, next: 'wfChoose', href: `${at}/decision` } : { step: 1, mine: true, next: 'wfNoPrices', href: at };
+    case 'open': return offers ? { step: 2, mine: true, next: 'wfCompare', href: at } : { step: 2, note: 'wfWaiting', href: at };
+    case 'expired': return offers ? { step: 3, mine: true, next: 'wfChoose', href: `${at}/decision` } : { step: 2, mine: true, next: 'wfNoPrices', href: at };
     // K-08: the list and the answers go into a new purchase, prices and dates do not.
     case 'closed': return { step: STEPS.length, note: 'wfDone', href: at, again: `${at}/repeat` };
     default: return { step: 0, over: true, note: 'wfCancelled', href: at, again: `${at}/repeat` };
@@ -38,18 +38,24 @@ export function researchStep(x, group = false) {
   // Prices or needs changed after the version was fixed: the fixed one no longer speaks for the purchase.
   if (x.version && !x.changed) {
     const version = `${at}/v/${x.version}`;
-    if (x.versionStatus === 'approved') return { step: 4, mine: true, next: 'wfOpenReport', href: version };
-    if (x.versionStatus === 'returned') return { step: 2, mine: true, next: 'wfFix', href: at };
-    return { step: 3, mine: true, next: 'wfDecide', href: version };
+    if (x.versionStatus === 'approved') return { step: 5, mine: true, next: 'wfOpenReport', href: version };
+    if (x.versionStatus === 'returned') return { step: 3, mine: true, next: 'wfFix', href: at };
+    return { step: 4, mine: true, next: 'wfDecide', href: version };
   }
   if (group && !x.positions) return { step: 0, mine: true, next: 'wfFinishList', href: at };
   return { step: 1, mine: true, next: priced ? 'wfCheckPrices' : 'wfAddPrices', href: at };
 }
 
 /** Where a saved decision or a fixed version stands: sent back, waiting for approval, approved. */
-export const verdictStep = (status) => ({ returned: 2, approved: 4 })[status] ?? 3;
-/** The five steps on the page of a preparation or of its fixed version. */
-export const purchaseTrack = (step) => h('div', { class: 'panel track' }, steps(t('trackTitle'), stepNames(), step));
+export const verdictStep = (status) => ({ returned: 3, approved: 5 })[status] ?? 4;
+/** The stages on the page of a preparation, of its fixed version, of a decision; ways: the addresses of the stages that can be opened. */
+export const purchaseTrack = (step, ways) => h('div', { class: 'panel track' }, steps(t('trackTitle'), stepNames(), step, ways));
+/** Where the stages of a price request are. The market was studied only when the request came from a preparation: nothing else is called done. */
+export function stageWays(id, { answered, decided, from } = {}) {
+  const at = `#/requests/${id}`;
+  return { open: { 0: `${at}?stage=need`, ...(from ? { 1: versionHref(from) } : {}), 2: at, ...(answered ? { 3: `${at}/decision` } : {}), ...(decided ? { 4: `${at}/report`, 5: `${at}/report` } : {}) }, skipped: from ? [] : [1] };
+}
+export const linkOf = (links, id) => links.find((x) => x.requestId === id);
 
 /** The step in words, with a bar that repeats it for the eye. */
 function stepBar(step) {
@@ -72,7 +78,7 @@ export const loadLinks = () => (hasResearch(company()) ? api('GET', researchPath
 const alive = (link) => link.status !== 'cancelled';
 /** On a request: the way to the approved version it was filled from. */
 export function preparationOf(links, id) {
-  const link = links.find((x) => x.requestId === id);
+  const link = linkOf(links, id);
   return link ? h('p', { class: 'panel' }, h('a', { href: versionHref(link) }, t('wfFrom'))) : null;
 }
 /** On a version: the requests filled from this preparation. */
@@ -129,5 +135,5 @@ export async function purchasesPage() {
   if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? listBox() : '', buys ? heroPanel() : '');
   const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
   const list = listFilters('/purchases', all, { found: 'wfFound', groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });
-  root.append(...list.nodes, h('ul', { class: 'cards' }, list.items.map(card)));
+  root.append(...list.nodes, h('ul', { class: 'cards rows' }, list.items.map(card)));
 }
