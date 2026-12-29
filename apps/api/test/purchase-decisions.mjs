@@ -205,6 +205,41 @@ try {
     await assert.rejects(app.query('SELECT * FROM decision_results'), /permission denied/);
     await assert.rejects(owner.query(readFileSync(new URL('../migrations/rollback/116_decision_balance.down.sql', import.meta.url), 'utf8')), /keep migration 116/, 'the rollback stops while there are such decisions');
   });
+  await check('TAP-158 the plan and the result of a company: confirmed and expected apart, the last approval counts, others see nothing', async () => {
+    const results = (query = '', by = buyer.who) => buyer.do('GET', `plan-results${query}`, undefined, by);
+    const plan = { minor: '70000000', source: 'ТЕСТ Бюджет квартала' }, total = (await options()).body.options.cheapest.totalMinor;
+    const first = (await results()).body, no = first.items[0].no;
+    assert.deepEqual([first.months, first.confirmed.n, first.expected.n, first.items.length, first.items[0].planMinor, first.items[0].paidMinor], [6, 0, 1, 1, '70000000', null]);
+    assert.equal(first.expected.decidedMinor, first.items[0].decidedMinor);
+    const paid = (paidMinor, n) => buyer.do('POST', `requests/${id}/decision/${n}/paid`, { paidMinor });
+    await paid('72000000', no);
+    const over = (await results()).body;
+    assert.deepEqual([over.confirmed, over.expected.n], [{ n: 1, planMinor: '70000000', paidMinor: '72000000', over: 1 }, 0], 'dearer than the plan is said as it is');
+    const next = await save({ totalMinor: total, baseline: plan });
+    assert.equal(next.status, 201, JSON.stringify(next.body));
+    assert.deepEqual((await results()).body.confirmed.n, 1, 'a decision that is not approved changes nothing');
+    assert.equal((await verdict(next.body.decision.no, { verdict: 'approved' })).status, 200);
+    const later = (await results()).body;
+    assert.deepEqual([later.confirmed.n, later.expected], [0, { n: 1, planMinor: '70000000', decidedMinor: total }], 'one purchase is counted once, by its last approval');
+    await owner.query("UPDATE purchase_requests SET status = 'cancelled' WHERE id = $1", [id]).then(async () => {
+      assert.deepEqual([(await results()).body.expected.n], [0], 'a cancelled purchase is not expected to save');
+      await owner.query("UPDATE purchase_requests SET status = 'open' WHERE id = $1", [id]);
+    });
+    assert.equal((await results('', viewer)).status, 200);
+    assert.equal((await buyer.do('GET', 'plan-results', undefined, stranger.who)).status, 404);
+    const none = (await stranger.do('GET', 'plan-results?months=12')).body;
+    assert.deepEqual([none.confirmed.n, none.expected.n, none.noPlan, none.items], [0, 0, 0, []]);
+    assert.equal((await sellers[0].do('GET', 'plan-results')).status >= 400, true, 'a supplier has no such figures');
+    for (const bad of ['4', 'x', '-3']) assert.equal((await results(`?months=${bad}`)).status, 400, bad);
+    await owner.query('BEGIN');
+    try {
+      const there = async () => (await owner.query("SELECT to_regprocedure('plan_results(integer)') IS NOT NULL AS x")).rows[0].x;
+      await owner.query(readFileSync(new URL('../migrations/rollback/119_plan_results.down.sql', import.meta.url), 'utf8'));
+      assert.equal(await there(), false);
+      await owner.query(readFileSync(new URL('../migrations/119_plan_results.sql', import.meta.url), 'utf8'));
+      assert.equal(await there(), true);
+    } finally { await owner.query('ROLLBACK'); }
+  });
   await check('the application role has no way past the functions, and a saved decision cannot be rewritten', async () => {
     await assert.rejects(app.query('SELECT * FROM purchase_decisions'), /permission denied/);
     await assert.rejects(app.query('SELECT decision_request(gen_random_uuid(), $1)', ['read']), /permission denied/);
