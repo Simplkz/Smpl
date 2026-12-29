@@ -159,6 +159,34 @@ async function keepFresh(owner, demoEmail) {
   } catch (error) { await owner.query('ROLLBACK'); throw error; }
 }
 
+/**
+ * TAP-172: one earlier answer of the ready supplier for the same cable, once, so that its offer form has a past price to show. A copy of two
+ * ready rows, 20 days older, in a request that is already closed. The guards and notices are for people, so they rest for this transaction.
+ */
+async function showEarlier(owner, plant, supplier) {
+  const title = 'Кабель для крана в цехе', tables = ['purchase_requests', 'request_revisions', 'request_items', 'offers', 'offer_versions', 'offer_items'];
+  const { rows: [from] } = await owner.query(`SELECT p.id AS request, p.current_revision AS revision, i.line_no AS line, o.id AS offer, o.current_version AS version
+    FROM purchase_requests p JOIN users u ON u.id = p.created_by AND u.email = $1 JOIN request_items i ON i.request_id = p.id AND i.revision_no = p.current_revision AND i.name = 'Кабель КГ 4x16'
+      JOIN users x ON x.email = $2 JOIN offers o ON o.created_by = x.id AND EXISTS (SELECT 1 FROM offer_items l WHERE l.offer_id = o.id AND l.version_no = o.current_version AND l.line_no = 1 AND l.unit_price_minor IS NOT NULL AND NOT l.is_analog)
+    WHERE p.title = 'Кабель для подключения насосной станции' AND NOT EXISTS (SELECT 1 FROM purchase_requests e WHERE e.created_by = u.id AND e.title = $3) ORDER BY o.created_at LIMIT 1`, [plant, supplier, title]);
+  if (!from) return;
+  const { rows: [{ request, offer, at, no }] } = await owner.query("SELECT gen_random_uuid() AS request, gen_random_uuid() AS offer, now() - interval '20 days' AS at, 'OM-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('purchase_request_no')::text, 6, '0') AS no");
+  const copy = (table, where, values, set) => owner.query(`INSERT INTO ${table} SELECT (jsonb_populate_record(NULL::${table}, to_jsonb(t) || $1::jsonb)).* FROM ${table} t WHERE ${where}`, [JSON.stringify(set), ...values]);
+  const due = new Date(at.getTime() + 10 * day), needed = due.toISOString().slice(0, 10);
+  await owner.query('BEGIN');
+  try {
+    for (const table of tables) await owner.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+    await copy('purchase_requests', 't.id = $2', [from.request], { id: request, public_no: no, title, status: 'closed', close_reason: 'not_needed', current_revision: 1, created_at: at, updated_at: due, published_at: at, closed_at: due, offers_due_at: due, needed_by: needed });
+    await copy('request_revisions', 't.request_id = $2 AND t.revision_no = $3', [from.request, from.revision], { request_id: request, revision_no: 1, title, created_at: at, submitted_at: at, offers_due_at: due, needed_by: needed });
+    await copy('request_items', 't.request_id = $2 AND t.revision_no = $3 AND t.line_no = $4', [from.request, from.revision, from.line], { request_id: request, revision_no: 1, line_no: 1, requested_qty: 90 });
+    await copy('offers', 't.id = $2', [from.offer], { id: offer, request_id: request, status: 'active', current_version: 1, valid_until: due, created_at: at, updated_at: at });
+    await copy('offer_versions', 't.offer_id = $2 AND t.version_no = $3', [from.offer, from.version], { offer_id: offer, version_no: 1, request_revision: 1, valid_until: due, comment: null, delivery_cost_minor: 0, items_total_minor: 8865000, total_minor: 8865000, created_at: at });
+    await copy('offer_items', 't.offer_id = $2 AND t.version_no = $3 AND t.line_no = 1', [from.offer, from.version], { offer_id: offer, version_no: 1, availability: 'in_stock', unit_price_minor: 98500, offered_qty: 90, line_total_minor: 8865000 });
+    for (const table of tables) await owner.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+    await owner.query('COMMIT');
+  } catch (error) { await owner.query('ROLLBACK'); throw error; }
+}
+
 /** A later build keeps what people have done here. Only the ready part is looked after: texts, the moderator's key, deadlines. */
 export async function refresh(ownerUrl) {
   const { demoEmail, demoFactor } = require('../dist/demo/demo-mode.js');
@@ -172,6 +200,7 @@ export async function refresh(ownerUrl) {
     const { rows: [chief] } = await owner.query('SELECT id FROM users WHERE email = $1', [demoEmail('moderator')]);
     if (chief) await owner.query('UPDATE moderator_factors SET secret = $2 WHERE user_id = $1', [chief.id, demoFactor(chief.id)]);
     await keepFresh(owner, demoEmail);
+    await showEarlier(owner, demoEmail('plant'), demoEmail('supplier'));
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
     await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106; offers made before say "not stated"
