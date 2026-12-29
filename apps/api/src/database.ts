@@ -1,4 +1,5 @@
-import { Injectable, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
+import { ArgumentsHost, Catch, Injectable, Logger, Module, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
+import { BaseExceptionFilter } from '@nestjs/core';
 import { Pool, type PoolClient } from 'pg';
 
 @Injectable()
@@ -43,11 +44,8 @@ export class Database implements OnApplicationShutdown {
     const client = await this.pool.connect();
     let discardClient = false;
     try {
-      await client.query('BEGIN');
-      await client.query(
-        "SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)",
-        [userId, companyId],
-      );
+      // TAP-178: one trip to the database instead of two, this stands before every question of a cabinet.
+      await client.query(`BEGIN; SELECT set_config('smpl.user_id', ${client.escapeLiteral(userId)}, true), set_config('smpl.company_id', ${client.escapeLiteral(companyId)}, true)`);
       const result = await operation(client);
       await client.query('COMMIT');
       return result;
@@ -61,6 +59,17 @@ export class Database implements OnApplicationShutdown {
     } finally {
       client.release(discardClient);
     }
+  }
+}
+
+/** TAP-178: every connection is busy. That is "come back in a second", not a mistake of the server; the interface asks once more. */
+@Catch()
+export class BusyFilter extends BaseExceptionFilter {
+  catch(error: unknown, host: ArgumentsHost) {
+    if (!(error instanceof Error) || error.message !== 'timeout exceeded when trying to connect') return super.catch(error, host);
+    Logger.warn('All database connections are busy', 'Database');
+    host.switchToHttp().getResponse<{ setHeader(name: string, value: string): void }>().setHeader('Retry-After', '1');
+    return super.catch(new ServiceUnavailableException({ message: 'BUSY', statusCode: 503 }), host);
   }
 }
 

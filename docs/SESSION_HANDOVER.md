@@ -4,7 +4,7 @@
 
 ## Где мы
 
-Klick 3.1, P0 сделан: соответствие, поиск, ответ по ссылке, решение, меню и главная (TAP-147 - TAP-151). Протокол работы введён (TAP-152), пройден не весь: [PROTOCOL.md](klick-v1/PROTOCOL.md), перепроверка с шести позиций: [SIX_POSITIONS.md](klick-v1/SIX_POSITIONS.md), следующий шаг - замер нагрузки на своей копии. Интерфейс 3.2 сделан (TAP-176): [KLICK_32.md](klick-v1/KLICK_32.md). Ворота и решения: [KLICK_31.md](klick-v1/KLICK_31.md).
+Klick 3.1, P0 сделан: соответствие, поиск, ответ по ссылке, решение, меню и главная (TAP-147 - TAP-151). Протокол работы введён (TAP-152), пройден не весь: [PROTOCOL.md](klick-v1/PROTOCOL.md), перепроверка с шести позиций: [SIX_POSITIONS.md](klick-v1/SIX_POSITIONS.md), нагрузка на своей копии измерена (TAP-178): [LOAD.md](klick-v1/LOAD.md). Интерфейс 3.2 сделан (TAP-176): [KLICK_32.md](klick-v1/KLICK_32.md). Ворота и решения: [KLICK_31.md](klick-v1/KLICK_31.md).
 
 ## Коммиты
 

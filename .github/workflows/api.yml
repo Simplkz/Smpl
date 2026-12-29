@@ -168,6 +168,10 @@ jobs:
         run: npm run test:messages
       - name: The fast lists answer as the slow ones did, on thousands of invented requests; the rollback of 095, TAP-103 (one transaction, never committed)
         run: npm run test:speed
+      - name: Every database connection is busy - 503 with Retry-After, then the site works again, TAP-178 (the test starts its own API)
+        env:
+          SMPL_OVERLOAD_TEST_PORT: '3058'
+        run: npm run test:overload
       - name: Market research TAP-104, the count of prices, versions, rights and files, the rollback of 096 (synthetic data; the test starts its own API)
         run: npm run test:research
       - name: Market research TAP-104 in a browser (synthetic data; the test starts its own API)

@@ -18,7 +18,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CompaniesModule } from './companies/companies.module';
-import { Database, DatabaseModule } from './database';
+import { BusyFilter, Database, DatabaseModule } from './database';
 import { InvoicesModule } from './invoices/invoices.module';
 import { frozenPaidRoutes, LEGACY_PAID_ROUTES_ENV, legacyPaidRoutesEnabled } from './legacy-paid-routes';
 import { OrderNotificationsModule } from './notifications/order-notifications.module';
@@ -143,6 +143,7 @@ export async function createApp(first?: (app: NestExpressApplication) => void) {
     // D5: do not announce the framework in every answer.
     app.disable('x-powered-by');
     if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
+    app.useGlobalFilters(new BusyFilter(app.getHttpAdapter()));
     first?.(app);
     if (legacyPaidRoutesEnabled()) {
       Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');
