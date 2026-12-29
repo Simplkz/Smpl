@@ -551,21 +551,26 @@ try {
     const rows = () => evaluate("JSON.stringify([...document.querySelectorAll('#main .wf-card')].map((x) => ({ title: x.querySelector('h2').textContent, step: x.querySelector('.wf-steps')?.textContent, next: x.querySelector('.btn')?.childNodes[0].textContent })))").then(JSON.parse);
     const all = await rows();
     assert.equal(all.length, (await call(buyer, 'GET', requests)).body.items.length, 'every request is here');
-    assert.ok(all.some((x) => x.step === 'Шаг 1 из 5: Потребность' && x.next === 'Дополнить список'), 'a draft asks for the rest of the list');
-    assert.ok(all.some((x) => x.title === request.title && x.step === 'Шаг 2 из 5: Цены' && x.next === 'Сравнить цены'), 'an open request with offers asks to compare');
+    assert.ok(all.some((x) => x.step === 'Шаг 1 из 6: Потребность' && x.next === 'Дополнить список'), 'a draft asks for the rest of the list');
+    assert.ok(all.some((x) => x.title === request.title && x.step === 'Шаг 3 из 6: Предложения' && x.next === 'Сравнить цены'), 'an open request with offers asks to compare');
     await open('#/purchases?status=mine');
     const mine = await rows();
     assert.ok(mine.length && mine.every((x) => x.next), 'only what waits for the buyer');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/purchases']);
     // TAP-137: the menu holds the sections only; the addresses of the earlier menu lead here and are not left in the history.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/company']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/analytics', '#/company']);
     for (const old of ['#/requests?q=двойной', '#/research']) {
       await open(old);
       await waitFor("location.hash.startsWith('#/purchases') && document.querySelector('#main h1')?.textContent === 'Закупки'", old);
     }
     assert.equal(await evaluate("location.hash.includes('?')"), false);
     await open(`#/requests/${request.id}`);
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.track .steps li > span:last-child')].map((x) => x.firstChild.textContent)"), ['Потребность', 'Цены', 'Решение', 'Согласование', 'Отчёт']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.track .steps li')].map((x) => x.querySelector('.step-dot + span').firstChild.textContent)"), ['Потребность', 'Рынок', 'Предложения', 'Решение', 'Согласование', 'Отчёт']);
+    // TAP-176: any section by its name.
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', ctrlKey: true, bubbles: true })), true");
+    await waitFor("document.querySelector('dialog.palette[open]')", 'the quick jump');
+    await evaluate("(() => { const x = document.querySelector('[name=palette]'); x.value = 'аналит'; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()");
+    await waitFor("location.hash === '#/analytics' && !document.querySelector('dialog.palette')", 'the section');
   });
 
   await check('supplier matching (P1): the buyer sees a count, the operator sees scored suppliers and invites one', async () => {
@@ -619,7 +624,7 @@ try {
   await check('the comparison downloads as a CSV file: separators, decimal comma, no names, no formula', async () => {
     await signIn(buyer);
     await open(`#/requests/${request.id}`);
-    assert.equal(await evaluate("document.querySelector('.track [aria-current=\"step\"]').textContent.includes('Цены')"), true, 'the way of the request');
+    assert.equal(await evaluate("document.querySelector('.track [aria-current=\"step\"]').textContent.includes('Предложения')"), true, 'the way of the request');
     await evaluate("document.querySelector('.track .btn').click(); true");
     assert.equal(await evaluate("document.activeElement.id"), 'offers-h', 'one press leads to the offers');
     await evaluate(`(() => {
@@ -686,12 +691,12 @@ try {
       validUntil: new Date(Date.now() + 25 * day).toISOString(), items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '9000' }, { lineNo: 2, availability: 'in_stock', unitPriceMinor: '800' }] })).status, 200);
     await signIn(buyer);
     await open(`#/requests/${own.id}`);
-    const order = () => evaluate("[[...document.querySelectorAll('[aria-labelledby=offers-h] > .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
+    const order = () => evaluate("[[...document.querySelectorAll('[data-part=sellers] > .panel .link-btn')].map((b) => b.textContent.at(-1)).join(''), [...document.querySelectorAll('[id^=sup-]')].map((b) => b.id.at(-1)).join('')]");
     assert.deepEqual(await order(), ['12', '12']);
     await evaluate("[...document.querySelectorAll('#main .tabs button')].find((b) => b.textContent === 'Сначала дешевле').click(), true");
     assert.deepEqual(await order(), ['21', '21']);
     assert.equal(await evaluate("document.querySelectorAll('.price-grid .is-best').length"), 2, 'the lowest price of each line');
-    await press('[aria-labelledby=offers-h] > .panel .link-btn');
+    await press('[data-part=sellers] > .panel .link-btn');
     assert.equal(await evaluate('document.activeElement.id'), 'sup-2');
     // The buyer changes the published request; the category stays and the budget is not lost.
     await signIn(buyer);
@@ -803,7 +808,7 @@ try {
     await signIn(buyer);
     await open('#/purchases');
     await waitFor("document.querySelector('.wf-bar')", 'the bar of steps');
-    assert.deepEqual(await evaluate("(() => { const x = [...document.querySelector('.wf-bar').children]; return [x.length, new Set(x.map((i) => i.offsetTop)).size]; })()"), [5, 1], 'five steps in one row');
+    assert.deepEqual(await evaluate("(() => { const x = [...document.querySelector('.wf-bar').children]; return [x.length, new Set(x.map((i) => i.offsetTop)).size]; })()"), [6, 1], 'five steps in one row');
     await open('#/new');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.nw-ways a')].map((a) => a.getAttribute('href'))"), ['#/purchases'], 'no way to a section that is off');
     await evaluate("(() => { const f = document.querySelector('.list-box'); f.list.value = 'Кабель ВВГнг-LS 3×2,5 500 м\\nАвтомат 1P C16 40 шт\\nТруба 20 300 м'; f.requestSubmit(); return true; })()");
@@ -834,7 +839,7 @@ try {
     await open('#/');
     await waitFor("location.hash === '#/home' && document.getElementById('todo-h')", 'the home page comes first');
     const menu = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))");
-    assert.ok(menu.includes('#/purchases') && !menu.includes('#/feed') && menu.length <= 4, 'a buyer has no sales section');
+    assert.ok(menu.includes('#/purchases') && !menu.includes('#/feed') && menu.length <= 5, 'a buyer has no sales section');
     assert.equal(await evaluate("document.querySelector('#nav [aria-current=\"page\"]').getAttribute('href')"), '#/home');
     assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().right <= document.getElementById('main').getBoundingClientRect().left"), true, 'beside the page');
     await open('#/requests/new');

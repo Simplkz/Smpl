@@ -64,7 +64,12 @@ await check('the interface uses only defined texts and builds no markup from str
   assert.match(html, /role="status" aria-live="polite"/);
   assert.match(html, /<div class="acc" id="account"><\/div>/, 'account menu container');
   assert.match(css, /:focus-visible \{ outline: 3px solid var\(--brand\)/);
-  assert.doesNotMatch(css, /gradient\(|@keyframes|animation|transition/, 'design v5: flat and still');
+  assert.doesNotMatch(css, /gradient\(/, 'flat colour');
+  // TAP-176: movement stands in one block, and those who asked for less of it get none.
+  const [still, moving, ...rest] = css.split('@media (prefers-reduced-motion: no-preference) {');
+  assert.equal(rest.length, 0, 'one block of movement');
+  assert.doesNotMatch(still.replace(/\/\*[\s\S]*?\*\//g, ''), /@keyframes|animation|transition/, 'nothing moves outside it');
+  assert.ok([...moving.matchAll(/[\s:](\.\d+)s/g)].every((x) => Number(x[1]) <= 0.2), 'short');
   // TAP-091: enough contrast and light weights.
   const colour = Object.fromEntries([...css.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
   const light = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
