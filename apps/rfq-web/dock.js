@@ -1,7 +1,7 @@
 // TAP-099: the corner of the cabinet - messages with the other side of an offer, and the assistant. Both stay open while the
 // person walks through the cabinet, so they read with their own quiet requests: a failure never moves the page.
 // The assistant is a set of rules in this file: what is typed goes nowhere, and no outside service is used.
-import { announce, api, base, can, company, dateTimeText, errorText, field, h, icon, REPORT_CATEGORIES, select, state, t } from './app.js';
+import { announce, api, ask, base, can, company, dateTimeText, errorText, field, h, icon, REPORT_CATEGORIES, select, state, t } from './app.js';
 import { showTodo, side, TODO, URGENT } from './cabinet.js';
 import { opened } from './service.js';
 
@@ -12,8 +12,8 @@ let chat = null; // the open conversation: { id, seen, last, open, log, form }
 
 async function read(path) {
   try {
-    const response = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-    return response.ok ? await response.json() : null;
+    const answer = await ask('GET', path, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    return answer.ok ? JSON.parse(answer.text) : null;
   } catch { return null; }
 }
 const heading = (text) => h('h2', { id: 'dock-title', tabindex: '-1' }, text);

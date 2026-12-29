@@ -131,8 +131,31 @@ const ALWAYS = /^\/v1\/(auth\/(me|person)$|companies$|companies\/[^/]+\/plan$|mo
 let started = false; // before the first page a refused answer only means "not signed in"
 /** The same question asked twice at once (the home page and the counts of the menu) goes to the server once. */
 const asking = new Map();
-async function ask(method, path, options) {
-  const send = async () => { const response = await fetch(path, options); return { ok: response.ok, status: response.status, text: await response.text() }; };
+const one = async (path, options) => { const response = await fetch(path, options); return { ok: response.ok, status: response.status, text: await response.text() }; };
+/** TAP-170: on the closed site the questions of a page go in one request (apps/api/src/demo/together.ts); if that fails, one by one. */
+let waitingList = null;
+function withOthers(path, options) {
+  if (!waitingList) {
+    const list = waitingList = [];
+    setTimeout(async () => {
+      waitingList = null;
+      for (let i = 0; i < list.length; i += 40) {
+        const part = list.slice(i, i + 40);
+        let answers = null;
+        if (part.length > 1) {
+          try {
+            const response = await fetch('/demo/together', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part.map((x) => x.path)) });
+            if (response.ok) answers = await response.json();
+          } catch { /* asked one by one below */ }
+        }
+        part.forEach((x, n) => x.done(answers?.[n] ? { ok: answers[n].status >= 200 && answers[n].status < 300, ...answers[n] } : one(x.path, x.options)));
+      }
+    });
+  }
+  return new Promise((done) => waitingList.push({ path, options, done }));
+}
+export async function ask(method, path, options) {
+  const send = () => (method === 'GET' && path.startsWith('/v1/') && document.body.hasAttribute('data-trial') ? withOthers(path, options) : one(path, options));
   if (method !== 'GET') { asking.clear(); try { return await send(); } finally { asking.clear(); } }
   const known = asking.get(path);
   if (known) return known;

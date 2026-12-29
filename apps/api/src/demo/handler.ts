@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { deviceLabel } from '../auth/device';
 import type { AuthSession } from '../auth/auth.types';
+import { together } from './together';
 import { demoCodes, demoEmail, demoEnvironment, demoGate, type DemoRole } from './demo-mode';
 
 // The entry of the demo on Vercel (demo/build.mjs): one function that answers for the whole site.
@@ -70,7 +71,8 @@ module.exports = async (request: IncomingMessage, response: ServerResponse) => {
     site ??= start();
     const answer = await site;
     timed(response, came, performance.now());
-    answer(request, response);
+    if (request.url === '/demo/together') await together(answer, request, response, process.env.APP_ORIGIN!);
+    else answer(request, response);
   } catch (error) {
     site = undefined;
     console.error('The demo did not start:', error instanceof Error ? error.message : 'unknown');
