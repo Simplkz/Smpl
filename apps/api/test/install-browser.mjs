@@ -160,7 +160,7 @@ try {
       await open('/app/' + path);
       await waitFor("document.querySelector('#main h1') && !document.body.classList.contains('is-starting')", path);
     }
-    assert.match(await evaluate('document.body.innerText'), /Склад на телефоне/);
+    assert.match(await evaluate('document.body.textContent'), /Склад на телефоне/); // in the menu on a phone (TAP-182)
     assert.deepEqual(await evaluate(`(async () => { const all = []; for (const name of await caches.keys()) for (const x of await (await caches.open(name)).keys()) all.push(name + ' ' + new URL(x.url).pathname); return all.sort(); })()`),
       ['klick-offline-1 /app/offline.css', 'klick-offline-1 /app/offline.html', 'klick-offline-1 /app/offline.js']);
   });
@@ -173,7 +173,7 @@ try {
         await size(width);
         await open('/app/#/notifications');
         await waitFor(`document.getElementById('title')?.textContent === '${words}'`, 'the page without a connection');
-        assert.doesNotMatch(await evaluate('document.body.innerText'), /Склад/);
+        assert.doesNotMatch(await evaluate('document.body.textContent'), /Склад/);
         assert.equal(await evaluate("getComputedStyle(document.getElementById('again')).backgroundColor"), 'rgb(223, 245, 50)', 'with its styles');
         await tidy(`offline ${code} ${width}`);
         await shot(`offline-${width}-${code}`);

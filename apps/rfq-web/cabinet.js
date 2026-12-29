@@ -24,10 +24,10 @@ function takeSide(value) { state.side = value; safeSet('klick-side', value); }
 /** The company as its open cabinet shows it. */
 const asSide = (c) => ({ ...c, isBuyer: side(c) === 'buyer', isSupplier: side(c) === 'supplier' });
 const openSide = (value) => { takeSide(value); if (location.hash === '#/home') redraw(); else go('#/home'); };
-/** A switch in the box of the bar's buttons, right before "Notifications": left is the buyer, right is the supplier (TAP-115, TAP-122, TAP-124). */
+/** The other cabinet of a company that both buys and supplies, in words, under the sections (Klick 3.2). */
 function sideSwitch(c) {
   const selling = side(c) === 'supplier';
-  return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, selling ? [icon('list'), h('span', null, icon('truck'))] : [h('span', null, icon('list')), icon('truck')]);
+  return h('button', { type: 'button', class: 'side-switch', onclick: () => openSide(selling ? 'buyer' : 'supplier') }, icon('swap'), h('span', null, t(selling ? 'barBuyer' : 'barSupplier')));
 }
 /** To the other cabinet of the same company, in words. */
 function otherSide(c) {
@@ -49,18 +49,25 @@ function sections(c) {
     { link: ['#/analytics', 'navAnalytics', 'chart'], of: /^\/analytics$/ },
     c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(new|purchases|requests|research)(\/|$)/ },
     c.isBuyer && hasInvites(c) && { link: ['#/suppliers', 'navSellers', 'users'], of: /^\/suppliers(\/|$)/ },
-    c.isSupplier && { link: ['#/feed', 'navFeed', 'search'], of: /^\/(feed|saved|offers)(\/|$)/,
-      beside: ['/feed/invited', '/saved', '/offers'] },
-    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer)(\/|$)/,
-      inside: [['#/team', 'navTeam', 'users'], ['#/reviews', 'navReviews', 'star'], c.isSupplier && state.plans && ['#/plan', 'navPlan', 'tag']] },
-  ].filter(Boolean).map((x) => ({ ...x, inside: (x.inside ?? []).filter(Boolean) }));
+    c.isSupplier && { link: ['#/feed', 'navFeed', 'list'], of: /^\/feed(\/|$)/, beside: ['/feed/invited'] },
+    c.isSupplier && { link: ['#/offers', 'navOffers', 'send'], of: /^\/offers$/ },
+    c.isSupplier && { link: ['#/saved', 'navSaved', 'bookmark'], of: /^\/saved$/ },
+    { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer|security)(\/|$)/, beside: COMPANY.map(([href]) => href.slice(1)) },
+  ].filter(Boolean);
+}
+/** The pages about the company are tabs of one section. */
+const COMPANY = [['#/company', 'cmProfile'], ['#/team', 'navTeam'], ['#/reviews', 'navReviews'], ['#/plan', 'navPlan'], ['#/security', 'navSecurity']];
+export function companyTabs() {
+  const c = state.me ? company() : null, now = location.hash.split('?')[0];
+  if (!c || !COMPANY.some(([href]) => href === now)) return null;
+  return h('nav', { class: 'tabs', 'aria-label': t('groupCompany') }, COMPANY.filter(([href]) => href !== '#/plan' || (c.isSupplier && state.plans)).map(([href, key]) => h('a', { class: 'btn btn-secondary', href, 'aria-current': href === now ? 'page' : null }, t(key))));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
-const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
+const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
 /** The menu of a wide screen folds to its pictures; the choice is remembered on this device (TAP-176). */
 /** Any section by its name: Ctrl+K, or this button. */
 export const openQuick = () => import('./palette.js').then((x) => x.openPalette());
-const quickButton = () => h('button', { type: 'button', class: 'side-fold side-quick', title: `${t('qjTitle')} (Ctrl+K)`, 'aria-haspopup': 'dialog', onclick: openQuick }, icon('search'), h('span', null, t('qjTitle'), h('kbd', null, 'Ctrl K')));
+const quickButton = () => h('button', { type: 'button', class: 'top-quick', 'aria-haspopup': 'dialog', onclick: openQuick }, icon('search'), h('span', null, t('qjTitle')), h('kbd', null, 'Ctrl K'));
 function foldButton() {
   const button = h('button', { type: 'button', class: 'side-fold' }, icon('back'), h('span', null, t('sideFold')));
   const draw = (small) => { document.body.classList.toggle('side-small', small); button.setAttribute('aria-pressed', String(small)); button.title = small ? t('sideFold') : ''; };
@@ -79,34 +86,48 @@ export function renderSide(route) {
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.classList.toggle('with-side', Boolean(c));
-  // Inside the cabinet a phone shows the search of the header only on the overview and beside the open requests.
-  document.body.classList.toggle('inner', Boolean(c) && !['/home', '/public'].includes(route));
+  // The catalogue and the search of the open requests stand over the open requests only.
+  document.body.classList.toggle('market', /^\/public(\/|$)/.test(route));
   menu.hidden = !c;
-  renderBar(own, route);
+  renderInside(own, route);
   renderDock(own, route);
   nav.replaceChildren();
   renderTabs(c, route);
   setSideOpen(false);
   renderBack(null);
-  if (!c) return;
+  crumb = null;
+  if (!c) return drawCrumbs('');
   nav.setAttribute('aria-label', t('mainNav'));
   const all = sections(c);
   // The first section that knows the address is the open one: the prices are asked before the purchases they lie beside.
   const section = all.find((x) => x.of.test(route));
-  // Inside it the longest address that fits is the current page; any other page of the section marks the section itself.
-  const current = section && ([section.link, ...section.inside].map(([href]) => href.slice(1))
-    .filter((href) => route === href || route.startsWith(`${href}/`)).sort((a, b) => b.length - a.length)[0] ?? section.link[0].slice(1));
+  // Any page of the section marks the section itself.
+  const current = section?.link[0].slice(1);
   let name = t('navMenu');
-  const line = ([href, key, picture], more) => {
-    const here = href.slice(1) === current;
+  const line = ([href, key, picture]) => {
+    const here = href.slice(1) === current || href === `#${route}`;
     if (here) name = t(key);
-    return h('li', null, h('a', { href, title: t(key), 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))), more);
+    return h('li', null, h('a', { href, title: t(key), 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
   };
   const shown = [...all].sort((a, b) => ORDER.indexOf(a.link[1]) - ORDER.indexOf(b.link[1]));
-  nav.append(h('ul', null, shown.map((x) => line(x.link, x === section && x.inside.length ? h('ul', { class: 'nav-inside' }, x.inside.map((y) => line(y))) : null))), quickButton(), foldButton());
+  const both = own.isBuyer && own.isSupplier, label = (key) => h('p', { class: 'nav-label' }, t(key));
+  nav.append(whoBox(own), label('navSpace'), h('ul', null, shown.map((x) => line(x.link))), both ? sideSwitch(own) : '',
+    h('div', { class: 'nav-foot' }, label('navSupport'), h('ul', null, line(['#/notifications', 'navNotices', 'bell']), line(['#/help', 'hpTitle', 'chat']), h('li', null, h('a', { href: siteHref(''), title: t('navSite') }, icon('globe'), h('span', null, t('navSite')))),
+      h('li', null, h('button', { type: 'button', title: t('logout'), onclick: () => signOut() }, icon('exit'), h('span', null, t('logout'))))), foldButton()));
+  if (section) crumb = { name: t(section.link[1]), href: section.link[0], root: route === current };
   if (current && route !== current && !section.beside?.includes(route)) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
   if (opened(c)) showCounts(c);
   toggle.replaceChildren(icon('menu'), h('span', { class: 'sr-only' }, `${t('navMenu')}: `), h('span', null, name), icon('chevron', 'acc-chevron'));
+}
+/** The front page in the language of the visitor. */
+const siteHref = (part) => `/${state.lang === 'ru' ? '' : `?lang=${state.lang}`}${part}`;
+/** Where the member is: the section and, inside it, the page. */
+let crumb = null;
+export function drawCrumbs(title) {
+  const box = document.getElementById('crumbs');
+  box.hidden = !crumb && !(title && document.body.classList.contains('with-side'));
+  box.setAttribute('aria-label', t('crumbsLabel'));
+  box.replaceChildren(...(!crumb || crumb.root ? [h('span', null, crumb?.name ?? title)] : [h('a', { href: crumb.href }, crumb.name), h('span', { 'aria-hidden': 'true' }, ' / '), h('span', { class: 'crumb-page' }, title)]));
 }
 /** The way back from a page inside a section; on a phone it stands where the menu button is on a tablet. */
 function renderBack(to, name) {
@@ -119,10 +140,9 @@ function renderBack(to, name) {
 /** The bottom bar of a phone (TAP-078): the main sections by what the company does; the rest is under "Menu". */
 function renderTabs(c, route) {
   const bar = document.getElementById('tabbar');
-  const site = (part) => `/${state.lang === 'ru' ? '' : `?lang=${state.lang}`}${part}`;
   const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/purchases', 'navPurchases', 'list'], c.isBuyer && can('buy', c) && ['#/new', 'tabCreate', 'plus'],
     c.isSupplier && ['#/feed', 'tabFeed', 'search'], c.isSupplier && !c.isBuyer && ['#/offers', 'tabOffers', 'send']]]])[0][1]
-    : state.me ? [] : [[site(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [site('#prices'), 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
+    : state.me ? [] : [[siteHref(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [siteHref('#prices'), 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
   bar.hidden = !links.length;
   document.body.classList.toggle('with-tabs', links.length > 0);
   bar.setAttribute('aria-label', t('tabsLabel'));
@@ -151,21 +171,16 @@ async function showCounts(c) {
   }
 }
 export const showTodo = (c) => (c && opened(c) ? showCounts(c) : null);
-/** The bar under the header, as in the mock-ups (TAP-048): the cabinet and the company, notifications, settings, sign-out. */
-function renderBar(c, route) {
-  const bar = document.getElementById('cabinet-bar');
-  bar.hidden = !c;
-  bar.replaceChildren();
-  if (!c) return;
-  const name = c.commercialName || c.legalName;
-  const title = t({ buyer: 'barBuyer', supplier: 'barSupplier' }[side(c)] ?? 'barBoth');
-  const link = (href, key, picture, id) => h('a', { class: 'btn btn-secondary', href, id, 'aria-current': route === href.slice(1) ? 'page' : null }, icon(picture), h('span', null, t(key)));
-  bar.setAttribute('aria-label', title);
-  bar.append(h('div', { class: 'cabinet-who' }, h('span', { class: 'acc-avatar acc-avatar-lg', 'aria-hidden': 'true' }, companyLetter(name)),
-    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`)),),
-  h('div', { class: 'cabinet-actions' }, ...[companySwitch(), c.isBuyer && c.isSupplier ? sideSwitch(c) : null, link('#/notifications', 'navNotices', 'bell', 'nav-notices'),
-    opened(c) && side(c) ? link('#/analytics', 'navAnalytics', 'chart') : null,
-    link('#/company', 'barSettings', 'briefcase'), h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => signOut() }, icon('exit'), h('span', null, t('logout')))].filter(Boolean)));
+/** The company and its open cabinet at the top of the menu; a person with several companies chooses here. */
+function whoBox(c) {
+  const name = c.commercialName || c.legalName, title = t({ buyer: 'barBuyer', supplier: 'barSupplier' }[side(c)] ?? 'barBoth');
+  return h('div', { class: 'cabinet-who' }, h('span', { class: 'who-mark', 'aria-hidden': 'true' }, companyLetter(name)),
+    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`)), companySwitch());
+}
+/** The tools of the cabinet in the header: any page by its name, and the notifications. */
+function renderInside(c, route) {
+  document.getElementById('top-inside').replaceChildren(...(state.me ? [c ? quickButton() : '',
+    h('a', { class: 'top-bell', id: 'nav-notices', href: '#/notifications', title: t('navNotices'), 'aria-current': route === '/notifications' ? 'page' : null }, icon('bell'), h('span', { class: 'sr-only' }, t('navNotices')))] : []));
 }
 export function setSideOpen(open, focusToggle) {
   const toggle = document.getElementById('nav-toggle');
@@ -187,13 +202,12 @@ export function setupSide() {
   nav.addEventListener('focusout', (event) => { if (outside(event.relatedTarget)) setSideOpen(false); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && isOpen()) setSideOpen(false, true); });
 }
-/** The unread number beside "Notifications" in the cabinet bar. */
+/** The unread number beside "Notifications" in the header and in the menu. */
 export function showUnread(unread) {
-  const mark = () => (unread > 0 ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(unread)), h('span', { class: 'sr-only' }, t('unreadCount', { n: unread }))] : []);
-  const link = document.getElementById('nav-notices');
-  if (!link) return;
-  link.querySelectorAll('.count, .sr-only').forEach((x) => x.remove());
-  link.append(...mark());
+  for (const link of document.querySelectorAll('#nav-notices, #nav a[href="#/notifications"]')) {
+    link.querySelectorAll('.count, .count-words').forEach((x) => x.remove());
+    if (unread > 0) link.append(h('span', { class: 'count', 'aria-hidden': 'true' }, String(unread)), h('span', { class: 'sr-only count-words' }, t('unreadCount', { n: unread })));
+  }
 }
 
 // ---------- Small parts ----------
@@ -288,12 +302,12 @@ export function feedCard(r, onSave, heading = 'h2') {
 
 // ---------- Saved requests ----------
 /** One feed of a supplier: what fits, invitations, saved and answered are its tabs (TAP-137). */
-export const feedTabs = (now) => h('nav', { class: 'tabs', 'aria-label': t('feedTitle') }, [['#/feed', 'feedMatching'], ['#/feed/invited', 'feedInvited'], ['#/saved', 'navSaved'], ['#/offers', 'navOffers']]
+export const feedTabs = (now) => h('nav', { class: 'tabs', 'aria-label': t('feedTitle') }, [['#/feed', 'feedMatching'], ['#/feed/invited', 'feedInvited']]
   .map(([href, key]) => h('a', { class: 'btn btn-secondary', href, 'aria-current': href === now ? 'page' : null }, t(key))));
 export async function savedPage() {
   if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
-  page(t('navSaved'), feedTabs('#/saved'), h('p', { class: 'muted' }, t('savedLead')),
+  page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
     items.length ? h('ul', { class: 'cards rows' }, items.map((r) => feedCard(r)))
       : h('div', { class: 'panel' }, h('p', null, t('savedEmpty')), h('p', null, h('a', { href: '#/feed' }, t('homeFeed')))));
 }
@@ -377,7 +391,7 @@ export async function homePage() {
   const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), cell(supplier.saved, t('tl_saved'), '#/saved'),
     figures?.offers ? [cell(`${Math.round((figures.agreed / figures.offers) * 100)}%`, t('kpWin'), '#/analytics', t('kpWinOf', { n: figures.agreed, all: figures.offers })), cell(money(figures.agreedMinor), t('kpWon'), '#/analytics', t('kpMonths'))] : null].flat()) : null;
   page(t('navHome'),
-    h('div', { class: `actions ${buyer && can('buy') ? 'only-phone' : ''}`.trim() },
+    h('div', { class: 'actions only-phone' }, // a wider screen has the same action in the header
       buyer && can('buy') ? h('a', { class: 'btn', href: '#/new' }, icon('plus'), t('topCreate')) : null,
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
     buys, sells, start, todo,

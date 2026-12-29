@@ -2,7 +2,7 @@
    test/check.mjs compares the two. The banner is the only thing that moves. */
 /* Two ways in: equal cards, the buttons on one line (TAP-107) */
 .entries { display: grid; gap: 14px; max-width: 920px; margin: 30px auto 0; }
-.entry { display: flex; flex-direction: column; align-items: flex-start; padding: 26px; border: 1px solid var(--line); border-radius: 24px; }
+.entry { display: flex; flex-direction: column; align-items: flex-start; padding: 26px; border: 1px solid var(--line); border-radius: 16px; }
 .entry[hidden] { display: none; }
 .entry-find { background: var(--brand-soft); border-color: var(--brand-soft-2); }
 .entry h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); letter-spacing: -.025em; }
@@ -17,7 +17,7 @@
 .prep-steps li { counter-increment: prep; position: relative; padding: 18px 0 18px 48px; border-top: 1px solid var(--line); }
 .prep-steps li::before { content: counter(prep); position: absolute; left: 0; top: 17px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--fill); color: var(--on-fill); }
 .prep-steps p { margin: 0; color: var(--ink-2); }
-.sample { align-self: start; padding: 26px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface-3); }
+.sample { align-self: start; padding: 26px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-3); }
 .sample-prices { color: var(--ink-2); }
 .sample dl { margin: 0; }
 .sample dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -25,7 +25,7 @@
 @media (min-width: 860px) { .prep { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 48px; } }
 /* The way of a request: a robot runs from step to step and does the work (TAP-093, TAP-115). One round takes 20 seconds,
    four for a step: 1.2 to run there, the rest to work. The robot stands in the frame of the step, so both keep one scale. */
-.flow { position: relative; overflow: hidden; margin-top: 44px; border: 3px solid var(--ink); border-radius: 28px; background: var(--brand-soft); color: var(--ink); }
+.flow { position: relative; overflow: hidden; margin-top: 44px; border: 3px solid var(--ink); border-radius: 16px; background: var(--brand-soft); color: var(--ink); }
 .flow-line { position: relative; list-style: none; margin: 0; padding: 0; display: grid; }
 .flow-step { min-width: 0; display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 20px; }
 .flow-step + .flow-step { border-top: 1px solid var(--brand-soft-2); }

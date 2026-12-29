@@ -20,7 +20,7 @@ import { analogFields, analogSection, pointsText, priorityFields, readAnalog } f
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
 import { askChat, chatButton, setupDock } from './dock.js';
 import { installed, installPage, setupInstall } from './install.js';
-import { dueBadge, feedCard, feedTabs, homePage, openQuick, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal } from './cabinet.js';
+import { dueBadge, feedCard, feedTabs, homePage, openQuick, renderSide, requestTrack, saveButton, savedPage, setupSide, showUnread, steps, withReveal, side, companyTabs, drawCrumbs } from './cabinet.js';
 import {
   contactPanel, inviteForm, legalError, legalHelp, legalText, loadContact, loadLegal, loadPerson, offerConsents, ownReview, privacyPage,
   privacyQueuePage, privacyRequestPage, questionsPanel, receivedReview, renderFooter, reviewAppealsPage, riskPanel, signupConsents, strict, talksControl, talksPanel,
@@ -103,7 +103,9 @@ function page(title, ...content) {
   // The main actions of a page stand beside its title.
   const [first, ...rest] = content;
   const beside = first instanceof HTMLElement && first.classList.contains('actions') && first.childElementCount > 0;
-  append(root, beside ? [h('div', { class: 'head' }, heading, first), ...rest] : [heading, ...content]);
+  const parts = companyTabs();
+  append(root, beside ? [h('div', { class: 'head' }, heading, first), parts, ...rest] : [heading, parts, ...content]);
+  drawCrumbs(title);
   document.title = `${title} - Klick`;
   heading.focus({ preventScroll: true });
   scrollTo(0, 0); // a new page starts at its top
@@ -524,7 +526,11 @@ function renderNav(route) {
   renderAccount();
   renderSide(route); // Sign-in and sign-up are in the account menu (TAP-037), the sections in the side menu (TAP-055).
   const create = document.getElementById('top-create');
-  create.hidden = !(state.me && company()?.isBuyer && can('buy')); // for a company that buys, as in the mock-ups
+  // The main action of the open cabinet: a purchase for the buyer, the open requests for the supplier.
+  const selling = state.me && side() === 'supplier', buying = state.me && side() === 'buyer' && can('buy');
+  create.hidden = !(selling || buying);
+  create.setAttribute('href', selling ? '#/public' : '#/new');
+  create.replaceChildren(icon(selling ? 'search' : 'plus'), h('span', null, t(selling ? 'navPublic' : 'topCreate')));
   if (state.me && opened()) refreshUnread();
 }
 /** The unread count in the menu (D3). It is a hint only, so a failure leaves the plain link. */
@@ -981,6 +987,7 @@ const routes = [
   [/^\/moderation\/appeals$/, () => appealQueuePage(), { anyUser: true }],
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/install$/, () => installPage(), { open: true }],
+  [/^\/help$/, () => helpPage(), { open: true }],
   [/^\/docs\/([a-z_]+)(?:\/([a-z0-9.-]{1,40}))?$/, (m) => docPage(m[1], m[2]), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
@@ -1046,6 +1053,15 @@ function foldFilter(form, chosen) {
   return form;
 }
 
+/** Help (Klick 3.2): what really exists - the guides, the answers, one address for letters and the form about personal data. */
+function helpPage() {
+  const site = (part) => `/${part.replace('?', state.lang === 'ru' ? '' : `?lang=${state.lang}`)}`;
+  const row = (href, key) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href }, t(key))), h('p', { class: 'hint' }, t(`${key}Hint`)));
+  page(t('hpTitle'), h('p', { class: 'muted' }, t('hpLead')),
+    h('ul', { class: 'cards' }, row(site('guides?'), 'hpGuides'), row(site('?#faq'), 'hpFaq'), row(site('?#prices'), 'hpPrices'), row('#/install', 'hpInstall')),
+    h('section', { class: 'panel' }, h('h2', null, t('hpWrite')), h('p', null, t('hpWriteText'), ' ', h('a', { href: 'mailto:simplkz@yahoo.com' }, 'simplkz@yahoo.com')), h('p', { class: 'hint' }, t('hpWriteHint'))),
+    h('section', { class: 'panel' }, h('h2', null, t('hpData')), h('p', null, t('hpDataText')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/privacy-request' }, t('hpDataGo')))));
+}
 // ---------- Auth pages ----------
 function loginPage() {
   const form = h('form', { novalidate: true },
@@ -1079,7 +1095,7 @@ function entryPage(title, ...content) {
   root.replaceChildren(h('div', { class: 'login-side' }, h('div', { class: 'login-box' }, ...root.childNodes)), loginPromo());
   root.querySelector('h1').focus({ preventScroll: true });
 }
-/** The panel: three slides on what the site does, the wordmark cut large behind them (TAP-093). Turned by the person only. */
+/** The panel: three slides on what the site does (TAP-093). Turned by the person only. */
 let promoSlide = 0;
 function loginPromo() {
   const slip = (...content) => h('div', { class: 'art-slip' }, ...content);
@@ -1105,9 +1121,7 @@ function loginPromo() {
   };
   const turn = (step, label) => h('button', { type: 'button', class: step > 0 ? 'login-turn is-next' : 'login-turn', 'aria-label': t(label), onclick: () => show(promoSlide + step) }, icon('back'));
   show(promoSlide);
-  const mark = document.querySelector('.logo-img').cloneNode(true);
-  mark.setAttribute('class', 'login-mark');
-  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, mark, picture,
+  return h('section', { class: 'login-promo', 'aria-label': t('loginAbout') }, picture,
     h('div', { class: 'login-words', 'aria-live': 'polite' }, title, text, place),
     h('div', { class: 'login-turns' }, turn(-1, 'loginPrev'), dots, turn(1, 'loginNext')));
 }
@@ -2823,7 +2837,7 @@ function offerForm(id, r, offer, contact, draft, before) {
 async function myOffersPage() {
   if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
   const { items } = await api('GET', `${base()}/offers`);
-  const root = page(t('offersListTitle'), feedTabs('#/offers'));
+  const root = page(t('offersListTitle'));
   if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
   const live = (o) => o.status === 'active' && !o.outcome;
   const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],

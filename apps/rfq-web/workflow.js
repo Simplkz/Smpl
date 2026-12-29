@@ -135,5 +135,6 @@ export async function purchasesPage() {
   if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? listBox() : '', buys ? heroPanel() : '');
   const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
   const list = listFilters('/purchases', all, { found: 'wfFound', groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });
-  root.append(...list.nodes, h('ul', { class: 'cards rows' }, list.items.map(card)));
+  const heads = h('div', { class: 'wf-head', 'aria-hidden': 'true' }, ['wfColName', 'wfColState', 'wfColStep', ''].map((key) => h('span', null, key ? t(key) : '')));
+  root.append(h('div', { class: 'sheet' }, ...list.nodes, list.items.length ? heads : '', h('ul', { class: 'cards rows' }, list.items.map(card))));
 }

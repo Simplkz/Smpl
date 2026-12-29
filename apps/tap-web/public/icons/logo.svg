@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="Klick">
-  <!-- The Klick wordmark (TAP-093): letters drawn for this project, cut along one line, the lower half moved. -->
-  <rect width="40" height="40" rx="10" fill="#dff532"/><path transform="translate(8.4 4.8) scale(.8)" fill="#0d0f0e" d="M0 2h7.8v21.25H0ZM15.96 12h10l-7.65 11.25h-10ZM3 24.75h7.8V36H3ZM11.31 24.75h10L28.96 36h-10Z"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.5" fill="#dff532"/><path fill="#12302d" d="M7.5 7.6A1.6 1.6 0 0 1 9.1 6h2.3A1.6 1.6 0 0 1 13 7.6v16.8a1.6 1.6 0 0 1-1.6 1.6H9.1a1.6 1.6 0 0 1-1.6-1.6ZM14 16l8-8.6 3.7 3.4L20.8 16l4.9 5.2-3.7 3.4Z"/></svg>

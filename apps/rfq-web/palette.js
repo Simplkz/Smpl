@@ -5,7 +5,7 @@ const words = (node) => { const copy = node.cloneNode(true); copy.querySelectorA
 export function openPalette() {
   if (document.querySelector('dialog.palette')) return;
   const seen = new Set(), places = [];
-  for (const a of document.querySelectorAll('.top a[href^="#/"], #nav a[href^="#/"], #cabinet-bar a[href^="#/"], #tabbar a[href^="#/"]')) {
+  for (const a of document.querySelectorAll('.top a[href^="#/"], #nav a[href^="#/"], #tabbar a[href^="#/"]')) {
     const href = a.getAttribute('href'), name = words(a);
     if (!name || seen.has(href)) continue;
     seen.add(href);
