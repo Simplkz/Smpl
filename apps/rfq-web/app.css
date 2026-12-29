@@ -1101,11 +1101,38 @@ p.se-why { padding-left: 0; }
 .rs-beside h2 { margin-top: 0; } .rs-check:hover > span:first-child { text-decoration: underline; }
 .rs-checks > li:first-child > .rs-check { border-top: 0; }
 .rs-open { position: sticky; bottom: 20px; z-index: 30; margin: 10px 0 2px; }
-@media (max-width: 1199px) { .rs-beside { display: none; } }
+@media (max-width: 1339px) { .rs-beside { display: none; } }
 @media (max-width: 767px) { .rs-open { bottom: calc(78px + env(safe-area-inset-bottom)); } body:has(main :is(textarea:focus, input:focus:not([type="checkbox"], [type="radio"]))) .rs-open { visibility: hidden; } }
-@media (min-width: 1200px) {
+@media (min-width: 1340px) {
   .rs-work { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 20px; align-items: start; }
   .rs-beside { position: sticky; top: 16px; max-height: calc(100vh - 32px); margin-top: 0; overflow-y: auto; }
   .rs-open { display: none; }
 }
 @media print { .rs-open { display: none; } }
+/* TAP-162: on a wide screen the characteristics are rows of one table; the names of the fields are seen once, over the first row. */
+[data-spec] > [data-remove] > .icon { display: none; }
+@media (min-width: 768px) {
+  .rs-lines-table { counter-reset: line; margin-bottom: 16px; }
+  .item-block[data-spec] { counter-increment: line; position: relative; display: grid; grid-template-columns: 24px minmax(0, 3fr) minmax(0, 2fr) 88px 112px 44px; gap: 0 10px; align-items: end; margin: 0; padding: 8px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+  .item-block[data-spec]:first-child { border-top: 0; }
+  .item-block[data-spec]::before { content: counter(line) / ""; grid-area: 1 / 1; line-height: 46px; color: var(--muted); }
+  .item-block[data-spec] > .grid2 { display: contents; }
+  .item-block[data-spec] > .grid2:nth-of-type(1) > :first-child { grid-area: 1 / 2; }
+  .item-block[data-spec] > .grid2:nth-of-type(1) > :last-child { grid-area: 1 / 3; }
+  .item-block[data-spec] > .grid2:nth-of-type(2) > :first-child { grid-area: 1 / 4; }
+  .item-block[data-spec] > .check { grid-area: 1 / 5; display: grid; justify-items: center; align-content: end; gap: 0; min-height: 46px; padding: 0 0 12px; }
+  .item-block[data-spec] > .check > label { order: -1; margin-bottom: 14px; font-weight: 500; line-height: 1.25; text-align: center; }
+  .item-block[data-spec] > [data-remove] { grid-area: 1 / 6; width: 44px; min-width: 0; padding: 0; justify-content: center; border-color: transparent; }
+  .item-block[data-spec] > [data-remove]:hover { border-color: var(--ink); }
+  .item-block[data-spec] > [data-remove] > .icon { display: block; }
+  .item-block[data-spec] > .grid2 > [data-pro] { grid-area: 2 / 2 / auto / 4; margin-top: 8px; }
+  .item-block[data-spec] > details { grid-area: 2 / 4 / auto / -1; align-self: start; margin-top: 8px; }
+  .item-block[data-spec] > details > .grid2 { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+  .item-block[data-spec] > .hint { grid-area: 3 / 2 / auto / -1; margin: 6px 0 0; }
+  form:not([role="search"]) .item-block[data-spec] > .grid2:not(:has(> :not(.field))) > .field, .item-block[data-spec] .field { grid-row: 1; grid-template-rows: none; row-gap: 4px; margin: 0; align-content: end; }
+  form:not([role="search"]) .item-block[data-spec] [data-pro] .field { grid-row: auto; }
+  form:not([role="search"]) .item-block[data-spec] .grid2:not(:has(> :not(.field))) > .field > * + *, .item-block[data-spec] .field > * + * { margin-top: 0; }
+  .item-block[data-spec] > .grid2:nth-of-type(2) > .field > label .hint { display: none; }
+  .item-block[data-spec] input { text-overflow: ellipsis; }
+  .item-block[data-spec] > legend, .item-block[data-spec] > [data-remove] > span, .item-block[data-spec]:not(:first-child) > .check > label, .item-block[data-spec]:not(:first-child) > .grid2 > .field > label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
