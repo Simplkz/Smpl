@@ -75,7 +75,7 @@ export function SupplierFeed({ lang }: { lang: Lang }) {
       </div>
       <p className="muted small" aria-live="polite">{t('feedCount')}{open.length}</p>
       {open.length === 0 ? <p>{t('noFeed')}</p> : (
-        <ul className="list">
+        <ul className="list rows">
           {open.map((request) => <FeedCard key={request.id} lang={lang} request={request} answered={answered.has(request.id)} />)}
         </ul>
       )}

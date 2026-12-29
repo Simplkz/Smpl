@@ -20,7 +20,7 @@ export default async function BuyerHome({ params }: { params: Promise<{ lang: La
       </div>
       <PurchaseLinks lang={lang} />
       {mine.length === 0 ? <p>{t('noRequests')}</p> : (
-        <ul className="list" aria-label={t('buyerTitle')}>
+        <ul className="list rows" aria-label={t('buyerTitle')}>
           {mine.map((request, index) => (
             <li key={request.id}>
               <div className="row">

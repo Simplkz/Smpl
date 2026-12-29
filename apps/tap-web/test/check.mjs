@@ -116,6 +116,16 @@ assert.deepEqual(offerTotals({ lines: [line], vatStatus: 'payer', deliveryMode: 
   { netMinor: 300_00, vatMinor: 48_00, grossMinor: 348_00, deliveryMinor: 5_00, payableMinor: 353_00 });
 assert.equal(offerTotals({ lines: [line], vatStatus: 'non_payer', deliveryMode: 'to_buyer', deliveryMinor: 0 }).payableMinor, 300_00);
 assert.equal(offerTotals({ lines: [line], vatStatus: 'payer', deliveryMode: 'to_buyer', deliveryMinor: null }).payableMinor, null);
+// Offers line by line (TAP-177): only what the recommendation counts is "counted"; an answer that is missing is never a match.
+{
+  const { lineRows } = await import('../lib/offer-lines.ts');
+  const rows = lineRows(requests.find((x) => x.id === 'r101').items, offers.filter((x) => x.requestId === 'r101'));
+  assert.deepEqual(rows.map((x) => [x.offerId, x.line.itemId, x.fit, x.out]), [
+    ['o1', 'i1', 'asked', null], ['o2', 'i1', 'asked', null], ['o3', 'i1', 'asked', null], ['o4', 'i1', 'asked', 'delivery'],
+    ['o1', 'i2', 'asked', null], ['o2', 'i2', 'ask', 'analog'], ['o4', 'i2', 'asked', 'delivery']]);
+  assert.equal(rows[0].sumMinor, 30_160_000);
+  assert.equal(rows[1].sumMinor, 500 * 58_500, 'no VAT is added for a supplier who does not pay it');
+}
 
 // Formatting is hand-made so build (Node) and browser render the same text.
 assert.equal(formatMoney('ru', 120_000_000), '1 200 000 ₸');
@@ -273,9 +283,9 @@ if (existsSync(out)) {
       // The cabinet of /app (TAP-056): sections with the current one marked, the home page with things to do.
       const menuOf = (html) => html.slice(html.indexOf('class="cabinet-menu"'), html.indexOf('</nav>', html.indexOf('class="cabinet-menu"')));
       const first = readFileSync(join(out, lang, cabinet, 'home', 'index.html'), 'utf8');
-      for (const to of cabinet === 'buyer' ? ['home/', '', 'history/', 'settings/'] : ['home/', '', 'settings/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
+      for (const to of cabinet === 'buyer' ? ['home/', '', 'suppliers/', 'history/', 'analytics/', 'settings/'] : ['home/', '', 'analytics/', 'settings/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
       assert.match(menuOf(first), new RegExp(`href="/${lang}/${cabinet}/home/" aria-current="page"`), `${lang}/${cabinet}: home is current`);
-      assert.equal(menuOf(first).split('<li').length - 1, cabinet === 'buyer' ? 4 : 3, `${lang}/${cabinet}: a short menu (TAP-137)`);
+      assert.equal(menuOf(first).split('<li').length - 1, cabinet === 'buyer' ? 6 : 4, `${lang}/${cabinet}: the sections of the site (TAP-177)`);
       assert.equal(menuOf(first).split('aria-current').length, 2, `${lang}/${cabinet}: one current section`);
       assert.match(first, /<li class="todo">/, `${lang}/${cabinet}: something to do`);
       const ntf = readFileSync(join(out, lang, cabinet, 'notifications', 'index.html'), 'utf8');
@@ -312,6 +322,18 @@ if (existsSync(out)) {
     for (const path of ['research', 'approvals']) assert.ok(list.includes(`href="/${lang}/buyer/${path}/"`), `${lang}: ${path} from the purchases`);
     assert.ok(readFileSync(join(out, lang, 'buyer', 'settings', 'index.html'), 'utf8').includes(`href="/${lang}/buyer/suppliers/"`), `${lang}: own suppliers from the company`);
     for (const path of ['', 'saved', 'offers']) assert.match(readFileSync(join(out, lang, 'supplier', path, 'index.html'), 'utf8'), /class="feed-tabs"[\s\S]*?aria-current="page"/, `${lang}/supplier/${path}: tabs`);
+    // Six stages on every page of the way (TAP-177); a request made without a preparation shows the market as skipped.
+    for (const [path, at] of [['requests/r101', 3], ['requests/r101/decision', 4], ['research', 2]]) {
+      const html = readFileSync(join(out, lang, 'buyer', ...path.split('/'), 'index.html'), 'utf8');
+      const track = html.slice(html.indexOf('<ol class="track">'), html.indexOf('</ol>', html.indexOf('<ol class="track">')));
+      assert.equal(track.split('<li').length - 1, 6, `${lang}/${path}: six stages`);
+      assert.equal(track.slice(0, track.indexOf('aria-current="step"')).split('<li').length - 1, at, `${lang}/${path}: stage ${at}`);
+      assert.equal(track.includes(dictionaries[lang].stageSkipped), at > 2, `${lang}/${path}: the market is skipped, not done`);
+    }
+    const closedPage = readFileSync(join(out, lang, 'buyer', 'requests', 'r103', 'index.html'), 'utf8');
+    assert.equal(closedPage.split('class="is-skipped"').length - 1, 4, `${lang}/r103: closed without offers, nothing was chosen or approved`);
+    const work = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
+    for (const key of ['asHead', 'asPerson', 'asAnalogsOut', 'viewSellers', 'viewLines', 'viewPrices', 'lnOut_analog', 'lnOut_delivery']) assert.ok(work.includes(dictionaries[lang][key]), `${lang}/buyer/r101: ${key}`);
     const decisionPage = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'decision', 'index.html'), 'utf8');
     for (const key of ['dc_cheapest', 'dc_single', 'dc_fastest', 'dcWhy_cheapest', 'dcRiskMany', 'dcSave']) assert.ok(decisionPage.includes(dictionaries[lang][key]), `${lang}/decision: ${key}`);
     const compared = readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8');
