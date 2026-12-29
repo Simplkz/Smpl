@@ -187,6 +187,31 @@ async function showEarlier(owner, plant, supplier) {
   } catch (error) { await owner.query('ROLLBACK'); throw error; }
 }
 
+/**
+ * TAP-175: one finished purchase of the ready buyer, once, so that the approval and the report can be seen at once. The same code that serves
+ * people counts and saves it; only the plan and the remark are written here, both marked. Whoever has touched the request keeps it as it is.
+ */
+async function showDecision(owner, buyer) {
+  const { rows: [r] } = await owner.query(`SELECT p.id, p.buyer_company_id AS company, u.id AS person FROM purchase_requests p JOIN users u ON u.id = p.created_by AND u.email = $1
+    WHERE p.title = 'Спецодежда для бригады из 25 человек' AND p.status = 'open' AND NOT EXISTS (SELECT 1 FROM purchase_decisions d WHERE d.request_id = p.id) ORDER BY p.created_at LIMIT 1`, [buyer]);
+  if (!r) return;
+  const { DecisionsModule } = require('../dist/rfq/decisions.module.js');
+  const [Decisions] = Reflect.getMetadata('controllers', DecisionsModule);
+  const decisions = new Decisions({ async withCompanyContext(person, company, work) {
+    await owner.query('BEGIN');
+    try {
+      await owner.query("SELECT set_config('smpl.user_id', $1, true), set_config('smpl.company_id', $2, true)", [person, company]);
+      const done = await work(owner);
+      await owner.query('COMMIT');
+      return done;
+    } catch (error) { await owner.query('ROLLBACK'); throw error; }
+  } });
+  const who = { auth: { userId: r.person } }, { rules, options } = await decisions.options(who, r.company, r.id, {});
+  if (!options.cheapest) return; // the offer has been taken back since
+  const { decision } = await decisions.save(who, r.company, r.id, { kind: 'cheapest', rules, totalMinor: options.cheapest.totalMinor, baseline: { minor: '40000000', source: 'ПРИМЕР: бюджет на спецодежду' } });
+  await decisions.verdict(who, r.company, r.id, decision.no, { verdict: 'approved', remark: 'ПРИМЕР: согласовано, цена ниже бюджета' });
+}
+
 /** A later build keeps what people have done here. Only the ready part is looked after: texts, the moderator's key, deadlines. */
 export async function refresh(ownerUrl) {
   const { demoEmail, demoFactor } = require('../dist/demo/demo-mode.js');
@@ -203,6 +228,7 @@ export async function refresh(ownerUrl) {
     await showEarlier(owner, demoEmail('plant'), demoEmail('supplier'));
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
+    await showDecision(owner, demoEmail('buyer'));
     await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106; offers made before say "not stated"
   } finally { await owner.end(); }
 }
@@ -317,6 +343,7 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
 
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
+    await showDecision(owner, demoEmail('buyer'));
 
     // The sessions made here are not needed any more.
     await owner.query('DELETE FROM sessions');
