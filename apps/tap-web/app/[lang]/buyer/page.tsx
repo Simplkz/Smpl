@@ -16,7 +16,7 @@ export default async function BuyerHome({ params }: { params: Promise<{ lang: La
     <>
       <div className="page-head">
         <h1>{t('buyerTitle')}</h1>
-        <a className="btn btn-primary" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
+        <a className="btn btn-primary only-phone" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
       </div>
       <PurchaseLinks lang={lang} />
       {mine.length === 0 ? <p>{t('noRequests')}</p> : (

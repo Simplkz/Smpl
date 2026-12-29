@@ -6,7 +6,7 @@
 
 Klick 3.1, P0 сделан: соответствие, поиск, ответ по ссылке, решение, меню и главная (TAP-147 - TAP-151). Протокол работы введён (TAP-152), пройден не весь: [PROTOCOL.md](klick-v1/PROTOCOL.md), перепроверка с шести позиций: [SIX_POSITIONS.md](klick-v1/SIX_POSITIONS.md), нагрузка на своей копии измерена (TAP-178): [LOAD.md](klick-v1/LOAD.md). Подключена статистика цен `stat.gov.kz` (TAP-180, миграция 122), госзакупки ждут ответа на письмо владельца. Интерфейс 3.2 сделан (TAP-176): [KLICK_32.md](klick-v1/KLICK_32.md). Ворота и решения: [KLICK_31.md](klick-v1/KLICK_31.md).
 
-Редизайн 3.2 (TAP-182) сделан на сайте. Продолжать с [klick-redesign/STATUS.md](klick-redesign/STATUS.md): остались кабинеты в макетах `tap-web`.
+Редизайн 3.2 сделан на сайте (TAP-182) и в кабинетах макетов `tap-web` (TAP-183): [klick-redesign/STATUS.md](klick-redesign/STATUS.md).
 
 ## Коммиты
 

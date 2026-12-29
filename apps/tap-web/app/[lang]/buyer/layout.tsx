@@ -1,17 +1,13 @@
 import type { ReactNode } from 'react';
 import type { Lang } from '@/lib/data.ts';
-import { CabinetBar } from '@/components/CabinetBar.tsx';
-import { CabinetMenu } from '@/components/CabinetMenu.tsx';
+import { CabinetSide } from '@/components/CabinetSide.tsx';
 
 export default async function BuyerLayout({ children, params }: { children: ReactNode; params: Promise<{ lang: string }> }) {
   const { lang } = await params;
   return (
     <>
-      <CabinetBar lang={lang as Lang} role="buyer" />
-      <div className="cabinet-grid">
-        <CabinetMenu lang={lang as Lang} role="buyer" />
-        <div className="cabinet-body">{children}</div>
-      </div>
+      <CabinetSide lang={lang as Lang} role="buyer" />
+      <div className="cabinet-body">{children}</div>
     </>
   );
 }

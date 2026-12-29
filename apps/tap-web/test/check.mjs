@@ -266,26 +266,26 @@ if (existsSync(out)) {
     assert.match(login, /autoComplete="current-password"|autocomplete="current-password"/, `${lang}/login: password autocomplete`);
     assert.match(login, /type="password"/, `${lang}/login: password field`);
     assert.ok(existsSync(join(out, lang, 'login', 'reset', 'index.html')), `${lang}/login/reset is built`);
-    // The bar of a cabinet (TAP-048) says which one is open and leads to notifications, settings, the other cabinet and sign-out.
+    // The side menu of a cabinet (TAP-182) says which one is open and leads to notifications, settings, the other cabinet and sign-out.
     for (const cabinet of ['buyer', 'supplier']) {
       assert.match(readFileSync(join(out, lang, cabinet, 'analytics', 'index.html'), 'utf8'), /class="bars"/, `${lang}/${cabinet}/analytics is built`);
       const cabinetHtml = readFileSync(join(out, lang, cabinet, 'index.html'), 'utf8');
       const other = cabinet === 'buyer' ? 'supplier' : 'buyer';
-      const start = cabinetHtml.indexOf('class="cabinet-bar"');
-      assert.ok(start > cabinetHtml.indexOf('</header>'), `${lang}/${cabinet}: the cabinet bar is under the header`);
+      const start = cabinetHtml.indexOf('class="cabinet-side"');
+      assert.ok(start > cabinetHtml.indexOf('</header>'), `${lang}/${cabinet}: the menu of the cabinet follows the header`);
       const bar = cabinetHtml.slice(start, cabinetHtml.indexOf('<h1', start));
       assert.ok(bar.includes(dictionaries[lang][cabinet === 'buyer' ? 'cabBuyer' : 'cabSupplier']), `${lang}/${cabinet}: the open cabinet in the bar`);
       for (const to of [`${cabinet}/notifications/`, `${cabinet}/analytics/`, `${cabinet}/settings/`, `${other}/home/`, `login/?role=${cabinet}`]) {
-        assert.ok(bar.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the cabinet bar`);
+        assert.ok(bar.includes(`href="/${lang}/${to}"`), `${lang}/${cabinet}: ${to} in the side menu`);
       }
-      // The switch of cabinets (TAP-120): one capsule, its runner on the side of the open cabinet, a way to the other one.
-      assert.match(bar, new RegExp(`class="side-switch" data-side="${cabinet}" href="/${lang}/${other}/home/"`), `${lang}/${cabinet}: the open cabinet in the switch`);
+      // The other cabinet is named in words (TAP-182).
+      assert.ok(bar.includes(`class="side-switch" href="/${lang}/${other}/home/"`) && bar.includes(dictionaries[lang][other === 'buyer' ? 'cabBuyer' : 'cabSupplier']), `${lang}/${cabinet}: the way to the other cabinet`);
       // The cabinet of /app (TAP-056): sections with the current one marked, the home page with things to do.
       const menuOf = (html) => html.slice(html.indexOf('class="cabinet-menu"'), html.indexOf('</nav>', html.indexOf('class="cabinet-menu"')));
       const first = readFileSync(join(out, lang, cabinet, 'home', 'index.html'), 'utf8');
-      for (const to of cabinet === 'buyer' ? ['home/', '', 'suppliers/', 'history/', 'analytics/', 'settings/'] : ['home/', '', 'analytics/', 'settings/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
+      for (const to of cabinet === 'buyer' ? ['home/', '', 'suppliers/', 'history/', 'analytics/', 'settings/'] : ['home/', '', 'offers/', 'saved/', 'analytics/', 'settings/']) assert.ok(menuOf(first).includes(`href="/${lang}/${cabinet}/${to}"`), `${lang}/${cabinet}: ${to || 'list'} in the menu`);
       assert.match(menuOf(first), new RegExp(`href="/${lang}/${cabinet}/home/" aria-current="page"`), `${lang}/${cabinet}: home is current`);
-      assert.equal(menuOf(first).split('<li').length - 1, cabinet === 'buyer' ? 6 : 4, `${lang}/${cabinet}: the sections of the site (TAP-177)`);
+      assert.equal(menuOf(first).split('<li').length - 1, 6, `${lang}/${cabinet}: the sections of the site (TAP-177)`);
       assert.equal(menuOf(first).split('aria-current').length, 2, `${lang}/${cabinet}: one current section`);
       assert.match(first, /<li class="todo">/, `${lang}/${cabinet}: something to do`);
       const ntf = readFileSync(join(out, lang, cabinet, 'notifications', 'index.html'), 'utf8');
@@ -317,11 +317,11 @@ if (existsSync(out)) {
     for (const key of ['apApprove', 'apReturn', 'apRemarkHint', 'apInside']) assert.ok(approvalPage.includes(dictionaries[lang][key]), `${lang}/buyer/approvals: ${key}`);
     const historyPage = readFileSync(join(out, lang, 'buyer', 'history', 'index.html'), 'utf8');
     for (const key of ['rhPastOnly', 'rhUnknown', 'rhLowest']) assert.ok(historyPage.includes(dictionaries[lang][key]), `${lang}/buyer/history: ${key}`);
-    // TAP-137: the preparation and the approvals open from "Purchases", own suppliers from "Company"; the feed has tabs.
+    // TAP-137: the preparation and the approvals open from "Purchases", own suppliers from "Company".
     const list = readFileSync(join(out, lang, 'buyer', 'index.html'), 'utf8');
     for (const path of ['research', 'approvals']) assert.ok(list.includes(`href="/${lang}/buyer/${path}/"`), `${lang}: ${path} from the purchases`);
     assert.ok(readFileSync(join(out, lang, 'buyer', 'settings', 'index.html'), 'utf8').includes(`href="/${lang}/buyer/suppliers/"`), `${lang}: own suppliers from the company`);
-    for (const path of ['', 'saved', 'offers']) assert.match(readFileSync(join(out, lang, 'supplier', path, 'index.html'), 'utf8'), /class="feed-tabs"[\s\S]*?aria-current="page"/, `${lang}/supplier/${path}: tabs`);
+    for (const path of ['', 'saved', 'offers']) assert.ok(readFileSync(join(out, lang, 'supplier', path, 'index.html'), 'utf8').includes(`href="/${lang}/supplier/${path && path + '/'}" aria-current="page"`), `${lang}/supplier/${path}: its own section of the menu`);
     // Six stages on every page of the way (TAP-177); a request made without a preparation shows the market as skipped.
     for (const [path, at] of [['requests/r101', 3], ['requests/r101/decision', 4], ['research', 2]]) {
       const html = readFileSync(join(out, lang, 'buyer', ...path.split('/'), 'index.html'), 'utf8');
@@ -459,13 +459,13 @@ assert.deepEqual(pngSize('icons/icon-192.png'), [192, 192]);
     [/backdrop-filter/, 'glass blur'], [/background-clip:\s*text/, 'gradient text'], [/scroll-behavior:\s*smooth/, 'smooth scrolling']]) {
     assert.doesNotMatch(css, pattern, `design v7: no ${what}`);
   }
-  // The same colours as the site (TAP-092): what the mock-ups share with /app has the same value; nothing is heavier than 500.
+  // The same colours as the site (TAP-092): what the mock-ups share with /app has the same value; nothing is heavier than 720.
 const tokens = (text) => new Map([...(text.match(/:root\s*\{[^}]*\}/)?.[0] ?? '').matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 const siteTokens = tokens(readFileSync(join(root, '..', 'rfq-web', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
 const shared = [...tokens(css)].filter(([name]) => siteTokens.has(name) && !['--font', '--shadow-lg'].includes(name));
 assert.ok(shared.length > 20, 'the mock-ups and /app share their palette');
 for (const [name, value] of shared) assert.equal(value, siteTokens.get(name), `${name}: the same in the mock-ups and in /app`);
-assert.doesNotMatch(css.replace(/@font-face\s*\{[^}]*\}/g, ''), /font-weight:\s*(?:[6-9]\d\d|5[1-9]\d|bold)/, 'no weight above 500');
+assert.doesNotMatch(css.replace(/@font-face\s*\{[^}]*\}/g, ''), /font-weight:\s*(?:7[3-9]\d|[89]\d\d|bold)/, 'no weight above 720 (TAP-182)');
   assert.doesNotMatch(readFileSync(join(root, 'public', 'icons', 'logo.svg'), 'utf8'), /Gradient/, 'flat logo');
   assert.ok(existsSync(join(out, 'favicon.ico')), 'favicon.ico');
   // One light theme (TAP-040): no dark styles, no theme script or choice. The language sits in the header beside

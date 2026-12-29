@@ -8,6 +8,7 @@ import { isLang, translator, href } from '@/lib/i18n.ts';
 import { GuestTabs, LangSwitch, Nav } from '@/components/Nav.tsx';
 import { HeaderSearch } from '@/components/HeaderSearch.tsx';
 import { AccountMenu, CreateLink, HeaderCta } from '@/components/AccountMenu.tsx';
+import { CabinetHead } from '@/components/CabinetSide.tsx';
 import { RemoveOldApp } from '@/components/Pwa.tsx';
 import { Icon } from '@/components/Icons.tsx';
 import { Logo } from '@/components/Logo.tsx';
@@ -31,7 +32,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: 'cover',
   // One light theme (TAP-040).
-  themeColor: '#ffffff',
+  themeColor: '#12302d',
   colorScheme: 'light',
 };
 
@@ -57,8 +58,9 @@ export default async function Layout({ children, params }: { children: ReactNode
           <div className="wrap header-row">
             <Logo href={href(lang)} />
             <Nav lang={lang} labels={{ buyer: t('navBuyer'), supplier: t('navSupplier'), prices: t('navPrices'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
+            <CabinetHead lang={lang} />
             <div className="header-tools">
-              <HeaderCta lang={lang} label={t('newRequest')} />
+              <HeaderCta lang={lang} />
               <LangSwitch lang={lang} label={t('langLabel')} />
               <AccountMenu lang={lang} />
             </div>

@@ -41,8 +41,8 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
           <p className="muted">{t('homeToday', { date: formatDate(lang, demoNow) })}</p>
         </div>
         {role === 'buyer'
-          ? <a className="btn btn-primary" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
-          : <a className="btn btn-primary" href={href(lang, 'supplier')}><Icon name="search" />{t('homeFeed')}</a>}
+          ? <a className="btn btn-primary only-phone" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
+          : <a className="btn btn-primary only-phone" href={href(lang, 'supplier')}><Icon name="search" />{t('homeFeed')}</a>}
       </div>
       <ul className="kpis" aria-label={t('homeNumbers')}>
         {tiles.map(([n, label, path]) => <li key={label}><a href={href(lang, path)}><b>{n}</b>{t(label)}</a></li>)}

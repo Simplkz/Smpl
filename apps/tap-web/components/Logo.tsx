@@ -1,6 +1,5 @@
-// The Klick wordmark (TAP-093): letters drawn for this project, cut along one line, the lower half moved a little; a lime dot.
-// The same drawing is in apps/rfq-web/index.html, apps/landing and docs/brand; the app icons (public/icons,
-// scripts/make-icons.ps1) carry its first letter, a word does not fit into a browser tab.
+// The Klick logo (TAP-182): the mark with a K and the word, the same drawing as in apps/rfq-web/index.html and apps/landing.
+// The app icons (public/icons) carry the mark alone.
 export function Logo({ href }: { href: string }) {
   return (
     <a className="logo" href={href} aria-label="Klick">
