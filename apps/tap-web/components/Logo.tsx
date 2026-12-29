@@ -4,10 +4,7 @@
 export function Logo({ href }: { href: string }) {
   return (
     <a className="logo" href={href} aria-label="Klick">
-      <svg className="logo-img" viewBox="0 1 104 36" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M0 2h7.8v21.25h-7.8ZM15.96 12H25.96L18.31 23.25H8.31ZM28.56 2h7.8v21.25h-7.8ZM39.56 13.6h7.8v9.65h-7.8ZM50.38 23.25A12 12 0 0 1 72.13 17.03L65.86 21.5A4.3 4.3 0 0 0 58.13 23.25ZM74.53 2h7.8v21.25h-7.8ZM90.49 12H100.49L92.84 23.25H82.84ZM3 24.75h7.8v11.25h-7.8ZM11.31 24.75H21.31L28.96 36H18.96ZM31.56 24.75h7.8v11.25h-7.8ZM42.56 24.75h7.8v11.25h-7.8ZM53.38 24.75A12 12 0 0 0 75.13 30.97L68.86 26.5A4.3 4.3 0 0 1 61.13 24.75ZM77.53 24.75h7.8v11.25h-7.8ZM85.84 24.75H95.84L103.49 36H93.49Z"/>
-        <circle cx="43.46" cy="6.6" r="4.6" fill="#dff532" stroke="currentColor" strokeWidth="1.6"/>
-      </svg>
+      <svg className="logo-img" viewBox="0 0 122 32" preserveAspectRatio="xMinYMid slice" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7.5" fill="#dff532"/><path fill="#12302d" d="M7.5 7.6A1.6 1.6 0 0 1 9.1 6h2.3A1.6 1.6 0 0 1 13 7.6v16.8a1.6 1.6 0 0 1-1.6 1.6H9.1a1.6 1.6 0 0 1-1.6-1.6ZM14 16l8-8.6 3.7 3.4L20.8 16l4.9 5.2-3.7 3.4Z"/><path fill="currentColor" d="M41 4h5.7v12.6L51.3 11h6.8l-6.6 7.5L58.6 27h-7l-4.9-6.2V27H41ZM61 4h5.7v23H61ZM69.8 11h5.7v16h-5.7ZM69.8 4h5.7v4.8h-5.7ZM92.8 13.7A8.4 8.4 0 1 0 92.8 24.3L88.8 21A3.2 3.2 0 1 1 88.8 17ZM96.6 4h5.7v12.6l4.6-5.6h6.8l-6.6 7.5 7.1 8.5h-7l-4.9-6.2V27h-5.7Z"/><circle fill="#dff532" cx="118.6" cy="24" r="3"/></svg>
     </a>
   );
 }

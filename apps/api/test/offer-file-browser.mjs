@@ -271,7 +271,7 @@ try {
     for (const width of [768, 1024, 1366, 1499, 1500, 1920]) {
       await open(`#/feed/${request.id}`, { width });
       await waitFor("document.querySelectorAll('.dock-btn').length === 2 && document.getElementById('offer-form-h')", 'the corner');
-      const [left, page, wide] = await evaluate("[Math.min(...[...document.querySelectorAll('.dock-btn')].map((x) => x.getBoundingClientRect().left)), Math.max(...[...document.querySelectorAll('#main, #cabinet-bar')].map((x) => x.getBoundingClientRect().right)), document.documentElement.scrollWidth - document.documentElement.clientWidth]");
+      const [left, page, wide] = await evaluate("[Math.min(...[...document.querySelectorAll('.dock-btn')].map((x) => x.getBoundingClientRect().left)), Math.max(...[...document.querySelectorAll('#main')].map((x) => x.getBoundingClientRect().right)), document.documentElement.scrollWidth - document.documentElement.clientWidth]");
       assert.ok(page <= left && wide <= 0, `${width}: the page ends at ${page}, the buttons start at ${left}, wider by ${wide}`);
       if (shots && width === 1024) writeFileSync(join(shots, 'dock-1024.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     }

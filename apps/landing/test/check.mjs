@@ -89,7 +89,7 @@ check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && 
 {
   // TAP-176: the example of a comparison is marked as invented and its sums add up.
 {
-  const desk = /<div class="desk">([\s\S]*?)<p class="aside" data-i18n="how\.direct">/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
+  const desk = /<div class="desk">([\s\S]*?)<p class="desk-note"/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
   const rows = [...desk.matchAll(/<tr[^>]*><th scope="row">[\s\S]*?<\/tr>/g)].map((m) => m[0]), lines = rows.map((row) => [...row.matchAll(/([\d ]+) ₸/g)].map((m) => num(m[1])));
   // TAP-179: as on the site itself, an equivalent the buyer has not accepted is left out of the count.
   const counted = lines.filter((_, i) => !/desk\.ask/.test(rows[i])), totals = counted.map((x) => x[2]).sort((a, b) => a - b), said = num(/desk-sum">([^<]*)</.exec(desk)?.[1] ?? '');
@@ -102,7 +102,7 @@ const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? 
 }
 check([...pages.index.matchAll(/<li class="flow-step flow-at(\d)"><svg class="flow-pic"/g)].map((m) => m[1]).join('') === '12345', 'the banner shows the five steps in their order (TAP-093)');
 check(!/бета-тест|class="map|data-by=/i.test(html + i18nJs), 'no map, no beta line and no sorting example on the front page (TAP-093)');
-for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-img" viewBox="0 1 104 36"/.test(source) && !/<rect/.test(/<svg class="logo-img"[\s\S]*?<\/svg>/.exec(source)[0]), `${name}.html: the logo is the word alone (TAP-093)`);
+for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-img" viewBox="0 0 122 32"/.test(source) && /<rect width="32"[^>]*fill="#dff532"/.test(/<svg class="logo-img"[\s\S]*?<\/svg>/.exec(source)[0]), `${name}.html: the logo is the mark and the word (TAP-182)`);
 check(count('signup') >= 2 && count('requests') >= 1 && count('requests/new') >= 3 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 // TAP-080: every plan can be chosen and has its description; the choice opens the plan page of /app.
 for (const plan of ['free', 'month', 'year']) check(links.filter(([, p]) => p === `plan?period=${plan}`).length === 1, `plan ${plan}: one link to choose it`);
@@ -125,7 +125,7 @@ for (const [a, b, least] of [['ink', 'bg', 7], ['ink-2', 'bg', 4.5], ['ink-2', '
 }
 const usedColours = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
 check(usedColours.every((name) => css.includes(`${name}:`)), `styles.css: undefined ${usedColours.filter((name) => !css.includes(`${name}:`)).join(', ')}`);
-check(Math.max(...[...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]))) <= 500, 'styles.css: light weights, 500 at most (TAP-090)');
+check(Math.max(...[...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]))) <= 720, 'styles.css: 720 at most (TAP-182)');
 // TAP-091: the landing and /app keep one palette.
 const appCss = readFileSync(join(root, '..', 'rfq-web', 'app.css'), 'utf8');
 const theirs = Object.fromEntries([...appCss.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));

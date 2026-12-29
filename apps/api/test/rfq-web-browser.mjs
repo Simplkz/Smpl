@@ -244,7 +244,7 @@ try {
 
   await check('the request search in the header: words open the public feed, the field keeps them, a phone keeps the names', async () => {
     await signIn(null);
-    await open('#/reset'); // the sign-in has no search in its header (TAP-082)
+    await open('#/public'); // TAP-182: the catalogue and the search stand over the open requests
     // The catalogue button sits under the logo, the search beside it.
     const layout = await evaluate(`(() => {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
@@ -558,7 +558,7 @@ try {
     assert.ok(mine.length && mine.every((x) => x.next), 'only what waits for the buyer');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/purchases']);
     // TAP-137: the menu holds the sections only; the addresses of the earlier menu lead here and are not left in the history.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/analytics', '#/company']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav > ul a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/analytics', '#/company']);
     for (const old of ['#/requests?q=двойной', '#/research']) {
       await open(old);
       await waitFor("location.hash.startsWith('#/purchases') && document.querySelector('#main h1')?.textContent === 'Закупки'", old);
@@ -838,7 +838,7 @@ try {
     await signIn(buyer);
     await open('#/');
     await waitFor("location.hash === '#/home' && document.getElementById('todo-h')", 'the home page comes first');
-    const menu = await evaluate("[...document.querySelectorAll('#nav a')].map((a) => a.getAttribute('href'))");
+    const menu = await evaluate("[...document.querySelectorAll('#nav > ul a')].map((a) => a.getAttribute('href'))");
     assert.ok(menu.includes('#/purchases') && !menu.includes('#/feed') && menu.length <= 5, 'a buyer has no sales section');
     assert.equal(await evaluate("document.querySelector('#nav [aria-current=\"page\"]').getAttribute('href')"), '#/home');
     assert.equal(await evaluate("document.getElementById('nav').getBoundingClientRect().right <= document.getElementById('main').getBoundingClientRect().left"), true, 'beside the page');
@@ -859,8 +859,8 @@ try {
       await open('#/requests', { width });
       await waitFor("document.querySelector('#main form.fold')", 'the list with a filter');
       const got = await phone(`const bar = box('#tabbar'); return { bottom: Math.round(innerHeight - bar.bottom), links: [...document.querySelectorAll('#tabbar a')].map((a) => a.getAttribute('href')), current: document.querySelector('#tabbar [aria-current]').getAttribute('href'),
-        low: [...document.querySelectorAll('#tabbar > *, .cabinet-actions .btn')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length, oneRow: new Set([...document.querySelectorAll('.cabinet-actions .btn')].map((x) => x.getBoundingClientRect().top)).size,
-        names: [...document.querySelectorAll('.cabinet-actions .btn')].every((x) => x.textContent.trim()), folded: document.querySelector('.fold .actions').offsetParent === null, fits: document.documentElement.scrollWidth <= innerWidth };`);
+        low: [...document.querySelectorAll('#tabbar > *, #nav-notices')].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length, oneRow: new Set([...document.querySelectorAll('#nav-notices')].map((x) => x.getBoundingClientRect().top)).size,
+        names: [...document.querySelectorAll('#nav-notices')].every((x) => x.textContent.trim()), folded: document.querySelector('.fold .actions').offsetParent === null, fits: document.documentElement.scrollWidth <= innerWidth };`);
       assert.deepEqual(got, { bottom: 0, links: ['#/home', '#/purchases', '#/new'], current: '#/purchases', low: 0, oneRow: 1, names: true, folded: true, fits: true }, `${width} px`);
     }
     await evaluate("document.querySelector('.filter-more').click(); true");
@@ -882,8 +882,8 @@ try {
     await evaluate("document.querySelector('.save-btn').click(); true");
     await waitFor("document.querySelector('.save-btn').getAttribute('aria-pressed') === 'true'", 'saved');
     await open('#/saved');
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .tabs a')].map((x) => [x.getAttribute('href'), x.getAttribute('aria-current')])"), [['#/feed', null], ['#/feed/invited', null], ['#/saved', 'page'], ['#/offers', null]], 'one feed with tabs');
-    assert.equal(await evaluate("document.getElementById('back-link').hidden"), true, 'a tab is not a page inside');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav > ul a')].map((x) => [x.getAttribute('href'), x.getAttribute('aria-current')])"), [['#/home', null], ['#/feed', null], ['#/offers', null], ['#/saved', 'page'], ['#/analytics', null], ['#/company', null]], 'a section of its own (TAP-182)');
+    assert.equal(await evaluate("document.getElementById('back-link').hidden"), true, 'a section is not a page inside');
     assert.equal(await evaluate(`Boolean(document.querySelector('#main a[href="#/feed/${request.id}"]'))`), true);
     await signIn(null);
     await open('#/login');
@@ -986,16 +986,15 @@ try {
       await open('#/home', { width });
       const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/purchases', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
       assert.deepEqual(await menu(), ['Кабинет покупателя', true, false]);
-      const lit = () => evaluate("(() => { const x = document.querySelector('.side-switch'); return [x.getAttribute('role'), x.getAttribute('aria-label'), x.getAttribute('aria-checked')]; })()");
-      assert.deepEqual(await lit(), ['switch', 'Кабинет поставщика', 'false']);
-      assert.ok(await evaluate("document.querySelector('.side-switch').getBoundingClientRect().width <= 64 && document.querySelector('.side-switch').getBoundingClientRect().height >= 44"), 'short, and wide enough for a finger');
-      const box = (at) => evaluate(`(() => { const s = getComputedStyle(document.querySelector('${at}')); return [s.borderTopWidth, s.borderTopLeftRadius, s.backgroundColor, s.height]; })()`);
-      assert.deepEqual(await box('.side-switch'), await box('#nav-notices'), 'the same box as the buttons beside it');
-      assert.equal(await evaluate("document.querySelector('.side-switch').nextElementSibling.id"), 'nav-notices', 'the switch stands right before the notifications');
+      // TAP-182: the switch says in words where it leads; on a phone it stands in the opened menu.
+      const lit = () => evaluate("document.querySelector('.side-switch').textContent");
+      assert.equal(await lit(), 'Кабинет поставщика');
+      if (width === 320) await press('#tabbar [data-more]');
+      assert.ok(await evaluate("(() => { const x = document.querySelector('.side-switch').getBoundingClientRect(); return x.height >= 44 && x.left >= 0 && x.right <= innerWidth; })()"), 'large enough for a finger');
       await press('.side-switch');
       await has('.cabinet-who b', 'Кабинет поставщика');
       assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);
-      assert.deepEqual(await lit(), ['switch', 'Кабинет поставщика', 'true']);
+      assert.equal(await lit(), 'Кабинет покупателя');
       await evaluate("location.hash = '#/requests'; true");
       await has('.cabinet-who b', 'Кабинет покупателя');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
