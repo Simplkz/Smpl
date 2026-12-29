@@ -246,7 +246,9 @@ try {
     const seen = await card();
     assert.deepEqual([seen.name, seen.klick.verified, seen.klick.verifiedAt, seen.profileShared, seen.profile.categories, seen.own.cooperation, seen.checks], [known.name, false, null, true, ['breakers'], 'new', []]);
     const facts = JSON.stringify(seen);
-    for (const secret of ['700', 'example.test', 'manager', '"bin"', known.id]) assert.ok(!facts.includes(secret), secret);
+    // The whole phone in any spelling: three digits alone also come up in a random id or a time (CI, 29.12.2026).
+    assert.doesNotMatch(facts, /7\D{0,3}700\D{0,3}000\D{0,3}00\D{0,3}01/, 'the phone');
+    for (const secret of ['example.test', 'manager', '"bin"', known.id]) assert.ok(!facts.includes(secret), secret);
     await owner.query('UPDATE company_suppliers SET profile_shared = false WHERE id = $1', [id]);
     const former = await card(), [hidden] = (await buyer.do('GET', 'suppliers')).body.items;
     assert.deepEqual([hidden.cityCode, hidden.categories], [null, []], 'the list keeps to the agreement as well');

@@ -189,12 +189,31 @@ async function showEarlier(owner, plant, supplier) {
 
 /**
  * TAP-175: one finished purchase of the ready buyer, once, so that the approval and the report can be seen at once. The same code that serves
- * people counts and saves it; only the plan and the remark are written here, both marked. Whoever has touched the request keeps it as it is.
+ * people counts and saves it; only the plan and the remark are written here, both marked. The request is a copy of a ready one with its offer:
+ * people may have closed or changed the ready one.
  */
-async function showDecision(owner, buyer) {
-  const { rows: [r] } = await owner.query(`SELECT p.id, p.buyer_company_id AS company, u.id AS person FROM purchase_requests p JOIN users u ON u.id = p.created_by AND u.email = $1
-    WHERE p.title = 'Спецодежда для бригады из 25 человек' AND p.status = 'open' AND NOT EXISTS (SELECT 1 FROM purchase_decisions d WHERE d.request_id = p.id) ORDER BY p.created_at LIMIT 1`, [buyer]);
+async function showDecision(owner, buyer, supplier) {
+  const title = 'ПРИМЕР: спецодежда для летней смены', tables = ['purchase_requests', 'request_revisions', 'request_items', 'offers', 'offer_versions', 'offer_items'];
+  const { rows: [r] } = await owner.query(`SELECT p.id AS "from", p.current_revision AS revision, o.id AS offer, p.buyer_company_id AS company, u.id AS person, gen_random_uuid() AS id, gen_random_uuid() AS made, now() AS at, now() + interval '20 days' AS due
+    FROM purchase_requests p JOIN users u ON u.id = p.created_by AND u.email = $1 JOIN users w ON w.email = $2 JOIN offers o ON o.request_id = p.id AND o.created_by = w.id
+      JOIN offer_versions v ON v.offer_id = o.id AND v.version_no = 1 AND v.request_revision = 1
+    WHERE p.title = 'Спецодежда для бригады из 25 человек' AND NOT EXISTS (SELECT 1 FROM purchase_requests e WHERE e.created_by = u.id AND e.title = $3) ORDER BY p.created_at LIMIT 1`, [buyer, supplier, title]);
   if (!r) return;
+  const copy = (table, where, values, set) => owner.query(`INSERT INTO ${table} SELECT (jsonb_populate_record(NULL::${table}, to_jsonb(t) || $1::jsonb)).* FROM ${table} t WHERE ${where}`, [JSON.stringify(set), ...values]);
+  const { rows: [{ no }] } = await owner.query("SELECT 'OM-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('purchase_request_no')::text, 6, '0') AS no");
+  const valid = new Date(r.due.getTime() + 14 * day), needed = new Date(r.due.getTime() + 25 * day).toISOString().slice(0, 10);
+  await owner.query('BEGIN');
+  try {
+    for (const table of tables) await owner.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+    await copy('purchase_requests', 't.id = $2', [r.from], { id: r.id, public_no: no, title, status: 'open', close_reason: null, closed_at: null, current_revision: 1, created_at: r.at, updated_at: r.at, published_at: r.at, offers_due_at: r.due, needed_by: needed });
+    await copy('request_revisions', 't.request_id = $2 AND t.revision_no = 1', [r.from], { request_id: r.id, title, created_at: r.at, submitted_at: r.at, offers_due_at: r.due, needed_by: needed });
+    await copy('request_items', 't.request_id = $2 AND t.revision_no = 1', [r.from], { request_id: r.id });
+    await copy('offers', 't.id = $2', [r.offer], { id: r.made, request_id: r.id, status: 'active', current_version: 1, valid_until: valid, created_at: r.at, updated_at: r.at });
+    await copy('offer_versions', 't.offer_id = $2 AND t.version_no = 1', [r.offer], { offer_id: r.made, valid_until: valid, payment_terms: 'on_delivery', warranty_months: 6, created_at: r.at });
+    await copy('offer_items', 't.offer_id = $2 AND t.version_no = 1', [r.offer], { offer_id: r.made });
+    for (const table of tables) await owner.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+    await owner.query('COMMIT');
+  } catch (error) { await owner.query('ROLLBACK'); throw error; }
   const { DecisionsModule } = require('../dist/rfq/decisions.module.js');
   const [Decisions] = Reflect.getMetadata('controllers', DecisionsModule);
   const decisions = new Decisions({ async withCompanyContext(person, company, work) {
@@ -228,7 +247,7 @@ export async function refresh(ownerUrl) {
     await showEarlier(owner, demoEmail('plant'), demoEmail('supplier'));
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
-    await showDecision(owner, demoEmail('buyer'));
+    await showDecision(owner, demoEmail('buyer'), demoEmail('wear'));
     await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106; offers made before say "not stated"
   } finally { await owner.end(); }
 }
@@ -343,7 +362,7 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
 
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
-    await showDecision(owner, demoEmail('buyer'));
+    await showDecision(owner, demoEmail('buyer'), demoEmail('wear'));
 
     // The sessions made here are not needed any more.
     await owner.query('DELETE FROM sessions');
