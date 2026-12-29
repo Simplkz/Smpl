@@ -40,15 +40,35 @@ function bars(id, title, rows, note) {
 }
 const figure = (value, name, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), h('span', { class: 'hint' }, why));
 
+/** TAP-158: against the plan. Only a paid sum confirms a difference; what is expected stands apart and is never added to it. */
+function planPanel(x) {
+  const planned = x.confirmed.n + x.expected.n;
+  if (!planned && !x.noPlan) return null;
+  const by = (plan, other) => BigInt(plan) - BigInt(other), size = (d) => money(String(d < 0n ? -d : d));
+  const tile = (kind, n, d, why) => { const node = figure(n ? size(d) : '-', t(`pf${kind}${n && d < 0n ? 'Over' : 'Under'}`), n ? why : t(`pf${kind}None`)); node.dataset.plan = kind; return node; };
+  const cell = (key, value) => h('td', { 'data-label': t(key) }, h('div', null, value));
+  const words = (d) => (d === 0n ? t('pfSame') : t(d > 0n ? 'pfBelow' : 'pfAbove', { sum: size(d) }));
+  return h('section', { class: 'panel', 'aria-labelledby': 'an-plan' }, h('h2', { id: 'an-plan' }, t('dcPlanFact')), h('p', { class: 'hint' }, t('pfLead')),
+    planned ? h('ul', { class: 'tiles figures' },
+      tile('Confirmed', x.confirmed.n, by(x.confirmed.planMinor, x.confirmed.paidMinor), [t('pfPurchases', { n: x.confirmed.n }), x.confirmed.over ? t('pfOver', { n: x.confirmed.over }) : null].filter(Boolean).join(' ')),
+      tile('Expected', x.expected.n, by(x.expected.planMinor, x.expected.decidedMinor), `${t('pfPurchases', { n: x.expected.n })} ${t('pfNotSaved')}`)) : null,
+    x.noPlan ? h('p', { class: 'hint' }, t('pfNoPlan', { n: x.noPlan }), planned ? null : ` ${t('pfAddPlan')}`) : null,
+    x.items.length ? h('table', { class: 'stack rh-table' }, h('thead', null, h('tr', null, ['pfPurchase', 'pfPlan', 'pfDecided', 'pfPaid', 'pfDifference'].map((key) => h('th', { scope: 'col' }, t(key))))),
+      h('tbody', null, x.items.map((r) => h('tr', null, cell('pfPurchase', h('a', { href: `#/requests/${r.requestId}/report` }, r.title)), cell('pfPlan', [money(r.planMinor), h('br'), h('span', { class: 'hint' }, r.source)]), cell('pfDecided', money(r.decidedMinor)),
+        cell('pfPaid', r.paidMinor ? money(r.paidMinor) : t('pfWaits')), cell('pfDifference', r.paidMinor ? words(by(r.planMinor, r.paidMinor)) : `${words(by(r.planMinor, r.decidedMinor))} (${t('pfAwaited')})`))))) : null,
+    planned > x.items.length ? h('p', { class: 'hint' }, t('pfLast', { n: x.items.length })) : null);
+}
+
 export async function analyticsPage() {
   const view = side(company());
   const picked = Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('months'));
   const months = [3, 6, 12].includes(picked) ? picked : 6;
-  const [d] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference()]);
+  const [d, , results] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference(), view === 'buyer' ? api('GET', `${base()}/plan-results?months=${months}`) : null]);
+  const plan = results && planPanel(results);
   const period = h('nav', { class: 'tabs', 'aria-label': t('anPeriod') }, [3, 6, 12].map((n) => h('a', { class: 'btn btn-secondary', href: `#/analytics?months=${n}`, 'aria-current': n === months ? 'page' : null }, t('anLast', { n }))));
   const lead = h('p', { class: 'muted' }, t(view === 'buyer' ? 'anLeadBuyer' : 'anLeadSupplier'));
   if (view === 'buyer' ? !d.requests : !d.offers && !d.seen) {
-    return page(t('navAnalytics'), lead, period, h('div', { class: 'panel' }, h('p', null, t(view === 'buyer' ? 'anEmptyBuyer' : 'anEmptySupplier')),
+    return page(t('navAnalytics'), lead, period, plan ?? '', h('div', { class: 'panel' }, h('p', null, t(view === 'buyer' ? 'anEmptyBuyer' : 'anEmptySupplier')),
       h('p', null, h('a', { href: view === 'buyer' ? '#/requests/new' : '#/feed' }, t(view === 'buyer' ? 'newRequest' : 'homeFeed')))));
   }
   const categories = d.categories.length ? bars('an-cat', t('anCategories'), d.categories.map((x) => [categoryName(x.code), x.n]), t(view === 'buyer' ? 'anCatBuyer' : 'anCatSupplier')) : null;
@@ -61,7 +81,7 @@ export async function analyticsPage() {
       figure(wait(d.firstHours), t('anFirst'), t('anMedian')),
       figure(d.comparedLines ? money(String(saved < 0n ? -saved : saved)) : '-', t(saved < 0n ? 'anDearer' : 'anSaved'), t(d.comparedLines ? 'anSavedWhy' : 'anSavedNone', { n: d.comparedLines })),
       figure(money(d.agreedMinor), t('anAgreedSum'), t('anAgreedSumWhy'))),
-    columns('an-months', t('anByMonth'), d.byMonth, [t('anSerRequests'), t('anSerOffers')]),
+    plan ?? '', columns('an-months', t('anByMonth'), d.byMonth, [t('anSerRequests'), t('anSerOffers')]),
     bars('an-way', t('anWay'), [[t('anWayPublished'), d.requests], [t('anWayAnswered'), d.answered, share(d.answered, d.requests)], [t('anWayAgreed'), d.agreed, share(d.agreed, d.requests)]]),
     categories, advice([none > 0 && t('anTipNone', { n: none }), d.offers / d.requests < 3 && t('anTipFew'), d.answered > d.agreed && t('anTipDecide', { n: d.answered - d.agreed })]));
   }

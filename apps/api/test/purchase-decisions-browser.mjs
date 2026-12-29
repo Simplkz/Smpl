@@ -198,6 +198,25 @@ try {
     await waitFor("document.querySelector('[data-plan]').innerText.includes('62 000') || /62\\s000/.test(document.querySelector('[data-plan]').innerText)", 'the paid sum');
     await look('report-1280-ru');
   });
+  await check('TAP-158: the plan and the result in the analytics: confirmed and expected stand apart, in three languages', async () => {
+    const see = async (options) => { await open('#/analytics', options); await waitFor("document.getElementById('an-plan')", 'the plan and the result'); return evaluate("document.getElementById('an-plan').closest('section').innerText.replace(/\\s+/g, ' ')"); };
+    assert.match(await see(), /без плана: 1\. Сравнивать их не с чем\. План записывается/, 'without a plan there are no figures');
+    // The plan is written with the decision; here it is put into the saved one, past the guard that keeps decisions as they are.
+    await owner.query('BEGIN');
+    await owner.query('SET LOCAL session_replication_role = replica');
+    await owner.query("UPDATE purchase_decisions SET body = jsonb_set(body, '{baseline}', '{\"minor\": \"7000000\", \"source\": \"ТЕСТ Бюджет мастерской\"}') WHERE request_id = $1 AND status = 'approved'", [id]);
+    await owner.query('COMMIT');
+    assert.match(await see(), /Ниже плана, подтверждено оплатой 8 000[^]*Закупок: 1\.[^]*Ниже плана, ожидается -[^]*ТЕСТ Бюджет мастерской[^]*62 000[^]*ниже на 8 000/);
+    await look('plan-1280-ru');
+    await see({ lang: 'kk', width: 360 });
+    await look('plan-360-kk');
+    const { rows: [kept] } = await owner.query('DELETE FROM decision_results r USING purchase_decisions d WHERE d.id = r.decision_id AND d.request_id = $1 RETURNING r.*', [id]);
+    assert.match(await see(), /подтверждено оплатой -[^]*Это ещё не экономия\.[^]*Не внесено[^]*\(ожидается\)/);
+    await see({ lang: 'en', width: 360 });
+    await look('plan-360-en');
+    await owner.query('INSERT INTO decision_results SELECT * FROM jsonb_populate_record(NULL::decision_results, $1)', [JSON.stringify(kept)]);
+    await open(`#/requests/${id}/report`);
+  });
   await check('approval opens nothing; the lines are given out only with the consent', async () => {
     const given = async () => (await owner.query('SELECT line_no FROM request_allocations WHERE request_id = $1 ORDER BY line_no', [id])).rows.map((x) => x.line_no);
     assert.deepEqual(await given(), []);

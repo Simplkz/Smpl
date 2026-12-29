@@ -120,6 +120,14 @@ class DecisionsController {
     });
   }
 
+  /** The plan and the result of all purchases: confirmed by a paid sum and only expected, always apart. */
+  @Get('plan-results')
+  @Header('Cache-Control', 'no-store, private')
+  results(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query('months') months: unknown) {
+    const n = months === undefined ? 6 : typeof months === 'string' && /^\d{1,2}$/.test(months) ? Number(months) : null;
+    return this.run(request, company, (client) => one(client, 'plan_results($1)', [n]));
+  }
+
   /** The three ways under the rules of the address, and the last decision that was saved. */
   @Get('requests/:id/decision/options')
   @Header('Cache-Control', 'no-store, private')
