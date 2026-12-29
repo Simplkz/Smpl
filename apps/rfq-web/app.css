@@ -1210,6 +1210,7 @@ thead th { color: var(--muted); font-size: .82rem; letter-spacing: .005em; }
 @media (min-width: 700px) { .only-phone { display: none !important; } }
 @media (min-width: 768px) and (max-width: 1439px) { .steps li { flex: 1 1 auto; } .steps li > a, .steps li:not(:has(> a)) { gap: 6px; padding-inline: 6px; } .steps li > span:last-child, .steps a > span:last-child { overflow-wrap: normal; } }
 
+@media (min-width: 1000px) { .kpi:has(> li:nth-child(8):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* The decision: dark green, the sum in lime. */
 .dc-way[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--on-dark); }
 .dc-way[aria-pressed="true"] .hint { color: var(--on-dark-muted); } .dc-way[aria-pressed="true"] .dc-sum { color: var(--fill); }
