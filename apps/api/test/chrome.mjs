@@ -7,6 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
+// In CI the reason of a failed browser suite is also written as an annotation: it is read without opening the log. The data of the suites is synthetic.
+if (process.env.GITHUB_ACTIONS) process.on('uncaughtExceptionMonitor', (error) => console.log('::error::' + String(error?.stack ?? error).slice(0, 3000).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')));
+
 function chromePath() {
   const candidates = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
     '/usr/bin/chromium-browser', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
