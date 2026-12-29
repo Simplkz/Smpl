@@ -213,6 +213,15 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=offerFile]'))"), false);
   });
 
+  // TAP-173: the two round buttons stand in the bottom bar beside its sections, over nothing.
+  const corner = async (lang, sections) => {
+    for (const width of [320, 360, 767]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true });
+      assert.deepEqual(await evaluate(`(() => { const box = (x) => x.getBoundingClientRect(), bar = box(document.querySelector('.tabbar')), tabs = [...document.querySelectorAll('.tabbar > *')], buttons = [...document.querySelectorAll('.dock-btn')].map(box), last = Math.max(...tabs.map((x) => box(x).right));
+        return { inside: buttons.length === 2 && buttons.every((b) => b.top >= bar.top && b.bottom <= bar.bottom && b.right <= innerWidth && b.width >= 44 && b.height >= 44), beside: buttons.every((b) => b.left >= last), cut: tabs.filter((x) => box(x.querySelector('span:not(.count, .sr-only)')).width > box(x).width || box(x).width < ${width < 360 ? 40 : 44}).length, sections: tabs.length }; })()`), { inside: true, beside: true, cut: 0, sections }, `${lang} ${width}`);
+      if (shots && width === 360) writeFileSync(join(shots, `dock-${lang}-${sections}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
+  };
   await check('TAP-172: own last prices stand under the lines and go into the form only by a press', async () => {
     const items = [{ name: 'Кабель ВВГнг 3x1,5', brand: 'ТЕСТ Бренд', specs: 'другие', qty: '30', unit: 'm' }, { name: 'автомат  16а', qty: '4', unit: 'pcs' }, { name: 'Гофра 20 мм', qty: '9', unit: lines[2].unit }, { name: 'Новый товар', qty: '1', unit: 'pcs' }];
     await ok(near, ids.near, 'PUT', `feed/${request.id}/offer`, { requestRevision: 2, deliveryMode: 'pickup', deliveryCostMinor: null, leadDays: 2, vatIncluded: true, validUntil: new Date(Date.now() + 9 * day).toISOString(),
@@ -228,6 +237,7 @@ try {
       assert.deepEqual(shown.map((x) => x[0]), ['1', '2']);
       assert.ok(shown[0][1].startsWith(start), shown[0][1]);
       await look(`own-prices-360-${lang}`);
+      await corner(lang, 4);
     }
     assert.match((await notes())[0][1], /1 234,50 ₸, с НДС, .*заявка OM-/);
     assert.deepEqual(await prices(), ['', '', '', ''], 'nothing is filled in by itself');
@@ -241,6 +251,24 @@ try {
     assert.equal(await evaluate("document.querySelector('[data-own-prices] [role=status]').textContent"), 'Заполнено пустых цен: 1. Проверьте их перед отправкой.');
     assert.equal(await evaluate("document.querySelector('.offer-sum').innerText.replace(/\\s/g, ' ').includes('42 600 ₸')"), true);
     assert.equal((await owner.query('SELECT 1 FROM offers WHERE request_id = $1', [next.id])).rowCount, 0, 'nothing has been sent');
+  });
+
+  await check('TAP-173: the round buttons cover nothing: a phone in the buyer cabinet, a tablet, a laptop, a wide screen', async () => {
+    const both = (on) => owner.query('UPDATE companies SET is_buyer = $2 WHERE id = $1', [ids.near, on]);
+    await both(true);
+    for (const lang of ['kk', 'en', 'ru']) {
+      await open('#/home', { lang, width: 360 });
+      await waitFor("document.querySelectorAll('.dock-btn').length === 2", 'the corner');
+      await corner(lang, 4);
+    }
+    await both(false);
+    for (const width of [768, 1024, 1366, 1499, 1500, 1920]) {
+      await open(`#/feed/${request.id}`, { width });
+      await waitFor("document.querySelectorAll('.dock-btn').length === 2 && document.getElementById('offer-form-h')", 'the corner');
+      const [left, page, wide] = await evaluate("[Math.min(...[...document.querySelectorAll('.dock-btn')].map((x) => x.getBoundingClientRect().left)), Math.max(...[...document.querySelectorAll('#main, #cabinet-bar')].map((x) => x.getBoundingClientRect().right)), document.documentElement.scrollWidth - document.documentElement.clientWidth]");
+      assert.ok(page <= left && wide <= 0, `${width}: the page ends at ${page}, the buttons start at ${left}, wider by ${wide}`);
+      if (shots && width === 1024) writeFileSync(join(shots, 'dock-1024.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
   });
 
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {

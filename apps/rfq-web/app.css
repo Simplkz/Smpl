@@ -930,8 +930,12 @@ main h1 { margin-bottom: .7em; }
 .dock-chip { min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: .86rem; line-height: 1.3; text-align: left; cursor: pointer; }
 .dock-chip:hover { border-color: var(--ink); }
 @media (max-width: 767px) {
-  .dock { right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); }
-  .dock-btn { width: 50px; height: 50px; }
+  /* TAP-173: on a phone both buttons stand in the bottom bar, at its right end, and cover nothing on the page. */
+  .dock { right: 6px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 41; }
+  .dock-btns { grid-auto-flow: column; gap: 4px; }
+  .dock-btn { width: 44px; height: 44px; box-shadow: none; }
+  body:has(.dock:not([hidden])) .tabbar { padding-right: 104px; }
+  body:has(.dock:not([hidden])) .tabbar > * { flex: 1 1 auto; min-width: 44px; }
   .menu-open .dock, .dock-open .dock-btns { display: none; }
   body:has(main :is(textarea:focus, input:focus:not([type="checkbox"], [type="radio"]))) .dock { display: none; }
   .dock-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 42; width: auto; height: min(86vh, 86dvh); padding-bottom: env(safe-area-inset-bottom); border-width: 1px 0 0; border-radius: 22px 22px 0 0; }
@@ -940,6 +944,12 @@ main h1 { margin-bottom: .7em; }
   .side-switch { order: -1; justify-self: end; border-color: var(--line); }
   .cabinet-bar { grid-template-columns: minmax(0, 1fr) repeat(4, auto); }
   .cabinet-bar:has(.side-switch) { grid-template-columns: minmax(0, 1fr) repeat(5, auto); }
+}
+@media (max-width: 359px) {
+  .dock { right: 2px; }
+  .dock-btns { gap: 0; }
+  body:has(.dock:not([hidden])) .tabbar { padding-left: 2px; padding-right: 92px; }
+  body:has(.dock:not([hidden])) .tabbar > * { min-width: 40px; padding-inline: 1px; }
 }
 @media (max-width: 419px) {
   .cabinet-bar, .cabinet-bar:has(.side-switch) { grid-template-columns: repeat(4, 1fr); }
@@ -984,7 +994,13 @@ main h1 { margin-bottom: .7em; }
 @media (max-width: 767px) { .figures .tile { grid-template-columns: 1fr; gap: 2px; padding: 14px 16px; } .tiles.figures { grid-template-columns: 1fr 1fr; } .figures .tile b { font-size: 1.25rem; } .figures .tile { font-size: .88rem; } }
 @media (max-width: 359px) { .tiles.figures { grid-template-columns: 1fr; } }
 @media (max-width: 767px) { .figures > li:last-child:nth-child(odd) { grid-column: 1 / -1; } .an-group:first-child:nth-last-child(n+7) ~ .an-group:nth-child(odd) .an-x, .an-group:first-child:nth-last-child(n+7) .an-x { visibility: hidden; } }
-@media (min-width: 768px) { body:has(.dock:not([hidden])) .foot .wrap { padding-right: 92px; } }
+/* TAP-173: on wider screens the round buttons have a strip of their own at the right edge; from 1500 px the margin is wide enough. */
+@media (min-width: 768px) and (max-width: 1499px) {
+  .dock { right: 8px; }
+  .dock-btn { width: 44px; height: 44px; }
+  .dock-panel { right: 54px; }
+  body:has(.dock:not([hidden])) :is(.shell, .foot .wrap, .wrap:has(> .cabinet-bar)) { padding-right: 60px; }
+}
 
 /* TAP-104: market research */
 .iv-part:not(:empty) { margin-top: 20px; }

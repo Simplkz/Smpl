@@ -180,7 +180,7 @@ try {
       await waitFor("document.querySelector('.rs-open')", 'the button');
       assert.equal(await evaluate("getComputedStyle(document.querySelector('.rs-beside')).display"), 'none');
       await evaluate("document.querySelectorAll('[data-spec]')[2].scrollIntoView(); true");
-      assert.equal(await evaluate("(() => { const r = document.querySelector('.rs-open').getBoundingClientRect(), bar = document.querySelector('.tabbar').getBoundingClientRect(), dock = document.querySelector('.dock-btns').getBoundingClientRect(); return r.top > 0 && r.bottom <= bar.top && r.right <= dock.left; })()"), true, 'the button is in sight and covers neither the bar nor the corner');
+      assert.equal(await evaluate("(() => { const r = document.querySelector('.rs-open').getBoundingClientRect(), bar = document.querySelector('.tabbar').getBoundingClientRect(), dock = document.querySelector('.dock-btns').getBoundingClientRect(); return r.top > 0 && r.bottom <= bar.top && dock.top >= bar.top; })()"), true, 'the button is in sight and covers neither the bar nor the corner');
       await look(`checks-button-360-${lang}`);
       await evaluate("document.querySelector('.rs-open').click(); true");
       await waitFor("document.querySelector('.rs-work dialog').open && document.querySelectorAll('dialog .rs-check').length", 'the sheet');
