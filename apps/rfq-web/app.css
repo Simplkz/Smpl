@@ -566,11 +566,11 @@ dl.facts + .actions { margin-top: 16px; }
 .cabinet-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cabinet-actions .btn { min-height: 44px; padding: 8px 16px; font-size: .93rem; }
 /* TAP-115: the two cabinets of one company. */
-/* The same box as the buttons beside it (TAP-122): height, line and corners; the dark runner with arrows stands left or right. */
+/* The same box as the buttons beside it (TAP-122): height, line and corners; the open cabinet stands on the dark runner, the other one beside it (TAP-179). */
 .side-switch { display: flex; align-items: center; flex: none; width: 64px; height: 44px; padding: 4px; border: 1px solid var(--ink); border-radius: var(--pill); background: var(--surface); cursor: pointer; }
 .side-switch > span { display: grid; place-items: center; width: 30px; height: 34px; border-radius: 7px; background: var(--ink); color: var(--fill); }
 .side-switch .icon { width: 17px; height: 17px; }
-.side-switch[aria-checked="true"] { justify-content: flex-end; }
+.side-switch > .icon { margin: 0 auto; color: var(--ink-2); }
 .side-switch:hover { background: var(--surface-3); }
 @media (forced-colors: active) { .side-switch > span { background: ButtonText; color: ButtonFace; } }
 .cabinet-actions .btn[aria-current] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand-hover); }

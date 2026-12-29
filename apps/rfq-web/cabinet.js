@@ -27,7 +27,7 @@ const openSide = (value) => { takeSide(value); if (location.hash === '#/home') r
 /** A switch in the box of the bar's buttons, right before "Notifications": left is the buyer, right is the supplier (TAP-115, TAP-122, TAP-124). */
 function sideSwitch(c) {
   const selling = side(c) === 'supplier';
-  return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, h('span', null, icon('swap')));
+  return h('button', { type: 'button', class: 'side-switch', role: 'switch', 'aria-checked': String(selling), 'aria-label': t('barSupplier'), title: t(selling ? 'toBuyerSide' : 'toSupplierSide'), onclick: () => openSide(selling ? 'buyer' : 'supplier') }, selling ? [icon('list'), h('span', null, icon('truck'))] : [h('span', null, icon('list')), icon('truck')]);
 }
 /** To the other cabinet of the same company, in words. */
 function otherSide(c) {
