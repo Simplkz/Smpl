@@ -1094,3 +1094,18 @@ p.se-why { padding-left: 0; }
   .item-block[data-spec] .field > * + * { margin-top: 0; }
   .item-block[data-spec] > .btn { justify-self: start; }
 }
+/* TAP-161: what to check stands beside the form; where there is no room it opens from below. */
+.rs-checks { margin: 0 0 12px; padding: 0; list-style: none; }
+.rs-check { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.rs-check > span:first-child { flex: 1 1 160px; min-width: 0; }
+.rs-beside h2 { margin-top: 0; } .rs-check:hover > span:first-child { text-decoration: underline; }
+.rs-checks > li:first-child > .rs-check { border-top: 0; }
+.rs-open { position: sticky; bottom: 20px; z-index: 30; margin: 10px 0 2px; }
+@media (max-width: 1199px) { .rs-beside { display: none; } }
+@media (max-width: 767px) { .rs-open { bottom: calc(78px + env(safe-area-inset-bottom)); } body:has(main :is(textarea:focus, input:focus:not([type="checkbox"], [type="radio"]))) .rs-open { visibility: hidden; } }
+@media (min-width: 1200px) {
+  .rs-work { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 20px; align-items: start; }
+  .rs-beside { position: sticky; top: 16px; max-height: calc(100vh - 32px); margin-top: 0; overflow-y: auto; }
+  .rs-open { display: none; }
+}
+@media print { .rs-open { display: none; } }

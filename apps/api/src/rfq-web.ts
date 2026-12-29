@@ -28,6 +28,7 @@ const types: Record<string, string> = {
   'research-docs.js': 'text/javascript; charset=utf-8',
   'ocr.js': 'text/javascript; charset=utf-8',
   'research-start.js': 'text/javascript; charset=utf-8',
+  'speccheck.js': 'text/javascript; charset=utf-8',
   'research-groups.js': 'text/javascript; charset=utf-8',
   'research-history.js': 'text/javascript; charset=utf-8',
   'approvals.js': 'text/javascript; charset=utf-8',

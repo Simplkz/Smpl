@@ -7,6 +7,7 @@ import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js
 import { categoryFinder } from './unfinished.js';
 import { describeBlock } from './describe.js';
 import { docText, documentsPanel } from './research-docs.js';
+import { checksBeside } from './speccheck.js';
 import {
   act, api, ApiError, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
@@ -39,7 +40,8 @@ function warningsList(warnings, body) {
 }
 /** Three separate answers: how full the price data is, how far the sources can be believed, whether the specification is ready. */
 const scoreWhy = (name, x) => (x ? h('details', { 'data-score': name }, h('summary', null, t(`${name}Why`)), h('ul', null, x.parts.map((p) => h('li', null, `${t(`${name === 'rsQuality' ? 'rsQPart' : name}_${p.code}`, { have: p.have, of: p.of })} ${t('rsQPoints', { n: p.points, most: p.most })}`))), h('p', { class: 'hint' }, t(`${name}Note`))) : null);
-function resultPanel(result, body, open = true) {
+/** `editing`: the remarks stand beside the form instead. */
+function resultPanel(result, body, open = true, editing = false) {
   const tile = (name, value, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), why ? h('span', { class: 'hint' }, why) : null);
   const s = result.summary, out = s ? Object.values(s.excluded).reduce((a, b) => a + b, 0) : 0;
   return h('section', { class: 'panel', 'aria-labelledby': 'rs-result' }, h('h2', { id: 'rs-result' }, t('rsResult')),
@@ -54,7 +56,7 @@ function resultPanel(result, body, open = true) {
       h('p', { class: 'hint' }, t('rsPeriod', { from: dateText(r.from), to: dateText(r.to) }))])) : h('p', null, t(body.prices.length ? 'rsNoneComparable' : 'rsNoPrices')),
     out ? h('p', { class: 'hint' }, `${t('rsExcluded', { n: out })} ${Object.entries(s.excluded).map(([code, n]) => `${t(`rsReason_${code}`)} - ${n}`).join(', ')}.`) : null,
     s ? [scoreWhy('rsQuality', s.quality), scoreWhy('rsTrust', s.trust), scoreWhy('rsReady', s.readiness)] : null,
-    warningsList(result.warnings, body),
+    editing ? null : warningsList(result.warnings, body),
     h('p', { class: 'hint' }, t('rsDisclaimer')));
 }
 const rowState = (row) => (!row ? t('rsNotCounted') : `${row.used ? (row.outlier ? t('rsOutlier') : t('rsUsed')) : `${t('rsOut')}: ${t(`rsReason_${row.reason}`)}`}${row.steps?.length ? `. ${t('rsSteps', { x: row.steps.map((s) => t(`rsStep_${s}`)).join(', ') })}` : ''}`);
@@ -357,12 +359,12 @@ export async function researchPage(id) {
   page(found.title, mode.node,
     found.group ? h('p', null, h('a', { href: up }, found.group.title), `, ${t('rgLine', { n: found.group.no })}`) : null,
     found?.archived ? h('p', { class: 'notice notice-warn' }, t('rsIsArchived')) : purchaseTrack(1),
-    resultPanel(found.result, found.body, pro),
+    resultPanel(found.result, found.body, pro, true),
     documentsPanel(id, found.documents, may),
     found ? equivalentsPanel(found.body, found.result) : null,
     found?.versions.length ? h('section', { class: 'panel', 'aria-labelledby': 'rs-versions' }, h('h2', { id: 'rs-versions' }, t('rsVersions')), h('ul', { class: 'rs-versions' },
       found.versions.map((v) => h('li', null, h('a', { href: `#/research/${id}/v/${v.no}` }, t('rsVersionNo', { n: v.no })), ' ', statusBadge(v.status), ' ', h('span', { class: 'hint' }, dateText(v.createdAt) + (v.current ? '' : `, ${t('rsChangedAfter')}`)))))) : null,
-    form, sourcesPanel(about), journalPanel(id), archive ? h('div', { class: 'actions' }, archive) : null);
+    checksBeside(form, { lines, prices: priceList, template, addLine, addPrice, reveal: () => mode.set(true) }, found), sourcesPanel(about), journalPanel(id), archive ? h('div', { class: 'actions' }, archive) : null);
   mode.set(pro);
 }
 

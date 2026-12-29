@@ -145,7 +145,40 @@ try {
     await look('research-1280-ru');
   });
 
+  await check('TAP-161: what to check stands beside the form, leads to its place and marks what was changed; on a phone it opens from below', async () => {
+    const count = () => evaluate("document.getElementById('rs-checks').textContent.replace(/\\D/g, '') * 1");
+    const go = (text) => evaluate(`[...document.querySelectorAll('.rs-check')].find((x) => x.textContent.includes(${JSON.stringify(text)})).click(); true`);
+    const at = () => evaluate("(() => { const x = document.activeElement, block = x.closest('[data-spec], [data-price]'), r = x.getBoundingClientRect(); return [x.name, block?.querySelector('[name=lineName], [name=source]').value ?? '', r.top >= 0 && r.bottom <= innerHeight]; })()");
+    await open(`#/research/${id}`);
+    await waitFor("document.querySelector('.rs-checks li')", 'the remarks');
+    const before = await count();
+    assert.equal(before, await evaluate("document.querySelectorAll('.rs-checks li').length"));
+    await go('Число жил: нет значения');
+    assert.deepEqual(await at(), ['lineValue', 'Число жил', true]);
+    await evaluate("(() => { const x = document.activeElement; x.value = '3'; x.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    assert.equal(await count(), before - 1, 'a filled value is no longer waited for');
+    await evaluate("(() => { const x = document.activeElement; x.value = ''; x.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    assert.equal(await count(), before, 'an emptied one is again');
+    await go('Не вошло в расчёт цен: 1');
+    assert.deepEqual(await at(), ['source', 'Прайс Е', true], 'the closed price is opened');
+    await look('checks-1280-ru');
+    for (const lang of ['ru', 'kk']) {
+      await open(`#/research/${id}`, { lang, width: 360 });
+      await waitFor("document.querySelector('.rs-open')", 'the button');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.rs-beside')).display"), 'none');
+      await evaluate("document.querySelectorAll('[data-spec]')[2].scrollIntoView(); true");
+      assert.equal(await evaluate("(() => { const r = document.querySelector('.rs-open').getBoundingClientRect(), bar = document.querySelector('.tabbar').getBoundingClientRect(), dock = document.querySelector('.dock-btns').getBoundingClientRect(); return r.top > 0 && r.bottom <= bar.top && r.right <= dock.left; })()"), true, 'the button is in sight and covers neither the bar nor the corner');
+      await look(`checks-button-360-${lang}`);
+      await evaluate("document.querySelector('.rs-open').click(); true");
+      await waitFor("document.querySelector('.rs-work dialog').open && document.querySelectorAll('dialog .rs-check').length", 'the sheet');
+      await look(`checks-360-${lang}`);
+      await evaluate("document.querySelector('dialog .rs-check').click(); true");
+      assert.deepEqual(await evaluate("[document.querySelector('.rs-work dialog').open, document.activeElement.name, document.querySelectorAll('.rs-beside .rs-check').length]"), [false, 'neededBy', before]);
+    }
+  });
+
   await check('a wrong price is named by its number and opened', async () => {
+    await open(`#/research/${id}`);
     await press('Добавить цену');
     await press('Сохранить и посчитать');
     await says('Цена 7: Источник цены, Дата цены, Цена');
