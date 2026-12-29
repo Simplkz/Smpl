@@ -63,7 +63,7 @@ try {
     const pump = (await data('supplier', `/v1/companies/${supplier}/feed`)).items.find((x) => x.title === 'Кабель для подключения насосной станции');
     assert.deepEqual((await data('supplier', `/v1/companies/${supplier}/feed/${pump.id}/earlier-answers`)).items.map((x) => [x.lineNo, x.unitPriceMinor, x.vatIncluded]), [[1, '98500', true]]);
     // TAP-175: one purchase is finished: the approved decision still holds and its report opens.
-    const ready = (await data('buyer', `/v1/companies/${buyer}/decisions`)).items.find((x) => x.title === 'Спецодежда для бригады из 25 человек');
+    const ready = (await data('buyer', `/v1/companies/${buyer}/decisions`)).items.find((x) => x.title === 'ПРИМЕР: спецодежда для летней смены');
     const { decision } = await data('buyer', `/v1/companies/${buyer}/requests/${ready.requestId}/decision`);
     assert.deepEqual([decision.status, decision.current, decision.totalMinor, decision.body.baseline.source], ['approved', true, '37050000', 'ПРИМЕР: бюджет на спецодежду']);
     const paper = await ask(`/v1/companies/${buyer}/requests/${ready.requestId}/decision/${decision.no}/report.pdf?lang=ru`, { cookie: who.buyer });
