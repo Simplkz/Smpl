@@ -132,7 +132,15 @@ const ALWAYS = /^\/v1\/(auth\/(me|person)$|companies$|companies\/[^/]+\/plan$|mo
 let started = false; // before the first page a refused answer only means "not signed in"
 /** The same question asked twice at once (the home page and the counts of the menu) goes to the server once. */
 const asking = new Map();
-const one = async (path, options) => { const response = await fetch(path, options); return { ok: response.ok, status: response.status, text: await response.text() }; };
+const one = async (path, options) => {
+  let response = await fetch(path, options);
+  // TAP-178: the server is busy and says when to come back; a question is asked once more, a change never is.
+  if (response.status === 503 && options.method === 'GET' && response.headers.get('retry-after')) {
+    await new Promise((done) => setTimeout(done, 800 + Math.random() * 1200));
+    response = await fetch(path, options);
+  }
+  return { ok: response.ok, status: response.status, text: await response.text() };
+};
 /** TAP-170: on the closed site the questions of a page go in one request (apps/api/src/demo/together.ts); if that fails, one by one. */
 let waitingList = null;
 function withOthers(path, options) {

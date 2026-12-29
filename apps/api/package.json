@@ -36,6 +36,8 @@
     "test:plans": "node test/plans.mjs",
     "test:messages": "node test/messages.mjs",
     "test:speed": "node test/speed.mjs",
+    "test:overload": "node test/overload.mjs",
+    "test:pages-load": "node test/pages-load.mjs",
     "test:research": "node test/research.mjs",
     "test:research-browser": "node test/research-browser.mjs",
     "test:research-documents": "node test/research-documents.mjs",
