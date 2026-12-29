@@ -1,6 +1,7 @@
 // TAP-148: "find prices". One phrase becomes a question with characteristics; the server looks through the company's own sources and says
 // of every result whether it fits, how far it may be believed and how fresh it is - three answers, never one mark. Nothing is sent anywhere.
-import { act, announce, api, can, categoryName, check, cityName, company, dateText, dateTimeText, field, button, go, h, input, loadReference, money, named, page, select, setFlash, showItemErrors, startRequest, state, submitting, t, unitName } from './app.js';
+import { act, api, can, categoryName, cityName, company, dateText, dateTimeText, go, loadReference, money, named, page, setFlash, showItemErrors, startRequest, state, submitting, unitName } from './app.js';
+import { announce, badge, button, check, field, h, input, metric, metrics, noteBox, select, t } from './ui.js';
 import { categoryIndex } from './categories.js';
 import { parseNeed } from './need.js';
 import { readQty } from './paste.js';
@@ -9,7 +10,7 @@ import { statisticsBox } from './statistics.js';
 import { takeList } from './workflow.js';
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));
-const FIT = { full: 'badge-ok', partial: 'badge-ok', review: 'badge-warn', insufficient: 'badge-warn', no: '' };
+const FIT = { full: 'ok', partial: 'ok', review: 'warn', insufficient: 'warn', no: '' };
 const KIND = { quote: 'offer', catalog: 'catalog', contract: 'contract', purchase: 'own', plan: 'plan' };
 
 export async function searchPage(id) {
@@ -74,8 +75,8 @@ export async function searchPage(id) {
     box.addEventListener('change', () => { if (box.checked) chosen.add(x); else chosen.delete(x); });
     const seller = x.source === 'offers' ? t('seOfferOf', { x: x.seller }) : x.seller ?? t('seNoSeller');
     return h('li', { class: 'card', 'data-fit': x.check.fit }, h('h3', null, [x.name, x.brand, x.model].filter(Boolean).join(' ')),
-      h('ul', { class: 'badges' }, h('li', null, h('span', { class: `badge ${FIT[x.check.fit]}` }, t(`seFit_${x.check.fit}`))), h('li', null, h('span', { class: 'badge' }, t(`seClass_${x.priceClass}`))),
-        x.freshness === 'fresh' ? null : h('li', null, h('span', { class: 'badge badge-warn' }, t(`seFresh_${x.freshness}`)))),
+      h('ul', { class: 'badges' }, h('li', null, badge(FIT[x.check.fit], t(`seFit_${x.check.fit}`))), h('li', null, badge('', t(`seClass_${x.priceClass}`))),
+        x.freshness === 'fresh' ? null : h('li', null, badge('warn', t(`seFresh_${x.freshness}`)))),
       h('p', { class: 'se-price' }, x.unitMinor ? [h('strong', null, x.currency === 'KZT' ? money(x.unitMinor) : `${comma((Number(x.unitMinor) / 100).toFixed(2))} ${x.currency}`), ` / ${unitName(x.unit)}`] : t('seClass_on_request')),
       h('p', { class: 'meta' }, h('span', null, seller), h('span', null, x.date ? t('seDocDate', { date: dateText(x.date) }) : t('seNoDate')), x.region ? h('span', null, ref.cities.some((c) => c.code === x.region) ? cityName(x.region) : x.region) : null, x.repeats ? h('span', null, t('seRepeats', { n: x.repeats })) : null),
       h('p', { class: 'hint' }, `${t('seTrust')}: ${t(`seTrust_${x.trust.level}`)}. ${t(`seTrustWhy_${x.trust.why}`)}`),
@@ -105,10 +106,10 @@ export async function searchPage(id) {
       items: [{ name: q.title, qty: comma(q.qty ?? ''), unit: q.unit, specs: q.lines.map((x) => `${label(x.name)}: ${x.value}${x.unit ? ` ${x.unit}` : ''}${x.must ? '' : ` (${t('seWish')})`}`).join('; ').slice(0, 1000), analogsAllowed: true }] }, false);
     return [
       h('section', { class: 'panel', 'aria-labelledby': 'se-h' }, h('h2', { id: 'se-h' }, t('seResults')),
-        h('ul', { class: 'tiles figures' }, [['seFound', n.different], ['seSuitable', n.suitable], ['seSellers', n.sellers], ['seComparable', n.comparable]].map(([key, value]) => h('li', { class: 'tile' }, h('span', null, t(key)), h('b', null, String(value))))),
-        own.filter((x) => x.status !== 'ok').map((x) => h('p', { class: 'notice notice-warn' }, `${t(`seSource_${x.code}`)}: ${t(`seState_${x.status}`)}`)),
+        metrics([['seFound', n.different], ['seSuitable', n.suitable], ['seSellers', n.sellers], ['seComparable', n.comparable]].map(([key, value]) => metric(t(key), String(value)))),
+        own.filter((x) => x.status !== 'ok').map((x) => noteBox('warn', `${t(`seSource_${x.code}`)}: ${t(`seState_${x.status}`)}`)),
         h('details', null, h('summary', null, t('seSources')), h('ul', null, [...own, ...outside].map((x) => h('li', null, `${t(`seSource_${x.code}`)}: ${t(`seState_${x.status}`)}${x.status === 'ok' ? `, ${t('seN', { n: x.found })}` : ''}`))), h('p', { class: 'hint' }, t('seOutside')))),
-      ...found.asks.map((a) => h('div', { class: 'notice notice-warn', 'data-ask': '' }, h('p', null, t('seAsk', { name: label(a.name), value: `${a.value}${a.unit ? ` ${a.unit}` : ''}` })),
+      ...found.asks.map((a) => noteBox({ kind: 'warn', 'data-ask': '' }, h('p', null, t('seAsk', { name: label(a.name), value: `${a.value}${a.unit ? ` ${a.unit}` : ''}` })),
         h('div', { class: 'actions' }, [['seAtLeast', state.lang === 'kk' ? 'кемінде' : state.lang === 'en' ? 'at least' : 'не менее'], ['seExactly', state.lang === 'kk' ? 'дәл' : state.lang === 'en' ? 'exactly' : 'ровно']].map(([key, word]) => button(t(key), { class: 'btn btn-secondary', onclick: () => {
           const line = lines.find((x) => x.name === a.name);
           if (line) { line.value.value = `${word} ${a.value}`; form.requestSubmit(); }

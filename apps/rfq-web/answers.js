@@ -1,6 +1,7 @@
 // TAP-133, TAP-134, TAP-135: the supplier's side of a price request - prices typed on the page of a link before there is an account, one
 // request for a better price, and why an offer was not chosen. The server says nothing about the prices or the names of others.
-import { api, base, button, can, categoryName, check, cityName, dateText, dateTimeText, errorText, field, fromMinor, h, input, money, showErrors, showItemErrors, state, submitting, t, toMinor, unitName, route, select, setFlash } from './app.js';
+import { api, base, can, categoryName, cityName, dateText, dateTimeText, errorText, fromMinor, money, showItemErrors, state, submitting, toMinor, unitName, route, setFlash } from './app.js';
+import { badge, button, check, factList, field, h, input, noteBox, select, showErrors, t } from './ui.js';
 
 // ---------- Prices typed before an account ----------
 // In this browser only and until the offers close: the letter that confirms an address opens another tab, so a tab alone would lose them.
@@ -31,7 +32,7 @@ export function answerFor(requestId, revision) {
 const described = (x) => [x.name, x.brand, x.model].filter(Boolean).join(', ');
 /** What is asked for: the same words as on the page of a request. */
 export function linkFacts(x) {
-  return h('dl', { class: 'facts' }, h('dt', null, t('requestNo')), h('dd', null, x.publicNo), h('dt', null, t('category')), h('dd', null, categoryName(x.categoryCode)),
+  return factList(h('dt', null, t('requestNo')), h('dd', null, x.publicNo), h('dt', null, t('category')), h('dd', null, categoryName(x.categoryCode)),
     x.items ? [h('dt', null, t('city')), h('dd', null, cityName(x.cityCode)), h('dt', null, t('neededBy')), h('dd', null, dateText(x.neededBy))] : null,
     h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(x.offersDueAt)),
     x.items ? [h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup' }[x.deliveryMode] ?? 'dmAny')),
@@ -94,7 +95,7 @@ export function betterControl(r, o, lines, asks) {
   const asked = asks?.get(o.supplierNo);
   if (asked) {
     const about = asked.lines.join(', '), d = BigInt(asked.beforeMinor) - BigInt(asked.nowMinor);
-    return h('p', { class: 'notice', 'data-better': asked.answered ? 'answered' : 'asked' }, asked.answered ? [t('saAnswered', { was: money(asked.beforeMinor), now: money(asked.nowMinor) }), ' ', d > 0n ? h('strong', null, t('dcLess', { sum: money(d.toString()) })) : null] : t('saAsked', { date: dateText(asked.askedAt), lines: about }));
+    return noteBox({ kind: '', 'data-better': asked.answered ? 'answered' : 'asked' }, asked.answered ? [t('saAnswered', { was: money(asked.beforeMinor), now: money(asked.nowMinor) }), ' ', d > 0n ? h('strong', null, t('dcLess', { sum: money(d.toString()) })) : null] : t('saAsked', { date: dateText(asked.askedAt), lines: about }));
   }
   if (!asks || r.status !== 'open' || o.status !== 'active' || o.outdated || !o.id || !can('buy') || new Date(r.offersDueAt) <= new Date()) return null;
   const priced = lines.map((line) => ({ line, cell: line.offers?.find((x) => x.supplierNo === o.supplierNo) })).filter((x) => x.cell?.unitPriceMinor != null);
@@ -113,12 +114,12 @@ export function betterControl(r, o, lines, asks) {
 }
 
 // ---------- The supplier: what is asked, and why not ----------
-const WHY = { chosen: 'badge badge-ok', little: 'badge badge-warn', more: 'badge badge-warn', not_named: 'badge', terms: 'badge' };
+const WHY = { chosen: 'ok', little: 'warn', more: 'warn', not_named: '', terms: '' };
 export async function feedbackPanel(id, toForm) {
   const { better, why } = await api('GET', `${base()}/feed/${id}/feedback`);
-  const ask = better && !better.answered ? h('section', { class: 'notice notice-warn', 'data-better': '' }, h('h2', null, t('saBuyerAsks')), h('p', null, t('saBuyerAsksText')), h('ul', { class: 'dc-list' }, better.lines.map((x) => h('li', null, `${x.lineNo}. ${x.name}`))),
-    toForm && can('sell') ? h('div', { class: 'actions' }, button(t('saChange'), { onclick: toForm })) : null) : better ? h('p', { class: 'notice' }, t('saYouAnswered')) : null;
-  const reasons = why ? h('section', { class: 'panel', 'data-why': '' }, h('h2', null, t('saWhy')), why.outdated ? h('p', null, t('saWhyOld')) : [h('ul', { class: 'sa-list' }, why.lines.map((x) => h('li', null, h('span', null, `${x.lineNo}. ${x.name}`), h('span', { class: WHY[x.state] }, t(`saWhy_${x.state}`))))), h('p', { class: 'hint' }, t('saWhyHint'))]) : null;
+  const ask = better && !better.answered ? noteBox({ kind: 'warn', 'data-better': '' }, h('h2', null, t('saBuyerAsks')), h('p', null, t('saBuyerAsksText')), h('ul', { class: 'dc-list' }, better.lines.map((x) => h('li', null, `${x.lineNo}. ${x.name}`))),
+    toForm && can('sell') ? h('div', { class: 'actions' }, button(t('saChange'), { onclick: toForm })) : null) : better ? noteBox('', t('saYouAnswered')) : null;
+  const reasons = why ? h('section', { class: 'panel', 'data-why': '' }, h('h2', null, t('saWhy')), why.outdated ? h('p', null, t('saWhyOld')) : [h('ul', { class: 'sa-list' }, why.lines.map((x) => h('li', null, h('span', null, `${x.lineNo}. ${x.name}`), badge(WHY[x.state], t(`saWhy_${x.state}`))))), h('p', { class: 'hint' }, t('saWhyHint'))]) : null;
   return [ask, reasons];
 }
 
@@ -185,4 +186,4 @@ export function ownPrices(found, lines, changed) {
     said.textContent = t('opPutDone', { n: empty.length });
   } }), said);
 }
-export const answerNote = (x) => (x ? h('p', { class: `notice ${x.late ? 'notice-warn' : 'notice-ok'}`, role: 'status', 'data-kept': '' }, t(x.late ? 'saLate' : 'saFilled')) : null);
+export const answerNote = (x) => (x ? noteBox({ kind: x.late ? 'warn' : 'ok', role: 'status', 'data-kept': '' }, t(x.late ? 'saLate' : 'saFilled')) : null);

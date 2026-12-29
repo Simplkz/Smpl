@@ -1,8 +1,9 @@
 // TAP-121: what the company paid before for the same goods - the list, one goods, and its own table of purchases.
 // The figures come from the server (history.ts). A past price is never shown as a price of today.
-import { act, api, categoryName, button, can, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, select, setFlash, showErrors, ApiError, state, submitting, t, unitName } from './app.js';
+import { act, api, categoryName, can, company, dateText, fromMinor, go, loadReference, money, named, page, setFlash, ApiError, state, submitting, unitName } from './app.js';
+import { badge, button, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t } from './ui.js';
 import { splitTable } from './prices.js';
-import { NEEDED, parsePurchases } from './purchases.js';
+import { parsePurchases } from './purchases.js';
 import { closed, hasResearch, path, today } from './preparation.js';
 import { MAX_FILE, readSheet, SheetError, writeSheet } from './sheet.js';
 
@@ -14,7 +15,7 @@ const cash = (minor, currency) => (currency === 'KZT' ? money(minor) : `${comma(
 const tenth = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${comma((Math.abs(n) / 10).toFixed(1))}%`;
 const terms = (x) => `${t('rsVat')}: ${t(`rsSide_${x.vat}`)}, ${t('rsDelivery')}: ${t(`rsSide_${x.delivery}`)}`;
 const who = (x) => `${dateText(x.date)}, ${x.supplier}`;
-const changed = (x) => (x.change === null ? '-' : x.change === 0 ? t('rhSame') : h('span', { class: `badge nowrap ${x.change > 0 ? 'badge-warn' : 'badge-ok'}` }, tenth(x.change)));
+const changed = (x) => (x.change === null ? '-' : x.change === 0 ? t('rhSame') : badge(`nowrap ${x.change > 0 ? 'warn' : 'ok'}`, tenth(x.change)));
 
 export async function historyPage() {
   if (!hasResearch(company())) return closed();
@@ -38,7 +39,7 @@ export async function historyPage() {
   find.addEventListener('input', () => { shown = SHOWN; draw(); });
   more.addEventListener('click', () => { const next = shown; shown += SHOWN; draw(); body.children[next]?.querySelector('a').focus(); });
   draw();
-  page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), h('p', { class: 'notice' }, t('rhPastOnly')), h('div', { class: 'actions' }, load, summary),
+  page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), noteBox('', t('rhPastOnly')), h('div', { class: 'actions' }, load, summary),
     h('section', { class: 'panel' }, items.length > 5 ? field(t('rhFind'), find) : null, status, h('table', { class: 'stack rh-table' }, h('thead', null, h('tr', null, ['rgName', 'rhLast', 'rhChange', 'rhLowest'].map((x) => h('th', { scope: 'col' }, t(x))))), body), h('div', { class: 'actions' }, more)),
     left ? h('p', { class: 'hint' }, t('rhLeft', { n: left })) : null);
 }
@@ -46,7 +47,7 @@ export async function historyPage() {
 /** Who made it, which one exactly, how the company calls it: the same card for a request, a research and the history. */
 function cardPanel(x, may) {
   const c = x.card ?? {}, shown = [['rhMaker', c.maker], ['rhModel', c.model], ['rhArticle', c.article], ['rhGtin', c.gtin], ['rhCode', c.code], ['category', c.category ? categoryName(c.category) : null], ...(c.params ?? []).map((p) => [null, p.value, p.name])].filter(([, value]) => value);
-  const facts = shown.length ? h('dl', { class: 'facts' }, shown.map(([key, value, name]) => [h('dt', null, name ?? t(key)), h('dd', null, value)])) : h('p', { class: 'hint' }, t('rhNoCard'));
+  const facts = shown.length ? factList(shown.map(([key, value, name]) => [h('dt', null, name ?? t(key)), h('dd', null, value)])) : h('p', { class: 'hint' }, t('rhNoCard'));
   if (!may) return h('section', { class: 'panel' }, h('h2', null, t('rhCard')), facts);
   const box = (name, max) => input(name, 'text', c[name], { maxlength: max, autocomplete: 'off' }), leaves = state.ref.categories.filter((y) => y.parentCode || !state.ref.categories.some((z) => z.parentCode === y.code));
   const params = h('textarea', { name: 'params', rows: 3, maxlength: 6000 }, (c.params ?? []).map((p) => `${p.name}: ${p.value}`).join('\n'));
@@ -79,8 +80,8 @@ export async function historySummaryPage() {
     download(`klick-${from}-${to}.xlsx`, columns, [...x.sums.map((y) => line('rhSpent', `${from} - ${to}`, y)), ...x.suppliers.map((y) => line('rhSuppliers', y.supplier, y)), ...x.categories.map((y) => line('rhSections', y.category ? categoryName(y.category) : t('rhNoSection'), y))]);
   }));
   page(t('rhSummary'), h('p', { class: 'muted' }, t('rhSummaryLead')), form,
-    x.sums.length ? h('ul', { class: 'tiles figures' }, x.sums.map((y) => h('li', { class: 'tile' }, h('span', null, `${t('rhSpent')}, ${t('rsVat')}: ${t(`rsSide_${y.vat}`)}`), h('b', null, cash(y.minor, y.currency)), h('span', { class: 'hint' }, t('rhCount', { n: y.count }))))) : h('p', { class: 'notice' }, t('rhNothing')),
-    x.withoutQty ? h('p', { class: 'notice notice-warn' }, t('rhWithoutQty', { n: x.withoutQty })) : null, x.oneSide ? h('p', { class: 'hint' }, t('rhOneSided', { n: x.oneSide })) : null,
+    x.sums.length ? metrics(x.sums.map((y) => metric(`${t('rhSpent')}, ${t('rsVat')}: ${t(`rsSide_${y.vat}`)}`, cash(y.minor, y.currency), t('rhCount', { n: y.count })))) : noteBox('', t('rhNothing')),
+    x.withoutQty ? noteBox('warn', t('rhWithoutQty', { n: x.withoutQty })) : null, x.oneSide ? h('p', { class: 'hint' }, t('rhOneSided', { n: x.oneSide })) : null,
     table('rhSuppliers', ['rdSupplier', 'rhTimes', 'rhSum'], x.suppliers.map((y) => [y.supplier, String(y.count), sum(y)])), table('rhSections', ['category', 'rhTimes', 'rhSum'], x.categories.map((y) => [y.category ? categoryName(y.category) : t('rhNoSection'), String(y.count), sum(y)]), 'rhSectionsHint'),
     table('rhVolumes', ['rgName', 'qty', 'rhTimes'], x.goods.map((y) => [link(y), `${comma(y.qty)} ${unitName(y.unit)}`, String(y.count)])), table('rhMoved', ['rgName', 'rhWas', 'rhNow', 'rhChange'], x.changes.map((y) => [link(y), cash(y.beforeMinor, y.currency), cash(y.nowMinor, y.currency), changed(y)]), 'rhMovedHint'),
     table('rhOver', ['rgName', 'rhDate', 'rhNow', 'rhUsualPrice', 'rhOverSum'], x.above.map((y) => [link(y), who(y), cash(y.unitMinor, y.currency), cash(y.usualMinor, y.currency), cash(y.overMinor, y.currency)]), 'rhOverHint'),
@@ -104,10 +105,10 @@ function purchases(x, only) {
   }));
 }
 function seriesPanel(x, unit, i, only) {
-  const id = `rh-${i}`, per = (minor) => `${cash(minor, x.currency)} / ${unitName(unit)}`, tile = (name, value, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), why ? h('span', { class: 'hint' }, why) : null);
+  const id = `rh-${i}`, per = (minor) => `${cash(minor, x.currency)} / ${unitName(unit)}`, tile = metric;
   return h('section', { class: 'panel', 'aria-labelledby': id }, h('h2', { id }, t(`rhKind_${x.kind}`)), h('p', { class: 'hint' }, [terms(x), x.currency === 'KZT' ? null : x.currency].filter(Boolean).join(', ')),
-    x.kind === 'klick' ? h('p', { class: 'notice' }, t('rhKlick')) : null, x.comparable ? null : h('p', { class: 'notice notice-warn' }, t('rhUnknown')),
-    h('ul', { class: 'tiles figures' }, tile(t('rhLast'), per(x.last.unitMinor), who(x.last)),
+    x.kind === 'klick' ? noteBox('', t('rhKlick')) : null, x.comparable ? null : noteBox('warn', t('rhUnknown')),
+    metrics(tile(t('rhLast'), per(x.last.unitMinor), who(x.last)),
       x.change === null ? null : tile(t('rhChange'), x.change === 0 ? t('rhSame') : tenth(x.change), t('rhBefore', { price: per(x.previous.unitMinor), who: who(x.previous) })),
       x.lowest ? tile(t('rhLowest'), per(x.lowest.unitMinor), [who(x.lowest), x.aboveLowest ? t('rhAbove', { x: tenth(x.aboveLowest) }) : null].filter(Boolean).join('. ')) : null,
       x.medianMinor ? tile(t('rhMedian'), per(x.medianMinor), t('rhCount', { n: x.count })) : x.meanMinor ? tile(t('rhMean'), per(x.meanMinor), t('rhCount', { n: x.count })) : null),
@@ -124,7 +125,7 @@ export async function historyGoodsPage(key) {
   same.addEventListener('click', () => { if (!other.value) { status.textContent = t('rhJoinChoose'); other.focus(); return; } act(same, join(x.key, other.value, 'rhJoined')); });
   const joined = x.names.filter((y) => y.key !== x.key), alike = x.others.filter((y) => y.like);
   const asks = may && alike.length ? h('section', { class: 'panel', 'data-alike': '' }, h('h2', null, t('rhAlike')), h('p', { class: 'hint' }, t('rhAlikeHint')), h('ul', { class: 'rs-lines' }, alike.slice(0, 10).map((y) => { const yes = button(t('rhYesSame'), { class: 'btn btn-secondary', 'aria-label': `${t('rhYesSame')}: ${y.name}` }); yes.addEventListener('click', () => act(yes, join(y.key, x.key, 'rhJoined'))); return h('li', null, h('a', { href: `${HERE}/${y.key}` }, y.name), ' ', h('span', { class: 'hint' }, t(`rhLike_${y.like}`)), ' ', yes); }))) : null;
-  page(x.name, h('p', { class: 'notice' }, t('rhPastOnly')), asks, cardPanel(x, may), x.series.length > 1 ? h('p', { class: 'hint' }, t('rhSeries')) : null, x.series.map((y, i) => seriesPanel(y, x.unit, i, x.count === 1)), h('p', { class: 'hint' }, t('rhVolume')),
+  page(x.name, noteBox('', t('rhPastOnly')), asks, cardPanel(x, may), x.series.length > 1 ? h('p', { class: 'hint' }, t('rhSeries')) : null, x.series.map((y, i) => seriesPanel(y, x.unit, i, x.count === 1)), h('p', { class: 'hint' }, t('rhVolume')),
     joined.length || (may && x.others.length) ? h('details', { class: 'panel', open: joined.length > 0 }, h('summary', null, t('rhNames')), h('p', { class: 'hint' }, t('rhNamesHint')),
       joined.length ? h('ul', { class: 'rs-lines' }, joined.map((y) => { const apart = button(t('rhApart'), { class: 'btn btn-quiet', 'aria-label': `${t('rhApart')}: ${y.name}` }); apart.addEventListener('click', () => act(apart, async () => { await api('PUT', at(`/${y.key}/same`), { as: null }); setFlash(t('rhParted')); })); return h('li', null, y.name, ' ', may ? apart : null); })) : null,
       may && x.others.length ? [field(t('rhSameAs'), other), h('div', { class: 'actions' }, same), status] : null) : null);
@@ -189,6 +190,6 @@ export async function historyLoadPage() {
       go(HERE);
     });
   });
-  page(t('rhLoad'), h('p', { class: 'notice' }, t('rsPrivate')), form);
+  page(t('rhLoad'), noteBox('', t('rsPrivate')), form);
   show();
 }

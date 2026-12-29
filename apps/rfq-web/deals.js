@@ -1,6 +1,7 @@
 // TAP-106: warranty and payment terms of an offer, a supplier's refusal with a reason, the outcome from both sides.
 // Payment terms are only words to compare: Klick takes no money between the sides.
-import { act, api, base, button, can, check, field, h, input, route, select, setFlash, showErrors, state, submitting, t } from './app.js';
+import { act, api, base, can, route, setFlash, state, submitting } from './app.js';
+import { badge, button, check, field, h, input, noteBox, select, showErrors, t } from './ui.js';
 
 const REASONS = ['no_goods', 'quantity', 'deadline', 'place', 'payment', 'other'];
 const PAYMENTS = ['prepay', 'partial', 'on_delivery', 'postpay'];
@@ -80,12 +81,12 @@ export function termFields(r, start, typed, again) {
 }
 
 // ---------- A refusal ----------
-export const declinedBadge = (r) => (state.deals && r.declined ? h('span', { class: 'badge' }, t('tmDeclined')) : null);
+export const declinedBadge = (r) => (state.deals && r.declined ? badge('', t('tmDeclined')) : null);
 /** Instead of silence: one choice and nothing to write. It costs no answer of the free plan. */
 export function declinePanel(id, r, offer) {
   if (!state.deals || offer?.status === 'active') return null;
   if (r.declined) {
-    return h('div', { class: 'notice', 'data-declined': r.declined }, h('p', null, `${t('tmDeclined')}: ${t(`tmWhy_${r.declined}`)}. ${t('tmDeclinedHint')}`),
+    return noteBox({ kind: '', 'data-declined': r.declined }, h('p', null, `${t('tmDeclined')}: ${t(`tmWhy_${r.declined}`)}. ${t('tmDeclinedHint')}`),
       can('sell') ? h('div', { class: 'actions' }, button(t('tmUndo'), { class: 'btn btn-secondary', onclick: (event) => act(event.target, async () => {
         await api('DELETE', `${base()}/feed/${id}/decline`);
         setFlash(t('tmUndone'));

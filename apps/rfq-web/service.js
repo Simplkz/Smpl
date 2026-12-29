@@ -1,7 +1,8 @@
 // The company and the price requests (TAP-064, TAP-074): the company connects them with its authority confirmed and the rules
 // accepted, colleagues work in them by role. The API decides about the access again; this file only shows it.
 // app.js and this file import each other: nothing at the top level may call app.js.
-import { api, base, can, check, company, go, h, icon, loadCompanies, page, setFlash, showErrors, state, submitting, t } from './app.js';
+import { api, base, can, company, go, loadCompanies, page, setFlash, state, submitting } from './app.js';
+import { check, h, icon, showErrors, t } from './ui.js';
 
 const CABINET = /^\/(home|saved|analytics|purchases|requests|suppliers|feed|offers|reports|reviews|transfer|notifications)(\/|$)/;
 /** Pages of the work itself; pages of the company and the account open without it too. */

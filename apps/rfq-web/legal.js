@@ -1,10 +1,8 @@
 // TAP-051: the screens of Offerme_KZ_Legal_Compliance_v1.0 - documents, consents, personal data, contacts by consent,
 // questions and the privacy queue. app.js and this file import each other: everything here is used only after both have
 // loaded, so nothing at the top level may call app.js.
-import {
-  api, ApiError, base, button, can, check, companyName, dateText, dateTimeText, errorText, field, go, h, input, main, moderatorOnly, modTabs, page,
-  radios, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, state, submitting, t,
-} from './app.js';
+import { api, ApiError, base, can, companyName, dateText, dateTimeText, errorText, go, main, moderatorOnly, modTabs, page, reportForm, route, setFlash, state, submitting } from './app.js';
+import { badge, button, check, emptyBox, factList, field, h, input, modal, noteBox, opener, radios, required, safeGet, safeSet, select, showErrors, t } from './ui.js';
 import { outcomeChoices, outcomeText, resultText } from './deals.js';
 
 export const strict = () => Boolean(state.legal?.strict);
@@ -123,7 +121,7 @@ export function legalHelp(error) {
 }
 function problem(error) {
   const help = legalHelp(error);
-  return h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error), help ? [' ', help] : null);
+  return noteBox({ kind: 'warn', role: 'alert' }, errorText(error), help ? [' ', help] : null);
 }
 /** A button that does one thing and draws the page again; an error is told above it. */
 function doing(label, attrs, work, done) {
@@ -142,8 +140,6 @@ function doing(label, attrs, work, done) {
   return control;
 }
 const submit = (label, cls = 'btn') => h('div', { class: 'actions' }, h('button', { type: 'submit', class: cls }, label));
-const badge = (text, kind = '') => h('span', { class: `badge ${kind}`.trim() }, text);
-const facts = (...rows) => h('dl', { class: 'facts' }, rows.filter(Boolean).map(([k, v]) => [h('dt', null, k), h('dd', null, v)]));
 const section = (id, title, ...content) => h('section', { class: 'panel', 'aria-labelledby': id }, h('h2', { id }, title), content);
 const size = (text) => [...text.trim()].length;
 const lineList = (lines) => (lines ?? []).join(', ');
@@ -171,7 +167,7 @@ export function renderFooter() {
 /** For buyers (TAP-086): stands with an empty list of their requests. */
 export function heroPanel() {
   return h('section', { class: 'panel', 'aria-labelledby': 'hero-h' }, h('h2', { id: 'hero-h' }, t('lgHeroTitle')), h('p', null, t('lgHeroLead')),
-    state.legal?.hold ? h('p', { class: 'notice notice-warn' }, t('lgHold')) : null,
+    state.legal?.hold ? noteBox('warn', t('lgHold')) : null,
     h('h3', null, t('lgHeroHow')), h('ol', null, ['lgHeroA', 'lgHeroB', 'lgHeroC', 'lgHeroD'].map((key) => h('li', null, t(key)))),
     state.me && can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, t('lgHeroAsk'))) : null,
     h('p', { class: 'hint' }, t('lgHeroNote')), h('p', { class: 'hint' }, t('lgHeroTerms')));
@@ -219,7 +215,7 @@ function codeForm({ channel, purpose, label, value = '', done }) {
       }
       form.querySelector('.error-summary')?.remove();
       const code = input('code', 'text', '', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', required: true });
-      const confirm_ = h('form', { novalidate: true }, h('p', { class: 'notice notice-ok' }, sent?.testCode ? t('trialCode', { code: sent.testCode }) : t('lgCodeSent')), field(t('lgCode'), code, { hint: t('lgCodeHint') }), submit(t('lgCodeSubmit')));
+      const confirm_ = h('form', { novalidate: true }, noteBox('ok', sent?.testCode ? t('trialCode', { code: sent.testCode }) : t('lgCodeSent')), field(t('lgCode'), code, { hint: t('lgCodeHint') }), submit(t('lgCodeSubmit')));
       confirm_.addEventListener('submit', (ev) => {
         ev.preventDefault();
         if (!/^\d{6}$/.test(code.value.trim())) return showErrors(confirm_, [{ name: 'code', message: t('lgErrCode') }]);
@@ -249,16 +245,16 @@ function personPanel(data, person) {
     });
   });
   const channel = (kind, label, found, done) => [h('h3', null, label),
-    found ? h('p', null, found.value, ' ', badge(t(done), 'badge-ok')) : h('p', null, badge(t('lgNotConfirmed'), 'badge-warn')),
+    found ? h('p', null, found.value, ' ', badge('ok', t(done))) : h('p', null, badge('warn', t('lgNotConfirmed'))),
     found ? h('details', null, h('summary', null, t('lgChange')), codeForm({ channel: kind, purpose: 'verify', label, done }))
       : codeForm({ channel: kind, purpose: 'verify', label, done })];
   return section('lg-mine', t('lgMine'),
-    facts([t('email'), data.email], data.companies.length ? [t('lgMyCompanies'), h('ul', { class: 'plain' }, data.companies.map((c) =>
+    factList([t('email'), data.email], data.companies.length ? [t('lgMyCompanies'), h('ul', { class: 'plain' }, data.companies.map((c) =>
       h('li', null, `${c.name}, ${t(`role_${c.role}`)}`, c.contact ? ` (${t('lgIsContact')})` : null)))] : null),
     name,
     strict() ? [channel('phone', t('lgPhone'), data.phone, 'lgConfirmed'),
       h('h3', { id: 'lg-factor' }, t('lgFactor')),
-      person?.secondFactor ? h('p', null, badge(t('lgFactorYes'), 'badge-ok')) : [h('p', null, t('lgFactorNo')),
+      person?.secondFactor ? h('p', null, badge('ok', t('lgFactorYes'))) : [h('p', null, t('lgFactorNo')),
         data.phone ? codeForm({ channel: 'phone', purpose: 'second_factor', done: 'lgFactorYes' }) : null],
       channel('email', t('lgWorkEmail'), data.workEmail, 'lgMailConfirmed')] : null);
 }
@@ -282,7 +278,7 @@ function consentCard(x) {
   const about = [x.company, x.requestNo].filter(Boolean).join(' - ');
   const ended = x.withdrawnAt || (x.expiresAt && new Date(x.expiresAt) <= new Date());
   return h('li', { class: 'card' },
-    h('h3', null, x.title, x.withdrawnAt ? [' ', badge(t('consentWithdrawnBadge'))] : null),
+    h('h3', null, x.title, x.withdrawnAt ? [' ', badge('', t('consentWithdrawnBadge'))] : null),
     about ? h('p', null, about) : null,
     h('p', { class: 'meta' },
       h('span', null, `${t('lgVersion')} ${x.version}`),
@@ -349,7 +345,7 @@ function requestForm(guest) {
         throw error;
       }
       const values = { no: made.no, date: dateText(made.receivedAt) };
-      if (guest) return page(t('lgAppeals'), h('div', { class: 'notice notice-ok', role: 'status' }, t('lgFiledGuest', values)));
+      if (guest) return page(t('lgAppeals'), noteBox({ kind: 'ok', role: 'status' }, t('lgFiledGuest', values)));
       setFlash(t('lgFiled', values));
       route();
     });
@@ -370,7 +366,7 @@ export async function privacyPage() {
     data.fullName ? h('ul', { class: 'cards' }, consents.pending.map(acceptCard)) : h('p', null, t('lgNeedName'))) : null;
   const asked = inbox.items.length ? section('lg-inbox', t('lgInbox'), h('ul', { class: 'cards' }, inbox.items.map(inboxCard))) : null;
   page(t('lgTitle'), h('p', null, t('lgLead')),
-    data.restrictedAt ? h('p', { class: 'notice notice-warn' }, t('lgErrLimited')) : null,
+    data.restrictedAt ? noteBox('warn', t('lgErrLimited')) : null,
     data.fullName ? [waiting, asked, personPanel(data, person)] : [personPanel(data, person), waiting, asked],
     section('lg-consents', t('consentsTitle'), h('p', null, t('lgConsentsLead')),
       consents.items.length ? h('ul', { class: 'cards' }, consents.items.map(consentCard)) : h('p', null, t('lgConsentsNone'))),
@@ -379,8 +375,8 @@ export async function privacyPage() {
         h('span', { class: 'hint' }, [dateTimeText(x.at), x.recipient].filter(Boolean).join(', ')))))
       : h('p', null, t('lgHistoryNone'))),
     section('lg-requests', t('lgRequests'), requests.length ? h('ul', { class: 'cards' }, requests.map((x) => h('li', { class: 'card' },
-      h('h3', null, `№ ${x.no}. ${t(`lgKind_${x.kind}`)}`), h('p', null, badge(t(`lgSt_${x.status}`), x.status === 'open' ? 'badge-brand' : '')),
-      facts([t('lgReceived'), dateTimeText(x.receivedAt)], x.status === 'open' ? [t('lgDue'), dateText(x.dueAt)] : null,
+      h('h3', null, `№ ${x.no}. ${t(`lgKind_${x.kind}`)}`), h('p', null, badge(x.status === 'open' ? 'brand' : '', t(`lgSt_${x.status}`))),
+      factList([t('lgReceived'), dateTimeText(x.receivedAt)], x.status === 'open' ? [t('lgDue'), dateText(x.dueAt)] : null,
         x.answer ? [t('lgAnswer'), x.answer] : null, x.legalBasis ? [t('lgBasis'), x.legalBasis] : null)))) : h('p', null, t('lgRequestsNone')),
       h('details', null, h('summary', null, t('lgRequestNew')), requestForm(false))),
     h('p', null, h('a', { href: '#/security' }, t('lgDeleteLink'))));
@@ -398,16 +394,16 @@ export async function contactPanel() {
   });
   const root = h('div', { class: 'panel', id: 'contact-person' }, h('p', { class: 'hint' }, t('lgContactLead')));
   if (now) {
-    root.append(h('p', null, badge(now.mine ? t('lgContactMine') : t('lgConfirmed'), 'badge-ok')),
-      facts([t('personName'), now.personName], [t('phone'), now.phone], [t('email'), now.email]),
+    root.append(h('p', null, badge('ok', now.mine ? t('lgContactMine') : t('lgConfirmed'))),
+      factList([t('personName'), now.personName], [t('phone'), now.phone], [t('email'), now.email]),
       now.mine || contact.canOffer ? h('div', { class: 'actions' }, end(now.id, t(now.mine ? 'lgContactLeave' : 'lgContactEnd'))) : '');
-  } else root.append(h('p', { class: 'notice' }, t('lgContactNone')));
+  } else root.append(noteBox('', t('lgContactNone')));
   const myOffer = contact.offeredToMe ? contact.pending.find((x) => x.userId === state.me.id) : null;
-  if (myOffer) root.append(h('p', { class: 'notice notice-ok' }, t('lgContactOffered')), h('div', { class: 'actions' }, end(myOffer.id, t('lgRefuse'))));
+  if (myOffer) root.append(noteBox('ok', t('lgContactOffered')), h('div', { class: 'actions' }, end(myOffer.id, t('lgRefuse'))));
 
   if (contact.offeredToMe || contact.canOffer || now?.mine) {
     const inner = h('div');
-    if (!person.phone) inner.append(h('p', { class: 'notice notice-warn' }, t('lgErrPhone'), ' ', h('a', { href: '#/privacy' }, t('lgFix'))));
+    if (!person.phone) inner.append(noteBox('warn', t('lgErrPhone'), ' ', h('a', { href: '#/privacy' }, t('lgFix'))));
     else {
       const box = consentBox('contactConsent', 'contact_role');
       const form = h('form', { novalidate: true },
@@ -478,7 +474,6 @@ export const loadContact = () => api('GET', `${base()}/contact-person`).catch(()
 export function talksControl(request, offer, lines, contact) {
   const mine = Boolean(contact?.current?.mine);
   const label = t(mine ? 'lgTalksOpen' : 'lgTalksAsk');
-  const id = `talks-${offer.supplierNo}`;
   const box = mine ? consentBox('talksConsent', 'buyer_contact') : null;
   const boxes = lines.map((x) => h('input', { name: 'talksLine', value: x.lineNo, checked: true }));
   const chosen = () => boxes.filter((x) => x.checked).map((x) => Number(x.value));
@@ -487,10 +482,9 @@ export function talksControl(request, offer, lines, contact) {
     else box?.clear();
   };
   const form = h('form', { novalidate: true, class: 'talks-form' },
-    h('h2', { id }, t('lgTalksOpen')),
     h('p', null, t('lgTalksText', { no: request.publicNo, alias: t('supplierN', { n: offer.supplierNo }) })),
     lines.length > 1 ? h('fieldset', { 'data-field': 'talksLine' }, h('legend', null, t('lgTalksLines')), lines.map((x, i) => check(`${x.lineNo}. ${x.name}`, boxes[i]))) : null,
-    mine ? box.holder : [h('p', { class: 'notice' }, t(contact?.current ? 'lgTalksColleague' : 'lgTalksNobody')), check(t('lgTalksUnderstand'), h('input', { name: 'talksConsent', required: true }))],
+    mine ? box.holder : [noteBox('', t(contact?.current ? 'lgTalksColleague' : 'lgTalksNobody')), check(t('lgTalksUnderstand'), h('input', { name: 'talksConsent', required: true }))],
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, label), button(t('cancel'), { class: 'btn btn-secondary', onclick: () => dialog.close() })));
   form.addEventListener('change', (event) => { if (event.target.name === 'talksLine') load(); });
   form.addEventListener('submit', (event) => {
@@ -508,9 +502,8 @@ export function talksControl(request, offer, lines, contact) {
       route();
     });
   });
-  const dialog = h('dialog', { class: 'dialog', 'aria-labelledby': id }, form);
-  return h('div', { class: 'actions' }, button(label, { 'data-talks': offer.supplierNo, 'aria-haspopup': 'dialog', 'aria-label': `${label}: ${t('supplierN', { n: offer.supplierNo })}`,
-    onclick: () => { dialog.showModal(); load(); } }), dialog);
+  const dialog = modal({ head: t('lgTalksOpen') }, form);
+  return h('div', { class: 'actions' }, opener(label, dialog, { 'data-talks': offer.supplierNo, onopen: load, 'aria-label': `${label}: ${t('supplierN', { n: offer.supplierNo })}` }), dialog);
 }
 function talksCard(x, right) {
   const live = ['PENDING_CONSENT', 'CONTACTS_OPENED'].includes(x.status);
@@ -522,7 +515,7 @@ function talksCard(x, right) {
       event.target.disabled = true;
       try {
         const card = await api('POST', `${base()}/disclosures/${x.id}/view`);
-        out.replaceChildren(facts([t('company'), [companyName(card.company), card.company.verified ? [' ', badge(t('verified'), 'badge-ok')] : null]],
+        out.replaceChildren(factList([t('company'), [companyName(card.company), card.company.verified ? [' ', badge('ok', t('verified'))] : null]],
           [t('personName'), card.contact.personName], [t('phone'), card.contact.phone], [t('email'), card.contact.email], [t('lgUntil'), dateTimeText(card.expiresAt)]));
       } catch (error) { out.replaceChildren(problem(error)); }
       event.target.disabled = false;
@@ -539,7 +532,7 @@ function talksCard(x, right) {
   const wait = x.status !== 'PENDING_CONSENT' ? null : x.waitingMe ? h('a', { href: '#/privacy' }, t('lgWaitMe'))
     : x.waitingNoContact ? h('a', { href: '#/company' }, t('lgWaitNoContact')) : t(x.waitingOurs ? 'lgWaitOurs' : 'lgWaitTheirs');
   return h('li', { class: 'card' }, h('h3', null, `${x.alias}, ${x.offerNo}`),
-    h('p', null, badge(t(`lgDl_${x.status}`), x.status === 'CONTACTS_OPENED' ? 'badge-ok' : x.status === 'PENDING_CONSENT' ? 'badge-warn' : ''), wait ? [' ', wait] : null),
+    h('p', null, badge(x.status === 'CONTACTS_OPENED' ? 'ok' : x.status === 'PENDING_CONSENT' ? 'warn' : '', t(`lgDl_${x.status}`)), wait ? [' ', wait] : null),
     h('p', { class: 'meta' }, h('span', null, `${t('lgLines')}: ${lineList(x.lines)}`), h('span', null, dateTimeText(x.openedAt ?? x.requestedAt)),
       x.expiresAt && live ? h('span', null, `${t('lgUntil')}: ${dateTimeText(x.expiresAt)}`) : null,
       x.selfReported ? h('span', null, `${t(state.deals ? 'tmYouSaid' : 'lgSelf')}: ${outcomeText(x.side, x.selfReported)}`) : null),
@@ -557,7 +550,7 @@ export function offerConsents(requestId, contact) {
   const box = contact?.current?.mine ? consentBox('offerConsent', 'supplier_contact') : null;
   box?.load({ companyId: state.companyId, requestId });
   return {
-    node: [h('p', { class: 'hint' }, t('lgOfferConsentLead')), box ? box.holder : h('p', { class: 'notice' }, t('lgOfferLater'), ' ', h('a', { href: '#/company' }, t('contactTitle'))),
+    node: [h('p', { class: 'hint' }, t('lgOfferConsentLead')), box ? box.holder : noteBox('', t('lgOfferLater'), ' ', h('a', { href: '#/company' }, t('contactTitle'))),
       check(t('lgPreliminary'), h('input', { name: 'preliminary', required: true }))],
     errors: (form) => [...(box && !box.ticked ? [{ control: form.querySelector('[name="offerConsent"]') ?? form.preliminary, message: t('errAccept'), label: t('lgDisclosureName') }] : []),
       ...(form.preliminary.checked ? [] : [{ control: form.preliminary, message: t('errAccept'), label: t('lgPreliminaryName') }])],
@@ -593,7 +586,7 @@ export async function questionsPanel(requestId, side, open, asked = api('GET', `
 }
 
 // ---------- Reviews: a correction, a reply, a dispute, a second look ----------
-const interaction = (x) => (x.interaction ? badge(t(x.interaction === 'purchase' ? 'lgPurchase' : 'lgTalksOnly')) : null);
+const interaction = (x) => (x.interaction ? badge('', t(x.interaction === 'purchase' ? 'lgPurchase' : 'lgTalksOnly')) : null);
 function appealForm(id) {
   const form = h('form', { novalidate: true }, field(t('lgAppealText'), h('textarea', { name: 'appealText', maxlength: 1000, rows: 3 }), { hint: t('lgAppealHint') }), submit(t('lgSend'), 'btn btn-secondary'));
   form.addEventListener('submit', (event) => {
@@ -655,12 +648,12 @@ export async function privacyQueuePage() {
     data = await api('GET', `/v1/moderation/privacy?status=${status}`);
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 403)) throw error;
-    return page(t('lgModPrivacy'), modTabs('privacy'), h('div', { class: 'notice notice-warn' }, t('lgModPrivacyDenied')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
+    return page(t('lgModPrivacy'), modTabs('privacy'), noteBox('warn', t('lgModPrivacyDenied')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
   }
-  const late = (x) => (x.overdue ? [' ', badge(t('lgOverdue'), 'badge-warn')] : null);
+  const late = (x) => (x.overdue ? [' ', badge('warn', t('lgOverdue'))] : null);
   const cards = data.items.map((x) => {
     const card = section(`pr-${x.id}`, `№ ${x.no}. ${t(`lgKind_${x.kind}`)}`,
-      facts([t('lgMessage'), x.message], [t('lgModFrom'), [x.contact ?? '-', h('div', { class: 'hint' }, t(x.hasAccount ? 'lgModAccount' : 'lgModGuest'))]],
+      factList([t('lgMessage'), x.message], [t('lgModFrom'), [x.contact ?? '-', h('div', { class: 'hint' }, t(x.hasAccount ? 'lgModAccount' : 'lgModGuest'))]],
         [t('lgReceived'), dateTimeText(x.receivedAt)], [t('lgDue'), [dateText(x.dueAt), late(x)]],
         x.answer ? [t('lgAnswer'), x.answer] : null, x.legalBasis ? [t('lgBasis'), x.legalBasis] : null));
     if (x.status !== 'open') return card;
@@ -689,7 +682,7 @@ export async function privacyQueuePage() {
   page(t('lgModPrivacy'), modTabs('privacy'), h('p', null, t('lgModPrivacyLead')),
     h('p', { class: 'actions' }, [['open', 'lgSt_open'], ['decided', 'lgSt_done']].map(([key, label]) =>
       h('a', { class: 'btn btn-quiet', href: `#/moderation/privacy?status=${key}`, 'aria-current': key === status ? 'true' : null }, t(label)))),
-    cards.length ? cards : h('p', { class: 'panel' }, t('lgModNone')),
+    cards.length ? cards : emptyBox(t('lgModNone')),
     listed('inc-h', t('lgModIncidents'), data.incidents.map((x) => h('li', null, h('span', null, `№ ${x.no}. ${x.summary}`, late(x)), h('span', { class: 'hint' }, `${t('lgDue')}: ${dateTimeText(x.dueAt)}`)))),
     listed('hold-h', t('lgModHolds'), data.holds.map((x) => h('li', null, h('span', null, `№ ${x.no}. ${x.basis}`, late(x)), h('span', { class: 'hint' }, `${t('lgModCheck')}: ${dateText(x.checkAt)}`)))));
 }
@@ -710,7 +703,7 @@ export async function reviewAppealsPage() {
       });
     });
     return section(`ra-${x.id}`, `${x.requestNo}: ${t('reviewStars', { n: x.rating })}`,
-      facts([t('reviewBody'), x.body ?? '-'], x.hiddenReason ? [t('reviewHideReason'), x.hiddenReason] : null, [t(`lgModBy_${x.by}`), x.text],
-        [t('lgDue'), [dateText(x.dueAt), x.overdue ? [' ', badge(t('lgOverdue'), 'badge-warn')] : null]]), form);
-  }) : h('p', { class: 'panel' }, t('lgModNone')));
+      factList([t('reviewBody'), x.body ?? '-'], x.hiddenReason ? [t('reviewHideReason'), x.hiddenReason] : null, [t(`lgModBy_${x.by}`), x.text],
+        [t('lgDue'), [dateText(x.dueAt), x.overdue ? [' ', badge('warn', t('lgOverdue'))] : null]]), form);
+  }) : emptyBox(t('lgModNone')));
 }

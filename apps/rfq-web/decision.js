@@ -1,6 +1,7 @@
 // TAP-131, TAP-132: the decision of a purchase and its report. The server counts the ways under the buyer's rules; this page shows them,
 // says why and what can go wrong, and keeps the one a person has chosen. Contacts are opened afterwards, with the consents they always need.
-import { act, announce, fromMinor, input, toMinor, api, base, button, can, dateText, dateTimeText, errorText, field, go, h, money, page, route, select, setFlash, showErrors, soon, state, submitting, t, unitName, check, ApiError } from './app.js';
+import { act, fromMinor, toMinor, api, base, can, dateText, dateTimeText, errorText, go, money, page, route, setFlash, soon, state, submitting, unitName, ApiError } from './app.js';
+import { announce, badge, button, check, decisionPanel, factList, failedBox, field, h, input, noteBox, select, showErrors, skeleton, t } from './ui.js';
 import { paymentText } from './deals.js';
 import { guestName, guestNext, isGuest, loadGuests } from './guests.js';
 import { loadContact, strict, talksControl, talksPanel } from './legal.js';
@@ -11,7 +12,7 @@ const WEIGHTS = ['price', 'time', 'payment', 'suppliers'];
 const marksText = (x) => WEIGHTS.map((name) => `${t(`dcW_${name}`).toLowerCase()} ${x[name]}`).join(', ');
 const FLAGS = ['verified', 'noPrepay', 'pickup', 'documents'];
 const DAYS = [1, 2, 3, 5, 7, 10, 14, 30];
-const STATUS = { review: 'badge badge-brand', approved: 'badge badge-ok', returned: 'badge badge-warn' };
+const STATUS = { review: 'brand', approved: 'ok', returned: 'warn' };
 const at = (id, rest = '') => `${base()}/requests/${id}/decision${rest}`;
 export const decisionHref = (id) => `#/requests/${id}/decision`;
 export const reportHref = (id) => `#/requests/${id}/report`;
@@ -30,7 +31,7 @@ export const loadDecisions = () => api('GET', `${base()}/decisions`).then((x) =>
 // ---------- What stands in both pages ----------
 function sharesList(option) {
   return option.suppliers.map((s) => h('section', { class: 'panel dc-share', 'aria-label': supplier(s.supplierNo) },
-    h('h3', null, supplier(s.supplierNo), ' ', s.verified ? h('span', { class: 'badge badge-ok' }, t('verified')) : h('span', { class: 'badge badge-warn' }, t('dcNotVerified'))),
+    h('h3', null, supplier(s.supplierNo), ' ', s.verified ? badge('ok', t('verified')) : badge('warn', t('dcNotVerified'))),
     h('p', { class: 'meta' }, h('span', null, h('strong', null, money(s.totalMinor))), h('span', null, `${t('deliveryCost')}: ${s.deliveryMode === 'pickup' ? t('odPickup') : money(s.deliveryCostMinor)}`), s.discountMinor ? h('span', null, `${t('dcCutSum')}: -${money(s.discountMinor)}`) : null, h('span', null, days(s.leadDays)),
       h('span', null, `${t('tmPayment')}: ${paymentText(s)}`), h('span', null, `${t('validUntil')}: ${dateText(s.validUntil)}`)),
     h('ul', { class: 'dc-lines' }, s.lines.map((x) => h('li', null, h('span', null, `${x.lineNo}. ${x.name}`, x.analog ? h('span', { class: 'hint' }, ` (${t('analog')}${x.analogNote ? `: ${x.analogNote}` : ''})`) : null),
@@ -75,8 +76,8 @@ const SCENES = [['cheapest', 'cheapest'], ['fastest', 'fastest'], ['single', 'si
 export function decisionAside(id, { decision, counts, offers = [] }) {
   const body = h('div', { class: 'aside-body' }), total = h('span', { class: 'aside-total' });
   const wide = matchMedia('(min-width: 1280px)').matches;
-  const box = h('details', { class: 'panel aside', 'data-decision': decision?.status ?? 'none', open: wide }, h('summary', null, h('span', null, t('asHead')), total),
-    decision ? h('p', null, t('dcHas', { n: decision.no }), ' ', h('span', { class: STATUS[decision.status] ?? 'badge' }, t(`dcSt_${decision.status}`)), ` ${money(decision.totalMinor)} `, h('a', { href: reportHref(id) }, t('wfOpenReport'))) : null, body,
+  const box = decisionPanel({ head: t('asHead'), total, open: wide, status: decision?.status },
+    decision ? h('p', null, t('dcHas', { n: decision.no }), ' ', badge(STATUS[decision.status], t(`dcSt_${decision.status}`)), ` ${money(decision.totalMinor)} `, h('a', { href: reportHref(id) }, t('wfOpenReport'))) : null, body,
     counts ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo'))) : null);
   if (!counts) return box;
   // The limits recount the offers already received: nothing is asked from anybody. Another quantity needs an answer of the suppliers.
@@ -85,7 +86,7 @@ export function decisionAside(id, { decision, counts, offers = [] }) {
   body.append(field(t('dcDays'), within), check(t('dcRule_noPrepay'), after), out, can('buy') ? h('p', { class: 'hint' }, t('asChange'), ' ', h('a', { href: `#/requests/${id}/edit` }, t('asChangeGo'))) : '');
   const count = (spoken) => {
   const mine = ++turn, limits = `${after.checked ? '&noPrepay=1' : ''}${within.value ? `&maxDays=${within.value}` : ''}`;
-  if (!spoken) out.replaceChildren(h('p', { class: 'hint' }, t('asCounting')));
+  if (!spoken) out.replaceChildren(skeleton(4));
   go2.setAttribute('href', `${decisionHref(id)}${limits ? `?${limits.slice(1)}` : ''}`);
   return api('GET', at(id, `/options?weights=1:1:1:1${limits}`)).then((x) => {
     if (mine !== turn) return;
@@ -113,7 +114,7 @@ export function decisionAside(id, { decision, counts, offers = [] }) {
     out.replaceChildren(field(t('asScene'), scenes), part);
     draw();
     if (spoken) announce(`${t(`asScene_${scene}`)}${pick() ? `: ${money(pick().totalMinor)}` : ''}`);
-  }, (error) => { if (mine === turn) out.replaceChildren(h('p', { role: 'alert' }, errorText(error))); });
+  }, (error) => { if (mine === turn) out.replaceChildren(failedBox(errorText(error), () => count(true))); });
   };
   within.addEventListener('change', () => count(true));
   after.addEventListener('change', () => count(true));
@@ -144,7 +145,7 @@ export async function decisionPage(id) {
       history.replaceState(null, '', `${decisionHref(id)}${query(rules) ? `?${query(rules)}` : ''}`);
       draw(x);
       announce(x.options.cheapest ? `${t('dcCounted')}: ${money(x.options.cheapest.totalMinor)}` : t('dcNone'));
-    } catch (error) { if (mine === turn) result.replaceChildren(h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error))); }
+    } catch (error) { if (mine === turn) result.replaceChildren(noteBox({ kind: 'warn', role: 'alert' }, errorText(error))); }
     if (mine === turn) result.removeAttribute('aria-busy');
   };
   const chips = FLAGS.map((name) => button(t(`dcRule_${name}`), { class: 'chip', 'data-rule': name, onclick: () => ask({ [name]: !rules[name] }) }));
@@ -234,7 +235,7 @@ export async function decisionPage(id) {
   }
   const saved = first.saved;
   page(`${t('dcTitle')}: ${r.title}`, h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('a', { href: `#/requests/${id}` }, t('dcBack'))), purchaseTrack(3, stageWays(id, { answered: true, decided: Boolean(first.saved) })),
-    saved ? h('p', { class: `notice ${saved.status === 'returned' ? 'notice-warn' : ''}`.trim() }, t('dcHas', { n: saved.no }), ' ', h('span', { class: STATUS[saved.status] }, t(`dcSt_${saved.status}`)), saved.status === 'returned' ? ` ${saved.remark} ` : ' ', h('a', { href: reportHref(id) }, t('wfOpenReport'))) : null,
+    saved ? noteBox(saved.status === 'returned' ? 'warn' : '', t('dcHas', { n: saved.no }), ' ', badge(STATUS[saved.status], t(`dcSt_${saved.status}`)), saved.status === 'returned' ? ` ${saved.remark} ` : ' ', h('a', { href: reportHref(id) }, t('wfOpenReport'))) : null,
     h('div', { class: 'dc-work' }, h('section', { class: 'panel dc-rules' }, h('h2', null, t('dcRulesTitle')), h('p', { class: 'hint' }, t('dcRulesHint')), h('div', { class: 'chips' }, chips), h('div', { class: 'grid2' }, field(t('dcDays'), within), field(t('dcWarranty'), warranty)), balance(), costs()), result));
   draw(first);
 }
@@ -251,11 +252,11 @@ export async function reportPage(id) {
   const who = (x) => (x?.me ? t('rsYou') : x?.name ?? t('apGone'));
   const alive = d.current;
   const facts = h('section', { class: 'panel dc-total' }, h('p', { class: 'dc-name' }, t(`dcKind_${d.kind}`)), h('p', { class: 'dc-sum' }, money(option.totalMinor)),
-    h('dl', { class: 'facts' }, [['itemsTotal', money(option.itemsMinor)], ['deliveryCost', money(option.deliveryMinor)], option.discountMinor ? ['dcCutSum', `-${money(option.discountMinor)}`] : null, option.receivingMinor ? ['dcReceivingSum', money(option.receivingMinor)] : null, option.upfrontMinor ? ['dcUpfront', money(option.upfrontMinor)] : null, ['leadDays', String(option.leadDays)], ['dcSuppliers', option.suppliers.map((s) => supplier(s.supplierNo)).join(', ')], ['dcMade', `${who(d.by)}, ${dateTimeText(d.createdAt)}`],
+    factList([['itemsTotal', money(option.itemsMinor)], ['deliveryCost', money(option.deliveryMinor)], option.discountMinor ? ['dcCutSum', `-${money(option.discountMinor)}`] : null, option.receivingMinor ? ['dcReceivingSum', money(option.receivingMinor)] : null, option.upfrontMinor ? ['dcUpfront', money(option.upfrontMinor)] : null, ['leadDays', String(option.leadDays)], ['dcSuppliers', option.suppliers.map((s) => supplier(s.supplierNo)).join(', ')], ['dcMade', `${who(d.by)}, ${dateTimeText(d.createdAt)}`],
       d.decidedAt ? ['dcAnswered', `${who(d.decidedBy)}, ${dateTimeText(d.decidedAt)}`] : null, d.remark ? ['dcRemark', d.remark] : null].filter(Boolean).map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
   const again = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${decisionHref(id)}?${query(d.body.rules)}` }, t('dcAgain')) : null;
-  page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, h('span', { class: STATUS[d.status] }, t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),
-    purchaseTrack(verdictStep(d.status), stageWays(id, { answered: true, decided: true })), alive ? null : h('p', { class: 'notice notice-warn', 'data-stale': '' }, t('dcStale')), facts,
+  page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, badge(STATUS[d.status], t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),
+    purchaseTrack(verdictStep(d.status), stageWays(id, { answered: true, decided: true })), alive ? null : noteBox({ kind: 'warn', 'data-stale': '' }, t('dcStale')), facts,
     d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? [option.suppliers.some((s) => isGuest(s.supplierNo)) && can('buy') ? guestNext(option.suppliers, await ahead.guests) : null, option.suppliers.every((s) => isGuest(s.supplierNo)) ? null : await nextPanel(id, d, ahead)] : null,
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),
     others.length ? block('dcOthers', h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcWay', 'total', 'dcApart', 'leadDays'].map((key, i) => h('th', { scope: 'col', class: i ? 'num' : null }, t(key))))),
@@ -275,10 +276,10 @@ function planPanel(id, d) {
     if (raw && (!minor || String(minor) === '0')) return showErrors(form, [{ name: 'paid', message: t('dcBadPaid') }]);
     submitting(form, async () => { await api('POST', at(id, `/${d.no}/paid`), { paidMinor: minor ? String(minor) : null }); setFlash(t('dcPaidKept')); route(); });
   });
-  return h('section', { class: 'panel', 'data-plan': '' }, h('h2', null, t('dcPlanFact')), rows.length ? h('dl', { class: 'facts' }, rows.map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])) : null, d.paid ? null : h('p', { class: 'hint' }, t('dcNotYetPaid')), may ? form : null);
+  return h('section', { class: 'panel', 'data-plan': '' }, h('h2', null, t('dcPlanFact')), rows.length ? factList(rows.map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])) : null, d.paid ? null : h('p', { class: 'hint' }, t('dcNotYetPaid')), may ? form : null);
 }
 function verdictPanel(id, d) {
-  if (!can('members')) return h('p', { class: 'notice' }, t('dcWaits'));
+  if (!can('members')) return noteBox('', t('dcWaits'));
   const form = h('form', { novalidate: true, class: 'panel' }, h('h2', null, t('dcYourTurn')), h('p', null, t('dcYourTurnHint')), field(t('dcRemark'), h('textarea', { name: 'remark', maxlength: 2000, rows: 2 }), { hint: t('dcRemarkHint') }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn', value: 'approved', disabled: !d.current }, t('dcApprove')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'returned' }, t('dcReturn'))));
   form.addEventListener('submit', (event) => {

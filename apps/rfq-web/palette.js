@@ -1,5 +1,6 @@
 // TAP-176: the quick way to any section - Ctrl+K or the button under the menu. It knows only what the menu already shows.
-import { button, company, field, go, h, t } from './app.js';
+import { company, go } from './app.js';
+import { button, field, h, modal, t } from './ui.js';
 
 const words = (node) => { const copy = node.cloneNode(true); copy.querySelectorAll('.count, .sr-only, svg').forEach((x) => x.remove()); return copy.textContent.trim(); };
 export function openPalette() {
@@ -12,7 +13,7 @@ export function openPalette() {
     places.push([href, name]);
   }
   const c = company(), list = h('ul', { class: 'palette-list' }), find = h('input', { type: 'search', name: 'palette', maxlength: '100', autocomplete: 'off' });
-  const dialog = h('dialog', { class: 'palette', 'aria-label': t('qjTitle') }, field(t('qjFind'), find), list, h('div', { class: 'actions' }, button(t('qjClose'), { class: 'btn btn-secondary', onclick: () => dialog.close() })));
+  const dialog = modal({ label: t('qjTitle'), name: 'palette' }, field(t('qjFind'), find), list, h('div', { class: 'actions' }, button(t('qjClose'), { class: 'btn btn-secondary', onclick: () => dialog.close() })));
   const draw = () => {
     const text = find.value.trim(), found = places.filter(([, name]) => name.toLowerCase().includes(text.toLowerCase()));
     const q = encodeURIComponent(text), ask = text ? [c?.isBuyer && [`#/purchases?q=${q}`, t('qjPurchases', { q: text })], c?.isSupplier && [`#/feed?q=${q}`, t('qjFeed', { q: text })]].filter(Boolean) : [];

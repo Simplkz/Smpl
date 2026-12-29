@@ -1,19 +1,17 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
-import {
-  act, announce, api, ApiError, base, button, can, categoryName, cityName, clearErrors, company, companyName, dateText, dateTimeText, field, h, input, keepInvite, loadReference, page, radios, required, route, select, setFlash,
-  showErrors, state, submitting, t, go,
-} from './app.js';
+import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, keepInvite, loadReference, page, route, setFlash, state, submitting, go } from './app.js';
+import { announce, badge, button, clearErrors, factList, field, h, input, noteBox, radios, required, searchField, select, showErrors, t } from './ui.js';
 import { bindAnswer, dropAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
 import { guestLook, guestPage } from './guests.js';
 
 /** The section exists only where the server has it and the role may see it. */
 export const hasInvites = (c) => Boolean(state.invites && c?.isBuyer && c.serviceRole !== 'sales');
 export const isClosed = (r) => r.visibility === 'invited';
-export const closedBadge = (r) => (isClosed(r) ? h('span', { class: 'badge' }, t('ivClosed')) : null);
+export const closedBadge = (r) => (isClosed(r) ? badge('', t('ivClosed')) : null);
 /** Only what differs from an ordinary purchase is worth a word. */
-export const purposeBadge = (r) => (r.purpose && r.purpose !== 'purchase' ? h('span', { class: 'badge badge-warn' }, t(`ivPurpose_${r.purpose}`)) : null);
-export const purposeNote = (r) => (r.purpose && r.purpose !== 'purchase' ? h('p', { class: 'notice notice-warn' }, t(`ivPurposeNote_${r.purpose}`)) : null);
+export const purposeBadge = (r) => (r.purpose && r.purpose !== 'purchase' ? badge('warn', t(`ivPurpose_${r.purpose}`)) : null);
+export const purposeNote = (r) => (r.purpose && r.purpose !== 'purchase' ? noteBox('warn', t(`ivPurposeNote_${r.purpose}`)) : null);
 
 // ---------- The request form ----------
 /** Who sees the request and what for. After publication the purpose is fixed, and an open request does not become closed. */
@@ -34,7 +32,7 @@ export function audienceBody(form, source, revising) {
 const linkBox = (token) => {
   const link = `${location.origin}${location.pathname}#/request-invite/${token}`;
   const shown = input('requestLink', 'text', link, { readonly: true });
-  return h('div', { class: 'notice notice-ok', role: 'status' }, h('p', null, t('ivLinkReady')), field(t('ivLink'), shown),
+  return noteBox({ kind: 'ok', role: 'status' }, h('p', null, t('ivLinkReady')), field(t('ivLink'), shown),
     h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
       shown.select();
       try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
@@ -60,14 +58,14 @@ export async function audiencePanel(r, guests, asked) {
       lists.focus({ preventScroll: true }); // the pressed button is gone
       announce(done);
     }, { stay: true }) });
-    const own = board.suppliers.map((s) => h('li', { class: 'card' }, h('h3', null, s.name), h('p', { class: 'badges' }, h('span', { class: `badge ${s.state === 'answered' ? 'badge-ok' : ''}` }, t(`ivState_${s.state}`), s.reason ? `: ${t(`tmWhy_${s.reason}`)}` : '')),
+    const own = board.suppliers.map((s) => h('li', { class: 'card' }, h('h3', null, s.name), h('p', { class: 'badges' }, badge(s.state === 'answered' ? 'ok' : '', t(`ivState_${s.state}`), s.reason ? `: ${t(`tmWhy_${s.reason}`)}` : '')),
       works && s.state === 'none' ? h('div', { class: 'actions' }, change(t('matchInvite'), s.name, async () => {
         if (!confirm(t('ivInviteConfirm', { name: s.name }))) return false;
         return api('PUT', `${at}/invitations/${s.id}`);
       }, t('matchInviteDone', { name: s.name }))) : null,
       works && ['invited', 'seen'].includes(s.state) ? h('div', { class: 'actions' }, change(t('ivTakeBack'), s.name, () => api('DELETE', `${at}/invitations/${s.id}`), t('ivTakenBack'))) : null));
     const answered = new Set(((await guests)?.items ?? []).map((g) => g.linkId));
-    const links = board.links.map((x) => (answered.has(x.id) ? { ...x, state: 'answered' } : x)).map((l) => h('li', { class: 'card' }, h('h3', null, l.note), h('p', { class: 'meta' }, h('span', { class: 'badge' }, t(`ivLink_${l.state}`)),
+    const links = board.links.map((x) => (answered.has(x.id) ? { ...x, state: 'answered' } : x)).map((l) => h('li', { class: 'card' }, h('h3', null, l.note), h('p', { class: 'meta' }, badge('', t(`ivLink_${l.state}`)),
       l.state === 'waiting' ? h('span', null, `${t('inviteUntil')}: ${dateTimeText(l.expiresAt)}`) : null),
       works && l.state === 'waiting' ? h('div', { class: 'actions' }, change(t('inviteRevoke'), l.note, async () => {
         await api('DELETE', `${base()}/request-links/${l.id}`);
@@ -103,13 +101,13 @@ export async function suppliersPage() {
   if (!hasInvites(company())) return page(t('navSuppliers'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/suppliers`), loadReference()]);
   const drawn = (found) => (found.length ? h('ul', { class: 'cards' }, found.map((s) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name)),
-      h('p', { class: 'badges' }, h('span', { class: `badge ${s.cooperation === 'active' ? 'badge-ok' : s.cooperation === 'paused' ? 'badge-warn' : ''}` }, t(`spWork_${s.cooperation}`)), s.kind ? h('span', { class: 'badge' }, t(`spKind_${s.kind}`)) : null),
+      h('p', { class: 'badges' }, badge(s.cooperation === 'active' ? 'ok' : s.cooperation === 'paused' ? 'warn' : '', t(`spWork_${s.cooperation}`)), s.kind ? badge('', t(`spKind_${s.kind}`)) : null),
       h('p', { class: 'meta' }, h('span', null, t('ivSince', { date: dateText(s.addedAt) })), h('span', null, t('ivTimes', { n: s.invitations })), h('span', null, t('spAnswers', { n: s.answers })),
         s.cityCode ? h('span', null, cityName(s.cityCode)) : null,
         h('span', null, s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')))))) : h('p', { class: 'panel' }, t(items.length ? 'spNoneFound' : 'ivSuppliersEmpty')));
   const shown = h('div', null, drawn(items));
   // A short list is seen at a glance: the search comes when it helps. It works on the page and asks the server nothing.
-  const find = items.length > 5 ? h('form', { class: 'panel sp-find', role: 'search', novalidate: true }, field(t('spFind'), input('q', 'search', '', { maxlength: 100, placeholder: t('spFindHint') })),
+  const find = items.length > 5 ? h('form', { class: 'panel sp-find', role: 'search', novalidate: true }, searchField(t('spFind'), 'q', '', { placeholder: t('spFindHint') }),
     field(t('spWork'), select('cooperation', [['', t('spAny')], ...['new', 'active', 'paused'].map((x) => [x, t(`spWork_${x}`)])], '')),
     field(t('spKind'), select('supplierKind', [['', t('spAny')], ...['maker', 'dealer', 'reseller'].map((x) => [x, t(`spKind_${x}`)])], ''))) : null;
   const filter = () => {
@@ -137,7 +135,6 @@ export async function supplierPage(id) {
   const at = `${base()}/suppliers/${id}`;
   const [s] = await Promise.all([api('GET', at), loadReference()]);
   const works = can('buy'), today = new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
-  const facts = (...rows) => h('dl', { class: 'facts' }, rows.filter(Boolean).flatMap(([name, value]) => [h('dt', null, name), h('dd', null, value)]));
   const block = (key, source, ...content) => h('section', { class: 'panel sp-block', 'aria-labelledby': `${key}-h` }, h('h2', { id: `${key}-h` }, t(key)), h('p', { class: 'hint' }, source), ...content);
   /** A refusal of a field with the words for it; anything else goes the usual way. */
   const sending = (form, names, words, work) => form.addEventListener('submit', (event) => {
@@ -156,7 +153,7 @@ export async function supplierPage(id) {
 
   const p = s.profile;
   const profile = block('spSaid', p ? t('spSaidFrom', { date: dateText(p.updatedAt) }) : t(s.profileShared ? 'spSaidNothing' : 'spNameOnly'),
-    p ? facts([t('city'), cityName(p.cityCode)], [t('spArea'), t({ city: 'areaCity', region: 'areaRegion', country: 'areaCountry' }[p.serviceArea])], [t('delivery'), t(p.delivery ? 'yes' : 'no')],
+    p ? factList([t('city'), cityName(p.cityCode)], [t('spArea'), t({ city: 'areaCity', region: 'areaRegion', country: 'areaCountry' }[p.serviceArea])], [t('delivery'), t(p.delivery ? 'yes' : 'no')],
       p.categories.length ? [t('categories'), p.categories.map(categoryName).join(', ')] : null, p.description ? [t('description'), p.description] : null) : null);
 
   const mark = works ? h('form', { novalidate: true }, h('div', { class: 'grid2' },
@@ -168,7 +165,7 @@ export async function supplierPage(id) {
     await api('PUT', at, { cooperation: mark.cooperation.value, supplierKind: mark.supplierKind.value || null, supplierNote: mark.supplierNote.value.trim() || null });
     setFlash(t('saved'));
   });
-  const own = block('spOwn', t('spOwnFrom'), mark ?? facts([t('spWork'), t(`spWork_${s.own.cooperation}`)], [t('spKind'), s.own.kind ? t(`spKind_${s.own.kind}`) : t('spKindUnknown')], s.own.note ? [t('spNote'), s.own.note] : null));
+  const own = block('spOwn', t('spOwnFrom'), mark ?? factList([t('spWork'), t(`spWork_${s.own.cooperation}`)], [t('spKind'), s.own.kind ? t(`spKind_${s.own.kind}`) : t('spKindUnknown')], s.own.note ? [t('spNote'), s.own.note] : null));
 
   const add = works ? h('form', { novalidate: true }, field(t('spRegister'), input('register', 'text', '', { maxlength: 150, required: true }), { hint: t('spRegisterHint') }),
     h('div', { class: 'grid2' }, field(t('spResult'), select('result', ['found', 'not_found', 'unavailable'].map((x) => [x, t(`spResult_${x}`)]), '', { required: true, placeholder: t('spChoose') })),
@@ -181,23 +178,23 @@ export async function supplierPage(id) {
   });
   const checks = block('spChecks', t('spChecksFrom'),
     s.checks.length ? h('ul', { class: 'cards' }, s.checks.map((k) => h('li', { class: 'card' }, h('h3', null, k.register),
-      h('p', { class: 'badges' }, h('span', { class: 'badge' }, t(`spResult_${k.result}`))),
+      h('p', { class: 'badges' }, badge('', t(`spResult_${k.result}`))),
       h('p', { class: 'meta' }, h('span', null, t('spCheckedOn', { date: dateText(k.checkedOn) })), k.url ? h('a', { href: k.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${t('spOpen')}: ${k.register}` }, t('spOpen')) : null),
       works ? h('div', { class: 'actions' }, button(t('spDelete'), { class: 'btn btn-secondary', 'aria-label': `${t('spDelete')}: ${k.register}`, onclick: (event) => {
         if (confirm(t('spDeleteConfirm', { name: k.register }))) act(event.target, async () => { await api('DELETE', `${at}/checks/${k.id}`); setFlash(t('spDeleted')); });
       } })) : null))) : h('p', null, h('strong', null, t('spNoChecks'))),
-    s.checks.some((k) => k.result === 'not_found') ? h('p', { class: 'notice notice-warn' }, t('spNotFoundNote')) : null,
+    s.checks.some((k) => k.result === 'not_found') ? noteBox('warn', t('spNotFoundNote')) : null,
     add ? h('details', null, h('summary', null, t('spWrite')), add) : null);
 
   const n = s.counts;
   const history = block('spHistory', t('spHistoryFrom'), n.requests ? h('p', { class: 'meta' }, h('span', null, t('spRequests', { n: n.requests })), h('span', null, t('spAnswers', { n: n.answered })), h('span', null, t('spChosen', { n: n.chosen })), h('span', null, t('spDeclined', { n: n.declined }))) : h('p', null, t('spNoHistory')),
     s.history.length ? h('ul', { class: 'cards' }, s.history.map((r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.requestId}` }, r.title)),
-      h('p', { class: 'badges' }, h('span', { class: `badge ${['answered', 'chosen'].includes(r.state) ? 'badge-ok' : ''}` }, t(`ivState_${r.state}`), r.reason ? `: ${t(`tmWhy_${r.reason}`)}` : '')),
+      h('p', { class: 'badges' }, badge(['answered', 'chosen'].includes(r.state) ? 'ok' : '', t(`ivState_${r.state}`), r.reason ? `: ${t(`tmWhy_${r.reason}`)}` : '')),
       h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, dateText(r.at)), r.minutes === null ? null : h('span', null, answeredIn(r.minutes)))))) : null,
     n.requests > s.history.length ? h('p', { class: 'hint' }, t('spLast', { n: s.history.length })) : null);
 
   page(s.name,
-    block('spKlick', t('spKlickFrom'), facts([t('spInKlick'), dateText(s.klick.since)], [t('spDocs'), s.klick.verified ? `${t('verified')}, ${dateText(s.klick.verifiedAt)}` : t('notVerified')], [t('spContacts'), t('spContactsLater')]), h('p', { class: 'hint' }, t('lgVerifiedNote'))),
+    block('spKlick', t('spKlickFrom'), factList([t('spInKlick'), dateText(s.klick.since)], [t('spDocs'), s.klick.verified ? `${t('verified')}, ${dateText(s.klick.verifiedAt)}` : t('notVerified')], [t('spContacts'), t('spContactsLater')]), h('p', { class: 'hint' }, t('lgVerifiedNote'))),
     profile, history, own, checks,
     works ? h('div', { class: 'actions' }, button(t('ivRemove'), { class: 'btn btn-secondary', onclick: (event) => {
       if (!confirm(t('ivRemoveConfirm', { name: s.name }))) return;
@@ -226,7 +223,7 @@ export async function requestInvitePage(token) {
     if (!x.items) return show(h('div', { class: 'panel' }, h('p', null, t('ivGuest')), h('p', { class: 'actions' }, link('#/login', 'navLogin'), link('#/signup', 'navSignup', true))));
     return page(title, h('p', { class: 'muted' }, t('saLead')), purposeNote(x), h('div', { class: 'panel' }, linkFacts(x)), linkPrices(token, x, (way) => go(`#/${way}`)));
   }
-  const typed = hasAnswer(token) ? h('p', { class: 'notice notice-ok' }, t('saWaiting')) : null;
+  const typed = hasAnswer(token) ? noteBox('ok', t('saWaiting')) : null;
   if (!c) {
     keepInvite(hash);
     return show(typed, h('div', { class: 'panel' }, h('p', null, t('ivNeedCompany')), h('p', { class: 'actions' }, link('#/company/new', 'createCompany'))));

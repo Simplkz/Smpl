@@ -13,7 +13,7 @@ const root = join(__dirname, '../../rfq-web');
 const fontRoot = join(__dirname, '../../tap-web/public/fonts');
 const types: Record<string, string> = {
   'app.js': 'text/javascript; charset=utf-8',
-  'language.js': 'text/javascript; charset=utf-8',
+  'language.js': 'text/javascript; charset=utf-8', 'ui.js': 'text/javascript; charset=utf-8',
   'legal.js': 'text/javascript; charset=utf-8',
   'cabinet.js': 'text/javascript; charset=utf-8',
   'service.js': 'text/javascript; charset=utf-8',

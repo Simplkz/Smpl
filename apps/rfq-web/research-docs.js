@@ -1,6 +1,7 @@
 // TAP-118: documents of a research - added, read by the rules of the server, and checked by a person field by field. Nothing read
 // from a file is in the research before "Confirm". A doubtful value is marked and says why; every value shows its place.
-import { act, api, ApiError, button, can, check, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash, showItemErrors, state, submitting, t, unitName } from './app.js';
+import { act, api, ApiError, can, company, dateText, errorText, fromMinor, go, loadReference, money, named, page, setFlash, showItemErrors, state, submitting, unitName } from './app.js';
+import { badge, button, check, field, h, input, noteBox, required, select, t } from './ui.js';
 import { likeNeed } from './need.js';
 import { readMinor, readQty } from './prices.js';
 import { closed, hasResearch, path, today } from './preparation.js';
@@ -22,7 +23,7 @@ export function documentError(error) {
   return errorText(error);
 }
 /** The open demo stands outside Kazakhstan: only invented documents may go there. */
-export const trialFiles = () => (document.body.hasAttribute('data-trial') ? h('p', { class: 'notice notice-warn' }, t('rdTrial')) : null);
+export const trialFiles = () => (document.body.hasAttribute('data-trial') ? noteBox('warn', t('rdTrial')) : null);
 /** A photo of an iPhone: only a browser that shows such pictures can turn it into a usual one; others are told what to do. */
 async function usual(file) {
   if (!/\.hei[cf]$/i.test(file.name)) return file;
@@ -58,7 +59,7 @@ export function documentsPanel(id, documents, may, group = false) {
   const box = h('section', { class: 'panel', 'aria-labelledby': 'rs-docs' }, h('h2', { id: 'rs-docs' }, t('rdTitle')), list,
     may ? [trialFiles(), group ? offers : h('div', { class: 'grid2 rd-files' }, offers, technical), h('p', { class: 'hint' }, [group ? t('rgOffersHint') : '', t('rdFormats')].join(' ').trim())] : null, status);
   const show = (items) => {
-    list.replaceChildren(...items.map((x) => h('li', null, h('a', { href: `#/research/${group || x.group ? `groups/${x.group ?? id}` : id}/doc/${x.id}` }, x.name), ' ', h('span', { class: `badge ${x.confirmedAt ? 'badge-ok' : 'badge-warn'}` }, t(x.confirmedAt ? 'rdConfirmed' : 'rdToCheck')), ' ',
+    list.replaceChildren(...items.map((x) => h('li', null, h('a', { href: `#/research/${group || x.group ? `groups/${x.group ?? id}` : id}/doc/${x.id}` }, x.name), ' ', badge(x.confirmedAt ? 'ok' : 'warn', t(x.confirmedAt ? 'rdConfirmed' : 'rdToCheck')), ' ',
       h('span', { class: 'hint' }, [t(`rdKind_${x.kind}`), x.items ? t('rdItems', { n: x.items }) : x.lines ? t('rdLines', { n: x.lines }) : null, dateText(x.createdAt)].filter(Boolean).join(' · ')))));
     if (!items.length) list.replaceChildren(h('li', null, t('rdNone')));
   };
@@ -236,10 +237,10 @@ export async function researchDocumentPage(id, docId, group = false) {
     ...doc.found.items.map((x) => [x.name, [x.qty && `${comma(x.qty)} ${x.unit ? unitName(x.unit) : x.unitText ?? ''}`, x.priceMinor && comma(fromMinor(x.priceMinor))].filter(Boolean).join(' · ')]), ...doc.found.lines.map((x) => [x.name, `${x.value}${x.unit ? ` ${x.unit}` : ''}`])];
   page(t('rdCheckTitle'),
     h('p', null, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${group ? `${t('rgPurchase')}: ${research.title}` : `${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`}`)),
-    doc.confirmedAt ? h('p', { class: 'notice notice-ok' }, t('rdIsConfirmed', { date: dateText(doc.confirmedAt) })) : h('p', { class: 'notice' }, t('rdLead')),
-    doc.found.check && !doc.found.check.same ? h('p', { class: 'notice notice-warn', 'data-sums': '' }, t('rdSums', { lines: money(doc.found.check.linesMinor), total: money(doc.found.check.totalMinor) })) : null,
-    doc.found.facts.discount ? h('p', { class: 'notice notice-warn' }, t('rdDiscountNote', { n: comma(doc.found.facts.discount.value) })) : null,
-    ['scan', 'recognized', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => h('p', { class: 'notice notice-warn' }, t(`rdNote_${x === 'scan' && doc.type === 'pdf' && !doc.found.pages ? 'fax' : x}`))),
+    doc.confirmedAt ? noteBox('ok', t('rdIsConfirmed', { date: dateText(doc.confirmedAt) })) : noteBox('', t('rdLead')),
+    doc.found.check && !doc.found.check.same ? noteBox({ kind: 'warn', 'data-sums': '' }, t('rdSums', { lines: money(doc.found.check.linesMinor), total: money(doc.found.check.totalMinor) })) : null,
+    doc.found.facts.discount ? noteBox('warn', t('rdDiscountNote', { n: comma(doc.found.facts.discount.value) })) : null,
+    ['scan', 'recognized', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => noteBox('warn', t(`rdNote_${x === 'scan' && doc.type === 'pdf' && !doc.found.pages ? 'fax' : x}`))),
     h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: url, download: '' }, t('rdOpen')), remove),
     h('div', { class: 'doc-check' }, documentPictures(id, doc, may, group), doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: back }, t(group ? 'rgBack' : 'rsBack')))
       : doc.kind === 'offer' ? offerForm(id, doc, research, ref, group ? research.positions : null) : technicalForm(id, doc, research)));

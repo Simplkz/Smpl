@@ -1,6 +1,7 @@
 // TAP-161: what to check stands beside the form, and every remark leads to its place. The remarks are those of the server for the saved
 // research, so there is one set of rules; what was changed since then is marked and is counted anew after saving.
-import { button, h, named, t } from './app.js';
+import { named } from './app.js';
+import { badge, button, h, modal, opener, t } from './ui.js';
 
 /** `reveal` opens the fields hidden in the quick mode. */
 export function checksBeside(form, { lines, prices, template, addLine, addPrice, reveal }, { body, result }) {
@@ -27,8 +28,8 @@ export function checksBeside(form, { lines, prices, template, addLine, addPrice,
   const inner = h('div', null, title, list, h('p', { class: 'hint' }, t(items.length ? 'rsChecksHint' : 'rsChecksNone')));
   const beside = h('section', { class: 'panel rs-beside', 'aria-labelledby': 'rs-checks' }, inner);
   const close = button(t('dockClose'), { class: 'btn btn-secondary', onclick: () => dialog.close() });
-  const dialog = h('dialog', { class: 'dialog', 'aria-labelledby': 'rs-checks' }, h('div', { class: 'actions' }, close));
-  const open = button('', { class: 'btn btn-secondary rs-open', 'aria-haspopup': 'dialog', onclick: () => { dialog.prepend(inner); dialog.showModal(); } });
+  const dialog = modal({ side: true, label: t('rsChecksLabel') }, h('div', { class: 'actions' }, close));
+  const open = opener('', dialog, { class: 'btn btn-secondary rs-open', onopen: () => dialog.prepend(inner) });
   dialog.addEventListener('close', () => beside.append(inner));
   const go = (x) => {
     if (dialog.open) dialog.close();
@@ -40,7 +41,7 @@ export function checksBeside(form, { lines, prices, template, addLine, addPrice,
     target.scrollIntoView({ block: 'center' });
   };
   for (const x of items) {
-    x.mark = h('span', { class: 'badge badge-ok', hidden: true }, t('rsCheckChanged'));
+    x.mark = badge({ kind: 'ok', hidden: true }, t('rsCheckChanged'));
     list.append(h('li', null, h('button', { type: 'button', class: 'rs-check', onclick: () => go(x) }, h('span', null, x.text), x.mark)));
   }
   const refresh = () => {

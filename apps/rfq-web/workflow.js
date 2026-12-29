@@ -1,9 +1,8 @@
 // TAP-126, TAP-151, TAP-176: one purchase, six stages - the need, the market, the offers, the decision, the approval, the report. "Purchases" shows price requests,
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
-import {
-  api, base, can, categoryName, company, dateText, field, go, h, listFilters, loadReference, page, seen, t,
-} from './app.js';
+import { api, base, can, categoryName, company, dateText, go, listFilters, loadReference, page, seen } from './app.js';
+import { badge, field, h, t } from './ui.js';
 import { dueBadge, steps } from './cabinet.js';
 import { versionHref, waitingForMe } from './approvals.js';
 import { loadDecisions } from './decision.js';
@@ -66,7 +65,7 @@ function stepBar(step) {
 function card({ title, kind, badges, facts, at }) {
   return h('li', { class: 'card wf-card' },
     h('div', { class: 'wf-main' }, h('h2', null, h('a', { class: 'stretch', href: at.href }, title)),
-      h('ul', { class: 'badges' }, h('li', null, h('span', { class: 'badge' }, t(kind))), badges.filter(Boolean).map((x) => h('li', null, x))),
+      h('ul', { class: 'badges' }, h('li', null, badge('', t(kind))), badges.filter(Boolean).map((x) => h('li', null, x))),
       h('p', { class: 'meta' }, facts.filter(Boolean).map((x) => h('span', null, x)))),
     h('div', { class: 'wf-side' }, at.over ? null : stepBar(at.step),
       at.next && can('buy') ? h('a', { class: 'btn btn-secondary', href: at.href }, t(at.next), h('span', { class: 'sr-only' }, `: ${title}`)) : at.note ? h('p', { class: 'hint' }, t(at.note)) : null,
@@ -122,7 +121,7 @@ export async function purchasesPage() {
   const went = new Set(links.filter(alive).map((x) => x.of)), from = new Set(links.map((x) => x.requestId));
   const all = [
     ...requests.items.map((r) => ({ ...r, at: requestStep(r, decisions.get(r.id)), date: r.updatedAt ?? r.publishedAt ?? r.createdAt, kind: 'wfRequest',
-      badges: [r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null, from.has(r.id) ? h('span', { class: 'badge badge-ok' }, t('wfPrepared')) : null],
+      badges: [r.offerCount ? badge('brand', t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null, from.has(r.id) ? badge('ok', t('wfPrepared')) : null],
       facts: [`${t('requestNo')} ${r.publicNo}`, categoryName(r.categoryCode), `${t('items')}: ${r.itemCount}`] })),
     ...researches.items.filter((x) => !x.group && !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x), date: x.updatedAt, kind: 'wfPrepare', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), dateText(x.updatedAt)] })),

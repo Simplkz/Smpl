@@ -1,8 +1,7 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
-import {
-  announce, api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, go, h, icon, loadReference, money, page, route as redraw, safeGet, safeSet, signOut, state, t,
-} from './app.js';
+import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
+import { announce, badge, breadcrumbs, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, t, tabBar } from './ui.js';
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
 import { hasResearch, path as researchPath } from './preparation.js';
@@ -17,7 +16,7 @@ import { stepNames } from './workflow.js';
 export function side(c = company()) {
   if (!c) return null;
   if (!c.isBuyer || !c.isSupplier) return c.isBuyer ? 'buyer' : c.isSupplier ? 'supplier' : null;
-  state.side ??= safeGet('klick-side');
+  state.side ??= safeGet('klick-side') ?? (can('sell', c) && !can('buy', c) ? 'supplier' : 'buyer');
   return state.side === 'supplier' ? 'supplier' : 'buyer';
 }
 function takeSide(value) { state.side = value; safeSet('klick-side', value); }
@@ -34,6 +33,14 @@ function otherSide(c) {
   const next = side(c) === 'buyer' ? 'supplier' : 'buyer';
   return h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => openSide(next) }, icon('swap'), h('span', null, t(next === 'buyer' ? 'toBuyerSide' : 'toSupplierSide')));
 }
+
+// ---------- Layouts (TAP-184) ----------
+/**
+ * Three shells stand around every page, and this is the only place that chooses one: 'public' - the header of the site and its footer;
+ * 'buyer' and 'supplier' - the menu of an open cabinet. 'company' is a cabinet whose company has no connected service yet.
+ * It follows what the server says about the company and the person's role; the choice of a cabinet never adds a right.
+ */
+export const layoutOf = (c) => (!c ? 'public' : side(c) ?? 'company');
 
 // ---------- Side menu ----------
 /**
@@ -60,7 +67,7 @@ const COMPANY = [['#/company', 'cmProfile'], ['#/team', 'navTeam'], ['#/reviews'
 export function companyTabs() {
   const c = state.me ? company() : null, now = location.hash.split('?')[0];
   if (!c || !COMPANY.some(([href]) => href === now)) return null;
-  return h('nav', { class: 'tabs', 'aria-label': t('groupCompany') }, COMPANY.filter(([href]) => href !== '#/plan' || (c.isSupplier && state.plans)).map(([href, key]) => h('a', { class: 'btn btn-secondary', href, 'aria-current': href === now ? 'page' : null }, t(key))));
+  return tabBar(t('groupCompany'), COMPANY.filter(([href]) => href !== '#/plan' || (c.isSupplier && state.plans)).map(([href, key]) => ({ href, text: t(key), current: href === now && 'page' })));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
 const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
@@ -85,6 +92,7 @@ export function renderSide(route) {
   const of = /^\/(new|purchases|requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
+  document.body.dataset.layout = layoutOf(own);
   document.body.classList.toggle('with-side', Boolean(c));
   // The catalogue and the search of the open requests stand over the open requests only.
   document.body.classList.toggle('market', /^\/public(\/|$)/.test(route));
@@ -127,7 +135,7 @@ export function drawCrumbs(title) {
   const box = document.getElementById('crumbs');
   box.hidden = !crumb && !(title && document.body.classList.contains('with-side'));
   box.setAttribute('aria-label', t('crumbsLabel'));
-  box.replaceChildren(...(!crumb || crumb.root ? [h('span', null, crumb?.name ?? title)] : [h('a', { href: crumb.href }, crumb.name), h('span', { 'aria-hidden': 'true' }, ' / '), h('span', { class: 'crumb-page' }, title)]));
+  box.replaceChildren(...breadcrumbs(crumb?.root ? { name: crumb.name } : crumb, title));
 }
 /** The way back from a page inside a section; on a phone it stands where the menu button is on a tablet. */
 function renderBack(to, name) {
@@ -234,9 +242,9 @@ export function requestTrack(r, offers, step, toOffers, ways) {
 export function dueBadge(value) {
   if (!value) return null;
   const left = new Date(value) - Date.now();
-  if (left <= 0) return h('span', { class: 'badge' }, t('dueOver'));
+  if (left <= 0) return badge('', t('dueOver'));
   const days = Math.floor(left / 86400_000);
-  return h('span', { class: `badge ${days < 2 ? 'badge-warn' : ''}`.trim() }, days ? t('dueDays', { n: days }) : t('dueToday'));
+  return badge(days < 2 ? 'warn' : '', days ? t('dueDays', { n: days }) : t('dueToday'));
 }
 /** A password field with a button that shows what was typed. */
 export function withReveal(holder) {
@@ -287,9 +295,9 @@ export function feedCard(r, onSave, heading = 'h2') {
   return h('li', { class: 'card' },
     h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
     h('p', { class: 'badges' },
-      open ? dueBadge(r.offersDueAt) : h('span', { class: 'badge' }, t(`st_${r.status}`)),
-      r.invited ? h('span', { class: 'badge badge-brand' }, t('invited')) : null, purposeBadge(r),
-      r.answered ? h('span', { class: 'badge badge-ok' }, t('answered')) : declinedBadge(r)),
+      open ? dueBadge(r.offersDueAt) : badge('', t(`st_${r.status}`)),
+      r.invited ? badge('brand', t('invited')) : null, purposeBadge(r),
+      r.answered ? badge('ok', t('answered')) : declinedBadge(r)),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${r.publicNo}`),
       h('span', null, categoryName(r.categoryCode)),
@@ -302,8 +310,8 @@ export function feedCard(r, onSave, heading = 'h2') {
 
 // ---------- Saved requests ----------
 /** One feed of a supplier: what fits, invitations, saved and answered are its tabs (TAP-137). */
-export const feedTabs = (now) => h('nav', { class: 'tabs', 'aria-label': t('feedTitle') }, [['#/feed', 'feedMatching'], ['#/feed/invited', 'feedInvited']]
-  .map(([href, key]) => h('a', { class: 'btn btn-secondary', href, 'aria-current': href === now ? 'page' : null }, t(key))));
+export const feedTabs = (now) => tabBar(t('feedTitle'), [['#/feed', 'feedMatching'], ['#/feed/invited', 'feedInvited']]
+  .map(([href, key]) => ({ href, text: t(key), current: href === now ? 'page' : null })));
 export async function savedPage() {
   if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
@@ -360,17 +368,17 @@ export async function homePage() {
     const [where, text, verb] = TODO[n.kind];
     const href = n.kind === 'returned' ? `#/requests/${n.requestId}/edit` : `#/${where}/${n.requestId}`;
     return h('li', { class: 'card todo' },
-      h('div', null, URGENT.includes(n.kind) ? h('span', { class: 'badge badge-warn' }, t('urgent')) : null, h('h3', null, t(text, { n: n.n ?? 0 })), h('p', null, n.title),
+      h('div', null, URGENT.includes(n.kind) ? badge('warn', t('urgent')) : null, h('h3', null, t(text, { n: n.n ?? 0 })), h('p', null, n.title),
         h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${n.publicNo}`), n.at ? h('span', null, `${t(n.kind === 'offer_ends' ? 'validUntil' : 'offersDueAt')}: ${dateTimeText(n.at)}`) : null)),
       h('a', { class: 'btn btn-secondary', href }, t(verb), h('span', { class: 'sr-only' }, `: ${n.publicNo}`)));
   };
   const list = [
-    inbox ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
-    asked ? h('li', { class: 'card todo' }, h('div', null, h('span', { class: 'badge badge-warn' }, t('urgent')), h('h3', null, t('td_approve', { n: asked })), h('p', null, t('td_approveWhy'))), h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('apOpen'), h('span', { class: 'sr-only' }, `: ${t('navApprovals')}`))) : null,
+    inbox ? h('li', { class: 'card todo' }, h('div', null, badge('warn', t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
+    asked ? h('li', { class: 'card todo' }, h('div', null, badge('warn', t('urgent')), h('h3', null, t('td_approve', { n: asked })), h('p', null, t('td_approveWhy'))), h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('apOpen'), h('span', { class: 'sr-only' }, `: ${t('navApprovals')}`))) : null,
     ...jobs.map(row), supplier ? planJob(plan) : null].filter(Boolean);
   const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
     list.length ? h('ul', { class: 'cards rows' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')),
-    there ? h('p', { class: 'notice' }, t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', otherSide(c)) : null);
+    there ? noteBox('', t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', otherSide(c)) : null);
 
   // Work that needs no step today, but should not be looked for: my requests in progress and new requests to answer.
   const named = new Set(jobs.map((x) => x.requestId));
@@ -378,11 +386,11 @@ export async function homePage() {
   const fresh = feed.filter((r) => !r.answered && !r.declined && !named.has(r.id)).slice(0, 3);
   const more = (id, title, cards, href, all) => (cards.length ? h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'cards rows' }, cards), h('p', { class: 'more' }, h('a', { href }, t(all)))) : null);
   const goingCard = (r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
-    h('p', { class: 'badges' }, h('span', { class: `badge ${r.status === 'open' ? 'badge-ok' : 'badge-warn'}` }, t(`st_${r.status}`)), r.offerCount ? h('span', { class: 'badge badge-brand' }, t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null),
+    h('p', { class: 'badges' }, badge(r.status === 'open' ? 'ok' : 'warn', t(`st_${r.status}`)), r.offerCount ? badge('brand', t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null),
     h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('span', null, categoryName(r.categoryCode)), h('span', null, `${t('items')}: ${r.itemCount}`)));
   // TAP-176: the figures come first and only as the server counted them; a sum that nobody confirmed is not called a saving.
-  const cell = (value, name, href, note) => { const inside = [h('span', null, name), h('b', null, String(value)), note ? h('span', { class: 'hint' }, note) : null]; return h('li', null, href ? h('a', { href }, inside) : h('div', null, inside)); };
-  const strip = (title, cells) => h('section', { 'aria-label': t(title) }, h('ul', { class: 'kpi' }, cells.filter(Boolean)));
+  const cell = (value, name, href, note) => metric(name, String(value), note, { href, plain: true });
+  const strip = (title, cells) => metricStrip(t(title), cells.filter(Boolean));
   const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length, late = mine.filter((r) => r.status === 'expired').length;
   const against = (x, key, other) => { if (!x?.n) return null; const d = BigInt(x.planMinor) - BigInt(x[other]); return cell(money(String(d < 0n ? -d : d)), t(`pf${key}${d < 0n ? 'Over' : 'Under'}`), '#/analytics', key === 'Expected' ? t('pfNotSaved') : null); };
   const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases'), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine'),
