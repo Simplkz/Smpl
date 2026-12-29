@@ -1,6 +1,6 @@
 // TAP-131, TAP-132: the decision of a purchase and its report. The server counts the ways under the buyer's rules; this page shows them,
 // says why and what can go wrong, and keeps the one a person has chosen. Contacts are opened afterwards, with the consents they always need.
-import { act, announce, fromMinor, input, toMinor, api, base, button, can, dateText, dateTimeText, errorText, field, go, h, money, page, route, select, setFlash, showErrors, state, submitting, t, unitName, check, ApiError } from './app.js';
+import { act, announce, fromMinor, input, toMinor, api, base, button, can, dateText, dateTimeText, errorText, field, go, h, money, page, route, select, setFlash, showErrors, soon, state, submitting, t, unitName, check, ApiError } from './app.js';
 import { paymentText } from './deals.js';
 import { guestName, guestNext, isGuest, loadGuests } from './guests.js';
 import { loadContact, strict, talksControl, talksPanel } from './legal.js';
@@ -189,6 +189,8 @@ export async function decisionPage(id) {
 
 // ---------- The report ----------
 export async function reportPage(id) {
+  // TAP-174: what comes after the approval is asked for with the report, not after it.
+  const ahead = can('buy') ? { request: soon(api('GET', `${base()}/requests/${id}`)), more: soon(nextParts(id)), guests: soon(loadGuests(id)) } : null;
   const { decision: d } = await api('GET', at(id));
   if (!d) return go(decisionHref(id));
   const { option, others, savings, request } = d.body;
@@ -202,7 +204,7 @@ export async function reportPage(id) {
   const again = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${decisionHref(id)}?${query(d.body.rules)}` }, t('dcAgain')) : null;
   page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, h('span', { class: STATUS[d.status] }, t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),
     purchaseTrack(verdictStep(d.status)), alive ? null : h('p', { class: 'notice notice-warn', 'data-stale': '' }, t('dcStale')), facts,
-    d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? [option.suppliers.some((s) => isGuest(s.supplierNo)) && can('buy') ? guestNext(option.suppliers, await loadGuests(id)) : null, option.suppliers.every((s) => isGuest(s.supplierNo)) ? null : await nextPanel(id, d)] : null,
+    d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? [option.suppliers.some((s) => isGuest(s.supplierNo)) && can('buy') ? guestNext(option.suppliers, await ahead.guests) : null, option.suppliers.every((s) => isGuest(s.supplierNo)) ? null : await nextPanel(id, d, ahead)] : null,
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),
     others.length ? block('dcOthers', h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['dcWay', 'total', 'dcApart', 'leadDays'].map((key, i) => h('th', { scope: 'col', class: i ? 'num' : null }, t(key))))),
       h('tbody', null, others.map((o) => h('tr', null, h('th', { scope: 'row', 'data-label': t('dcWay') }, t(`dcKind_${o.kind}`)), h('td', { 'data-label': t('total'), class: 'num' }, money(o.totalMinor)), h('td', { 'data-label': t('dcApart'), class: 'num' }, apart(o.totalMinor, option.totalMinor)), h('td', { 'data-label': t('leadDays'), class: 'num' }, String(o.leadDays))))))) : null,
@@ -244,10 +246,12 @@ function verdictPanel(id, d) {
   return form;
 }
 /** After the approval: contacts of the chosen suppliers, by the consents that were always asked; nothing opens by itself. */
-async function nextPanel(id, d) {
-  const r = await api('GET', `${base()}/requests/${id}`), { option } = d.body;
-  if (!can('buy') || !['open', 'expired'].includes(r.status)) return null;
-  const [offers, contact, split, talks] = await Promise.all([api('GET', `${base()}/requests/${id}/offers`), strict() ? loadContact() : null, strict() ? null : api('GET', `${base()}/requests/${id}/allocations`), strict() ? talksPanel(id, true).catch(() => null) : null]);
+const nextParts = (id) => Promise.all([api('GET', `${base()}/requests/${id}/offers`), strict() ? loadContact() : null, strict() ? null : api('GET', `${base()}/requests/${id}/allocations`), strict() ? talksPanel(id, true).catch(() => null) : null]);
+async function nextPanel(id, d, ahead) {
+  if (!ahead) return null;
+  const r = await ahead.request, { option } = d.body;
+  if (!['open', 'expired'].includes(r.status)) return null;
+  const [offers, contact, split, talks] = await ahead.more;
   const ids = new Map(offers.items.map((o) => [o.supplierNo, o.id])), head = (key) => [h('h2', null, t('dcNext')), h('p', null, t(key))];
   if (strict()) {
     return h('div', null, h('section', { class: 'panel' }, head('dcNextStrict'), option.suppliers.filter((s) => ids.has(s.supplierNo)).map((s) => h('div', { class: 'dc-next' }, h('p', null, h('strong', null, supplier(s.supplierNo)), `: ${s.lines.map((x) => `${x.lineNo}. ${x.name}`).join('; ')}`),

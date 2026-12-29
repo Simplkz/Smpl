@@ -246,13 +246,14 @@ try {
     await waitFor(`location.hash === '#/requests/${second}'`, 'the request');
     await says('Пригласить своих поставщиков');
     // TAP-166: the parts of the page are asked for together, not one after another.
-    await open('#/suppliers');
-    await evaluate("performance.clearResourceTimings(), true");
-    await open(`#/requests/${second}`);
+    await open('#/purchases');
+    await waitFor(`document.querySelector('#main a[href="#/requests/${second}"]')`, 'the request in the list');
+    await evaluate(`performance.clearResourceTimings(), location.hash = '#/requests/${second}', true`);
     await says('Пригласить своих поставщиков');
     const times = await evaluate(`Object.fromEntries(performance.getEntriesByType('resource').filter((x) => x.name.includes('${second}')).map((x) => [x.name.split('/').at(-1), [x.startTime, x.responseEnd]]))`);
     assert.ok(times.invitations && times.questions, JSON.stringify(times));
-    assert.ok(times.questions[0] < times.invitations[1], 'the questions wait for the invitations');
+    // TAP-174: the request is known by now, so its panels are asked for before it comes.
+    for (const part of ['questions', 'invitations', 'comparison']) assert.ok(times[part][0] < times[second][1], `${part} wait for the request: ${JSON.stringify(times)}`);
     assert.equal((await owner.query('SELECT visibility FROM purchase_requests WHERE id = $1', [second])).rows[0].visibility, 'feed');
     await open(`#/requests/${second}/edit`);
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=visibility]'))"), false);

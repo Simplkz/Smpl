@@ -1,5 +1,5 @@
 // TAP-123: a purchase goes to a colleague for a decision: the panel on a version and the page "Approvals".
-import { ApiError, act, api, base, button, can, company, dateText, field, h, money, page, setFlash, showErrors, showItemErrors, submitting, t } from './app.js';
+import { ApiError, act, api, base, button, can, company, dateText, field, h, money, page, setFlash, showErrors, showItemErrors, soon, submitting, t } from './app.js';
 import { closed, hasResearch } from './preparation.js';
 
 const at = (rest = '') => `${base()}/research/approvals${rest}`;
@@ -21,8 +21,8 @@ const decisionsToAnswer = () => api('GET', `${base()}/decisions`).then((x) => x.
  * What stands on a version: a question to me, a question on its way, or the form that sends it.
  * mine: the decision is asked of the person looking, so its form goes up to the panel.
  */
-export async function approvalPanel(place, v, reload) {
-  const { items, group } = await api('GET', at(`/of/${place}/${v.no}`));
+export async function approvalPanel(place, v, reload, asked = askApproval(place, v.no)) {
+  const { items, group } = await asked.story;
   if (group && !items.length) return { mine: false, node: v.status === 'review' && can('buy') ? h('p', { class: 'hint' }, t('apWholeList'), ' ', h('a', { href: `#/research/groups/${group}` }, t('rgBack'))) : null };
   const open = items.find((x) => !x.outcome), mine = Boolean(open?.to.me && can('members'));
   const past = items.filter((x) => x.outcome);
@@ -39,7 +39,7 @@ export async function approvalPanel(place, v, reload) {
       open.able || mine ? null : h('p', { class: 'notice notice-warn' }, t('apUnable')),
       back ? h('div', { class: 'actions' }, back) : null];
   } else {
-    const form = await sendForm(place, v, reload);
+    const form = await sendForm(place, v, reload, asked.people);
     // Whoever may decide alone needs this seldom: folded.
     if (can('members')) {
       const fold = h('details', { class: story ? null : 'panel' }, h('summary', null, t('apSend')), form);
@@ -50,8 +50,10 @@ export async function approvalPanel(place, v, reload) {
   return { mine, node: h('section', { class: 'panel', 'aria-labelledby': 'ap-h' }, h('h2', { id: 'ap-h' }, t(mine ? 'apYourTurn' : open ? 'apOnWay' : 'apSend')), body, story) };
 }
 
-async function sendForm(place, v, reload) {
-  const { items } = await api('GET', at('/people'));
+/** TAP-174: both answers are asked for together with the report itself. */
+export const askApproval = (place, no) => ({ story: soon(api('GET', at(`/of/${place}/${no}`))), people: can('buy') ? soon(api('GET', at('/people'))) : null });
+async function sendForm(place, v, reload, people) {
+  const { items } = await people;
   if (!items.length) return h('p', null, t(can('members') ? 'apNobodyYou' : 'apNobody'), ' ', can('members') ? h('a', { href: '#/team' }, t('navTeam')) : null);
   const to = h('select', { name: 'to', required: true }, h('option', { value: '' }, t('rdChoose')), items.map((x) => h('option', { value: x.id }, `${x.name} (${t(`role_${x.role === 'owner' ? 'owner' : 'admin'}`)})`)));
   if (items.length === 1) to.value = items[0].id;
