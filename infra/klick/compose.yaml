@@ -83,6 +83,7 @@ services:
       TRUST_PROXY: '1'
       # Official exchange rates: one question a day to nationalbank.kz, a date and nothing else (TAP-146). off = the buyer enters a rate by hand.
       OFFICIAL_RATES: ${KLICK_OFFICIAL_RATES:-on}
+      OFFICIAL_PRICES: ${KLICK_OFFICIAL_PRICES:-on}
       MODERATOR_MFA_KEY: ${KLICK_MODERATOR_MFA_KEY:?Set 64 hex characters, openssl rand -hex 32}
       AUTH_SMTP_URL: ${KLICK_SMTP_URL:-}
       AUTH_EMAIL_FROM: ${KLICK_EMAIL_FROM:-}

@@ -190,6 +190,8 @@ jobs:
         run: npm run test:research-fit
       - name: Finding prices TAP-148, rights, a phone, axe and the rollback of 114 (synthetic data; the test starts its own API)
         run: npm run test:research-search
+      - name: Official prices of producers TAP-180, the Bureau replaced by invented figures, rights, a phone, axe and the rollback of 122 (the test starts its own API)
+        run: npm run test:official-prices
       - name: The history of purchases TAP-121 (synthetic data; the test starts its own API)
         run: npm run test:research-history
       - name: The history of purchases TAP-121 in a browser (synthetic data; the test starts its own API)

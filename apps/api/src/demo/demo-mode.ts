@@ -33,7 +33,7 @@ export function demoEnvironment(env: NodeJS.ProcessEnv): Record<string, string> 
   if (!host) throw new Error('DEMO_ORIGIN or VERCEL_PROJECT_PRODUCTION_URL is required');
   return {
     NODE_ENV: 'demo', DEMO_MODE: 'on', DATABASE_URL: url.href, APP_ORIGIN: new URL(host).origin,
-    NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'on', TRUST_PROXY: '1', DATABASE_CONNECT_TIMEOUT_MS: '8000',
+    NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'on', OFFICIAL_PRICES: 'on', TRUST_PROXY: '1', DATABASE_CONNECT_TIMEOUT_MS: '8000',
     // TAP-167: a few connections that stay warm between pages; closed before the cloud database falls asleep after five minutes.
     DATABASE_POOL_MAX: env.DATABASE_POOL_MAX || '4', DATABASE_IDLE_TIMEOUT_MS: env.DATABASE_IDLE_TIMEOUT_MS || '240000',
     MODERATOR_MFA_KEY: demoSecret('mfa', env.DEMO_KEY).toString('hex'),
