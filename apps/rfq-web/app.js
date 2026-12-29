@@ -1,19 +1,12 @@
 // Klick D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
-import { FIELD_LABELS, LANGS, T } from './i18n.js';
+import { FIELD_LABELS, hasText, LANGS, loadLanguage, textOf } from './language.js';
 import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
-import { analyticsPage } from './analytics.js';
-import { researchPage, researchVersionPage } from './research.js';
-import { researchDocumentPage } from './research-docs.js';
-import { researchStartPage } from './research-start.js';
-import { searchPage } from './search.js';
-import { groupFormPage, groupPage, groupVersionPage } from './research-groups.js';
+import { hasResearch } from './preparation.js';
 import { approvalsPage, versionHref } from './approvals.js';
-import { nomenclaturePage } from './goodscheck.js';
-import { historyGoodsPage, historyLoadPage, historyPage, historySummaryPage } from './research-history.js';
 import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isClosed, purposeNote, requestInvitePage, supplierPage, suppliersPage } from './invites.js';
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
@@ -36,7 +29,7 @@ export {
   seen,
   announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
   input, listFilters, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
-  act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, T, toMinor, unitName,
+  act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, toMinor, unitName,
 };
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
@@ -59,8 +52,7 @@ function pickLang() {
 function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
 function safeSet(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
 function t(key, vars) {
-  const row = T[key];
-  let text = row ? row[LANGS.indexOf(state.lang)] ?? row[0] : key;
+  let text = textOf(key);
   for (const [name, value] of Object.entries(vars ?? {})) text = text.replace(`{${name}}`, String(value));
   return text;
 }
@@ -798,7 +790,13 @@ function syncFind() {
   const input = document.getElementById('top-find-q');
   if (document.activeElement !== input) input.value = path === '/public' ? new URLSearchParams(query).get('q') ?? '' : '';
 }
-function setLang(code) {
+let wantedLang = null;
+async function setLang(code) {
+  wantedLang = code;
+  let use;
+  try { use = await loadLanguage(code); } catch { announce(t('errServer')); return; } // no connection: the page stays in its language
+  if (wantedLang !== code) return; // another one was pressed meanwhile
+  use();
   state.lang = code;
   safeSet('klick-lang', state.lang);
   applyLang();
@@ -863,6 +861,28 @@ function home() {
   }
   return opened(c) ? '#/home' : '#/company';
 }
+// The pages of the preparation and the analytics: only a buyer opens them, so their files are not part of the first load (TAP-160).
+const lateFiles = {
+  analytics: () => import('./analytics.js'),
+  research: () => import('./research.js'),
+  'research-docs': () => import('./research-docs.js'),
+  'research-start': () => import('./research-start.js'),
+  search: () => import('./search.js'),
+  'research-groups': () => import('./research-groups.js'),
+  goodscheck: () => import('./goodscheck.js'),
+  'research-history': () => import('./research-history.js'),
+};
+const late = (file, name, ...more) => async (m) => {
+  const mine = turn, loaded = await lateFiles[file]();
+  if (mine === turn) await loaded[name](...m.slice(1), ...more); // the person may have gone elsewhere meanwhile
+};
+let fetched = false;
+/** They come in the background to those who may need them, so the first press does not wait. */
+function fetchLate() {
+  if (fetched || !hasResearch(company()) || navigator.connection?.saveData) return;
+  fetched = true;
+  setTimeout(() => { for (const load of Object.values(lateFiles)) load().catch(() => { fetched = false; }); }, 1000);
+}
 const routes = [
   [/^\/login$/, () => loginPage(), { guest: true }],
   [/^\/signup$/, () => signupPage(), { guest: true }],
@@ -870,25 +890,25 @@ const routes = [
   [/^\/company\/new$/, () => companyNewPage(), { noCompany: true }],
   [/^\/home$/, () => homePage()],
   [/^\/saved$/, () => savedPage()],
-  [/^\/analytics$/, () => analyticsPage()],
+  [/^\/analytics$/, late('analytics', 'analyticsPage')],
   [/^\/company$/, () => companyPage()],
   [/^\/research$/, () => moved('#/purchases')],
-  [/^\/research\/new$/, () => researchStartPage()],
-  [/^\/research\/search(?:\/([0-9a-f-]{36}))?$/, (m) => searchPage(m[1])],
+  [/^\/research\/new$/, late('research-start', 'researchStartPage')],
+  [/^\/research\/search(?:\/([0-9a-f-]{36}))?$/, late('search', 'searchPage')],
   [/^\/research\/approvals$/, () => approvalsPage()],
-  [/^\/research\/history$/, () => historyPage()],
-  [/^\/research\/history\/summary$/, () => historySummaryPage()],
-  [/^\/research\/history\/add$/, () => historyLoadPage()],
-  [/^\/research\/history\/([0-9a-f]{32})$/, (m) => historyGoodsPage(m[1])],
-  [/^\/research\/list$/, () => nomenclaturePage()],
-  [/^\/research\/groups\/new$/, () => groupFormPage()],
-  [/^\/research\/groups\/([0-9a-f-]{36})$/, (m) => groupPage(m[1])],
-  [/^\/research\/groups\/([0-9a-f-]{36})\/add$/, (m) => groupFormPage(m[1])],
-  [/^\/research\/groups\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => groupVersionPage(m[1], m[2])],
-  [/^\/research\/groups\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, (m) => researchDocumentPage(m[1], m[2], true)],
-  [/^\/research\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, (m) => researchDocumentPage(m[1], m[2])],
-  [/^\/research\/([0-9a-f-]{36})$/, (m) => researchPage(m[1])],
-  [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, (m) => researchVersionPage(m[1], m[2])],
+  [/^\/research\/history$/, late('research-history', 'historyPage')],
+  [/^\/research\/history\/summary$/, late('research-history', 'historySummaryPage')],
+  [/^\/research\/history\/add$/, late('research-history', 'historyLoadPage')],
+  [/^\/research\/history\/([0-9a-f]{32})$/, late('research-history', 'historyGoodsPage')],
+  [/^\/research\/list$/, late('goodscheck', 'nomenclaturePage')],
+  [/^\/research\/groups\/new$/, late('research-groups', 'groupFormPage')],
+  [/^\/research\/groups\/([0-9a-f-]{36})$/, late('research-groups', 'groupPage')],
+  [/^\/research\/groups\/([0-9a-f-]{36})\/add$/, late('research-groups', 'groupFormPage')],
+  [/^\/research\/groups\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, late('research-groups', 'groupVersionPage')],
+  [/^\/research\/groups\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, late('research-docs', 'researchDocumentPage', true)],
+  [/^\/research\/([0-9a-f-]{36})\/doc\/([0-9a-f-]{36})$/, late('research-docs', 'researchDocumentPage')],
+  [/^\/research\/([0-9a-f-]{36})$/, late('research', 'researchPage')],
+  [/^\/research\/([0-9a-f-]{36})\/v\/(\d{1,3})$/, late('research', 'researchVersionPage')],
   [/^\/purchases$/, () => purchasesPage()],
   [/^\/requests$/, () => moved('#/purchases')],
   [/^\/suppliers$/, () => suppliersPage()],
@@ -969,6 +989,7 @@ async function route() {
       // The cabinet does not open while the requests are not connected, or where the person has no role.
       if (inCabinet(path) && company() && !opened()) connectPage(); else await render(match);
       showCurrentTab();
+      fetchLate();
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
     }
@@ -1974,7 +1995,7 @@ async function requestPage(id) {
   }
   if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id);
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
-    h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${T[`ev_${e.action}`] ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
+    h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${hasText(`ev_${e.action}`) ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
 }
 async function act(control, work, { stay = false } = {}) {
   if (control.disabled) return;
@@ -3933,6 +3954,10 @@ function applyLang() {
 }
 async function start() {
   state.lang = pickLang();
+  try { (await loadLanguage(state.lang))(); } catch {
+    main().replaceChildren(h('p', null, 'Страница не загрузилась. Проверьте связь и обновите её. / Бет жүктелмеді. Байланысты тексеріп, бетті жаңартыңыз.'));
+    return;
+  }
   applyLang();
   setupAccount();
   setupSide();

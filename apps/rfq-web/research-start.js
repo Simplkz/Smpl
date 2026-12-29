@@ -5,7 +5,7 @@ import { categoryIndex } from './categories.js';
 import { needOfRow, parseNeed } from './need.js';
 import { readQty } from './paste.js';
 import { fileField, sendDocuments, trialFiles } from './research-docs.js';
-import { categorySelect, closed, contextOptions, hasResearch, path } from './research.js';
+import { categorySelect, closed, contextOptions, hasResearch, path } from './preparation.js';
 import { rowsOfFile, startList } from './research-groups.js';
 import { categoryFinder } from './unfinished.js';
 import { takeList } from './workflow.js';

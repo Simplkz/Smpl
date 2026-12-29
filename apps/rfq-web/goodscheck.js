@@ -2,7 +2,7 @@
 import { button, can, company, field, h, input, loadReference, page, state, t, unitName } from './app.js';
 import { checkList, MAX_LIST, RULES } from './nomenclature.js';
 import { splitTable } from './prices.js';
-import { closed, hasResearch } from './research.js';
+import { closed, hasResearch } from './preparation.js';
 import { MAX_POSITIONS, startList } from './research-groups.js';
 import { MAX_FILE, readSheet, SheetError, writeSheet } from './sheet.js';
 

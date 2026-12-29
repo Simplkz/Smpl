@@ -1084,3 +1084,13 @@ p.se-why { padding-left: 0; }
 .rd-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
 .rd-list p { margin: 0; overflow-wrap: anywhere; }
 .rd-list .btn { flex: none; }
+.paste > .grid2 + .grid2 { margin-top: 14px; }
+/* TAP-160: a characteristic on a phone: the unit stands beside the value. */
+@media (max-width: 599px) {
+  .item-block[data-spec] { display: grid; grid-template-columns: minmax(0, 1fr) 120px; column-gap: 12px; align-items: end; }
+  .item-block[data-spec] > .grid2 { display: contents; }
+  .item-block[data-spec] > :not(.grid2), .item-block[data-spec] > .grid2:nth-of-type(1) > :first-child, .item-block[data-spec] > .grid2 > [data-pro] { grid-column: 1 / -1; }
+  form:not([role="search"]) .item-block[data-spec] > .grid2:not(:has(> :not(.field))) > .field, .item-block[data-spec] .field { grid-row: auto; grid-template-rows: none; row-gap: 4px; margin-bottom: 10px; }
+  .item-block[data-spec] .field > * + * { margin-top: 0; }
+  .item-block[data-spec] > .btn { justify-self: start; }
+}

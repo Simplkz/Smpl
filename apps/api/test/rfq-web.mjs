@@ -21,7 +21,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'workflow.js'), 'utf8') + readFileSync(join(root, 'decision.js'), 'utf8') + readFileSync(join(root, 'answers.js'), 'utf8') + readFileSync(join(root, 'guests.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'preparation.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'workflow.js'), 'utf8') + readFileSync(join(root, 'decision.js'), 'utf8') + readFileSync(join(root, 'answers.js'), 'utf8') + readFileSync(join(root, 'guests.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -252,10 +252,15 @@ try {
     for (const path of files) {
       const file = await fetch(origin + path);
       assert.equal(file.headers.get('cache-control'), 'public, max-age=31536000, immutable', path);
-      assert.equal(await file.text(), readFileSync(join(root, path.split('/').pop()), 'utf8'), path);
+      if (!/\/texts\w\w\.js$/.test(path)) assert.equal(await file.text(), readFileSync(join(root, path.split('/').pop()), 'utf8'), path);
     }
     // Every module the site is made of is asked for at once, none is found only while another loads.
-    const modules = new Set([...app.matchAll(/from '\.\/([a-z0-9]+\.js)'/g)].map((m) => m[1]));
+    const modules = new Set(['app.js']);
+    for (const name of modules) for (const [, next] of readFileSync(join(root, name), 'utf8').matchAll(/from '\.\/([a-z0-9-]+\.js)'/g)) modules.add(next);
+    // TAP-160: what only a buyer opens is loaded later, and is there when asked for.
+    const later = [...app.matchAll(/import\('\.\/([a-z0-9-]+\.js)'\)/g)].map((m) => m[1]);
+    assert.ok(later.length >= 8 && later.every((name) => !modules.has(name)), 'the first load does not carry them: ' + later.filter((name) => modules.has(name)));
+    for (const name of later) assert.equal((await fetch(`${files[0].startsWith('/') ? origin : ''}${files[0].replace(/[^/]+$/, name)}`)).status, 200, name);
     for (const name of modules) assert.ok(files.some((path) => path.endsWith('/' + name)), name + ' is not preloaded');
     const old = await fetch(origin + files[0].replace(/v\/[0-9a-f]{12}/, 'v/000000000000'));
     assert.deepEqual([old.status, old.headers.get('cache-control')], [200, 'no-store'], 'a page opened before an update still works');
@@ -264,8 +269,21 @@ try {
     assert.match(inside, /<body data-in /); assert.match(inside, /href="\/v1\/companies"/); assert.doesNotMatch(text, /data-in/);
   });
 
+  await check('TAP-160: a visitor loads one language, whole; the page asks for the right one at once', async () => {
+    const all = readFileSync(join(root, 'i18n.js')).length;
+    for (const [n, lang] of LANGS.entries()) {
+      const code = await (await fetch(`${origin}/app/texts${lang}.js`)).text(), { default: texts } = await import('data:text/javascript,' + encodeURIComponent(code));
+      assert.deepEqual(texts, Object.fromEntries(Object.entries(T).map(([key, row]) => [key, row[n]])), lang);
+      assert.ok(Buffer.byteLength(code) < all / 2, `${lang}: ${Buffer.byteLength(code)} of ${all}`);
+    }
+    for (const [query, accept, lang] of [['', '', 'ru'], ['?lang=kk', 'en-US', 'kk'], ['', 'kk-KZ,ru;q=0.8', 'kk'], ['', 'en-US,en', 'en'], ['', 'de-DE', 'ru'], ['?lang=%22%3E', 'ru', 'ru'], ['?lang=en&lang=kk', 'ru', 'ru']]) {
+      const page = await (await fetch(`${origin}/app${query}`, { headers: { 'Accept-Language': accept } })).text();
+      assert.deepEqual([...page.matchAll(/texts(\w+)\.js/g)].map((x) => x[1]), [lang], `${query} ${accept}`);
+    }
+  });
+
   await check('only the listed files and fonts are served', async () => {
-    for (const [name, type] of [['app.js', /^text\/javascript/], ['i18n.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['paste.js', /^text\/javascript/], ['plans.js', /^text\/javascript/], ['app.css', /^text\/css/], ['chevron.svg', /^image\/svg\+xml/]]) {
+    for (const [name, type] of [['app.js', /^text\/javascript/], ['language.js', /^text\/javascript/], ['legal.js', /^text\/javascript/], ['cabinet.js', /^text\/javascript/], ['paste.js', /^text\/javascript/], ['plans.js', /^text\/javascript/], ['app.css', /^text\/css/], ['chevron.svg', /^image\/svg\+xml/]]) {
       const response = await fetch(`${origin}/app/${name}`);
       assert.equal(response.status, 200, name);
       assert.match(response.headers.get('content-type'), type, name);
@@ -279,7 +297,7 @@ try {
       assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', `${name} is a font file, not text`);
       assert.ok(bytes.equals(readFileSync(join(root, '..', 'tap-web', 'public', 'fonts', name))), `${name} is served unchanged`);
     }
-    for (const path of ['/app/index.html', '/app/README.md', '/app/..%2Fapi%2Fpackage.json', '/app/fonts/inter-OFL.txt', '/app/fonts/x.woff2']) {
+    for (const path of ['/app/index.html', '/app/i18n.js', '/app/textsde.js', '/app/README.md', '/app/..%2Fapi%2Fpackage.json', '/app/fonts/inter-OFL.txt', '/app/fonts/x.woff2']) {
       assert.equal((await fetch(origin + path)).status, 404, path);
     }
   });

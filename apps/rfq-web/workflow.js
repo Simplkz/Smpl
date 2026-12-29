@@ -8,7 +8,7 @@ import { dueBadge, steps } from './cabinet.js';
 import { versionHref, waitingForMe } from './approvals.js';
 import { loadDecisions } from './decision.js';
 import { heroPanel } from './legal.js';
-import { hasResearch, path as researchPath, statusBadge } from './research.js';
+import { hasResearch, path as researchPath, statusBadge } from './preparation.js';
 
 const STEPS = ['wfList', 'wfPrices', 'wfChoice', 'wfApprove', 'wfReport'];
 export const stepNames = () => STEPS.map((key) => t(key));

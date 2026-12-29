@@ -3,7 +3,7 @@
 import { act, api, ApiError, button, can, check, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash, showItemErrors, state, submitting, t, unitName } from './app.js';
 import { likeNeed } from './need.js';
 import { readMinor, readQty } from './prices.js';
-import { closed, hasResearch, path, today } from './research.js';
+import { closed, hasResearch, path, today } from './preparation.js';
 
 const MAX_FILE = 4 * 1024 * 1024;
 const ACCEPT = '.pdf,.xlsx,.csv,.docx,.jpg,.jpeg,.png,.webp,.heic,.heif';

@@ -9,7 +9,7 @@ import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js
 import { needOfRow } from './need.js';
 import { parseItems, readQty } from './paste.js';
 import { documentsPanel } from './research-docs.js';
-import { closed, contextOptions, hasResearch, path, statusBadge } from './research.js';
+import { closed, contextOptions, hasResearch, path, statusBadge } from './preparation.js';
 import { readSheet } from './sheet.js';
 
 export const MAX_POSITIONS = 50;

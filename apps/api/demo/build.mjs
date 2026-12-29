@@ -39,8 +39,9 @@ mkdirSync(join(out, 'static'), { recursive: true });
 for (const name of readdirSync(landing)) if (/\.(html|css|js|svg)$/.test(name) || name === 'fonts') cpSync(join(landing, name), join(out, 'static', name), { recursive: true });
 // TAP-103: the files of the site at the addresses with their fingerprint, and the fonts, come from the nearest point of the network,
 // not from the function in Washington. They are the same for everyone and public in the repository; the page and all data stay behind the key.
-const { rfqWebPolicy, shellFiles, webVersion, webFiles } = require('../dist/rfq-web.js');
-for (const name of webFiles) cpSync(join(root, 'apps/rfq-web', name), join(out, 'static/app/v', webVersion, name));
+const { rfqWebPolicy, shellFiles, webFile, webVersion, webFiles } = require('../dist/rfq-web.js');
+mkdirSync(join(out, 'static/app/v', webVersion), { recursive: true });
+for (const name of webFiles) writeFileSync(join(out, 'static/app/v', webVersion, name), webFile(name));
 // TAP-111: the browser asks for the description of the app and its icons without the cookie, so they are files too, in front of the key.
 for (const name of shellFiles) cpSync(join(root, 'apps/rfq-web', name), join(out, 'static/app', name));
 // TAP-141: the recogniser of pictures, open and the same for everyone.
@@ -69,7 +70,7 @@ console.log('The demo is built');
 const probe = spawn(process.execPath, ['--no-experimental-require-module', 'demo/serve.mjs', '3079'], { stdio: ['ignore', 'pipe', 'inherit'] });
 try {
   await new Promise((done, fail) => { probe.stdout.once('data', done); probe.once('exit', () => fail(new Error('The built site stopped at once'))); });
-  for (const path of ['/', '/demo', '/app/sw.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/offline.html', '/app/app.css', '/app/ocr/worker.js', '/app/ocr/rus.traineddata.gz', `/app/v/${webVersion}/app.js`]) {
+  for (const path of ['/', '/demo', '/app/sw.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/offline.html', '/app/app.css', '/app/ocr/worker.js', '/app/ocr/rus.traineddata.gz', `/app/v/${webVersion}/app.js`, `/app/v/${webVersion}/textskk.js`]) {
     const { status } = await fetch('http://127.0.0.1:3079' + path, { signal: AbortSignal.timeout(30000) });
     if (status !== 200) throw new Error(`The built site answers ${status} to ${path}`);
   }

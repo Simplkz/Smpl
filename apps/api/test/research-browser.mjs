@@ -307,6 +307,12 @@ try {
       const raw = await evaluate("(document.getElementById('main').innerText.match(/\\brs[A-Z_]\\w+/g) ?? []).join(' ')");
       assert.equal(raw, '', 'a text without a translation');
       await look(name);
+      if (name === 'research-360-ru') {
+        // TAP-160: a characteristic takes less than half of a phone screen; the unit stands beside the value.
+        const cards = await evaluate("[...document.querySelectorAll('[data-spec]')].map((x) => { const at = (n) => x.querySelector(`[name=${n}]`).getBoundingClientRect(); return [Math.round(x.getBoundingClientRect().height), Math.abs(at('lineValue').top - at('lineUnit').top) < 2, at('lineName').width > 200, at('lineUnit').width > 80]; })");
+        if (process.env.RESEARCH_SHOTS) console.log('cards', JSON.stringify(cards));
+        assert.ok(cards.length && cards.every(([height, ...rest]) => height < 390 && rest.every(Boolean)), JSON.stringify(cards));
+      }
     }
     assert.deepEqual(problems, [], problems.join('\n'));
   });

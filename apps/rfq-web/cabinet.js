@@ -5,7 +5,7 @@ import {
 } from './app.js';
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
-import { hasResearch } from './research.js';
+import { hasResearch } from './preparation.js';
 import { waitingForMe } from './approvals.js';
 import { hasInvites, purposeBadge } from './invites.js';
 import { declinedBadge } from './deals.js';
