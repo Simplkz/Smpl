@@ -58,6 +58,19 @@ try {
     assert.ok((await data('buyer', `/v1/companies/${buyer}/requests`)).items.length >= 3);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/feed`)).items.length >= 2);
     assert.ok((await data('moderator', '/v1/moderation/requests')).items.length >= 1);
+    // TAP-170: questions sent together get the answers they get alone, with the same rights; nothing but reading.
+    const paths = [`/v1/companies/${buyer}/requests`, '/v1/auth/me', '/v1/companies', `/v1/companies/${supplier}/feed`, '/v1/cities', '/v1/no-such-page'];
+    const all = async (cookie, json, from) => ask('/demo/together', { cookie, json, from });
+    const answers = await (await all(who.buyer, paths)).json();
+    for (const [i, path] of paths.entries()) {
+      const single = await ask(path, { cookie: who.buyer });
+      assert.deepEqual([answers[i].status, answers[i].text], [single.status, await single.text()], path);
+    }
+    assert.ok(answers[3].status >= 400, 'another company is still closed');
+    assert.deepEqual((await (await all('', paths)).json()).map((x) => x.status), paths.map(() => 401));
+    assert.equal((await all(who.buyer, paths, 'https://example.test')).status, 403);
+    for (const wrong of [[], ['/demo'], ['/app/'], ['https://example.test/v1/'], [1], Array(41).fill('/v1/cities'), { a: 1 }]) assert.equal((await all(who.buyer, wrong)).status, 400, JSON.stringify(wrong).slice(0, 60));
+    assert.equal((await ask('/demo/together', { cookie: who.buyer })).status, 405);
     // TAP-104: the invented research, counted by the server, and its files made by the built function.
     const at = `/v1/companies/${buyer}/research`, [example] = (await data('buyer', at)).items.filter((x) => !x.group).slice(-1);
     const research = await data('buyer', `${at}/${example.id}`);
