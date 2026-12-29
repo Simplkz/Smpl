@@ -4,7 +4,7 @@ import { act, announce, api, can, categoryName, check, cityName, company, dateTe
 import { categoryIndex } from './categories.js';
 import { parseNeed } from './need.js';
 import { readQty } from './paste.js';
-import { categorySelect, closed, hasResearch, path } from './research.js';
+import { categorySelect, closed, hasResearch, path } from './preparation.js';
 import { takeList } from './workflow.js';
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));

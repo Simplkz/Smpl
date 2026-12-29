@@ -8,30 +8,17 @@ import { categoryFinder } from './unfinished.js';
 import { describeBlock } from './describe.js';
 import { docText, documentsPanel } from './research-docs.js';
 import {
-  act, api, ApiError, base, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
+  act, api, ApiError, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
+import { categorySelect, closed, contextOptions, hasResearch, options, path, statusBadge, today } from './preparation.js';
 import { parsePrices, readMinor, readQty } from './prices.js';
 
-const CONTEXTS = ['commercial', 'state', 'quasi', 'subsoil', 'internal'];
 const KINDS = ['offer', 'contract', 'catalog', 'own', 'plan'];
 const MAX_PRICES = 200, MAX_LINES = 60, MAX_EQUIVALENTS = 10;
-export const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
-const options = (prefix, codes) => codes.map((code) => [code, t(prefix + code)]);
 const sided = () => options('rsSide_', ['included', 'excluded', 'unknown']);
 const number = (value) => (state.lang === 'en' ? value : String(value).replace('.', ','));
-export const statusBadge = (status) => h('span', { class: `badge ${status === 'approved' ? 'badge-ok' : 'badge-warn'}` }, t(`rsStatus_${status}`));
 const CURRENCIES = ['KZT', 'USD', 'EUR', 'RUB', 'CNY'];
-export const path = (id = '') => `${base()}/research${id && `/${id}`}`;
-/** The section exists only where the server has it and the role may see it. */
-export const hasResearch = (c) => Boolean(state.research && c?.isBuyer && c.serviceRole !== 'sales');
-export const closed = () => page(t('navResearch'), h('p', { class: 'panel' }, t(state.research ? 'roleCannot' : 'errNotFound')));
-
-export const categorySelect = (ref, value) => h('select', { name: 'categoryCode', required: true }, h('option', { value: '' }, t('chooseCategory')),
-  ref.categories.filter((x) => !x.parentCode).map((g) => h('optgroup', { label: named(g.name) }, ref.categories.filter((x) => x.parentCode === g.code).map((x) => h('option', { value: x.code, selected: x.code === value }, named(x.name))))));
-/** Once regulated, always inside: the way to a commercial request stays closed (the server refuses it too). */
-export const contextOptions = (now) => options('rsContext_', !now || now === 'commercial' ? CONTEXTS : CONTEXTS.slice(1));
-
 // ---------- The figures ----------
 const tenth = (n) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${number((Math.abs(n) / 10).toFixed(1))}%`;
 /** A version fixed before TAP-118 has no summary: its own figures stay as they were. */

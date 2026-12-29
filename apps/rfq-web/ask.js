@@ -2,7 +2,7 @@
 // is asked only when the line does not say it already. The answer goes into the specification as the buyer's own words, and
 // "not needed" leaves the line as it is: nothing is chosen for the person.
 import { h, state, t } from './app.js';
-import { LANGS } from './i18n.js';
+import { LANGS } from './language.js';
 
 const point = (name, have, options) => ({ name, have, options: options.map((x) => (Array.isArray(x) ? x : [x, x, x])) });
 const GOODS = [

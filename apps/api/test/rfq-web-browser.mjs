@@ -226,7 +226,7 @@ try {
     const page = await (await fetch(`${origin}/app/`)).text();
     assert.match(page, /<body [^>]*class="is-starting">/, 'the page starts with the logo alone');
     assert.equal(await evaluate("document.body.classList.contains('is-starting')"), false);
-    for (const name of ['i18n', 'paste', 'plans', 'service', 'cabinet', 'legal']) assert.match(page, new RegExp(`<link rel="modulepreload" href="/app/v/[0-9a-f]{12}/${name}\\.js">`), name);
+    for (const name of ['language', 'texts(?:ru|en)', 'paste', 'plans', 'service', 'cabinet', 'legal']) assert.match(page, new RegExp(`<link rel="modulepreload" href="/app/v/[0-9a-f]{12}/${name}\\.js">`), name);
   });
 
   await check('TAP-103: a slow page says it is loading at once; nothing is asked for twice while the site opens', async () => {
@@ -392,6 +392,33 @@ try {
       return { oneRow: box('#lang-toggle').top < box('.top .logo').bottom && box('#acc-toggle').top < box('.top .logo').bottom,
         fits: document.documentElement.scrollWidth <= innerWidth }; })()`);
     assert.deepEqual(row, { oneRow: true, fits: true });
+  });
+
+  await check('TAP-160: a guest loads one language and no pages of the cabinet; without a connection the language stays; a page left while its file loads does not come back', async () => {
+    await signIn(null);
+    await open('#/login', { lang: 'kk' });
+    const files = await evaluate("performance.getEntriesByType('resource').map((x) => x.name.split('/').pop()).filter((x) => x.endsWith('.js'))");
+    assert.deepEqual(files.filter((x) => /^(research|analytics|search|goodscheck|describe|purchases|need)/.test(x)), [], 'pages of a buyer');
+    assert.ok(files.includes('textskk.js') && !files.includes('textsru.js'), files.join()); // the English of this browser is only a guess of the server
+    const press = (lang) => evaluate(`document.getElementById('lang-toggle').click(); document.querySelector('#lang-list button[lang="${lang}"]').click(); true`);
+    await send('Network.setBlockedURLs', { urls: ['*textsru.js'] });
+    await press('ru');
+    await waitFor("document.getElementById('status').textContent.length > 5", 'it is said that it did not work');
+    assert.deepEqual(await evaluate("[document.documentElement.lang, localStorage.getItem('klick-lang')]"), ['kk', 'kk']);
+    await send('Network.setBlockedURLs', { urls: [] });
+    await open('#/login', { lang: 'kk' });
+    await press('ru');
+    await waitFor("document.documentElement.lang === 'ru' && document.querySelector('#main h1').textContent === 'Вход'", 'Russian');
+    await signIn(buyer);
+    await open('#/home');
+    await evaluate("location.hash = '#/analytics'; true");
+    await evaluate("location.hash = '#/requests'; true");
+    await waitFor("document.querySelector('#main h1').textContent === 'Закупки'", 'the page that was asked for last');
+    await delay(700);
+    assert.deepEqual(await evaluate("[location.hash, document.querySelector('#main h1').textContent]"), ['#/purchases', 'Закупки']);
+    await evaluate("location.hash = '#/analytics'; true");
+    await waitFor("document.querySelector('#main h1').textContent === 'Аналитика'", 'the page itself');
+    await signIn(null);
   });
 
   await check('TAP-053: a link of the landing opens sign-up in the language chosen there; the address stays clean, a later choice wins', async () => {

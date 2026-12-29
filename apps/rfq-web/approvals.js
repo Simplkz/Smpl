@@ -1,6 +1,6 @@
 // TAP-123: a purchase goes to a colleague for a decision: the panel on a version and the page "Approvals".
 import { ApiError, act, api, base, button, can, company, dateText, field, h, money, page, setFlash, showErrors, showItemErrors, submitting, t } from './app.js';
-import { closed, hasResearch } from './research.js';
+import { closed, hasResearch } from './preparation.js';
 
 const at = (rest = '') => `${base()}/research/approvals${rest}`;
 /** The address of a version: a research or a list of positions. */

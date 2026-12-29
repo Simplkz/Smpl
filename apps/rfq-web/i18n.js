@@ -1,6 +1,7 @@
 // D1 interface texts: every key in Russian, Kazakh and English (order: ru, kk, en).
 // Site texts use a plain hyphen "-", never a long dash. test/rfq-web.mjs checks that no translation is missing.
-export const LANGS = ['ru', 'kk', 'en'];
+// The browser never gets this file: the server cuts it into textsru.js, textskk.js and textsen.js (TAP-160), and language.js asks for one.
+export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
   // An answer by a link without an account (TAP-149)
@@ -3065,24 +3066,4 @@ export const T = {
   inKnow1: ['Нужен интернет. Без связи Klick покажет только сообщение об этом: отправленные заявки, цены и переписка на телефоне не хранятся.', 'Интернет қажет. Байланыссыз Klick тек осы туралы хабар көрсетеді: жіберілген өтінімдер, бағалар және хат алмасу телефонда сақталмайды.', 'You need the internet. Without it Klick only says so: requests you sent, prices and messages are not kept on the phone.'],
   inKnow2: ['После установки, возможно, понадобится войти ещё раз.', 'Орнатқаннан кейін қайта кіру қажет болуы мүмкін.', 'You may have to sign in again after installing.'],
   inKnow3: ['Удалить Klick можно так же, как любое приложение. Аккаунт и заявки при этом останутся.', 'Klick-ті кез келген қолданба сияқты жоюға болады. Аккаунт пен өтінімдер сақталады.', 'You can remove Klick like any other app. Your account and requests stay.'],
-};
-
-/** Field names of API errors to label keys. */
-export const FIELD_LABELS = {
-  cooperation: 'spWork', supplierKind: 'spKind', supplierNote: 'spNote', register: 'spRegister', registerUrl: 'spUrl', result: 'spResult', checkedOn: 'rsCheckedOn',
-  warrantyMonths: 'tmWarranty', kit: 'tmKit', returnDays: 'tmReturn', documents: 'tmDocuments', prepayPercent: 'tmPercent', paymentDays: 'tmDays', note: 'ivNote', visibility: 'ivWho', purpose: 'ivPurpose',
-  email: 'email', password: 'password', legalName: 'legalName', businessType: 'businessType', commercialName: 'commercialName',
-  cityCode: 'city', authority: 'svAuthorityLabel', rules: 'svRulesLabel', isBuyer: 'roles', isSupplier: 'roles', personName: 'personName', phone: 'phone', categories: 'categories',
-  serviceArea: 'serviceArea', delivery: 'delivery', description: 'description', title: 'title', categoryCode: 'category',
-  neededBy: 'neededBy', offersDueAt: 'offersDueAt', deliveryMode: 'deliveryMode', paymentTerms: 'paymentTerms', items: 'secItems',
-  vatRequired: 'vatRequired', partialAllowed: 'partialAllowed', deliveryCostMinor: 'deliveryCostTenge', leadDays: 'leadDays',
-  vatIncluded: 'vatIncluded', validUntil: 'validUntil', comment: 'comment', consent: 'consent', contact: 'contactTitle',
-  reason: 'rejectReason', token: 'errLink', qty: 'qty', lineNo: 'allocLineLabel', offerId: 'allocSupplier', cancelReason: 'allocCancelReason', details: 'reportDetails', decisionReason: 'decisionReason', accessReason: 'offerAccessReason', blockReason: 'blockReason', decision: 'reportDecision', category: 'reportCategory', transferToken: 'transferCode', allocConsent: 'allocConsent', transferConsent: 'transferConsent', connectCode: 'factorConnectCode', verifyReason: 'verifyRejectReason', factorCode: 'factorCode',
-  fullName: 'lgFullName', workEmail: 'lgWorkEmail', code: 'lgCode', contactConsent: 'lgDisclosureName', offerConsent: 'lgDisclosureName', preliminary: 'lgPreliminaryName',
-  allow: 'lgDisclosureName', contactMember: 'lgContactMember', contactEmail: 'lgContactEmail', kind: 'lgKind', message: 'lgMessage', replyTo: 'lgReplyTo', answer: 'lgAnswer',
-  legalBasis: 'lgBasis', remark: 'dcRemark', question: 'lgQuestion', reply: 'lgReplyText', talksLine: 'lgTalksLines', betterLine: 'saAskLines', talksConsent: 'lgDisclosureName', lines: 'lgTalksLines',
-  rating: 'reviewRating', body: 'reviewBody', pastedPrices: 'rsPasteTitle', context: 'rsContext', unit: 'unit',
-  company: 'gaCompany', person: 'personName', vat: 'vatIncluded', files: 'gaFiles', whyNot: 'gaWhy', refusalNote: 'comment',
-  acceptRules: 'acceptRulesName', acceptPrivacy: 'acceptPrivacyName', acceptSignup: 'acceptSignupName', accept: 'consentAccept',
-  inviteEmail: 'email', inviteRole: 'teamRole', bin: 'bin', authorityBasis: 'authorityBasis', appealText: 'appealText',
 };

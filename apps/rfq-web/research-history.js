@@ -3,7 +3,7 @@
 import { act, api, categoryName, button, can, company, dateText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, select, setFlash, showErrors, ApiError, state, submitting, t, unitName } from './app.js';
 import { splitTable } from './prices.js';
 import { NEEDED, parsePurchases } from './purchases.js';
-import { closed, hasResearch, path, today } from './research.js';
+import { closed, hasResearch, path, today } from './preparation.js';
 import { MAX_FILE, readSheet, SheetError, writeSheet } from './sheet.js';
 
 const at = (rest = '') => path(`history${rest}`);

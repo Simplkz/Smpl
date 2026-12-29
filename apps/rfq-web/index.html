@@ -14,7 +14,9 @@
   <meta name="apple-mobile-web-app-title" content="Klick">
   <link rel="stylesheet" href="/app/app.css">
   <!-- Everything the first page needs is asked for at once, not file after file (TAP-098). -->
-  <link rel="modulepreload" href="/app/i18n.js">
+  <link rel="modulepreload" href="/app/language.js">
+  <!-- The server puts the language of the visitor here (TAP-160). -->
+  <link rel="modulepreload" href="/app/textsru.js">
   <link rel="modulepreload" href="/app/paste.js">
   <link rel="modulepreload" href="/app/plans.js">
   <link rel="modulepreload" href="/app/service.js">
@@ -24,14 +26,9 @@
   <link rel="modulepreload" href="/app/answers.js">
   <link rel="modulepreload" href="/app/guests.js">
   <link rel="modulepreload" href="/app/ask.js">
-  <link rel="modulepreload" href="/app/describe.js">
-  <link rel="modulepreload" href="/app/nomenclature.js">
-  <link rel="modulepreload" href="/app/goodscheck.js">
   <link rel="modulepreload" href="/app/legal.js">
   <link rel="modulepreload" href="/app/dock.js">
-  <link rel="modulepreload" href="/app/analytics.js">
-  <link rel="modulepreload" href="/app/research.js">
-  <link rel="modulepreload" href="/app/search.js">
+  <link rel="modulepreload" href="/app/preparation.js">
 <link rel="modulepreload" href="/app/approvals.js">
   <link rel="modulepreload" href="/app/invites.js">
   <link rel="modulepreload" href="/app/deals.js">

@@ -1,7 +1,8 @@
-import { Controller, Get, Header, Headers, NotFoundException, Param, Res, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Headers, NotFoundException, Param, Query, Res, StreamableFile } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { readSessionCookie } from './auth/auth-tokens';
 
 // D1 / TAP-031: the request interface (apps/rfq-web) is served by the API itself, so it shares the origin and the
@@ -12,7 +13,7 @@ const root = join(__dirname, '../../rfq-web');
 const fontRoot = join(__dirname, '../../tap-web/public/fonts');
 const types: Record<string, string> = {
   'app.js': 'text/javascript; charset=utf-8',
-  'i18n.js': 'text/javascript; charset=utf-8',
+  'language.js': 'text/javascript; charset=utf-8',
   'legal.js': 'text/javascript; charset=utf-8',
   'cabinet.js': 'text/javascript; charset=utf-8',
   'service.js': 'text/javascript; charset=utf-8',
@@ -22,6 +23,7 @@ const types: Record<string, string> = {
   'analytics.js': 'text/javascript; charset=utf-8',
   'need.js': 'text/javascript; charset=utf-8',
   'search.js': 'text/javascript; charset=utf-8',
+  'preparation.js': 'text/javascript; charset=utf-8',
   'research.js': 'text/javascript; charset=utf-8',
   'research-docs.js': 'text/javascript; charset=utf-8',
   'ocr.js': 'text/javascript; charset=utf-8',
@@ -49,6 +51,16 @@ const types: Record<string, string> = {
   'chevron.svg': 'image/svg+xml',
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
+// TAP-160: i18n.js keeps every text in three languages side by side; a visitor gets a file with one of them, a third of the size.
+const languages = ['ru', 'kk', 'en'] as const;
+function textFiles(): Array<[string, string]> {
+  const source = readFileSync(join(root, 'i18n.js'), 'utf8'), from = source.indexOf('export const T = {');
+  const rows = Object.entries(runInNewContext(`(${source.slice(from + 'export const T = '.length).trimEnd().replace(/;$/, '')})`) as Record<string, string[]>);
+  return languages.map((lang, n) => [`texts${lang}.js`, `export default ${JSON.stringify(Object.fromEntries(rows.map(([key, row]) => [key, row[n] ?? row[0]])))};\n`]);
+}
+for (const [name, body] of textFiles()) { files.set(name, body); types[name] = types['app.js']; }
+/** The language the page will most likely open in: the one in the address, else the browser's own, as pickLang in app.js. A wrong guess costs one small file. */
+const likely = (asked: unknown, accept: string | undefined) => languages.find((x) => x === asked) ?? languages.find((x) => x === (accept ?? '').slice(0, 2).toLowerCase()) ?? 'ru';
 // TAP-111: what a phone needs to keep Klick on its screen: the description, the icons, the worker and the "no connection" page.
 // They have plain addresses: the browser comes back to exactly these.
 const shellTypes: Record<string, string> = {
@@ -69,7 +81,7 @@ const shell = new Map(shellFiles.map((name) => [name, readFileSync(join(root, na
 const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body ', () => (process.env.DEMO_MODE === 'on' ? '<body data-trial ' : '<body '));
 // Local interface work: RFQ_WEB_DEV=on re-reads the files on every request (never in production).
 const devReload = process.env.RFQ_WEB_DEV === 'on' && process.env.NODE_ENV !== 'production';
-const read = (name: string) => (devReload ? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));
+const read = (name: string) => (devReload ? new Map(textFiles()).get(name) ?? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));
 const fonts = new Map(existsSync(fontRoot)
   ? readdirSync(fontRoot).filter((name) => /^inter-[a-z-]+\.woff2$/.test(name)).map((name) => [name, readFileSync(join(fontRoot, name))])
   : []);
@@ -78,6 +90,7 @@ const fonts = new Map(existsSync(fontRoot)
 // file for good and asks for nothing on the next visit; a changed file has a new address. The plain addresses stay as they were.
 export const webVersion = createHash('sha256').update([...files].map(([name, body]) => name + '\0' + body).join('\0')).digest('hex').slice(0, 12);
 export const webFiles = [...files.keys()];
+export const webFile = (name: string) => files.get(name) as string;
 const versioned = (html: string) => (devReload ? html : html.replace(/"\/app\/([a-z0-9]+\.(?:js|css))"/g, (whole, name: string) => (files.has(name) ? `"/app/v/${webVersion}/${name}"` : whole)));
 const opened = versioned(page);
 // A visitor with a session cookie: the page asks for the session, the companies and the rights together, not one after another.
@@ -101,9 +114,9 @@ export class RfqWebController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('X-Frame-Options', 'DENY')
   @Header('X-Robots-Tag', 'noindex, nofollow')
-  index(@Headers('cookie') cookie: string | undefined) {
+  index(@Headers('cookie') cookie: string | undefined, @Headers('accept-language') accept: string | undefined, @Query('lang') lang: unknown) {
     if (devReload) return read('index.html');
-    return readSessionCookie(cookie) ? openedInside : opened;
+    return (readSessionCookie(cookie) ? openedInside : opened).replace('/textsru.js"', `/texts${likely(lang, accept)}.js"`);
   }
 
   @Get('v/:version/:name')
