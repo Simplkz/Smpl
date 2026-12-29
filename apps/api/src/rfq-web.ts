@@ -79,7 +79,10 @@ const shellTypes: Record<string, string> = {
 export const shellFiles = Object.keys(shellTypes);
 const shell = new Map(shellFiles.map((name) => [name, readFileSync(join(root, name))]));
 // TAP-081: on the closed site the forms for personal data ask for invented details, and the sign-in leads to the ready accounts.
-const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body ', () => (process.env.DEMO_MODE === 'on' ? '<body data-trial ' : '<body '));
+// TAP-171: it also asks for everything in one request, so nothing is asked ahead: that would only start more copies of the server.
+const trial = process.env.DEMO_MODE === 'on';
+const page = readFileSync(join(root, 'index.html'), 'utf8').replace('<body ', () => (trial ? '<body data-trial ' : '<body '))
+  .replace(/ *<link rel="preload" as="fetch"[^>]*>\r?\n/g, (line) => (trial ? '' : line));
 // Local interface work: RFQ_WEB_DEV=on re-reads the files on every request (never in production).
 const devReload = process.env.RFQ_WEB_DEV === 'on' && process.env.NODE_ENV !== 'production';
 const read = (name: string) => (devReload ? new Map(textFiles()).get(name) ?? readFileSync(join(root, name), 'utf8') : name === 'index.html' ? page : files.get(name));
@@ -96,7 +99,7 @@ const versioned = (html: string) => (devReload ? html : html.replace(/"\/app\/([
 const opened = versioned(page);
 // A visitor with a session cookie: the page asks for the session, the companies and the rights together, not one after another.
 const openedInside = opened.replace('<body ', '<body data-in ')
-  .replace('  <script type="module"', '  <link rel="preload" as="fetch" href="/v1/companies" crossorigin>\n  <script type="module"');
+  .replace('  <script type="module"', (tag) => (trial ? tag : '  <link rel="preload" as="fetch" href="/v1/companies" crossorigin>\n' + tag));
 
 export const rfqWebPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
   + "connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

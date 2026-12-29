@@ -272,7 +272,9 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
     await offer(wear, clothes, ['1250000', '29000']);
     await request(buyer, 'Светильники для офиса', 'lighting', [['Светильник светодиодный 600x600', '36', 'pcs']], {}, 'draft');
     await request(plant, 'Освещение производственного цеха', 'lighting', [['Светильник промышленный 150 Вт', '48', 'pcs'], ['Кабель-канал 40x25', '200', 'm']], { offersDueAt: moment(6), description: 'Высота подвеса 8 метров. Монтаж своими силами.' });
-    await request(plant, 'Кабель для подключения насосной станции', 'cables', [['Кабель КГ 4x16', '180', 'm']], { offersDueAt: moment(3), neededBy: date(12) });
+    const earlier = await request(plant, 'Кабель для крана в цехе', 'cables', [['Кабель КГ 4x16', '90', 'm']], { offersDueAt: moment(5) });
+  await offer(electro, earlier, ['98500'], { paymentTerms: 'on_delivery', warrantyMonths: 12 });
+  await request(plant, 'Кабель для подключения насосной станции', 'cables', [['Кабель КГ 4x16', '180', 'm']], { offersDueAt: moment(3), neededBy: date(12) });
     await request(plant, 'Хозяйственный инвентарь на квартал', 'cleaning_tools', [['Мешки для мусора 120 л', '1500', 'pcs'], ['Швабра с отжимом', '12', 'pcs']], { offersDueAt: moment(9) });
     await request(plant, 'Розетки и выключатели для бытового корпуса', 'sockets', [['Розетка двойная с заземлением', '90', 'pcs']], {}, 'moderation');
     // Both sides agreed to open their contacts for two lines.

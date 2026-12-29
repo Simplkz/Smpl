@@ -213,6 +213,36 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=offerFile]'))"), false);
   });
 
+  await check('TAP-172: own last prices stand under the lines and go into the form only by a press', async () => {
+    const items = [{ name: 'Кабель ВВГнг 3x1,5', brand: 'ТЕСТ Бренд', specs: 'другие', qty: '30', unit: 'm' }, { name: 'автомат  16а', qty: '4', unit: 'pcs' }, { name: 'Гофра 20 мм', qty: '9', unit: lines[2].unit }, { name: 'Новый товар', qty: '1', unit: 'pcs' }];
+    await ok(near, ids.near, 'PUT', `feed/${request.id}/offer`, { requestRevision: 2, deliveryMode: 'pickup', deliveryCostMinor: null, leadDays: 2, vatIncluded: true, validUntil: new Date(Date.now() + 9 * day).toISOString(),
+      items: [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '123450' }, { lineNo: 2, availability: 'in_stock', unitPriceMinor: '90000' }, { lineNo: 3, availability: 'unavailable' }] });
+    const next = await ok(buyer, ids.buyer, 'POST', 'requests', form({ title: 'Ещё раз для объекта', items }));
+    await ok(buyer, ids.buyer, 'POST', `requests/${next.id}/publish`);
+    const notes = () => evaluate("[...document.querySelectorAll('[data-own-price]')].filter((x) => !x.hidden).map((x) => [x.dataset.ownPrice, x.querySelector('span').textContent.replace(/\\s/g, ' '), !x.querySelector('button').hidden])");
+    const prices = async () => (await typed()).map((x) => x[1]);
+    for (const [lang, start] of [['kk', 'Сіздің алдыңғы бағаңыз: '], ['en', 'Your last price: '], ['ru', 'Ваша прошлая цена: ']]) {
+      await open(`#/feed/${next.id}`, { lang, width: 360 });
+      await waitFor("document.querySelector('[data-own-price]')", 'the past prices');
+      const shown = await notes();
+      assert.deepEqual(shown.map((x) => x[0]), ['1', '2']);
+      assert.ok(shown[0][1].startsWith(start), shown[0][1]);
+      await look(`own-prices-360-${lang}`);
+    }
+    assert.match((await notes())[0][1], /1 234,50 ₸, с НДС, .*заявка OM-/);
+    assert.deepEqual(await prices(), ['', '', '', ''], 'nothing is filled in by itself');
+    await evaluate("document.querySelector('[data-own-price=\"1\"] button').click(), true");
+    assert.deepEqual(await prices(), ['1234.5', '', '', '']);
+    assert.equal(await evaluate('document.activeElement.name'), 'price');
+    assert.deepEqual((await notes()).map((x) => x[2]), [false, true]);
+    await evaluate("(() => { const x = document.querySelector('[data-line=\"1\"] [name=price]'); x.value = '1300'; x.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    await evaluate("document.querySelector('[data-own-prices] button').click(), true");
+    assert.deepEqual(await prices(), ['1300', '900', '', ''], 'what is typed stays');
+    assert.equal(await evaluate("document.querySelector('[data-own-prices] [role=status]').textContent"), 'Заполнено пустых цен: 1. Проверьте их перед отправкой.');
+    assert.equal(await evaluate("document.querySelector('.offer-sum').innerText.replace(/\\s/g, ' ').includes('42 600 ₸')"), true);
+    assert.equal((await owner.query('SELECT 1 FROM offers WHERE request_id = $1', [next.id])).rowCount, 0, 'nothing has been sent');
+  });
+
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
     for (const [lang, width] of [['kk', 360], ['en', 1280], ['ru', 1280]]) {
       await open(`#/feed/${request.id}`, { lang, width });

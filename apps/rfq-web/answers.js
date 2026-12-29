@@ -121,4 +121,30 @@ export async function feedbackPanel(id, toForm) {
   const reasons = why ? h('section', { class: 'panel', 'data-why': '' }, h('h2', null, t('saWhy')), why.outdated ? h('p', null, t('saWhyOld')) : [h('ul', { class: 'sa-list' }, why.lines.map((x) => h('li', null, h('span', null, `${x.lineNo}. ${x.name}`), h('span', { class: WHY[x.state] }, t(`saWhy_${x.state}`))))), h('p', { class: 'hint' }, t('saWhyHint'))]) : null;
   return [ask, reasons];
 }
+
+// ---------- What this company asked for the same goods before (TAP-172) ----------
+export const loadOwnPrices = (id) => api('GET', `${base()}/feed/${id}/earlier-answers`).then((x) => x.items).catch(() => []);
+/** The last own price stands under the field of each line. It goes into the form only by a press; the date and the VAT are always named. */
+export function ownPrices(found, lines, changed) {
+  const rows = (found ?? []).flatMap((x) => {
+    const block = lines.find((b) => Number(b.dataset.line) === x.lineNo);
+    if (!block) return [];
+    const price = block.querySelector('[name="price"]');
+    const put = () => { price.value = fromMinor(x.unitPriceMinor); draw(); changed(); };
+    const press = button(t('opPut'), { class: 'btn btn-quiet', 'aria-label': `${t('opPut')}: ${x.lineNo}`, onclick: () => { put(); price.focus(); } });
+    const node = h('p', { class: 'hint own-price', 'data-own-price': x.lineNo }, h('span', null, t('opLast', { price: money(x.unitPriceMinor), vat: t(x.vatIncluded ? 'opVat' : 'opNoVat'), date: dateText(x.at), no: x.publicNo }), x.old ? ` ${t('opOld')}` : ''), press);
+    price.closest('.grid2').after(node);
+    const draw = () => { const off = block.querySelector('[name="availability"]').value === 'unavailable'; node.hidden = off; press.hidden = !off && toMinor(price.value) === x.unitPriceMinor; };
+    for (const kind of ['input', 'change']) block.addEventListener(kind, draw);
+    draw();
+    return [{ price, put }];
+  });
+  if (rows.length < 2) return null;
+  const said = h('span', { role: 'status', class: 'hint' });
+  return h('div', { class: 'actions', 'data-own-prices': '' }, button(t('opPutAll', { n: rows.length }), { class: 'btn btn-secondary', onclick: () => {
+    const empty = rows.filter(({ price }) => !price.value.trim() && price.closest('.item-block').querySelector('[name="availability"]').value !== 'unavailable');
+    for (const x of empty) x.put();
+    said.textContent = t('opPutDone', { n: empty.length });
+  } }), said);
+}
 export const answerNote = (x) => (x ? h('p', { class: `notice ${x.late ? 'notice-warn' : 'notice-ok'}`, role: 'status', 'data-kept': '' }, t(x.late ? 'saLate' : 'saFilled')) : null);

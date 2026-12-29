@@ -11,7 +11,7 @@ import { audience, audienceBody, audiencePanel, closedBadge, invitingPanel, isCl
 import { COMPLETENESS, dealPanel, declinePanel, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, termFields, warrantyText } from './deals.js';
 import { questionBox } from './ask.js';
 import { keepList, loadLinks, preparationOf, newPurchasePage, purchasesPage, requestStep, takeList } from './workflow.js';
-import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, keptInvite, loadBetter } from './answers.js';
+import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, loadOwnPrices, ownPrices, keptInvite, loadBetter } from './answers.js';
 import { guestsPanel, liveGuests, loadGuests } from './guests.js';
 import { decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
@@ -150,7 +150,7 @@ function withOthers(path, options) {
         }
         part.forEach((x, n) => x.done(answers?.[n] ? { ok: answers[n].status >= 200 && answers[n].status < 300, ...answers[n] } : one(x.path, x.options)));
       }
-    });
+    }, 10); // a page of a separate file asks a few milliseconds after the menu
   }
   return new Promise((done) => waitingList.push({ path, options, done }));
 }
@@ -2422,10 +2422,11 @@ function closePanel(id) {
 // ---------- Supplier ----------
 async function feedPage(scope) {
   if (!company().isSupplier) return page(t('feedTitle'), h('p', null, t('supplierOnly')));
+  const buyers = scope === 'invited' ? soon(invitingPanel()) : null;
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=${scope}`), loadReference()]);
   const tabs = feedTabs(scope === 'invited' ? '#/feed/invited' : '#/feed');
   const root = page(t('feedTitle'), tabs);
-  const inviting = scope === 'invited' ? await invitingPanel() : null;
+  const inviting = await buyers;
   if (!items.length) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
     append(root, [inviting]);
@@ -2442,11 +2443,12 @@ async function feedPage(scope) {
 async function feedItemPage(id, draft = null) {
   // Whoever left the page or switched the company while it loads must not get the draft on another page.
   const left = (node) => draft && (!node.isConnected || draft.companyId !== state.companyId);
-  await loadReference();
+  const asked = soon(api('GET', `${base()}/requests/${id}/questions`).catch(() => ({ items: [] })));
+  const planned = can('sell') ? soon(loadPlan()) : null, own = can('sell') ? loadOwnPrices(id) : [];
   const [requestResult, offerResult, contact] = await Promise.all([
     api('GET', `${base()}/feed/${id}`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
     api('GET', `${base()}/feed/${id}/offer`).catch((error) => { if (error instanceof ApiError && error.status === 404) return null; throw error; }),
-    strict() && can('sell') ? loadContact() : null,
+    strict() && can('sell') ? loadContact() : null, loadReference(),
   ]);
   const r = requestResult?.item ?? requestResult;
   const offer = offerResult?.offer ?? offerResult;
@@ -2456,7 +2458,7 @@ async function feedItemPage(id, draft = null) {
   if (left(draft?.form)) return;
   const toForm = () => { const title = document.getElementById('offer-form-h'); if (!title) return; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
   const feedback = offer ? soon(feedbackPanel(id, toForm)) : null, talking = offer && strict() ? soon(talksPanel(id, can('sell'))) : null, reviews = offer ? loadReviews(id) : null;
-  const planned = r && can('sell') && !offer ? soon(loadPlan()) : null, questions = r ? soon(questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')) : null;
+  const questions = r ? soon(questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open', asked)) : null;
   const root = page(title ?? t('requestNo'));
   const heading = root.querySelector('h1');
   if (r) {
@@ -2519,9 +2521,9 @@ async function feedItemPage(id, draft = null) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
-  const plan = await planned;
+  const plan = offer ? null : await planned, before = await own;
   if (left(heading)) return;
-  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot')), r.declined ? null : declinePanel(id, r, offer)]);
+  append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft, before) : h('p', { class: 'hint' }, t('roleCannot')), r.declined ? null : declinePanel(id, r, offer)]);
   append(root, [await questions]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
@@ -2575,7 +2577,7 @@ function offerRevisionChanges(before, after) {
   }
   return { same, changes: changes.concat([...old.values()].map((item) => ({ ...item, kind: 'removed' }))) };
 }
-function offerForm(id, r, offer, contact, draft) {
+function offerForm(id, r, offer, contact, draft, before) {
   const { companyId } = state;
   const legal = strict() ? offerConsents(id, contact) : null;
   // Prices typed on the page of the link, before there was an account (TAP-133).
@@ -2649,6 +2651,7 @@ function offerForm(id, r, offer, contact, draft) {
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
     (revision || reopened) && !changes.size && !removed.length ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
     fromFile?.node,
+    ownPrices(before, lines, () => form.dispatchEvent(new Event('change'))),
     lines,
     h('fieldset', null, h('legend', null, t('secTerms')),
       radios(t('offerDelivery'), 'deliveryMode', ways, way),

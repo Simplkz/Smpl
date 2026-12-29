@@ -126,7 +126,7 @@ POST /v1/moderation/requests/:id/decision
 GET /v1/companies/:companyId/home|PUT /v1/companies/:companyId/feed/:id/saved|DELETE /v1/companies/:companyId/feed/:id/saved
 GET /v1/companies/:companyId/feed|GET /v1/companies/:companyId/feed/:id|GET /v1/companies/:companyId/feed/:id/offer
 PUT /v1/companies/:companyId/feed/:id/offer|GET /v1/companies/:companyId/feed/:id/offer/contacts
-POST /v1/companies/:companyId/feed/:id/offer/withdraw|GET /v1/companies/:companyId/offers
+POST /v1/companies/:companyId/feed/:id/offer/withdraw|GET /v1/companies/:companyId/feed/:id/earlier-answers|GET /v1/companies/:companyId/offers
 GET /v1/companies/:companyId/contact|PUT /v1/companies/:companyId/contact
 GET /v1/companies/:companyId/reports|POST /v1/companies/:companyId/reports
 POST /v1/pilot-transfers/preview|POST /v1/companies/:companyId/pilot-transfers/claim
