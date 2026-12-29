@@ -27,7 +27,7 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
     : open.filter((request) => saved.includes(request.id) && isSoon(request.offersDueAt) && !sent.some((offer) => offer.requestId === request.id))
       .map((request) => ({ request, text: t('tdSaved'), action: 'answer' as Key, path: `supplier/requests/${request.id}` }));
   const tiles: Array<[number, Key, string]> = role === 'buyer'
-    ? [[mine.filter((request) => request.status === 'open').length, 'statOpen', 'buyer'], [mine.reduce((sum, request) => sum + offersFor(request.id).length, 0), 'statOffers', 'buyer']]
+    ? [[mine.filter((request) => request.status === 'open').length, 'statOpen', 'buyer'], [mine.reduce((sum, request) => sum + offersFor(request.id).length, 0), 'statOffers', 'buyer'], [asked, 'kpApprove', 'buyer/approvals'], [mine.filter((request) => request.status === 'closed').length, 'kpClosed', 'buyer/history']]
     : [[open.filter((request) => !sent.some((offer) => offer.requestId === request.id)).length, 'tlMatching', 'supplier'], [sent.length, 'tlSent', 'supplier/offers'], [saved.length, 'tlSaved', 'supplier/saved']];
   // Work without a step for today is shown too (TAP-075): new requests to answer, my other requests in progress.
   const named = new Set(todo.map(({ request }) => request.id));
@@ -44,10 +44,13 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
           ? <a className="btn btn-primary" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
           : <a className="btn btn-primary" href={href(lang, 'supplier')}><Icon name="search" />{t('homeFeed')}</a>}
       </div>
+      <ul className="kpis" aria-label={t('homeNumbers')}>
+        {tiles.map(([n, label, path]) => <li key={label}><a href={href(lang, path)}><b>{n}</b>{t(label)}</a></li>)}
+      </ul>
       <section aria-labelledby="todo-h" className="home-block">
         <h2 id="todo-h">{t('todoTitle')}</h2>
         {todo.length + asked === 0 ? <p className="card">{t('todoEmpty')}</p> : (
-          <ul className="list">
+          <ul className="list rows">
             {asked > 0 && (
               <li className="todo">
                 <div><h3>{t('tdApprove', { n: asked })}</h3><p>{t('tdApproveWhy')}</p></div>
@@ -70,14 +73,14 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
       {fresh.length > 0 && (
         <section aria-labelledby="fresh-h" className="home-block">
           <h2 id="fresh-h">{t('freshTitle')}</h2>
-          <ul className="list">{fresh.map((request) => <FeedCard key={request.id} lang={lang} request={request} answered={false} />)}</ul>
+          <ul className="list rows">{fresh.map((request) => <FeedCard key={request.id} lang={lang} request={request} answered={false} />)}</ul>
           <p><a href={href(lang, 'supplier')}>{t('freshAll')}</a></p>
         </section>
       )}
       {going.length > 0 && (
         <section aria-labelledby="going-h" className="home-block">
           <h2 id="going-h">{t('goingTitle')}</h2>
-          <ul className="list">
+          <ul className="list rows">
             {going.map((request) => (
               <li key={request.id}>
                 <div className="row"><span className="muted small">{request.publicNo} · {categoryName(lang, request.category)}</span><StatusBadge lang={lang} status={request.status} /></div>
@@ -87,12 +90,6 @@ export function CabinetHome({ lang, role }: { lang: Lang; role: 'buyer' | 'suppl
           </ul>
         </section>
       )}
-      <section aria-labelledby="nums-h" className="home-block">
-        <h2 id="nums-h">{t('homeNumbers')}</h2>
-        <ul className="stats tiles">
-          {tiles.map(([n, label, path]) => <li key={label}><a className="stat" href={href(lang, path)}><b>{n}</b>{t(label)}</a></li>)}
-        </ul>
-      </section>
     </>
   );
 }

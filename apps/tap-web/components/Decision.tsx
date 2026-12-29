@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import type { Lang } from '@/lib/data.ts';
 import { findRequest, offersFor } from '@/lib/data.ts';
 import { decide, kinds, type Kind } from '@/lib/decision.ts';
-import { formatMoney, translator } from '@/lib/i18n.ts';
+import { formatMoney, href, translator } from '@/lib/i18n.ts';
+import { APPROVAL, CHOICE, NEED, OFFERS, REPORT, StageTrack } from '@/components/RequestTrack.tsx';
 
 type Stage = 'choose' | 'review' | 'approved' | 'returned';
 
@@ -27,8 +28,12 @@ export function Decision({ lang, requestId }: { lang: Lang; requestId: string })
     if (next === 'returned' && !remark.trim()) { setWrong(true); field.current?.focus(); return; }
     setStage(next);
   }
+  const back = { href: href(lang, `buyer/requests/${requestId}`) };
   return (
     <>
+      <section className="card track-card" aria-label={t('trackTitle')}>
+        <StageTrack lang={lang} at={stage === 'review' ? APPROVAL : stage === 'approved' ? REPORT : CHOICE} ways={{ [NEED]: back, [OFFERS]: back }} />
+      </section>
       {stage === 'choose' && (
         <section className="card" aria-labelledby="dc-rules">
           <h2 id="dc-rules">{t('dcRules')}</h2>

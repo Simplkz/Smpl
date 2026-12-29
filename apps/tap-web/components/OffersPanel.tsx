@@ -7,6 +7,7 @@ import { compareOffers, lineNetMinor } from '@/lib/compare.ts';
 import type { Assessment } from '@/lib/compare.ts';
 import type { DemoOffer, Lang, RequestStatus } from '@/lib/data.ts';
 import { PointTable } from '@/components/PointTable.tsx';
+import { OfferLines } from '@/components/OfferLines.tsx';
 import { findRequest, offersFor, units } from '@/lib/data.ts';
 import type { Key } from '@/lib/i18n.ts';
 import { formatDate, formatMoney, formatQty, translator } from '@/lib/i18n.ts';
@@ -26,6 +27,7 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
   const [consent, setConsent] = useState(false);
   const [reason, setReason] = useState<(typeof closeReasons)[number] | ''>('');
   const [outcome, setOutcome] = useState('');
+  const [view, setView] = useState<'sellers' | 'lines' | 'prices'>('sellers');
   const [outcomeSaved, setOutcomeSaved] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   if (!request) return <p>{t('notFound')}</p>;
@@ -141,7 +143,22 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
           <>
             <p className="small muted">{t('compareNote')}</p>
             {ranked.length > 1 && (
-              <div className="table-wrap" role="region" aria-label={t('sideBySide')} tabIndex={0}>
+              <div className="views" role="group" aria-label={t('viewTitle')}>
+                {([['sellers', 'viewSellers'], ['lines', 'viewLines'], ['prices', 'viewPrices']] as const).map(([x, label]) => <button key={x} type="button" aria-pressed={x === view} onClick={() => setView(x)}>{t(label)}</button>)}
+              </div>
+            )}
+            <div hidden={view !== 'sellers'}>
+              {full.map(renderOffer)}
+              {partial.length > 0 && (
+                <>
+                  <h3 className="group-title">{t('verdict_partial')}</h3>
+                  {partial.map(renderOffer)}
+                </>
+              )}
+            </div>
+            {ranked.length > 1 && <div hidden={view !== 'lines'}><OfferLines lang={lang} requestId={request.id} /></div>}
+            {ranked.length > 1 && (
+              <div className="table-wrap" role="region" aria-label={t('sideBySide')} tabIndex={0} hidden={view !== 'prices'}>
                 <table className="side-by-side">
                   <thead><tr><th scope="col">{t('fItemName')}</th>{ranked.map((offer) => <th key={offer.id} scope="col" className="num">{offer.supplier[lang]}</th>)}</tr></thead>
                   <tbody>
@@ -178,13 +195,6 @@ export function OffersPanel({ lang, requestId }: { lang: Lang; requestId: string
                 <PointTable lang={lang} models={[analog.name]} rows={(analog.points ?? []).map((point) => ({ ...point, must: true, answers: [{ state: point.state, value: point.value }] }))} />
               </div>
             ))}
-            {full.map(renderOffer)}
-            {partial.length > 0 && (
-              <>
-                <h3 className="group-title">{t('verdict_partial')}</h3>
-                {partial.map(renderOffer)}
-              </>
-            )}
             {isOpen && (
               <div className="actions" aria-live="polite">
                 <span className="muted">{t('selectedCount')}: <b>{selected.filter((item) => !disclosed.includes(item)).length}</b></span>

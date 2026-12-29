@@ -3,12 +3,14 @@ import { priceRange, researchModels, researchPrices, researchSpec } from '@/lib/
 import { listItems } from '@/lib/preparation.ts';
 import { formatDate, formatMoney, formatQty, href, translator } from '@/lib/i18n.ts';
 import { PointTable } from '@/components/PointTable.tsx';
+import { MARKET, StageTrack } from '@/components/RequestTrack.tsx';
 
 export function Research({ lang }: { lang: Lang }) {
   const t = translator(lang);
   const range = priceRange(researchPrices.map((x) => x.priceMinor));
   return (
     <>
+      <section className="card track-card" aria-label={t('trackTitle')}><StageTrack lang={lang} at={MARKET} /></section>
       <section className="card" aria-labelledby="rq-how">
         <h2 id="rq-how">{t('rqHow')}</h2>
         <blockquote className="phrase">{t('rqPhrase')}</blockquote>

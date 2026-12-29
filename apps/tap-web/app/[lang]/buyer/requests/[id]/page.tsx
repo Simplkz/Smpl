@@ -1,10 +1,8 @@
 import type { Lang } from '@/lib/data.ts';
-import { findRequest, langs, offersFor, requests } from '@/lib/data.ts';
+import { findRequest, langs, requests } from '@/lib/data.ts';
 import { href, translator } from '@/lib/i18n.ts';
 import { StatusBadge } from '@/components/Badges.tsx';
-import { RequestTrack } from '@/components/RequestTrack.tsx';
-import { RequestFacts } from '@/components/RequestFacts.tsx';
-import { OffersPanel } from '@/components/OffersPanel.tsx';
+import { RequestWork } from '@/components/RequestWork.tsx';
 
 export const dynamicParams = false;
 export function generateStaticParams() {
@@ -26,14 +24,7 @@ export default async function BuyerRequest({ params }: { params: Promise<{ lang:
         </div>
         <StatusBadge lang={lang} status={request.status} />
       </div>
-      <RequestTrack lang={lang} status={request.status} offers={offersFor(request.id).length} />
-      {request.status === 'open' && offersFor(request.id).length > 0 && (
-        <section className="card todo"><div><p>{t('dcEntry')}</p></div><a className="btn btn-primary" href={href(lang, `buyer/requests/${request.id}/decision`)}>{t('dcGo')}</a></section>
-      )}
-      <div className="grid-2">
-        <div id="offers"><OffersPanel lang={lang} requestId={request.id} /></div>
-        <div><RequestFacts lang={lang} request={request} forSupplier={false} /></div>
-      </div>
+      <RequestWork lang={lang} requestId={request.id} />
     </>
   );
 }

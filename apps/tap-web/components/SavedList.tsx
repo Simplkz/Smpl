@@ -12,5 +12,5 @@ export function SavedList({ lang }: { lang: Lang }) {
   const mine = offers.filter((offer) => demoSupplierOfferIds.includes(offer.id)).map((offer) => offer.requestId);
   const list = requests.filter((request) => saved.includes(request.id));
   if (!list.length) return <div className="card"><p>{t('savedEmpty')}</p><a className="btn btn-secondary" href={href(lang, 'supplier')}>{t('homeFeed')}</a></div>;
-  return <ul className="list" aria-label={t('savedTitle')}>{list.map((request) => <FeedCard key={request.id} lang={lang} request={request} answered={mine.includes(request.id)} />)}</ul>;
+  return <ul className="list rows" aria-label={t('savedTitle')}>{list.map((request) => <FeedCard key={request.id} lang={lang} request={request} answered={mine.includes(request.id)} />)}</ul>;
 }
