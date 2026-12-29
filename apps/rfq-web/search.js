@@ -5,6 +5,7 @@ import { categoryIndex } from './categories.js';
 import { parseNeed } from './need.js';
 import { readQty } from './paste.js';
 import { categorySelect, closed, hasResearch, path } from './preparation.js';
+import { statisticsBox } from './statistics.js';
 import { takeList } from './workflow.js';
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));
@@ -114,6 +115,7 @@ export async function searchPage(id) {
       doubt.length ? h('details', { class: 'panel', open: !good.length }, h('summary', null, t('seDoubt', { n: doubt.length })), list(doubt)) : null,
       no.length ? h('details', { class: 'panel' }, h('summary', null, t('seNo', { n: no.length })), list(no)) : null,
       found.cut ? h('p', { class: 'hint' }, t('seCut', { n: found.cut })) : null,
+      statisticsBox(q.title),
       can('buy') ? h('section', { class: 'panel' }, h('h2', null, t('seNext')), h('p', { class: 'hint' }, t('seNextHint')), h('div', { class: 'actions' }, button(t('seStart'), { onclick: start }), button(t('seRequest'), { class: 'btn btn-secondary', onclick: ask }))) : null,
     ].filter(Boolean);
   }

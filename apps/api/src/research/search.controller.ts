@@ -91,7 +91,7 @@ export class SearchController {
         try { const found = await read(client); await client.query('RELEASE SAVEPOINT source'); return found; } catch (error) { await client.query('ROLLBACK TO SAVEPOINT source'); throw error; }
       } });
       await client.query("SET LOCAL statement_timeout = '4s'");
-      const outside = sources.filter((x) => x.outside && !['rates', 'recognition'].includes(x.code)).map((x): SourceAdapter => ({ code: x.code, outside: true, state: x.state }));
+      const outside = sources.filter((x) => x.outside && !['rates', 'statistics', 'recognition'].includes(x.code)).map((x): SourceAdapter => ({ code: x.code, outside: true, state: x.state }));
       const { records, sources: answers } = await askSources([own('offers', offers), own('past', past), own('researches', researched), ...outside]);
       const { items, asks, counts } = readHits(question, records, today());
       const outcome = { ...counts, suitable: items.filter((x) => x.admitted).length, failed: answers.filter((x) => ['failed', 'timeout', 'paused'].includes(x.status)).map((x) => x.code) };

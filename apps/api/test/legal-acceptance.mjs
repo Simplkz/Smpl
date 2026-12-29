@@ -1050,7 +1050,12 @@ try {
     const inside = await readFile('src/demo/together.ts', 'utf8');
     assert.deepEqual(inside.match(/^import .*$/gm), ["import { IncomingMessage, ServerResponse } from 'node:http';"]);
     assert.doesNotMatch(inside, /\bfetch\b|\brequire\b|\bimport\(|https?:\/\/|\bconnect\b|\bAgent\b|process\./);
-    assert.deepEqual(outgoing.map((path) => path.replaceAll('\\', '/')).filter((path) => path !== 'src/demo/together.ts'), ['src/research/official-rates.ts'], 'the server opens no other HTTP connection');
+    assert.deepEqual(outgoing.map((path) => path.replaceAll('\\', '/')).filter((path) => path !== 'src/demo/together.ts'), ['src/research/official-prices.ts', 'src/research/official-rates.ts'], 'the server opens no other HTTP connection');
+    // TAP-180, allowed by the founder on 30.12.2026: one file, one site; nothing of a company goes out and no other site is followed.
+    const figures = await readFile('src/research/official-prices.ts', 'utf8');
+    assert.deepEqual([figures.match(/\bfetch\(/g).length, figures.match(/https?:\/\/[^'\s]*/g), /process\.env\.(?!OFFICIAL_PRICES\b)/.test(figures)], [1, ['https://stat.gov.kz'], false]);
+    assert.match(figures, /fetch\(new URL\(path, SITE\), \{ redirect: 'manual', signal, headers: \{ 'User-Agent': 'official-statistics-reader' \} \}\)/);
+    assert.match(figures, /if \(to\.origin !== SITE \|\| !to\.pathname\.startsWith\('\/upload\/'\)\) return null;/);
     const asks = await readFile('src/research/official-rates.ts', 'utf8');
     assert.deepEqual([asks.match(/\bfetch\(/g).length, asks.match(/https?:\/\//g).length, /process\.env\.(?!OFFICIAL_RATES\b)/.test(asks)], [1, 1, false]);
     assert.match(asks, /fetch\(`\$\{FEED\}\?fdate=\$\{day\.split\('-'\)\.reverse\(\)\.join\('\.'\)\}`, \{ redirect: 'error'/);

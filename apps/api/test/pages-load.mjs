@@ -80,7 +80,7 @@ async function seed() {
 async function startApi() {
   const output = [];
   const child = spawn(process.execPath, ['dist/main.js'],
-    { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin, NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'off', OFFICIAL_PRICES: 'off' }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const stream of [child.stdout, child.stderr]) stream.on('data', (chunk) => { output.push(chunk); if (output.length > 200) output.shift(); });
   for (let i = 0; i < 100; i += 1) {
     if (child.exitCode !== null) assert.fail('API exited: ' + Buffer.concat(output));

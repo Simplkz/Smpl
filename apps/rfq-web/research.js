@@ -8,6 +8,7 @@ import { categoryFinder } from './unfinished.js';
 import { describeBlock } from './describe.js';
 import { docText, documentsPanel } from './research-docs.js';
 import { checksBeside } from './speccheck.js';
+import { statisticsPanel } from './statistics.js';
 import {
   act, api, ApiError, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
@@ -365,7 +366,7 @@ export async function researchPage(id) {
     found ? equivalentsPanel(found.body, found.result) : null,
     found?.versions.length ? h('section', { class: 'panel', 'aria-labelledby': 'rs-versions' }, h('h2', { id: 'rs-versions' }, t('rsVersions')), h('ul', { class: 'rs-versions' },
       found.versions.map((v) => h('li', null, h('a', { href: `#/research/${id}/v/${v.no}` }, t('rsVersionNo', { n: v.no })), ' ', statusBadge(v.status), ' ', h('span', { class: 'hint' }, dateText(v.createdAt) + (v.current ? '' : `, ${t('rsChangedAfter')}`)))))) : null,
-    checksBeside(form, { lines, prices: priceList, template, addLine, addPrice, reveal: () => mode.set(true) }, found), sourcesPanel(about), journalPanel(id), archive ? h('div', { class: 'actions' }, archive) : null);
+    checksBeside(form, { lines, prices: priceList, template, addLine, addPrice, reveal: () => mode.set(true) }, found), statisticsPanel(() => title.value), sourcesPanel(about), journalPanel(id), archive ? h('div', { class: 'actions' }, archive) : null);
   mode.set(pro);
 }
 

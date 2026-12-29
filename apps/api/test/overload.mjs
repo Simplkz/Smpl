@@ -10,7 +10,7 @@ for (const url of [ownerUrl, process.env.DATABASE_URL]) assert.ok(url && ['127.0
 const owner = new pg.Client({ connectionString: ownerUrl });
 await owner.connect();
 const api = spawn(process.execPath, ['dist/main.js'], { stdio: 'ignore', env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin,
-  NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'off', DATABASE_POOL_MAX: '1', DATABASE_CONNECT_TIMEOUT_MS: '300' } });
+  NOTIFY_WORKER: 'off', RETENTION_WORKER: 'off', OFFICIAL_RATES: 'off', OFFICIAL_PRICES: 'off', DATABASE_POOL_MAX: '1', DATABASE_CONNECT_TIMEOUT_MS: '300' } });
 try {
   for (let i = 0; !(await fetch(origin + '/health/ready').then((r) => r.ok, () => false)); i += 1) { assert.ok(i < 100 && api.exitCode === null, 'the API started'); await delay(200); }
   const question = () => fetch(origin + '/v1/auth/me', { headers: { Cookie: 'smpl_session=' + 'a'.repeat(43) } });

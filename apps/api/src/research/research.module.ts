@@ -14,6 +14,7 @@ import { readDocumentLanguage } from '../document-language';
 import { passport } from './passport';
 import { passportDocx, passportPdf, passportXlsx } from './passport-files';
 import { type Line, readDescription } from './describe';
+import { askPrices, nearest, officialPricesOn, PRICE_PAGE, PRICE_SOURCE, type StatTable } from './official-prices';
 import { askRates, officialRatesOn, RATE_SOURCE } from './official-rates';
 import { pricesCsv, type ResearchDocument } from './report';
 import { checkDocuments, flag, MAX_LINES, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
@@ -50,7 +51,8 @@ class ResearchController {
   about(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
     return this.run(request, company, async (client) => {
       const rates = officialRatesOn() && await one(client, 'official_rates_last()', []);
-      return { templates, sources: sources.map((x) => (x.code === 'rates' && rates ? { ...x, state: 'works' } : x)), plan: await one(client, 'intelligence_state()', []) };
+      const works: Record<string, unknown> = { rates, statistics: officialPricesOn() && await one(client, 'official_prices_there()', []) };
+      return { templates, sources: sources.map((x) => (works[x.code] ? { ...x, state: 'works' } : x)), plan: await one(client, 'intelligence_state()', []) };
     });
   }
 
@@ -64,6 +66,21 @@ class ResearchController {
       if (day && found) await one(client, 'official_rates_save($1, $2)', [day, found]);
       const last = await one<{ date: string; rates: Record<string, string> } | null>(client, 'official_rates_last()', []);
       return officialRatesOn() && last ? { ...last, source: RATE_SOURCE } : { date: null, rates: {}, source: RATE_SOURCE };
+    });
+  }
+
+  /** Average prices of producers from the official statistics: a landmark beside the prices of the research, never one of them. */
+  @Get('statistics')
+  @Header('Cache-Control', 'no-store, private')
+  async statistics(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query('title') asked: unknown) {
+    const title = text(asked, 'title', 200, 2)!, on = officialPricesOn();
+    const due = on && await this.run(request, company, (client) => one<boolean>(client, 'official_prices_claim()', []));
+    const found = due ? await askPrices() : null;
+    return this.run(request, company, async (client) => {
+      if (found) await one(client, 'official_prices_save($1)', [found]);
+      const last = await one<StatTable | null>(client, 'official_prices_last()', []);
+      if (!on || !last) return { period: null, items: [], source: PRICE_SOURCE, page: PRICE_PAGE };
+      return { period: last.period, published: last.published, old: Date.now() - Date.parse(last.published) > 75 * 86400_000, items: nearest(title, last.goods), source: PRICE_SOURCE, page: PRICE_PAGE };
     });
   }
 
