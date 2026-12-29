@@ -1,9 +1,8 @@
 // TAP-119: a purchase of many positions. A list from Excel becomes positions, each an ordinary research; here are the list, its sum,
 // one offer for several positions (research-docs.js), the versions and the way into one request form. All figures come from the server.
 import { categoryIndex } from './categories.js';
-import {
-  act, api, ApiError, button, can, check, company, dateText, errorText, field, go, h, input, loadReference, money, named, page, required, select, setFlash, showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
-} from './app.js';
+import { act, api, ApiError, can, company, dateText, errorText, go, loadReference, money, named, page, setFlash, showItemErrors, startRequest, state, submitting, unitName } from './app.js';
+import { badge, button, check, field, h, input, metric, metrics, noteBox, required, select, showErrors, t } from './ui.js';
 import { approvalPanel, askApproval } from './approvals.js';
 import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
 import { needOfRow } from './need.js';
@@ -89,27 +88,27 @@ export async function groupFormPage(id = null) {
       go(here(made.id));
     });
   });
-  page(t(group ? 'rgAdd' : 'rgNew'), h('p', { class: 'notice' }, group ? group.title : t('rsPrivate')), form);
+  page(t(group ? 'rgAdd' : 'rgNew'), noteBox('', group ? group.title : t('rsPrivate')), form);
   if (taken) take(taken);
 }
 
 // ---------- The sum and the table ----------
 const terms = (x) => `${t('rsVat')}: ${t(`rsSide_${x.vat}`)}, ${t('rsDelivery')}: ${t(`rsSide_${x.delivery}`)}`;
 function sumPanel({ total, asOf }, rows) {
-  const tile = (name, value, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), why ? h('span', { class: 'hint' }, why) : null);
+  const tile = metric;
   const names = (numbers) => numbers.map((no) => `№ ${no} ${rows.find((x) => x.no === no)?.title ?? ''}`.trim()).join('; ');
-  return h('section', { class: 'panel', 'aria-labelledby': 'rg-sum' }, h('h2', { id: 'rg-sum' }, t('rgSum')), total.complete === false && rows.length ? h('p', { class: 'notice notice-warn', 'data-incomplete': '' }, h('b', null, t('rgIncomplete')), ` ${t('rgIncompleteWhy', { n: total.priced, all: total.positions })}`) : null, h('p', { class: 'hint' }, t('rgSumLead', { date: dateText(asOf) })),
-    h('ul', { class: 'tiles figures' }, total.sums.map((x) => tile(total.sums.length > 1 ? terms(x) : t(total.complete === false ? 'rgPartial' : 'rgBudget'), money(x.midMinor), `${money(x.minMinor)} - ${money(x.maxMinor)}${total.sums.length > 1 ? `, ${t('rgCount', { n: x.count })}` : ''}`)),
+  return h('section', { class: 'panel', 'aria-labelledby': 'rg-sum' }, h('h2', { id: 'rg-sum' }, t('rgSum')), total.complete === false && rows.length ? noteBox({ kind: 'warn', 'data-incomplete': '' }, h('b', null, t('rgIncomplete')), ` ${t('rgIncompleteWhy', { n: total.priced, all: total.positions })}`) : null, h('p', { class: 'hint' }, t('rgSumLead', { date: dateText(asOf) })),
+    metrics(total.sums.map((x) => tile(total.sums.length > 1 ? terms(x) : t(total.complete === false ? 'rgPartial' : 'rgBudget'), money(x.midMinor), `${money(x.minMinor)} - ${money(x.maxMinor)}${total.sums.length > 1 ? `, ${t('rgCount', { n: x.count })}` : ''}`)),
       total.sums.length ? null : tile(t('rgBudget'), '-', t('rgNoBudget')), tile(t('rgWith'), t('rgOf', { n: total.priced, all: total.positions }))),
-    total.sums.length > 1 ? h('p', { class: 'notice' }, t('rgMixed')) : null,
-    total.without.length && total.sums.length ? h('p', { class: 'notice notice-warn' }, t('rgWithout', { x: names(total.without) })) : null,
-    total.unchecked?.length ? h('p', { class: 'notice notice-warn' }, t('rgUnchecked', { x: names(total.unchecked) })) : null,
+    total.sums.length > 1 ? noteBox('', t('rgMixed')) : null,
+    total.without.length && total.sums.length ? noteBox('warn', t('rgWithout', { x: names(total.without) })) : null,
+    total.unchecked?.length ? noteBox('warn', t('rgUnchecked', { x: names(total.unchecked) })) : null,
     total.single.length ? h('p', { class: 'hint' }, t('rgSingle', { x: names(total.single) })) : null, total.catalog.length ? h('p', { class: 'hint' }, t('rgCatalog', { x: names(total.catalog) })) : null,
     total.sums.length ? h('p', { class: 'hint' }, `${total.sums.length === 1 ? `${terms(total.sums[0])}. ` : ''}${t('rgSumNote')}`) : null);
 }
 const positionsTable = (rows, link) => h('table', { class: 'stack' }, h('thead', null, h('tr', null, ['№', t('rgName'), t('qty'), t('rgPrices'), t('rsUnitPrice'), t('rgBudgetOne'), t('rsQuality')].map((x, i) => h('th', { scope: 'col', class: i > 3 && i < 6 ? 'num' : null }, x)))),
   h('tbody', null, rows.map((x) => h('tr', null, h('td', { 'data-label': '№' }, String(x.no)), h('td', { 'data-label': t('rgName') }, link ? h('a', { href: `#/research/${x.id}` }, x.title) : x.title), h('td', { 'data-label': t('qty') }, `${comma(x.qty)} ${unitName(x.unit)}`),
-    h('td', { 'data-label': t('rgPrices') }, x.used ? t('rgUsed', { n: x.used, all: x.prices }) : h('span', { class: 'badge badge-warn nowrap' }, t(x.prices ? 'rgNoneFit' : 'rgNone'))), h('td', { 'data-label': t('rsUnitPrice'), class: 'num' }, x.estimate ? money(x.estimate.unitMinor) : '-'),
+    h('td', { 'data-label': t('rgPrices') }, x.used ? t('rgUsed', { n: x.used, all: x.prices }) : badge('warn nowrap', t(x.prices ? 'rgNoneFit' : 'rgNone'))), h('td', { 'data-label': t('rsUnitPrice'), class: 'num' }, x.estimate ? money(x.estimate.unitMinor) : '-'),
     h('td', { 'data-label': t('rgBudgetOne'), class: 'num' }, x.estimate ? money(x.estimate.midMinor) : '-'), h('td', { 'data-label': t('rsQuality') }, t(`rsQ_${x.level}`))))));
 
 export async function groupPage(id) {
@@ -128,7 +127,7 @@ export async function groupPage(id) {
   const archive = can('buy') ? button(t(x.archived ? 'rgUnarchive' : 'rgArchive'), { class: 'btn btn-quiet' }) : null;
   archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', at(id), { archived: !x.archived }); setFlash(t(x.archived ? 'rgUnarchived' : 'rgArchivedDone')); go('#/purchases'); }));
   page(x.title, h('div', { class: 'actions' }, fix, may && x.rows.length < MAX_POSITIONS ? h('a', { class: 'btn btn-secondary', href: here(id, '/add') }, t('rgAdd')) : null),
-    x.archived ? h('p', { class: 'notice notice-warn' }, t('rgIsArchived')) : purchaseTrack(x.rows.length ? 1 : 0), sumPanel(x.result, x.rows),
+    x.archived ? noteBox('warn', t('rgIsArchived')) : purchaseTrack(x.rows.length ? 1 : 0), sumPanel(x.result, x.rows),
     h('section', { class: 'panel', 'aria-labelledby': 'rg-rows' }, h('h2', { id: 'rg-rows' }, t('rgPositions')), x.rows.length ? positionsTable(x.rows, true) : h('p', null, t('rgEmpty')),
       x.removed.length ? h('details', null, h('summary', null, t('rgRemoved', { n: x.removed.length })), h('ul', { class: 'rs-lines' }, x.removed.map((y) => h('li', null, h('a', { href: `#/research/${y.id}` }, `№ ${y.no} ${y.title}`))))) : null),
     documentsPanel(id, x.documents, may, true),
@@ -167,7 +166,7 @@ export async function groupVersionPage(id, no) {
     });
   });
   page(`${v.title}: ${t('rsVersionNo', { n: v.no })}`, h('p', null, statusBadge(v.status), ' ', h('span', { class: 'hint' }, `${dateText(v.createdAt)} · ${t(`rsContext_${v.context}`)}`)), purchaseTrack(verdictStep(v.status)), requestsOf(links, id),
-    h('p', { class: 'notice' }, t('rsVersionLead')), v.current ? null : h('p', { class: 'notice notice-warn' }, t('rgVersionOld')),
+    noteBox('', t('rsVersionLead')), v.current ? null : noteBox('warn', t('rgVersionOld')),
     approval.node, approval.mine ? form : null,
     h('div', { class: 'actions' }, file('report.pdf', t('rsPdf')), file('passport.docx', 'Word'), file('passport.xlsx', 'Excel'), h('a', { class: 'btn btn-quiet', href: here(id) }, t('rgBack'))),
     state.lang === 'en' ? h('p', { class: 'hint' }, t('rsFilesRu')) : null, v.context === 'commercial' ? null : h('p', { class: 'hint' }, t('rsRegulated')),

@@ -230,6 +230,8 @@ jobs:
         run: npm run test:analogs-browser
       - name: Klick on the screen of a phone TAP-111 in a browser (synthetic data; the test starts its own API)
         run: npm run test:install-browser
+      - name: The parts of the interface and the three layouts TAP-184 in a browser (synthetic data; the test starts its own API)
+        run: npm run test:ui-browser
       - name: Connecting the price requests and roles in them, a restored copy, no second or retail service (synthetic data; the test starts its own API)
         env:
           SMPL_SERVICE_TEST_PORT: '3036'

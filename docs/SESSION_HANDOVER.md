@@ -8,6 +8,8 @@ Klick 3.1, P0 сделан: соответствие, поиск, ответ п�
 
 Редизайн 3.2 сделан на сайте (TAP-182) и в кабинетах макетов `tap-web` (TAP-183): [klick-redesign/STATUS.md](klick-redesign/STATUS.md).
 
+Дизайн-система и три оболочки сделаны (TAP-184): [klick-redesign/DESIGN_SYSTEM.md](klick-redesign/DESIGN_SYSTEM.md). Дальше - этапы редизайна по очереди, части страницы брать из `ui.js`.
+
 ## Коммиты
 
 | Коммит | Что |

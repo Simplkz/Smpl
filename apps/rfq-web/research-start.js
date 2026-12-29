@@ -1,6 +1,7 @@
 // TAP-118: the quick start of a research. One phrase, a file or an earlier research fills the fields; the person corrects them.
 // The phrase is read by rules in the browser (need.js); what it does not say is named as missing, never filled in.
-import { api, ApiError, button, can, cityName, company, field, go, h, input, loadReference, named, page, select, setFlash, showItemErrors, state, submitting, t } from './app.js';
+import { api, ApiError, can, cityName, company, go, loadReference, named, page, setFlash, showItemErrors, state, submitting } from './app.js';
+import { button, field, h, input, noteBox, select, t } from './ui.js';
 import { categoryIndex } from './categories.js';
 import { needOfRow, parseNeed } from './need.js';
 import { readQty } from './paste.js';
@@ -116,6 +117,6 @@ export async function researchStartPage() {
       go(next);
     });
   });
-  page(t('rsNew'), h('p', { class: 'notice' }, t('rsPrivate')), form);
+  page(t('rsNew'), noteBox('', t('rsPrivate')), form);
   if (what.value) what.dispatchEvent(new Event('input'));
 }

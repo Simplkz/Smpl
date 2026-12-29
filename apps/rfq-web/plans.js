@@ -1,7 +1,6 @@
 // TAP-077: the plan of a supplier and the operator's list of plans. With plans switched off on the server nothing here is shown.
-import {
-  act, api, base, button, can, company, dateText, field, go, h, input, moderatorOnly, modTabs, money, page, radios, route, setFlash, showErrors, state, submitting, t,
-} from './app.js';
+import { act, api, base, can, company, dateText, go, moderatorOnly, modTabs, money, page, route, setFlash, state, submitting } from './app.js';
+import { badge, button, emptyBox, factList, field, h, input, noteBox, radios, showErrors, t } from './ui.js';
 
 /** Whether this server has plans at all: it comes with the list of companies. */
 export function loadPlans(enabled) {
@@ -45,15 +44,15 @@ export async function planPage() {
     return card(`plan-${period}`, planName(period), t(period === 'year' ? 'planPerYear' : 'planPerMonth', { price: money(priceMinor) }),
       [fresh && freeMonths ? h('strong', null, t(freeMonths === 1 ? 'planFirstMonth' : 'planFirstMonths', { n: freeMonths })) : null, t('planUnlimited'),
         period === 'year' ? t('planYearSaves', { price: money(String(BigInt(priceMinor) / 12n)) }) : null],
-      own ? h('span', { class: `badge ${p.active ? 'badge-ok' : 'badge-warn'}` }, t(p.active ? 'planCurrent' : 'planWaits'))
+      own ? badge(p.active ? 'ok' : 'warn', t(p.active ? 'planCurrent' : 'planWaits'))
         : manages ? [choose(), shorter ? h('p', { class: 'hint' }, t('planShorter', { date: dateText(p.trialFrom) })) : null] : null);
   };
-  const root = page(t('navPlan'), h('p', null, t('planLead')), mark ? h('p', { class: 'notice' }, t('planPicked', { plan: planName(mark) })) : null,
+  const root = page(t('navPlan'), h('p', null, t('planLead')), mark ? noteBox('', t('planPicked', { plan: planName(mark) })) : null,
     h('section', { class: 'panel', 'aria-labelledby': 'plan-now' }, h('h2', { id: 'plan-now' }, t('planNow')), h('p', null, now),
       !p.active && p.period ? h('p', null, t('planTrialOver')) : null),
     h('h2', null, t('planAll')),
     h('ul', { class: 'plans' },
-      card('plan-free', t('planFree'), money('0'), [t('planFreeA', { n: p.limit }), t('planFreeB')], p.active ? h('p', { class: 'hint' }, t('planBack')) : h('span', { class: 'badge badge-ok' }, t('planCurrent'))),
+      card('plan-free', t('planFree'), money('0'), [t('planFreeA', { n: p.limit }), t('planFreeB')], p.active ? h('p', { class: 'hint' }, t('planBack')) : badge('ok', t('planCurrent'))),
       paid('month'), paid('year')),
     manages ? null : h('p', { class: 'hint' }, t('planManager')),
     h('section', { class: 'panel', 'aria-labelledby': 'plan-how' }, h('h2', { id: 'plan-how' }, t('planHow')), h('ul', null, h('li', null, t('planHow1')), h('li', null, t('planHow2')), h('li', null, t('planHow3')))));
@@ -65,7 +64,7 @@ export function planNotice(p) {
   if (!p?.enabled || p.active) return null;
   const link = h('a', { href: '#/plan' }, t('planGo'));
   return left(p) ? h('p', { class: 'hint', 'data-plan-left': left(p) }, t('planLeft', { n: left(p), limit: p.limit }), ' ', link)
-    : h('div', { class: 'notice notice-warn', 'data-plan-left': 0 }, t('errPlan'), ' ', link);
+    : noteBox({ kind: 'warn', 'data-plan-left': 0 }, t('errPlan'), ' ', link);
 }
 export const planSpent = (p) => Boolean(p?.enabled && !p.active && !left(p));
 
@@ -83,7 +82,7 @@ export async function planQueuePage() {
   const data = await moderatorOnly(() => api('GET', '/v1/moderation/plans'), t('modPlansTitle'));
   if (!data) return;
   const root = page(t('modPlansTitle'), modTabs('plans'), h('p', null, t(data.enabled ? 'modPlansLead' : 'planOff')));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modPlansEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('modPlansEmpty')));
   for (const x of data.items) {
     const form = h('form', { novalidate: true, class: 'decision' },
       radios(t('planPeriod'), 'period', [['month', `${t('planMonth')} - ${money(data.month)}`], ['year', `${t('planYear')} - ${money(data.year)}`]], x.period),
@@ -102,8 +101,8 @@ export async function planQueuePage() {
       });
     });
     root.append(h('article', { class: 'panel', 'aria-labelledby': `plan-${x.companyId}` }, h('h2', { id: `plan-${x.companyId}` }, x.company),
-      h('p', { class: 'badges' }, h('span', { class: `badge ${x.active ? 'badge-ok' : 'badge-warn'}` }, t(x.active ? (x.paid ? 'planIsPaid' : 'planIsTrial') : 'planIsOver'))),
-      h('dl', { class: 'facts' }, h('dt', null, t('navPlan')), h('dd', null, planName(x.period)), h('dt', null, t('planUntil')), h('dd', null, dateText(x.until)),
+      h('p', { class: 'badges' }, badge(x.active ? 'ok' : 'warn', t(x.active ? (x.paid ? 'planIsPaid' : 'planIsTrial') : 'planIsOver'))),
+      factList(h('dt', null, t('navPlan')), h('dd', null, planName(x.period)), h('dt', null, t('planUntil')), h('dd', null, dateText(x.until)),
         h('dt', null, t('planLast')), h('dd', null, x.lastReference ?? '-')),
       data.enabled ? h('details', null, h('summary', null, t('planRecord')), form) : null));
   }

@@ -1,5 +1,6 @@
 // TAP-157: the page of the check of a list. The file is read in the browser and sent nowhere; nothing is saved on the server.
-import { button, can, company, field, h, input, loadReference, page, state, t, unitName } from './app.js';
+import { can, company, loadReference, page, state, unitName } from './app.js';
+import { badge, button, field, h, input, metric, metrics, t } from './ui.js';
 import { checkList, MAX_LIST, RULES } from './nomenclature.js';
 import { splitTable } from './prices.js';
 import { closed, hasResearch } from './preparation.js';
@@ -34,12 +35,12 @@ export async function nomenclaturePage() {
     const go = take.length && take.length <= MAX_POSITIONS ? button(t('nlTake', { n: take.length }), { class: 'btn btn-secondary', onclick: () => startList(take.map((x) => ({ name: x.name.slice(0, 200), qty: x.qty, unit: x.unit, analogsAllowed: true,
       ...(x.brand ? { brand: x.brand.slice(0, 100) } : {}), ...(x.model ? { model: x.model.slice(0, 100) } : {}), ...(x.qtyText && !x.qty ? { qtyNote: x.qtyText } : {}), ...(x.unitText && !x.unit ? { unitNote: x.unitText } : {}) }))) }) : null;
     result.replaceChildren(...[
-      h('ul', { class: 'tiles figures' }, ['ok', 'repeat', 'alike', 'check'].map((x) => h('li', { class: 'tile', 'data-count': x }, h('span', null, t(`nlState_${x}`)), h('b', null, String(count(x)))))),
+      metrics(['ok', 'repeat', 'alike', 'check'].map((x) => metric(t(`nlState_${x}`), String(count(x)), null, { 'data-count': x }))),
       h('div', { class: 'actions' }, down, go),
       h('p', { class: 'hint' }, t(go ? 'nlTakeHint' : 'nlTooMany', { max: MAX_POSITIONS })),
       asks.length ? h('section', { class: 'panel', 'aria-labelledby': 'nl-asks' }, h('h2', { id: 'nl-asks' }, t('nlAsks')), h('table', { class: 'stack rh-table' },
         h('thead', null, h('tr', null, ['nlRow', 'nlName', 'nlState', 'nlReason'].map((x) => h('th', { scope: 'col' }, t(x))))),
-        h('tbody', null, asks.slice(0, SHOWN).map((x) => h('tr', { 'data-state': x.state }, cell('nlRow', String(x.n)), cell('nlName', x.name || '-'), cell('nlState', h('span', { class: x.state === 'check' ? 'badge badge-warn' : 'badge' }, t(`nlState_${x.state}`))), cell('nlReason', reason(x)))))),
+        h('tbody', null, asks.slice(0, SHOWN).map((x) => h('tr', { 'data-state': x.state }, cell('nlRow', String(x.n)), cell('nlName', x.name || '-'), cell('nlState', badge(x.state === 'check' ? 'warn' : '', t(`nlState_${x.state}`))), cell('nlReason', reason(x)))))),
       asks.length > SHOWN ? h('p', { class: 'hint' }, t('nlMore', { n: asks.length - SHOWN })) : null) : null,
     ].filter(Boolean));
   };

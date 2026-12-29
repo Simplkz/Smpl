@@ -1,9 +1,10 @@
 // TAP-110: an equivalent against what the buyer asked for. The supplier answers point by point, the buyer sees the answers side
 // by side. The site neither checks the goods nor names the best: what is not answered is shown as not stated.
-import { button, check, dateText, field, h, input, money, select, state, t } from './app.js';
+import { dateText, money, state } from './app.js';
+import { badge, button, check, field, h, input, select, t } from './ui.js';
 import { answerTo, markPoint, pointState, specPoints, tally } from './specs.js';
 
-const BADGE = { meets: 'badge badge-ok', differs: 'badge badge-warn', check: 'badge badge-warn', unknown: 'badge' };
+const BADGE = { meets: 'ok', differs: 'warn', check: 'warn', unknown: '' };
 const rank = (wish) => t(wish ? 'rsWish' : 'rsMustShort');
 /** A mandatory point without an answer is "not confirmed", a desirable one is just "not stated". */
 const stateText = (is, wish) => t(is === 'unknown' && !wish ? 'eq_unconfirmed' : `eq_${is}`);
@@ -78,8 +79,8 @@ export function readAnalog(block, errors, lineNo) {
 // The buyer writes down what a data sheet says about each equivalent; the server compares (src/research/equivalents.ts).
 const today = () => new Date(Date.now() + 5 * 3600_000).toISOString().slice(0, 10);
 /** The five answers of a research, and what they say together. */
-const ANSWERS = { meets: 'badge badge-ok', differs: 'badge badge-warn', check: 'badge badge-warn', unknown: 'badge', na: 'badge', unasked: 'badge' };
-const VERDICT = { full: 'badge badge-ok', no: 'badge badge-warn', unconfirmed: 'badge badge-warn' };
+const ANSWERS = { meets: 'ok', differs: 'warn', check: 'warn', unknown: '', na: '', unasked: '' };
+const VERDICT = { full: 'ok', no: 'warn', unconfirmed: 'warn' };
 const of = (block, name) => block.querySelector(`[name="${name}"]`);
 /** One equivalent; its answers follow the lines of the specification above and are drawn by syncEquivalents. */
 export function equivalentBlock(x) {
@@ -151,11 +152,11 @@ export function equivalentsPanel(body, result) {
       h('tbody', null,
         [...lines.filter((x) => x.line.must), ...lines.filter((x) => !x.line.must)].map(({ line, i }) => row([line.name, h('div', { class: 'hint' }, `${line.value ? `${line.value}${line.unit ? ` ${line.unit}` : ''}` : t('rsNotGiven')} · ${rank(!line.must)}`)], (x, n) => {
           const is = states[n][i], value = x.answers.find((a) => a.line === i + 1)?.value;
-          return [h('span', { class: is === 'unknown' && line.must ? 'badge badge-warn' : ANSWERS[is] }, is === 'unasked' ? t('rsEqUnasked') : t(`rsSt_${is}`)), value ? h('div', null, value) : null, is === 'check' ? h('div', { class: 'hint' }, t('rsEqCheckWhy')) : null];
+          return [badge(is === 'unknown' && line.must ? 'warn' : ANSWERS[is], is === 'unasked' ? t('rsEqUnasked') : t(`rsSt_${is}`)), value ? h('div', null, value) : null, is === 'check' ? h('div', { class: 'hint' }, t('rsEqCheckWhy')) : null];
         })),
         lines.some((x) => x.line.must) ? row(t('eqTotalMust'), total(true)) : null, lines.some((x) => !x.line.must) ? row(t('eqTotalWish'), total(false)) : null,
         result.verdicts ? row(t('rsVerdict'), (_, n) => h('span', { class: VERDICT[result.verdicts[n]] }, t(`rsVerdict_${result.verdicts[n]}`))) : null,
-        row(t('rsSource'), (x) => [x.source ?? t('rsNotGiven'), x.checkedOn ? `, ${dateText(x.checkedOn)}` : '', x.source && x.checkedOn ? null : h('div', null, h('span', { class: 'badge badge-warn' }, t('rsOrigin_unverified')))])))));
+        row(t('rsSource'), (x) => [x.source ?? t('rsNotGiven'), x.checkedOn ? `, ${dateText(x.checkedOn)}` : '', x.source && x.checkedOn ? null : h('div', null, badge('warn', t('rsOrigin_unverified')))])))));
 }
 
 // ---------- The buyer's comparison ----------
@@ -182,7 +183,7 @@ export function analogSection(r, offers, lines) {
           row(t('eqOffered'), ({ mine }) => mine.analogNote ?? '-'),
           [...must, ...wishes].map(({ asked, name, wish }) => row([name, h('div', { class: 'hint' }, rank(wish))], ({ mine }) => {
             const answer = answerTo(mine.analogParams, asked), is = pointState(asked, answer);
-            return [h('span', { class: is === 'unknown' && !wish ? 'badge badge-warn' : BADGE[is] }, stateText(is, wish)), answer?.value ? h('div', null, answer.value) : null, is === 'check' ? h('div', { class: 'hint' }, t('eqCheckWhy')) : null];
+            return [badge(is === 'unknown' && !wish ? 'warn' : BADGE[is], stateText(is, wish)), answer?.value ? h('div', null, answer.value) : null, is === 'check' ? h('div', { class: 'hint' }, t('eqCheckWhy')) : null];
           })),
           must.length ? row(t('eqTotalMust'), ({ mine }) => tallyText(must, mine.analogParams, false)) : null,
           wishes.length ? row(t('eqTotalWish'), ({ mine }) => tallyText(wishes, mine.analogParams, true)) : null,

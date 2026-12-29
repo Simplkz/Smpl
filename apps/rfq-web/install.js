@@ -1,6 +1,7 @@
 // TAP-111: Klick on the screen of a phone. One line in the account menu leads to the page with the button or the steps;
 // nothing pops up by itself. The worker behind it (sw.js) keeps only the "no connection" page.
-import { announce, h, page, route, t } from './app.js';
+import { page, route } from './app.js';
+import { announce, h, noteBox, t } from './ui.js';
 
 let offer = null; // the browser's own install window, when it has one
 export const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -20,7 +21,7 @@ export function installPage() {
   if (/iPhone|iPad/.test(navigator.userAgent)) phones.reverse();
   page(t('inTitle'),
     h('p', { class: 'lead' }, t('inLead')),
-    installed() ? h('div', { class: 'notice' }, t('inAlready')) : null,
+    installed() ? noteBox('', t('inAlready')) : null,
     offer ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', id: 'install-now', onclick: async () => {
       const mine = offer;
       offer = null; // the browser lets it be used once

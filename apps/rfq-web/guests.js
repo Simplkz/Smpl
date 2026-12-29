@@ -1,6 +1,7 @@
 // TAP-149: an answer to a request by its one-time link, without an account. The browser makes a key at the first sending: only with it the
 // link opens the answer again, to change it, to add a file or to take it back. The buyer sees such answers apart from the offers of companies.
-import { act, announce, api, ApiError, base, button, can, check, dateText, dateTimeText, field, fromMinor, h, input, keepInvite, money, page, radios, route, select, setFlash, showErrors, showItemErrors, state, submitting, t, toMinor, unitName } from './app.js';
+import { act, api, ApiError, base, can, dateText, dateTimeText, fromMinor, keepInvite, money, page, route, setFlash, showItemErrors, state, submitting, toMinor, unitName } from './app.js';
+import { announce, badge, button, check, factList, field, h, input, noteBox, radios, select, showErrors, t } from './ui.js';
 import { linkFacts } from './answers.js';
 import { paymentText } from './deals.js';
 
@@ -49,8 +50,8 @@ export function guestPage(token, x, typed = typedFrom(x), notice = null) {
   keepInvite(`#/request-invite/${token}`);
   const done = x.answer && !notice, trial = document.body.dataset.trial !== undefined;
   const form = answerForm(token, x, typed);
-  page(x.title, h('p', { class: 'muted' }, t('saLead')), trial ? h('p', { class: 'notice notice-warn' }, t('gaTrial')) : null,
-    x.purpose && x.purpose !== 'purchase' ? h('p', { class: 'notice notice-warn' }, t(`ivPurposeNote_${x.purpose}`)) : null, notice,
+  page(x.title, h('p', { class: 'muted' }, t('saLead')), trial ? noteBox('warn', t('gaTrial')) : null,
+    x.purpose && x.purpose !== 'purchase' ? noteBox('warn', t(`ivPurposeNote_${x.purpose}`)) : null, notice,
     done ? sentPanel(token, x) : null, h('div', { class: 'panel' }, linkFacts(x)),
     done && !typed.late ? h('details', { class: 'ga-change' }, h('summary', { class: 'btn btn-secondary' }, t('gaChange')), form) : form,
     state.me ? null : h('p', { class: 'hint' }, t('gaHaveAccount'), ' ', h('a', { href: '#/login' }, t('navLogin')), ' · ', h('a', { href: '#/signup' }, t('navSignup'))));
@@ -71,7 +72,7 @@ function sentPanel(token, x) {
     submitting(add, async () => { const lost = await sendFiles(token, [...more.files]); setFlash(lost.length ? lost.join(' ') : t('gaFileKept'), lost.length ? 'warn' : 'ok'); route(); });
   });
   return h('section', { class: 'panel', 'data-sent': String(a.version) }, h('h2', null, t(a.body.decline ? 'gaDeclined' : 'gaSent')),
-    late ? h('p', { class: 'notice notice-warn' }, t('gaLate')) : null,
+    late ? noteBox('warn', t('gaLate')) : null,
     h('p', null, t('gaSentText', { n: a.no, v: a.version, date: dateTimeText(a.sentAt), until: dateTimeText(x.offersDueAt) })), h('p', { class: 'hint' }, t('gaKeyHint')),
     a.body.decline ? null : [files, a.files.length < 5 ? add : null],
     h('div', { class: 'actions' }, button(t('gaWithdraw'), { class: 'btn btn-danger', onclick: (event) => {
@@ -249,7 +250,7 @@ async function changed(token, before, typed) {
     again.push(`${i.lineNo}. ${described(i)}`);
   }
   if ((x.questions?.version ?? 0) !== (before.questions?.version ?? 0)) typed.answers = new Map();
-  guestPage(token, x, typed, h('div', { class: 'notice notice-warn', role: 'alert', 'data-changed': '' }, h('h2', null, t('gaChanged')), h('p', null, t(again.length ? 'gaChangedLines' : 'gaChangedOther')), again.length ? h('ul', { class: 'dc-list' }, again.map((line) => h('li', null, line))) : null));
+  guestPage(token, x, typed, noteBox({ kind: 'warn', role: 'alert', 'data-changed': '' }, h('h2', null, t('gaChanged')), h('p', null, t(again.length ? 'gaChangedLines' : 'gaChangedOther')), again.length ? h('ul', { class: 'dc-list' }, again.map((line) => h('li', null, line))) : null));
 }
 
 // ---------- The buyer ----------
@@ -258,7 +259,7 @@ export const liveGuests = (guests) => (guests?.items ?? []).filter((g) => g.body
 /** Who it was and how to reach them: said by themselves, checked by nobody. */
 export function guestContact(g) {
   const c = g.contact;
-  return h('div', { class: 'ga-contact' }, h('p', null, h('strong', null, c.company), ' ', h('span', { class: 'badge badge-warn' }, t('dcNotVerified'))),
+  return h('div', { class: 'ga-contact' }, h('p', null, h('strong', null, c.company), ' ', badge('warn', t('dcNotVerified'))),
     h('p', { class: 'meta' }, c.kind ? h('span', null, t(`gaKind_${c.kind}`)) : null, c.bin ? h('span', null, `${t('bin')} ${c.bin}`) : null, c.person ? h('span', null, c.person) : null,
       c.phone ? h('a', { href: `tel:${c.phone.replace(/[^\d+]/g, '')}` }, c.phone) : null, c.email ? h('a', { href: `mailto:${c.email}` }, c.email) : null));
 }
@@ -272,10 +273,10 @@ export function guestsPanel(r, guests) {
     if (!b) return h('li', { class: 'card', 'data-guest-answer': g.no }, h('h3', null, name), h('p', { class: 'hint' }, t('gaTakenBack')));
     if (b.decline) return h('li', { class: 'card', 'data-guest-answer': g.no }, h('h3', null, name), h('p', null, `${t('gaDeclinedBuyer')}: ${t(`gaWhy_${b.decline.reason}`)}${b.decline.note ? `. ${b.decline.note}` : ''}`));
     return h('li', { class: 'card', 'data-guest-answer': g.no }, h('h3', null, name),
-      h('p', { class: 'badges' }, late ? h('span', { class: 'badge badge-warn' }, t('outdated')) : null, g.lacks.length ? h('span', { class: 'badge badge-warn', 'data-incomplete': '' }, t('gaIncomplete')) : h('span', { class: 'badge badge-ok' }, t('gaFull')), h('span', { class: 'badge' }, t('gaVersion', { v: g.version, date: dateTimeText(g.sentAt) }))),
+      h('p', { class: 'badges' }, late ? badge('warn', t('outdated')) : null, g.lacks.length ? badge({ kind: 'warn', 'data-incomplete': '' }, t('gaIncomplete')) : badge('ok', t('gaFull')), badge('', t('gaVersion', { v: g.version, date: dateTimeText(g.sentAt) }))),
       guestContact(g), g.lacks.length ? h('p', { class: 'hint' }, `${t('gaLacks')}: ${g.lacks.map((l) => t(`gaLack_${l}`)).join(', ')}. ${g.lacks.some((l) => l !== 'lines') ? t('gaLacksHint') : ''}`) : null,
-      h('ul', { class: 'sa-list' }, b.items.map((l) => h('li', null, h('span', null, `${l.lineNo}. ${late ? '' : names.get(l.lineNo)?.name ?? ''}`, l.analog ? h('span', { class: 'hint' }, `${t('analog')}: ${l.analog}`) : null), l.state === 'price' ? h('strong', null, money(l.unitPriceMinor)) : h('span', { class: 'badge' }, t(`gaState_${l.state}`))))),
-      h('details', null, h('summary', null, t('gaTerms')), h('dl', { class: 'facts' }, fact(t('deliveryMode'), b.deliveryMode ? t(b.deliveryMode === 'pickup' ? 'odPickup' : 'odDelivery') : null), b.deliveryMode === 'pickup' ? null : fact(t('deliveryCost'), b.deliveryCostMinor === null ? null : money(b.deliveryCostMinor)),
+      h('ul', { class: 'sa-list' }, b.items.map((l) => h('li', null, h('span', null, `${l.lineNo}. ${late ? '' : names.get(l.lineNo)?.name ?? ''}`, l.analog ? h('span', { class: 'hint' }, `${t('analog')}: ${l.analog}`) : null), l.state === 'price' ? h('strong', null, money(l.unitPriceMinor)) : badge('', t(`gaState_${l.state}`))))),
+      h('details', null, h('summary', null, t('gaTerms')), factList(fact(t('deliveryMode'), b.deliveryMode ? t(b.deliveryMode === 'pickup' ? 'odPickup' : 'odDelivery') : null), b.deliveryMode === 'pickup' ? null : fact(t('deliveryCost'), b.deliveryCostMinor === null ? null : money(b.deliveryCostMinor)),
         fact(t('vatIncluded'), b.vat ? t(b.vat === 'included' ? 'yes' : 'no') : null), fact(t('leadDays'), b.leadDays === null ? null : String(b.leadDays)), fact(t('validUntil'), b.validUntil ? dateText(b.validUntil) : null), fact(t('tmPayment'), b.paymentTerms ? paymentText(b) : null),
         fact(t('tmWarranty'), b.warrantyMonths === null ? null : b.warrantyMonths ? t('tmMonths', { n: b.warrantyMonths }) : t('tmNoWarranty')), b.comment ? fact(t('comment'), b.comment) : null, b.answers.map((a) => (asked.has(a.id) ? fact(asked.get(a.id).label, said(a)) : null)))),
       g.files.length ? h('ul', { class: 'sa-list' }, g.files.map((f) => h('li', null, h('a', { href: `${base()}/requests/${r.id}/guest-answers/files/${f.id}`, download: '' }, f.name)))) : null);

@@ -1,6 +1,7 @@
 // TAP-109: a request that is not finished yet. What has been typed is kept in this browser only, for this person and this
 // company, for seven days: nothing goes to the server, nothing is published. Saving the request or signing out removes it.
-import { h, named, state, t } from './app.js';
+import { named, state } from './app.js';
+import { h, t } from './ui.js';
 import { dropList } from './workflow.js';
 import { categoryIndex, hintCategories, searchCategories } from './categories.js';
 

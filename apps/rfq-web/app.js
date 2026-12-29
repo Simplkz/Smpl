@@ -1,7 +1,8 @@
 // Klick D1 (TAP-031): the critical path of a request on the real API, in Russian, Kazakh and English.
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
-import { FIELD_LABELS, hasText, LANGS, loadLanguage, textOf } from './language.js';
+import { FIELD_LABELS, hasText, LANGS, loadLanguage } from './language.js';
+import { announce, append, badge, button, check, clearErrors, emptyBox, factList, failedBox, field, foldFilter, h, icon, input, metrics, nextId, noteBox, radios, required, safeGet, safeSet, searchField, select, showErrors, t, tabBar, unfold } from './ui.js';
 import { parseItems } from './paste.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
@@ -14,7 +15,7 @@ import { keepList, linkOf, loadLinks, preparationOf, newPurchasePage, purchasesP
 import { answerFor, answerNote, betterControl, dropAnswer, feedbackPanel, loadOwnPrices, ownPrices, ownTerms, keptInvite, loadBetter } from './answers.js';
 import { guestsPanel, liveGuests, loadGuests } from './guests.js';
 import { leftOut, offerLines } from './compare.js';
-import { decisionAside, decisionHref, decisionPage, reportHref, reportPage } from './decision.js';
+import { decisionAside, decisionPage, reportHref, reportPage } from './decision.js';
 import { offerFilePanel } from './offerfile.js';
 import { analogFields, analogSection, pointsText, priorityFields, readAnalog } from './analogs.js';
 import { autosave, categoryFinder, dropAllUnfinished, unfinished } from './unfinished.js';
@@ -27,10 +28,9 @@ import {
 } from './legal.js';
 
 export {
-  seen, soon,
-  announce, api, ApiError, base, button, can, categoryName, check, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, field, go, h, icon,
-  input, listFilters, loadReference, main, moderatorOnly, modTabs, page, radios, REPORT_CATEGORIES, reportForm, required, route, safeGet, safeSet, select, setFlash, showErrors, showItemErrors, state, submitting, t,
-  act, clearErrors, FIELD_LABELS, fromMinor, keepInvite, startRequest, loadCompanies, money, named, toMinor, unitName,
+  seen, soon, api, ApiError, base, can, categoryName, cityName, company, companyLetter, companyName, companySwitch, dateText, dateTimeText, errorText, go, listFilters,
+  loadReference, main, moderatorOnly, modTabs, page, REPORT_CATEGORIES, reportForm, route, setFlash, showItemErrors, state, submitting, act, FIELD_LABELS, fromMinor,
+  keepInvite, startRequest, loadCompanies, money, named, toMinor, unitName,
 };
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
@@ -50,42 +50,10 @@ function pickLang() {
   const nav = (navigator.language || '').slice(0, 2);
   return nav === 'kk' ? 'kk' : nav === 'en' ? 'en' : 'ru';
 }
-function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
-function safeSet(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
-function t(key, vars) {
-  let text = textOf(key);
-  for (const [name, value] of Object.entries(vars ?? {})) text = text.replace(`{${name}}`, String(value));
-  return text;
-}
 const named = (value) => (value && typeof value === 'object' ? value[state.lang] ?? value.ru ?? '' : value ?? '');
 
 // ---------- DOM ----------
-function h(tag, attrs, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs ?? {})) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-    else if (key === 'class') node.className = value;
-    else if (key === 'value') node.value = value;
-    else if (key === 'checked' || key === 'selected' || key === 'disabled') node[key] = Boolean(value);
-    else node.setAttribute(key, value === true ? '' : String(value));
-  }
-  append(node, children);
-  return node;
-}
-function append(node, children) {
-  for (const child of children.flat(Infinity)) {
-    if (child === null || child === undefined || child === false) continue;
-    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return node;
-}
 const main = () => document.getElementById('main');
-function announce(text) {
-  const status = document.getElementById('status');
-  status.textContent = '';
-  setTimeout(() => { status.textContent = text; }, 50);
-}
 let flash = null;
 function setFlash(text, kind = 'ok') { flash = { text, kind }; }
 
@@ -97,7 +65,7 @@ function page(title, ...content) {
   waiting(false);
   root.replaceChildren();
   if (flash) {
-    root.append(h('div', { class: `notice notice-${flash.kind}`, role: 'status' }, flash.text));
+    root.append(noteBox({ kind: flash.kind, role: 'status' }, flash.text));
     flash = null;
   }
   // The main actions of a page stand beside its title.
@@ -230,35 +198,6 @@ function errorText(error) {
 }
 
 // ---------- Form helpers ----------
-let uid = 0;
-function field(label, input, { hint, optional } = {}) {
-  const id = input.id || `f${++uid}`;
-  input.id = id;
-  const hintId = hint ? `${id}-hint` : null;
-  if (hintId) input.setAttribute('aria-describedby', hintId);
-  return h('div', { class: 'field', 'data-field': input.name },
-    h('label', { for: id }, label, optional ? h('span', { class: 'hint' }, ` (${t('optional')})`) : null),
-    hint ? h('span', { class: 'hint', id: hintId }, hint) : null,
-    input);
-}
-function check(label, input) {
-  input.type = 'checkbox';
-  input.id = input.id || `f${++uid}`;
-  return h('div', { class: 'check', 'data-field': input.name }, input, h('label', { for: input.id }, label));
-}
-function radios(legend, name, options, value) {
-  return h('fieldset', { 'data-field': name },
-    h('legend', null, legend),
-    options.map(([code, label]) => check(label, h('input', { name, value: code, checked: code === value }))).map((node) => {
-      node.querySelector('input').type = 'radio';
-      return node;
-    }));
-}
-function select(name, options, value, { required, placeholder } = {}) {
-  return h('select', { name, required },
-    placeholder ? h('option', { value: '' }, placeholder) : null,
-    options.map(([code, label]) => h('option', { value: code, selected: code === value }, label)));
-}
 /**
  * Where (TAP-087): a field that opens a list. Aktobe Region first, then the cities of republican significance, then the
  * other regions; a region unfolds to its cities. The choice is a radio of the form, so form.<name>.value works as usual.
@@ -266,7 +205,7 @@ function select(name, options, value, { required, placeholder } = {}) {
  */
 function cityPicker(name, value, { any = false, hint } = {}) {
   const { regions, cities } = state.ref;
-  const id = `f${++uid}`;
+  const id = nextId();
   const plain = (text) => text.toLowerCase().replaceAll('ё', 'е').replaceAll('-', ' ').trim();
   const option = (code, label, names) => {
     const node = check(label, h('input', { name, value: code, checked: code === value }));
@@ -317,64 +256,12 @@ function cityPicker(name, value, { any = false, hint } = {}) {
   return h('div', { class: 'field', 'data-field': name }, h('span', { class: 'label', id: `${id}-label` }, t('city')),
     hint ? h('span', { class: 'hint', id: `${id}-hint` }, hint) : null, picker);
 }
-function input(name, type = 'text', value = '', extra = {}) {
-  return h('input', { name, type, value: value ?? '', ...extra });
-}
-function button(label, attrs = {}) {
-  return h('button', { type: 'button', class: 'btn', ...attrs }, label);
-}
 
-/** Clears and shows errors: a summary with links (3.3.1, 3.3.3) and messages tied to the fields (aria-describedby). */
-function clearErrors(form) {
-  form.querySelector('.error-summary')?.remove();
-  for (const node of form.querySelectorAll('.error-text')) node.remove();
-  for (const node of form.querySelectorAll('[aria-invalid]')) {
-    node.removeAttribute('aria-invalid');
-    const describedBy = (node.getAttribute('aria-describedby') || '').split(' ').filter((id) => !id.endsWith('-err')).join(' ');
-    if (describedBy) node.setAttribute('aria-describedby', describedBy); else node.removeAttribute('aria-describedby');
-  }
-}
-function showErrors(form, errors) {
-  clearErrors(form);
-  const list = h('ul');
-  for (const { name, message } of errors) {
-    const holder = name ? form.querySelector(`[data-field="${CSS.escape(name)}"]`) : null;
-    const control = holder?.matches('input, select, textarea') ? holder : holder?.querySelector('input, select, textarea');
-    const label = name ? t(FIELD_LABELS[name] ?? name) : '';
-    const text = label ? `${label}: ${message}` : message;
-    if (control) {
-      const errorId = `${control.id}-err`;
-      control.setAttribute('aria-invalid', 'true');
-      control.setAttribute('aria-describedby', `${control.getAttribute('aria-describedby') ?? ''} ${errorId}`.trim());
-      const target = holder.tagName === 'FIELDSET' ? holder.querySelector('legend') : holder.querySelector('label');
-      (target ?? holder).after(h('span', { class: 'error-text', id: errorId }, message));
-      list.append(h('li', null, h('a', { href: `#${control.id}`, onclick: (event) => { event.preventDefault(); control.focus(); } }, text)));
-    } else {
-      list.append(h('li', null, text));
-    }
-  }
-  const summary = h('div', { class: 'error-summary', role: 'alert', tabindex: '-1' }, h('h2', null, t('errorsTitle')), list);
-  form.prepend(summary);
-  unfold(form);
-  summary.focus();
-}
-/** A mistake is never left inside a folded part. */
-function unfold(form) {
-  for (const part of form.querySelectorAll('details.more-fields')) if (part.querySelector('[aria-invalid="true"]')) part.open = true;
-}
 function apiErrors(form, error) {
   const name = error instanceof ApiError && error.status === 400 ? error.body.field : null;
   showErrors(form, [{ name: name !== 'contact' && FIELD_LABELS[name] ? name : null, message: errorText(error) }]);
   const help = legalHelp(error);
   if (help) form.querySelector('.error-summary ul').append(h('li', null, help));
-}
-function required(form, names) {
-  const errors = [];
-  for (const name of names) {
-    const control = form.elements.namedItem(name);
-    if (control && !String(control.value).trim()) errors.push({ name, message: t('errRequired') });
-  }
-  return errors;
 }
 // One sending at a time: a second click, Enter or submit while the form is busy does nothing. After a success the page
 // is usually drawn again, so the form stays locked a little longer: a click in between cannot send it twice.
@@ -413,7 +300,7 @@ async function docPage(kind, version) {
   const doc = await api('GET', `/v1/public/consents/${kind}?lang=${state.lang}${version ? `&version=${encodeURIComponent(version)}` : ''}`);
   page(doc.title,
     h('p', { class: 'hint' }, t('docVersion', { version: doc.version, date: dateText(doc.registeredAt) })),
-    doc.current ? null : h('p', { class: 'notice' }, t('docOld')),
+    doc.current ? null : noteBox('', t('docOld')),
     state.lang === 'en' && doc.lang !== 'en' ? h('p', { class: 'hint' }, t('lgOnlyRu')) : null,
     h('div', { class: 'panel doc', lang: doc.lang }, legalText(doc.body)));
 }
@@ -463,7 +350,7 @@ const fromMinor = (minor) => (minor === null || minor === undefined ? '' : (Numb
 const aktobeIso = (local) => (local ? `${local}:00+05:00` : '');
 const aktobeLocal = (iso) => (iso ? new Date(new Date(iso).getTime() + 5 * 3600_000).toISOString().slice(0, 16) : '');
 const aktobeToday = (days = 0) => new Date(Date.now() + 5 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
-const statusBadge = (status) => h('span', { class: `badge ${status === 'open' ? 'badge-ok' : status === 'pending_moderation' || status === 'draft' ? 'badge-warn' : ''}` }, t(`st_${status}`));
+const statusBadge = (status) => badge(status === 'open' ? 'ok' : status === 'pending_moderation' || status === 'draft' ? 'warn' : '', t(`st_${status}`));
 const unitName = (code) => named(state.ref?.units.find((u) => u.code === code)?.name) || code;
 const categoryName = (code) => named(state.ref?.categories.find((c) => c.code === code)?.name) || code;
 const cityName = (code) => named(state.ref?.cities.find((c) => c.code === code)?.name) || code;
@@ -548,7 +435,7 @@ async function refreshUnread(known) {
 const catalog = { group: null, timer: 0 };
 const catalogToggle = () => document.getElementById('catalog-toggle');
 const catalogPanel = () => document.getElementById('catalog');
-const wideCatalog = () => matchMedia('(min-width: 720px)').matches;
+const wideCatalog = () => matchMedia('(min-width: 768px)').matches;
 const catalogHref = (code) => `#/public?category=${encodeURIComponent(code)}`;
 function closeCatalog(focusToggle = false) {
   const panel = catalogPanel();
@@ -685,59 +572,6 @@ function companySwitch() {
 // Escape, a click outside or moving focus out of a drop-down closes it.
 let accOpen = false;
 let langOpen = false;
-const ICONS = {
-  phone: 'M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3Zm3 15h2',
-  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
-  chevron: 'm6 9 6 6 6-6',
-  plus: 'M12 5v14M5 12h14',
-  tag: 'M4 4h8l8.5 8.5-8 8L4 12V4Zm4 4h.01',
-  briefcase: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
-  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z',
-  back: 'M19 12H5m6 6-6-6 6-6',
-  cog: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0-12v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.2 2.2m8.4 8.4 2.2 2.2M5.6 18.4l2.2-2.2m8.4-8.4 2.2-2.2',
-  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35',
-  shield: 'M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Z',
-  lock: 'M6 11h12v10H6V11Zm3 0V8a3 3 0 0 1 6 0v3',
-  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
-  bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17Zm4 4h4',
-  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
-  mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
-  bookmark: 'M7 4h10v16l-5-4-5 4V4Z',
-  send: 'M20 4 10 14M20 4l-6 16-4-6-6-4 16-6Z',
-  star: 'm12 4 2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8L12 4Z',
-  menu: 'M4 7h16M4 12h16M4 17h16',
-  check: 'm5 12 5 5 9-10',
-  exit: 'M14 4h5v16h-5M4 12h11m-4-4 4 4-4 4',
-  sliders: 'M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4',
-  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Zm9.5 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
-  go: 'M5 12h14m-6-6 6 6-6 6',
-  chat: 'M4 5h16v11H9l-5 4V5Zm4 4h8M8 12h5',
-  spark: 'm12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z',
-  chart: 'M4 20h16M7 16v-5M12 16V5M17 16V9',
-  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3.5 2',
-  swap: 'M4 8h15l-4-4M20 16H5l4 4',
-  close: 'm6 6 12 12M18 6 6 18',
-  layers: 'M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5',
-  bolt: 'M13 3 4 14h7l-1 7 9-11h-7l1-7Z',
-  pin: 'M7 3h10M9 3v4l-3 4h12l-3-4V3M12 11v10',
-  truck: 'M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
-  screen: 'M3 4h18v12H3V4Zm6 16h6m-3-4v4',
-  printer: 'M7 8V3h10v5M5 8h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2Zm2 8h10',
-  drop: 'M12 3s6.5 7 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 10 12 3 12 3Z',
-  users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0m1-9a3 3 0 1 0 0-6m2 15a5 5 0 0 0-3-4.6',
-};
-function icon(name, extra) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('class', extra ? `icon ${extra}` : 'icon');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', ICONS[name]);
-  svg.append(path);
-  return svg;
-}
 const accountBox = () => document.getElementById('account');
 function setAccOpen(open, focusToggle) {
   accOpen = open;
@@ -1030,7 +864,8 @@ async function route() {
       showCurrentTab();
       fetchLate();
     } catch (error) {
-      if (!(error instanceof ApiError && error.status === 401)) page(t('notFoundTitle'), h('p', null, errorText(error)), h('p', null, h('a', { href: '#/' }, t('toHome'))));
+      if (!(error instanceof ApiError && error.status === 401)) { if (!(error instanceof ApiError)) console.error(error); // a mistake of the page itself is not hidden behind "server error"
+        const lost = error instanceof ApiError && [403, 404].includes(error.status); page(t(lost ? 'notFoundTitle' : 'uiFailed'), failedBox(errorText(error), lost ? null : route, h('a', { class: 'btn btn-secondary', href: '#/' }, t('toHome')))); }
     }
     if (mine === turn) waiting(false);
     return;
@@ -1042,15 +877,6 @@ async function route() {
 const onPhone = () => matchMedia('(max-width: 767px)').matches;
 function showCurrentTab() {
   for (const tab of document.querySelectorAll('#main .tabs [aria-current]')) tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft - 16;
-}
-/** On a phone a filter shows its search field; the rest opens under a button that counts what is chosen. */
-function foldFilter(form, chosen) {
-  const more = h('button', { type: 'button', class: 'btn btn-secondary filter-more', 'aria-expanded': 'false', onclick: () => {
-    more.setAttribute('aria-expanded', String(form.classList.toggle('is-open')));
-  } }, icon('sliders'), h('span', null, t('filters')), chosen ? h('span', { class: 'count' }, String(chosen)) : null);
-  form.classList.add('fold');
-  form.querySelector('.grid2').before(more);
-  return form;
 }
 
 /** Help (Klick 3.2): what really exists - the guides, the answers, one address for letters and the form about personal data. */
@@ -1163,7 +989,7 @@ function passkeyLoginBox() {
       await loadSession();
       go(afterLogin ?? home());
     } catch (error) {
-      message.replaceChildren(h('p', { class: 'notice notice-warn' }, passkeyError(error)));
+      message.replaceChildren(noteBox('warn', passkeyError(error)));
       run.disabled = false;
     }
   } });
@@ -1230,7 +1056,7 @@ async function securityPage() {
 
   // Sessions
   const sessionList = h('ul', { class: 'cards' }, sessions.map((s) => h('li', { class: 'card' },
-    h('h3', null, s.device || t('deviceUnknown'), s.current ? h('span', { class: 'badge badge-brand' }, t('sessionCurrent')) : null),
+    h('h3', null, s.device || t('deviceUnknown'), s.current ? badge('brand', t('sessionCurrent')) : null),
     h('p', { class: 'meta' },
       h('span', null, t(SESSION_METHODS[s.method] ?? 'methodPassword')),
       h('span', null, `${t('sessionStarted')}: ${dateTimeText(s.createdAt)}`),
@@ -1271,7 +1097,7 @@ async function securityPage() {
   const blocked = blockers.staff || blockers.ownerWithMembers.length > 0 || (!strict() && blockers.liveWork.length > 0);
   let deleteBox;
   if (blocked) {
-    deleteBox = h('div', { class: 'notice notice-warn' },
+    deleteBox = noteBox('warn',
       h('p', null, t('deleteBlocked')),
       h('ul', null,
         blockers.staff ? h('li', null, t('deleteStaff')) : null,
@@ -1309,7 +1135,7 @@ async function securityPage() {
       h('h2', { id: 'sec-passkeys-h' }, t('passkeysTitle')),
       h('p', null, t('passkeysLead')),
       keyList,
-      passkeysSupported() ? addForm : h('p', { class: 'notice notice-warn' }, t('passkeyUnsupported'))),
+      passkeysSupported() ? addForm : noteBox('warn', t('passkeyUnsupported'))),
     h('section', { class: 'panel', 'aria-labelledby': 'sec-sessions-h' },
       h('h2', { id: 'sec-sessions-h' }, t('sessionsTitle')),
       h('p', null, t('sessionsLead')),
@@ -1333,10 +1159,10 @@ function testLinkNode(path) {
 }
 /** The closed site (TAP-081): invented data only; the link stands where a letter would be spoken of. */
 const trial = document.body.hasAttribute('data-trial');
-const trialNote = () => (trial ? h('p', { class: 'notice' }, t('trialData')) : null);
+const trialNote = () => (trial ? noteBox('', t('trialData')) : null);
 const trialLink = (path, text, button_, missing) => (path
-  ? [h('div', { class: 'notice notice-ok', role: 'status' }, t(text)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: path.slice(path.indexOf('#')) }, t(button_)))]
-  : [h('div', { class: 'notice notice-warn', role: 'status' }, t(missing)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup')))]);
+  ? [noteBox({ kind: 'ok', role: 'status' }, t(text)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: path.slice(path.indexOf('#')) }, t(button_)))]
+  : [noteBox({ kind: 'warn', role: 'status' }, t(missing)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup')))]);
 const signupSteps = (at) => steps(t('suSteps'), [t('suAccount'), t('suEmail'), t('suCompany')], at);
 async function signupPage() {
   const fresh = loadLegal();
@@ -1371,17 +1197,17 @@ async function signupPage() {
         throw error;
       }
       if (trial) return entryPage(t('signupTitle'), signupSteps(1), trialLink(result?.testVerificationPath, 'trialSignup', 'trialConfirm', 'trialTaken'));
-      entryPage(t('signupTitle'), signupSteps(1), h('div', { class: 'notice notice-ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
+      entryPage(t('signupTitle'), signupSteps(1), noteBox({ kind: 'ok', role: 'status' }, t('signupSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testVerificationPath));
     });
   });
-  entryPage(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), trialNote(), pendingPlan ? h('p', { class: 'notice' }, t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel login-card' }, form), h('p', { class: 'login-ready' }, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
+  entryPage(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), trialNote(), pendingPlan ? noteBox('', t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel login-card' }, form), h('p', { class: 'login-ready' }, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
 }
 async function confirmPage(token) {
   page(t('confirmTitle'), h('p', null, t('loading')));
   try {
     await api('POST', '/v1/auth/confirm-email', { token });
   } catch {
-    return page(t('confirmTitle'), h('div', { class: 'notice notice-warn' }, t('errLink')), h('p', null, h('a', { href: '#/login' }, t('loginSubmit'))));
+    return page(t('confirmTitle'), noteBox('warn', t('errLink')), h('p', null, h('a', { href: '#/login' }, t('loginSubmit'))));
   }
   history.replaceState(null, '', '#/');
   await loadSession();
@@ -1398,7 +1224,7 @@ function resetPage() {
     submitting(form, async () => {
       const result = await api('POST', '/v1/auth/password-reset', { email: form.email.value.trim(), locale: state.lang });
       if (trial) return page(t('resetTitle'), trialLink(result?.testResetPath, 'trialReset', 'trialPassword', 'trialNobody'));
-      page(t('resetTitle'), h('div', { class: 'notice notice-ok', role: 'status' }, t('resetSent')), testLinkNode(result?.testResetPath));
+      page(t('resetTitle'), noteBox({ kind: 'ok', role: 'status' }, t('resetSent')), testLinkNode(result?.testResetPath));
     });
   });
   page(t('resetTitle'), h('div', { class: 'panel' }, form));
@@ -1501,7 +1327,7 @@ async function companyPage() {
       await api('PUT', `${base()}/contact`, { personName: contactForm.personName.value.trim(), phone: contactForm.phone.value.trim(), email: contactForm.email.value.trim() });
       clearErrors(contactForm);
       announce(t('saved'));
-      contactForm.prepend(h('div', { class: 'notice notice-ok', role: 'status' }, t('saved')));
+      contactForm.prepend(noteBox({ kind: 'ok', role: 'status' }, t('saved')));
     });
   });
 
@@ -1545,14 +1371,14 @@ async function companyPage() {
           delivery: profileForm.delivery.checked, description: profileForm.description.value.trim() });
         clearErrors(profileForm);
         announce(t('saved'));
-        profileForm.prepend(h('div', { class: 'notice notice-ok', role: 'status' }, t('saved')));
+        profileForm.prepend(noteBox({ kind: 'ok', role: 'status' }, t('saved')));
       });
     });
   }
 
   page(t('companyTitle'),
     h('div', { class: 'panel' },
-      h('dl', { class: 'facts' },
+      factList(
         h('dt', null, t('legalName')), h('dd', null, companyName(c)),
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('city')), h('dd', null, placeName(c.cityCode)),
@@ -1589,7 +1415,7 @@ function verificationPanel(v, owner) {
   }) }) : null;
   return h('section', { class: 'panel', 'aria-labelledby': 'verify-h' },
     h('h2', { id: 'verify-h' }, t('verifyTitle')),
-    h('p', null, h('span', { class: `badge ${v.status === 'approved' ? 'badge-ok' : v.status === 'rejected' ? 'badge-warn' : 'badge-brand'}` }, t(`vs_${v.status}`)),
+    h('p', null, badge(v.status === 'approved' ? 'ok' : v.status === 'rejected' ? 'warn' : 'brand', t(`vs_${v.status}`)),
       v.decidedAt ? ` ${dateTimeText(v.decidedAt)}` : v.submittedAt ? ` ${dateTimeText(v.submittedAt)}` : null),
     v.status === 'rejected' && v.reason ? h('p', null, `${t('verifyReason')}: ${v.reason}`) : null,
     h('p', { class: 'hint' }, t(v.status === 'approved' ? 'verifyApprovedLead' : 'verifyLead')),
@@ -1610,8 +1436,7 @@ function listFilters(path, items, { groups = [], plain = false, found = 'publicF
   const present = [...new Set(items.map((r) => r.categoryCode).filter(Boolean))]
     .map((code) => [code, categoryName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
   const form = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
-    field(t('listSearch'), h('input', { type: 'search', name: 'q', maxlength: '100', autocomplete: 'off', value: params.get('q') ?? '', placeholder: t('listSearchHint') }),
-      { hint: t('listSearchHint') }),
+    searchField(t('listSearch'), 'q', params.get('q') ?? '', { hint: t('listSearchHint'), placeholder: t('listSearchHint') }),
     h('div', { class: 'grid2' },
       present.length > 1 || category ? field(t('category'), select('category', [['', t('allCategories')], ...present], category)) : null,
       plain ? null : field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort))),
@@ -1636,10 +1461,10 @@ function listFilters(path, items, { groups = [], plain = false, found = 'publicF
   const tab = (code, name, n) => {
     const query = new URLSearchParams(params);
     if (code) query.set('status', code); else query.delete('status');
-    return h('a', { class: 'btn btn-secondary', href: `#${path}${query.size ? `?${query}` : ''}`, 'aria-current': code === (group?.[0] ?? '') ? 'true' : null }, name, h('span', { class: 'tab-n' }, String(n)));
+    return { href: `#${path}${query.size ? `?${query}` : ''}`, text: name, n, current: code === (group?.[0] ?? '') && 'true' };
   };
   const used = groups.map(([code, name, test]) => [code, name, items.filter(test).length]).filter(([code, , n]) => n || code === group?.[0]);
-  const tabs = used.length > 1 || group ? h('nav', { class: 'tabs', 'aria-label': t('statusLabel') }, tab('', t('tabAll'), items.length), used.map((x) => tab(...x))) : null;
+  const tabs = used.length > 1 || group ? tabBar(t('statusLabel'), [tab('', t('tabAll'), items.length), ...used.map((x) => tab(...x))]) : null;
   const count = h('p', { class: 'muted', role: 'status' }, shown.length ? t(found, { n: shown.length }) : t('filterNothing'));
   return { nodes: [tabs, form, count].filter(Boolean), items: shown };
 }
@@ -1713,10 +1538,10 @@ function pastePanel(list, units) {
     status.textContent = !area.value.trim() ? '' : ready.length ? t('pasteFound', { n: ready.length }) + (doubts ? ' ' + t('pasteDoubts', { n: doubts }) : '') : parsed.items.length ? '' : t('pasteNone');
     addAll.hidden = !ready.length;
     addAll.textContent = t('pasteAdd', { n: ready.length });
-    const doubt = (text) => h('span', { class: 'badge badge-warn' }, text ? t('pasteCheckText', { text }) : t('pasteCheck'));
+    const doubt = (text) => badge('warn', text ? t('pasteCheckText', { text }) : t('pasteCheck'));
     preview.replaceChildren();
     append(preview, [
-      parsed.items.length > ready.length ? h('p', { class: 'notice notice-warn' }, t('pasteLimit', { n: parsed.items.length - ready.length, max: MAX_ITEMS })) : null,
+      parsed.items.length > ready.length ? noteBox('warn', t('pasteLimit', { n: parsed.items.length - ready.length, max: MAX_ITEMS })) : null,
       parsed.noUnit && ready.length ? h('p', { class: 'hint' }, t('pasteNoUnit')) : null,
       parsed.ignored.length ? h('p', { class: 'hint' }, t('pasteIgnored') + ' ' + parsed.ignored.join(', ')) : null,
       parsed.skipped.length ? h('p', { class: 'hint' }, t('pasteSkipped') + ' ' + parsed.skipped.slice(0, 10).join('; ') + (parsed.skipped.length > 10 ? '...' : '')) : null,
@@ -1760,7 +1585,7 @@ function pastePanel(list, units) {
     const { skipped, items } = parseItems(text, units), left = items.length - ready.length, noUnit = !preview.hidden && preview.textContent.includes(t('pasteNoUnit'));
     if (!ready.length) { panel.open = true; return area.focus(); }
     addAll.click();
-    list.before(h('div', { class: 'notice notice-ok', role: 'status', 'data-list': '' }, h('p', null, t('lbDone', { n: items.length - left })), noUnit ? h('p', null, t('pasteNoUnit')) : null,
+    list.before(noteBox({ kind: 'ok', role: 'status', 'data-list': '' }, h('p', null, t('lbDone', { n: items.length - left })), noUnit ? h('p', null, t('pasteNoUnit')) : null,
       left ? h('p', null, t('pasteLimit', { n: left, max: MAX_ITEMS })) : null, skipped.length ? h('p', null, `${t('pasteSkipped')} ${skipped.slice(0, 10).join('; ')}`) : null));
   };
   return panel;
@@ -1919,11 +1744,11 @@ async function requestFormPage(id, fromId = null) {
     });
   });
   page(id ? t('editRequest') : t('newRequest'),
-    kept ? h('div', { class: 'notice notice-ok', 'data-restored': '' }, h('p', null, t('kfBack', { time: dateTimeText(new Date(kept.at).toISOString()) }), keptDue ? '' : ` ${t('kfDue')}`),
+    kept ? noteBox({ kind: 'ok', 'data-restored': '' }, h('p', null, t('kfBack', { time: dateTimeText(new Date(kept.at).toISOString()) }), keptDue ? '' : ` ${t('kfDue')}`),
       h('div', { class: 'actions' }, button(t(id ? 'kfUndo' : 'kfFresh'), { class: 'btn btn-secondary', onclick: () => { keeping.stop(); place.drop(); route(); } }))) : null,
-    fromId && !id ? h('p', { class: 'notice notice-ok' }, t('repeatLead', { no: source.publicNo })) : null,
-    ready ? h('p', { class: 'notice notice-ok' }, t(ready.cut ? 'rsCarriedCut' : 'rsCarried')) : null,
-    revising ? h('p', { class: 'notice notice-warn' }, t('reviseLead')) : null,
+    fromId && !id ? noteBox('ok', t('repeatLead', { no: source.publicNo })) : null,
+    ready ? noteBox('ok', t(ready.cut ? 'rsCarriedCut' : 'rsCarried')) : null,
+    revising ? noteBox('warn', t('reviseLead')) : null,
     form);
   const typed = id || fromId || ready ? null : takeList();
   if (typed) paste.take(typed);
@@ -2007,14 +1832,14 @@ async function requestPage(id) {
       title.focus({ preventScroll: true });
       title.scrollIntoView();
     } }), staged ? stageWays(id, { answered: deciding && answered, decided: Boolean(decision), from: linkOf(links, id) }) : undefined),
-    r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
+    r.moderationReason && r.status === 'draft' ? noteBox('warn', h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')), work, need);
   append(need, [preparationOf(links, id),
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone'))]);
   append(work, [declinesNote(declines),
     h('div', { class: deciding && answered || decision ? 'work-grid' : null }, h('div', { class: 'work-main' }, offers, guestsPanel(r, guests)), deciding && answered || decision ? decisionAside(id, { decision, counts: deciding && answered, offers: (comparison?.offers ?? []).filter((o) => !comparison.lines.some((line) => line.offers.some((x) => x.supplierNo === o.supplierNo && leftOut(x, o)))) }) : null), await audience]);
   append(need, [h('h2', null, t('secConditions')),
-    h('div', { class: 'panel' }, h('dl', { class: 'facts' },
+    h('div', { class: 'panel' }, factList(
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
       h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
@@ -2067,7 +1892,7 @@ async function act(control, work, { stay = false } = {}) {
   } catch (error) {
     control.disabled = false;
     if (!(error instanceof ApiError && error.status === 401)) {
-      const notice = h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error),
+      const notice = noteBox({ kind: 'warn', role: 'alert' }, errorText(error),
         error instanceof ApiError && error.body.field === 'contact' ? [' ', h('a', { href: '#/company' }, t('contactTitle'))] : null);
       control.closest('.actions, form, .panel')?.before(notice);
     }
@@ -2092,10 +1917,10 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks) {
   const offers = comparison.offers ?? [];
   const top = h('div', { class: 'head head-wide' }, h('h2', { id: 'offers-h' }, `${t('offersTitle')} (${offers.length})`));
   const section = h('section', { 'aria-labelledby': 'offers-h' }, top);
-  if (!offers.length) return append(section, [h('p', { class: 'panel' }, t('noOffers'))]);
+  if (!offers.length) return append(section, [emptyBox(t('noOffers'))]);
   const needsUpdate = (o) => r.status === 'open' && o.outdated && o.status === 'active';
   const waiting = offers.filter(needsUpdate).length;
-  if (waiting) section.append(h('p', { class: 'notice notice-warn', 'data-offers-awaiting': waiting }, t('offersAwaitingRevision', { n: waiting })));
+  if (waiting) section.append(noteBox({ kind: 'warn', 'data-offers-awaiting': waiting }, t('offersAwaitingRevision', { n: waiting })));
   const lines = new Map((comparison.lines ?? []).map((line) => [line.lineNo, line]));
   top.append(button(t('exportComparison'), { class: 'btn btn-secondary', onclick: () => downloadComparison(r, offers, lines) }));
   const cards = new Map();
@@ -2108,13 +1933,13 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks) {
   section.append(whole);
   for (const o of offers) {
     const badges = [];
-    if (o.supplierVerified) badges.push(h('span', { class: 'badge badge-ok' }, t('verified')));
-    if (o.rating?.count) badges.push(h('span', { class: 'badge' }, ratingText(o.rating)));
-    if (o.lowestTotal) badges.push(h('span', { class: 'badge badge-brand' }, t('lowestTotal')));
-    if (o.fastest) badges.push(h('span', { class: 'badge badge-brand' }, t('fastest')));
-    if (o.complete === false) badges.push(h('span', { class: 'badge badge-warn' }, t('incomplete')));
-    if (o.outdated) badges.push(h('span', { class: 'badge badge-warn' }, t(needsUpdate(o) ? 'offerUpdateRequired' : 'outdated')));
-    if (o.status === 'expired') badges.push(h('span', { class: 'badge' }, t('offerExpired')));
+    if (o.supplierVerified) badges.push(badge('ok', t('verified')));
+    if (o.rating?.count) badges.push(badge('', ratingText(o.rating)));
+    if (o.lowestTotal) badges.push(badge('brand', t('lowestTotal')));
+    if (o.fastest) badges.push(badge('brand', t('fastest')));
+    if (o.complete === false) badges.push(badge('warn', t('incomplete')));
+    if (o.outdated) badges.push(badge('warn', t(needsUpdate(o) ? 'offerUpdateRequired' : 'outdated')));
+    if (o.status === 'expired') badges.push(badge('', t('offerExpired')));
     const rows = [];
     for (const [lineNo, line] of lines) {
       const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
@@ -2130,7 +1955,7 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks) {
     const card = h('article', { class: 'panel', 'aria-labelledby': `sup-${o.supplierNo}` },
       h('h3', { id: `sup-${o.supplierNo}` }, t('supplierN', { n: o.supplierNo })),
       badges.length ? h('p', { class: 'badges' }, badges) : null,
-      h('dl', { class: 'facts' },
+      factList(
         h('dt', null, t('total')), h('dd', null, h('strong', null, money(o.totalMinor)), o.vatIncluded ? ` (${t('vatIncluded')})` : ''),
         h('dt', null, t('itemsTotal')), h('dd', null, money(o.itemsTotalMinor)),
         h('dt', null, t('deliveryCost')), h('dd', null, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
@@ -2294,9 +2119,9 @@ function selectionPanel(id, s) {
   }
   return h('section', { class: 'panel', 'aria-labelledby': 'sel-h' },
     h('h2', { id: 'sel-h' }, t('selectionTitle')),
-    h('dl', { class: 'facts' },
+    factList(
       h('dt', null, t('company')), h('dd', null, companyName(supplier),
-        supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null),
+        supplier.verified ? [' ', badge('ok', t('verified'))] : null),
       h('dt', null, t('contactOf')), h('dd', null, contactText(supplier)),
       h('dt', null, t('total')), h('dd', null, money(s.totalMinor)),
       h('dt', null, t('selectedAt')), h('dd', null, dateTimeText(s.selectedAt)),
@@ -2343,10 +2168,10 @@ function allocationPanel(id, comparison, data, open) {
   }
   const suppliers = data?.suppliers ?? [];
   if (suppliers.length) {
-    section.append(h('h3', null, t('allocSuppliers')), h('dl', { class: 'facts' }, suppliers.map(({ supplierNo, supplier = {} }) => {
+    section.append(h('h3', null, t('allocSuppliers')), factList(suppliers.map(({ supplierNo, supplier = {} }) => {
       return [h('dt', null, t('supplierN', { n: supplierNo })),
         h('dd', null, companyName(supplier),
-          supplier.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
+          supplier.verified ? [' ', badge('ok', t('verified'))] : null,
           h('div', null, contactText(supplier)))];
     })));
   }
@@ -2354,7 +2179,7 @@ function allocationPanel(id, comparison, data, open) {
 }
 function allocForm(id, comparison, data) {
   const lines = (data?.lines ?? []).filter((line) => Number(line.remainingQty) > 0);
-  if (!lines.length) return h('p', { class: 'notice' }, t('allocAllDone'));
+  if (!lines.length) return noteBox('', t('allocAllDone'));
   const taken = new Map();
   for (const a of data.allocations ?? []) {
     if (a.status === 'active') taken.set(`${a.offerId}:${a.lineNo}`, (taken.get(`${a.offerId}:${a.lineNo}`) ?? 0) + Number(a.qty));
@@ -2517,7 +2342,7 @@ async function feedItemPage(id, draft = null) {
     const buyer = contacts?.buyer ?? contacts?.selection?.buyer ?? null;
     if (buyer) {
       root.append(h('section', { class: 'panel', 'aria-labelledby': 'buyer-h' }, h('h2', { id: 'buyer-h' }, t('buyerContact')),
-        h('dl', { class: 'facts' },
+        factList(
           h('dt', null, t('company')), h('dd', null, companyName(buyer)),
           h('dt', null, t('contactOf')), h('dd', null, contactText(buyer)))));
     }
@@ -2539,11 +2364,11 @@ async function feedItemPage(id, draft = null) {
   if (talking) append(root, [await talking]);
   if (offer) await reviewsPanel(root, id, reviews);
   if (!r) {
-    root.append(h('p', { class: 'notice' }, t('requestUnavailable')));
+    root.append(noteBox('', t('requestUnavailable')));
     return;
   }
   root.append(
-    h('div', { class: 'panel' }, h('dl', { class: 'facts' },
+    h('div', { class: 'panel' }, factList(
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
       h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
@@ -2574,13 +2399,13 @@ function myOfferPanel(id, offer) {
   }
   return h('section', { class: 'panel', 'aria-labelledby': 'my-offer-h' },
     h('h2', { id: 'my-offer-h' }, t('offerFormTitle')),
-    h('dl', { class: 'facts' },
-      h('dt', null, t('myOfferStatus')), h('dd', null, h('span', { class: `badge ${offer.outcome === 'selected' ? 'badge-ok' : ''}` }, status)),
+    factList(
+      h('dt', null, t('myOfferStatus')), h('dd', null, badge(offer.outcome === 'selected' ? 'ok' : '', status)),
       h('dt', null, t('total')), h('dd', null, money(offer.totalMinor)),
       h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: offer.leadDays })),
       h('dt', null, t('validUntil')), h('dd', null, dateTimeText(offer.validUntil)),
       termFacts(offer)),
-    offer.outdated && offer.status === 'active' && !offer.outcome ? h('p', { class: 'notice notice-warn' }, t('outdatedMine')) : null,
+    offer.outdated && offer.status === 'active' && !offer.outcome ? noteBox('warn', t('outdatedMine')) : null,
     actions);
 }
 /**
@@ -2669,22 +2494,22 @@ function offerForm(id, r, offer, contact, draft, before) {
   // What the buyer fixed in the request is not offered as a choice: the server would refuse the other one.
   const ways = [['delivery', t('odDelivery')], ['pickup', t('odPickup')]].filter(([way]) => !(r.deliveryMode === 'to_buyer' && way === 'pickup') && !(r.deliveryMode === 'pickup' && way === 'delivery'));
   const way = ways.some(([x]) => x === start?.deliveryMode) ? start.deliveryMode : ways[0][0];
-  const sum = h('dl', { class: 'facts' });
+  const sum = factList();
   const removed = compared ? compared.changes.filter((x) => x.kind === 'removed') : [...changes.values()].filter((x) => x.kind === 'removed');
   // After a refusal the supplier gives delivery and the lead time anew: our usual figures must not pass for theirs.
   const redo = (label, control) => (reopened ? again(label, Object.assign(control, { value: '' }), t('secTerms')) : field(label, control));
   const list = h('ul');
-  const todo = h('div', { class: 'notice notice-warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
+  const todo = noteBox({ kind: 'warn', 'data-refill': '' }, h('strong', null, t('refillTitle')), list);
   const terms = termFields(r, start, reopened ? draft.terms : null, again);
   // One line is quicker to type than to download.
   const fromFile = lines.length > 1 ? offerFilePanel(r, lines, () => form.dispatchEvent(new Event('change'))) : null;
   const form = h('form', { novalidate: true },
-    reopened ? h('p', { class: 'notice notice-ok', role: 'status' }, t('offerRevisionOpened')) : null,
+    reopened ? noteBox({ kind: 'ok', role: 'status' }, t('offerRevisionOpened')) : null,
     todo, answerNote(typedBefore),
     h('p', { class: 'hint' }, t(state.invites && r.invited ? 'ivOfferLead' : 'offerLead')),
-    removed.length ? h('div', { class: 'notice notice-warn revision-removed' }, h('strong', null, t('revisionRemoved')),
+    removed.length ? noteBox('warn revision-removed', h('strong', null, t('revisionRemoved')),
       h('ul', null, removed.map((x) => h('li', null, `${x.lineNo}. ${x.name}`)))) : null,
-    (revision || reopened) && !changes.size && !removed.length ? h('p', { class: 'notice' }, t('revisionTermsOnly')) : null,
+    (revision || reopened) && !changes.size && !removed.length ? noteBox('', t('revisionTermsOnly')) : null,
     fromFile?.node,
     ownPrices(before, lines, () => form.dispatchEvent(new Event('change'))),
     lines,
@@ -2820,7 +2645,7 @@ function offerForm(id, r, offer, contact, draft, before) {
             reload.disabled = false;
           }
         } });
-        const notice = h('div', { class: 'notice notice-warn', 'data-offer-revision-conflict': '' },
+        const notice = noteBox({ kind: 'warn', 'data-offer-revision-conflict': '' },
           h('p', { role: 'alert' }, t('offerRevisionConflict')), h('div', { class: 'actions' }, reload));
         form.prepend(notice);
         reload.focus();
@@ -2838,15 +2663,15 @@ async function myOffersPage() {
   if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
   const { items } = await api('GET', `${base()}/offers`);
   const root = page(t('offersListTitle'));
-  if (!items.length) return root.append(h('p', { class: 'panel' }, t('noMyOffers')));
+  if (!items.length) return root.append(emptyBox(t('noMyOffers')));
   const live = (o) => o.status === 'active' && !o.outcome;
   const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],
     ['selected', t('oc_selected'), (o) => o.outcome === 'selected'], ['done', t('tabDone'), (o) => !live(o) && o.outcome !== 'selected']] });
   root.append(...filtered.nodes);
   root.append(h('ul', { class: 'cards rows' }, filtered.items.map((o) => h('li', { class: 'card' },
     h('h2', null, h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title)),
-    h('p', { class: 'badges' }, h('span', { class: `badge ${o.outcome === 'selected' ? 'badge-ok' : ''}` }, o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`)),
-      live(o) && o.outdated ? h('span', { class: 'badge badge-warn' }, t('nk_revised')) : null),
+    h('p', { class: 'badges' }, badge(o.outcome === 'selected' ? 'ok' : '', o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`)),
+      live(o) && o.outdated ? badge('warn', t('nk_revised')) : null),
     h('p', { class: 'meta' },
       h('span', null, `${t('requestNo')} ${o.publicNo}`),
       h('span', null, `${t('total')}: ${money(o.totalMinor)}`),
@@ -2897,7 +2722,7 @@ async function notificationsPage() {
     });
     return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
       h('p', { class: 'meta' },
-        n.readAt ? null : h('span', { class: 'badge badge-brand' }, t('unread')),
+        n.readAt ? null : badge('brand', t('unread')),
         h('span', null, t(noticeKinds[n.kind] ?? 'nk_matched')),
         h('span', null, dateTimeText(n.createdAt))),
       h('h2', null, link),
@@ -2941,7 +2766,7 @@ async function notificationsPage() {
   });
 
   page(t('noticesTitle'),
-    data.items.length ? h('div', { class: 'actions' }, readAll) : h('p', { class: 'panel' }, t('noNotices')),
+    data.items.length ? h('div', { class: 'actions' }, readAll) : emptyBox(t('noNotices')),
     list, h('div', { class: 'actions' }, more), form);
   add(data.items);
 }
@@ -2968,7 +2793,7 @@ function publicCard(r) {
     h('div', { class: 'slip-head' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, groupIcon(groupOf(r.categoryCode))),
       h('div', null, h('h2', null, h('a', { class: 'stretch', href: `#/public/${r.publicNo}` }, r.title ?? categoryName(r.categoryCode))),
         h('p', { class: 'muted' }, categoryName(r.title ? r.categoryCode : groupOf(r.categoryCode))))),
-    h('p', { class: 'badges' }, dueBadge(r.offersDueAt), FEED_VIEWS.new(r) ? h('span', { class: 'badge badge-brand' }, t('pfFresh')) : null),
+    h('p', { class: 'badges' }, dueBadge(r.offersDueAt), FEED_VIEWS.new(r) ? badge('brand', t('pfFresh')) : null),
     h('dl', { class: 'slip-facts' }, fact(t('city'), cityName(r.cityCode)), fact(t('items'), String(r.itemCount)), fact(t('neededBy'), dateText(r.neededBy)), fact(t('dueShort'), dateTimeText(r.offersDueAt))),
     h('div', { class: 'slip-foot' }, h('span', { class: 'muted' }, r.publicNo),
       seller ? h('div', { class: 'actions card-actions' }, h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)))
@@ -3021,7 +2846,7 @@ async function publicFeedPage() {
   foldFilter(filter, [category, city, sort === 'due'].filter(Boolean).length);
 
   const figures = h('ul', { class: 'tiles feed-tiles' });
-  const sections = h('nav', { class: 'tabs', 'aria-label': t('pfSections') });
+  const sections = tabBar(t('pfSections'), []);
   const count = h('p', { class: 'muted', role: 'status' });
   const list = h('ul', { class: 'cards slips' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
@@ -3061,7 +2886,7 @@ async function publicFeedPage() {
     ? h('section', { class: 'feed-invite', 'aria-labelledby': 'feed-invite-h' }, h('div', null, h('h2', { id: 'feed-invite-h' }, t('pfGuestTitle')), h('p', null, t('pfGuest'))),
       h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/signup' }, t('toSignup')), h('a', { class: 'btn btn-secondary', href: '#/login' }, t('loginSubmit'))))
     : c?.isSupplier ? h('p', null, h('a', { href: '#/feed' }, t('pfMine'))) : null;
-  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), !state.me && state.legal?.hold ? h('p', { class: 'notice notice-warn' }, t('lgHold')) : null, invite, figures, sections, filter, count, list, h('div', { class: 'actions' }, more),
+  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), !state.me && state.legal?.hold ? noteBox('warn', t('lgHold')) : null, invite, figures, sections, filter, count, list, h('div', { class: 'actions' }, more),
     strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null);
 }
 async function publicRequestPage(publicNo) {
@@ -3085,8 +2910,8 @@ async function publicRequestPage(publicNo) {
   page(r.title ?? categoryName(r.categoryCode),
     h('p', null, h('a', { href: '#/public' }, t('toPublic'))),
     h('p', { class: 'badges' }, dueBadge(r.offersDueAt)),
-    h('p', { class: 'notice' }, t('lgFeedNote')),
-    h('div', { class: 'panel' }, h('dl', { class: 'facts' },
+    noteBox('', t('lgFeedNote')),
+    h('div', { class: 'panel' }, factList(
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
       h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
@@ -3107,13 +2932,13 @@ async function moderationPage() {
     ({ items } = await api('GET', '/v1/moderation/requests'));
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
-      return page(t('modTitle'), h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
+      return page(t('modTitle'), noteBox('warn', t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
     }
     throw error;
   }
   await loadReference();
   const root = page(t('modTitle'), modTabs('requests'));
-  if (!items.length) return root.append(h('p', { class: 'panel' }, t('modEmpty')));
+  if (!items.length) return root.append(emptyBox(t('modEmpty')));
   for (const r of items) {
     const reject = h('form', { novalidate: true },
       field(t('rejectReason'), h('textarea', { name: 'reason', maxlength: 500, required: true }), { hint: t('rejectHint') }),
@@ -3184,7 +3009,7 @@ async function teamPage() {
         route();
       } }) : null;
     return h('tr', null,
-      h('td', { 'data-label': t('email') }, m.email, m.me ? [' ', h('span', { class: 'badge badge-brand' }, t('teamYou'))] : null),
+      h('td', { 'data-label': t('email') }, m.email, m.me ? [' ', badge('brand', t('teamYou'))] : null),
       h('td', { 'data-label': t('teamRole') }, roleCell),
       h('td', { 'data-label': t('teamSince') }, dateText(m.since)),
       h('td', { 'data-label': t('actionsCol') }, remove ?? '-'));
@@ -3206,7 +3031,7 @@ async function teamPage() {
     const showLink = (made) => {
       const link = `${location.origin}${location.pathname}#/invite/${made.token}`;
       const field_ = input('inviteLink', 'text', link, { readonly: true, id: 'invite-link' });
-      out.replaceChildren(h('div', { class: 'notice notice-ok', role: 'status' },
+      out.replaceChildren(noteBox({ kind: 'ok', role: 'status' },
         h('p', null, made.email ? t(made.emailed ? 'inviteMailed' : 'inviteMade', { email: made.email }) : t('lgInviteMade')),
         field(t('inviteLink'), field_, { hint: made.email ? t('inviteLinkHint') : undefined }),
         h('div', { class: 'actions' }, button(t('inviteCopy'), { class: 'btn btn-secondary', onclick: async () => {
@@ -3303,7 +3128,7 @@ async function teamPage() {
       }
       clearErrors(identityForm);
       announce(t('saved'));
-      identityForm.prepend(h('div', { class: 'notice notice-ok', role: 'status' }, t('saved')));
+      identityForm.prepend(noteBox({ kind: 'ok', role: 'status' }, t('saved')));
     });
   });
 
@@ -3316,7 +3141,7 @@ async function teamPage() {
     journalBox,
     h('h2', null, t('identityTitle')), h('div', { class: 'panel' }, identityForm),
     h('details', { class: 'panel' }, h('summary', null, t('rolesExplained')), h('p', { class: 'hint' }, t('rolesNotify')),
-      h('dl', { class: 'facts' }, ['owner', ...TEAM_ROLES].map((role) => [h('dt', null, roleName(role)), h('dd', null, t(`roleHint_${role}`))]))));
+      factList(['owner', ...TEAM_ROLES].map((role) => [h('dt', null, roleName(role)), h('dd', null, t(`roleHint_${role}`))]))));
 }
 // M6: a blocked company sees why and may ask once for a review (owner or admin).
 function blockPanel(block) {
@@ -3339,7 +3164,7 @@ function blockPanel(block) {
   }
   return h('section', { class: 'panel', 'aria-labelledby': 'block-h' },
     h('h2', { id: 'block-h' }, t(block.blocked ? 'blockedTitle' : 'appealHistory')),
-    block.blocked ? h('p', null, h('span', { class: 'badge badge-warn' }, t('companyBlocked')), ` ${dateTimeText(block.blockedAt)}`) : null,
+    block.blocked ? h('p', null, badge('warn', t('companyBlocked')), ` ${dateTimeText(block.blockedAt)}`) : null,
     block.blocked ? h('p', null, `${t('blockReasonShown')}: ${block.reason}`) : null,
     last ? h('p', null, `${t('appealStatus')}: ${t(`ap_${last.status}`)}${last.decisionReason ? `. ${last.decisionReason}` : ''}`) : null,
     form ?? (block.blocked && !last ? h('p', { class: 'hint' }, t('appealOwnerAdmin')) : null));
@@ -3347,7 +3172,7 @@ function blockPanel(block) {
 async function invitePage(token) {
   if (!state.me) {
     keepInvite(`#/invite/${token}`);
-    return page(t('inviteAcceptTitle'), h('p', { class: 'panel' }, t('inviteSignIn')),
+    return page(t('inviteAcceptTitle'), emptyBox(t('inviteSignIn')),
       h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup'))));
   }
   let preview;
@@ -3377,7 +3202,7 @@ async function riskQueuePage() {
   const data = await moderatorOnly(() => api('GET', '/v1/moderation/risk'), t('modRiskTitle'));
   if (!data) return;
   const root = page(t('modRiskTitle'), modTabs('risk'), h('p', null, t('modRiskLead')));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modRiskEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('modRiskEmpty')));
   for (const s of data.items) {
     const form = h('form', { novalidate: true, class: 'decision' },
       radios(t('reportDecision'), 'decision', [['dismiss', t('riskDismiss')], ['confirm', t('riskConfirm')]], 'dismiss'),
@@ -3401,10 +3226,10 @@ async function riskQueuePage() {
     });
     root.append(h('article', { class: 'panel', 'aria-labelledby': `risk-${s.id}` },
       h('h2', { id: `risk-${s.id}` }, t(`risk_${s.rule}`)),
-      h('dl', { class: 'facts' },
+      factList(
         h('dt', null, t('reportAbout')), h('dd', null, s.company.legalName,
-          s.company.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
-          s.company.blocked ? [' ', h('span', { class: 'badge badge-warn' }, t('companyBlocked'))] : null),
+          s.company.verified ? [' ', badge('ok', t('verified'))] : null,
+          s.company.blocked ? [' ', badge('warn', t('companyBlocked'))] : null),
         h('dt', null, t('riskScore')), h('dd', null, t('riskScoreText', { n: s.score, total: s.company.totalScore })),
         h('dt', null, t('riskEvidence')), h('dd', null, Object.entries(s.evidence ?? {}).map(([k, v]) => `${t(`ev_${k}`)}: ${v}`).join(', ') || '-'),
         h('dt', null, t('reportFiledAt')), h('dd', null, dateTimeText(s.createdAt))),
@@ -3415,7 +3240,7 @@ async function appealQueuePage() {
   const data = await moderatorOnly(() => api('GET', '/v1/moderation/appeals'), t('modAppealsTitle'));
   if (!data) return;
   const root = page(t('modAppealsTitle'), modTabs('appeals'));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modAppealsEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('modAppealsEmpty')));
   for (const a of data.items) {
     const form = h('form', { novalidate: true, class: 'decision' },
       radios(t('reportDecision'), 'decision', [['lift', t('appealLift')], ['keep', t('appealKeep')]], 'keep'),
@@ -3433,7 +3258,7 @@ async function appealQueuePage() {
     });
     root.append(h('article', { class: 'panel', 'aria-labelledby': `appeal-${a.id}` },
       h('h2', { id: `appeal-${a.id}` }, a.company.legalName),
-      h('dl', { class: 'facts' },
+      factList(
         h('dt', null, t('blockReasonShown')), h('dd', null, a.block.reason),
         h('dt', null, t('blockedAt')), h('dd', null, dateTimeText(a.block.blockedAt)),
         h('dt', null, t('appealText')), h('dd', null, a.text),
@@ -3470,30 +3295,30 @@ function reportForm(target) {
 async function companyReportsPage() {
   const { items } = await api('GET', `${base()}/reports`);
   const root = page(t('reportsTitle'), h('p', null, t('reportsLead')));
-  if (!items.length) return root.append(h('p', { class: 'panel' }, t('reportsEmpty')));
+  if (!items.length) return root.append(emptyBox(t('reportsEmpty')));
   root.append(h('table', { class: 'stack panel' },
     h('thead', null, h('tr', null, ...[t('requestNo'), t('reportTarget'), t('reportCategory'), t('reportStatus'), t('reportFiledAt')].map((x) => h('th', { scope: 'col' }, x)))),
     h('tbody', null, items.map((r) => h('tr', null,
       h('td', { 'data-label': t('requestNo') }, r.publicNo ?? '-'),
       h('td', { 'data-label': t('reportTarget') }, [t(`lgTarget_${r.target}`), r.name].filter(Boolean).join(': ')),
       h('td', { 'data-label': t('reportCategory') }, t(`rc_${r.category}`)),
-      h('td', { 'data-label': t('reportStatus') }, h('span', { class: `badge ${r.status === 'open' ? 'badge-warn' : ''}` }, t(`rs_${r.status}`))),
+      h('td', { 'data-label': t('reportStatus') }, badge(r.status === 'open' ? 'warn' : '', t(`rs_${r.status}`))),
       h('td', { 'data-label': t('reportFiledAt') }, dateTimeText(r.createdAt)))))));
 }
 
 // Moderator pages need a session with a confirmed second factor; without it the API answers 403.
 function modTabs(current) {
-  return h('nav', { class: 'tabs', 'aria-label': t('modTabs') },
+  return tabBar(t('modTabs'),
     [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['reviews', '#/moderation/reviews', 'modTabReviews'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
       ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['review-appeals', '#/moderation/review-appeals', 'lgModReviewAppeals'], ['privacy', '#/moderation/privacy', 'lgModPrivacy'], ['plans', '#/moderation/plans', 'modTabPlans'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
-      .map(([key, href, label]) => h('a', { href, class: 'btn btn-secondary', 'aria-current': key === current ? 'page' : null }, t(label))));
+      .map(([key, href, label]) => ({ href, text: t(label), current: key === current ? 'page' : null })));
 }
 async function moderatorOnly(load, title) {
   try {
     return await load();
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
-      page(title, h('div', { class: 'notice notice-warn' }, t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
+      page(title, noteBox('warn', t('modNeedFactor')), h('p', null, h('a', { class: 'btn btn-secondary', href: '#/moderator-factor' }, t('factorOpen'))));
       return null;
     }
     throw error;
@@ -3507,7 +3332,7 @@ async function matchingPage() {
   if (!data) return;
   await loadReference();
   const root = page(t('matchTitle'), modTabs('matching'), h('p', null, t('matchLead')));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('matchEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('matchEmpty')));
   for (const r of data.items) {
     const holder = h('div');
     const load = button(t('matchShow'), { class: 'btn btn-secondary', 'aria-controls': `match-${r.id}` });
@@ -3516,12 +3341,12 @@ async function matchingPage() {
       load.disabled = true;
       try {
         const { items } = await api('GET', `/v1/moderation/requests/${r.id}/suppliers`);
-        holder.replaceChildren(items.length ? h('ol', { class: 'cards' }, items.map((s) => matchCard(r, s))) : h('p', { class: 'panel' }, t('matchNone')));
+        holder.replaceChildren(items.length ? h('ol', { class: 'cards' }, items.map((s) => matchCard(r, s))) : emptyBox(t('matchNone')));
         load.hidden = true;
         announce(t('matchFound', { n: items.length }));
       } catch (error) {
         load.disabled = false;
-        holder.replaceChildren(h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error)));
+        holder.replaceChildren(noteBox({ kind: 'warn', role: 'alert' }, errorText(error)));
       }
     });
     root.append(h('article', { class: 'panel', 'aria-labelledby': `mr-${r.id}` },
@@ -3542,7 +3367,7 @@ function matchCard(r, s) {
       announce(t('matchInviteDone', { name: s.legalName }));
     } catch (error) {
       invite.disabled = false;
-      invite.closest('li').append(h('div', { class: 'notice notice-warn', role: 'alert' }, errorText(error)));
+      invite.closest('li').append(noteBox({ kind: 'warn', role: 'alert' }, errorText(error)));
     }
   });
   return h('li', { class: 'card' },
@@ -3551,7 +3376,7 @@ function matchCard(r, s) {
       h('span', null, t({ region: 'matchRegion', country: 'matchCountry' }[s.serviceArea] ?? 'matchCity')), s.delivery ? h('span', null, t('matchDelivery')) : null,
       s.rating?.count ? h('span', null, ratingText(s.rating)) : null),
     h('details', null, h('summary', null, t('matchWhy')),
-      h('dl', { class: 'facts' }, MATCH_PARTS.map((part) => [h('dt', null, t(`matchPart_${part}`)), h('dd', null, `${Math.round(Number(s.parts[part]) * 100)}%`)]))),
+      factList(MATCH_PARTS.map((part) => [h('dt', null, t(`matchPart_${part}`)), h('dd', null, `${Math.round(Number(s.parts[part]) * 100)}%`)]))),
     h('div', { class: 'actions' }, invite));
 }
 
@@ -3574,7 +3399,7 @@ async function reviewsPanel(root, id, loaded) {
     if (item.review) {
       append(block, [h('p', null, h('strong', null, t('reviewYours', { n: item.review.rating }))),
         item.review.body ? h('p', null, item.review.body) : null,
-        item.review.hidden ? h('p', { class: 'notice notice-warn' }, t('reviewHidden')) : null,
+        item.review.hidden ? noteBox('warn', t('reviewHidden')) : null,
         ownReview(item, can(item.side === 'buyer' ? 'buy' : 'sell'), reviewFields)]);
     } else if (can(item.side === 'buyer' ? 'buy' : 'sell')) {
       block.append(reviewForm(id, item));
@@ -3619,14 +3444,14 @@ async function reviewQueuePage() {
   const data = await moderatorOnly(() => api('GET', '/v1/moderation/reviews'), t('modReviewsTitle'));
   if (!data) return;
   const root = page(t('modReviewsTitle'), modTabs('reviews'), h('p', null, t('modReviewsLead')));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modReviewsEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('modReviewsEmpty')));
   for (const v of data.items) {
     const card = h('article', { class: 'panel', 'aria-labelledby': `rv-${v.id}` },
       h('h2', { id: `rv-${v.id}` }, `${v.author} - ${v.subject}`),
       h('p', { class: 'meta' }, h('strong', null, t('reviewStars', { n: v.rating })), h('span', null, v.requestNo),
         h('span', null, t(v.side === 'buyer' ? 'reviewFromBuyer' : 'reviewFromSupplier')), h('span', null, dateTimeText(v.createdAt))),
       v.body ? h('p', null, v.body) : null);
-    if (v.hiddenAt) card.append(h('p', { class: 'notice notice-warn' }, `${t('reviewHiddenAt', { date: dateTimeText(v.hiddenAt) })}: ${v.hiddenReason}`));
+    if (v.hiddenAt) card.append(noteBox('warn', `${t('reviewHiddenAt', { date: dateTimeText(v.hiddenAt) })}: ${v.hiddenReason}`));
     else {
       const form = h('form', { novalidate: true },
         field(t('reviewHideReason'), h('textarea', { name: 'reason', maxlength: 500, rows: 2, required: true }), { hint: t('reviewHideHint') }),
@@ -3655,11 +3480,11 @@ async function companyQueuePage() {
   const root = page(t('modCompaniesTitle'), modTabs('companies'),
     h('p', { class: 'actions' }, ['pending', 'approved', 'rejected'].map((s) =>
       h('a', { class: 'btn btn-quiet', href: `#/moderation/companies?status=${s}`, 'aria-current': s === state_ ? 'true' : null }, t(`vs_${s}`)))));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modCompaniesEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('modCompaniesEmpty')));
   for (const c of data.items) {
     const card = h('article', { class: 'panel', 'aria-labelledby': `vc-${c.companyId}` },
       h('h2', { id: `vc-${c.companyId}` }, companyName(c)),
-      h('dl', { class: 'facts' },
+      factList(
         c.commercialName ? [h('dt', null, t('commercialName')), h('dd', null, c.commercialName)] : null,
         h('dt', null, t('verifySubmittedAt')), h('dd', null, c.submittedAt ? dateTimeText(c.submittedAt) : '-'),
         c.decidedAt ? [h('dt', null, t('reportDecision')), h('dd', null, `${t(`vs_${c.status}`)}, ${dateTimeText(c.decidedAt)}${c.reason ? `: ${c.reason}` : ''}`)] : null));
@@ -3692,22 +3517,22 @@ async function reportQueuePage() {
   const root = page(t('modReportsTitle'), modTabs('reports'),
     h('p', { class: 'actions' }, ['open', 'resolved', 'dismissed'].map((s) =>
       h('a', { class: 'btn btn-quiet', href: `#/moderation/reports?status=${s}`, 'aria-current': s === state_ ? 'true' : null }, t(`rs_${s}`)))));
-  if (!data.items.length) return root.append(h('p', { class: 'panel' }, t('modReportsEmpty')));
+  if (!data.items.length) return root.append(emptyBox(t('modReportsEmpty')));
   for (const r of data.items) {
     const subject = r.subject ?? {};
     const card = h('article', { class: 'panel', 'aria-labelledby': `rep-${r.id}` },
       h('h2', { id: `rep-${r.id}` }, `${t(`rc_${r.category}`)}: ${t(`lgTarget_${r.target}`)}`),
-      h('dl', { class: 'facts' },
+      factList(
         h('dt', null, t('requestNo')), h('dd', null, [r.publicNo, r.requestTitle].filter(Boolean).join(' - ')),
         h('dt', null, t('reportFrom')), h('dd', null, r.reporter?.legalName ?? '-'),
         h('dt', null, t('reportAbout')), h('dd', null, subject.legalName ?? '-',
-          subject.verified ? [' ', h('span', { class: 'badge badge-ok' }, t('verified'))] : null,
-          subject.blocked ? [' ', h('span', { class: 'badge badge-warn' }, t('companyBlocked'))] : null,
+          subject.verified ? [' ', badge('ok', t('verified'))] : null,
+          subject.blocked ? [' ', badge('warn', t('companyBlocked'))] : null,
           h('div', { class: 'hint' }, t('openReportsN', { n: subject.openReports ?? 0 }))),
         r.content ? [h('dt', null, t('lgReported')), h('dd', null, r.content)] : null,
         h('dt', null, t('reportDetails')), h('dd', null, r.details),
         h('dt', null, t('reportFiledAt')), h('dd', null, dateTimeText(r.createdAt)),
-        r.dueAt ? [h('dt', null, t('lgDue')), h('dd', null, dateTimeText(r.dueAt), r.overdue ? [' ', h('span', { class: 'badge badge-warn' }, t('lgOverdue'))] : null)] : null,
+        r.dueAt ? [h('dt', null, t('lgDue')), h('dd', null, dateTimeText(r.dueAt), r.overdue ? [' ', badge('warn', t('lgOverdue'))] : null)] : null,
         r.decidedAt ? [h('dt', null, t('reportDecision')), h('dd', null, `${t(`rs_${r.status}`)}, ${dateTimeText(r.decidedAt)}: ${r.decisionReason ?? ''}`)] : null));
     if (r.status === 'open') {
       if (r.target === 'offer' && r.offerId) card.append(offerAccessForm(r));
@@ -3728,7 +3553,7 @@ function offerAccessForm(r) {
     if ([...form.accessReason.value.trim()].length < 10) return showErrors(form, [{ name: 'accessReason', message: t('offerAccessHint') }]);
     submitting(form, async () => {
       const o = await api('POST', `/v1/moderation/offers/${r.offerId}/access`, { reportId: r.id, reason: form.accessReason.value.trim() });
-      out.replaceChildren(h('dl', { class: 'facts' },
+      out.replaceChildren(factList(
         h('dt', null, t('myOfferStatus')), h('dd', null, t(`of_${o.status}`)),
         h('dt', null, t('total')), h('dd', null, money(o.totalMinor)),
         h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })), termFacts(o),
@@ -3797,7 +3622,7 @@ async function metricsPage() {
   // Decimals with a comma in ru and kk, as in money().
   const num = (x) => (x === null || x === undefined ? '-' : state.lang === 'en' ? String(x) : String(x).replace('.', ','));
   const group = (title, rows) => h('section', { class: 'panel' }, h('h2', null, title),
-    h('dl', { class: 'facts' }, rows.map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
+    factList(rows.map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
   const root = page(t('modMetricsTitle'), modTabs('metrics'), h('p', { class: 'hint' }, `${t('metricsAt')}: ${dateTimeText(m.generatedAt)}`));
   root.append(
     group(t('metricsRequests'), [['mPublished', num(m.requests?.published)], ['mLast7', num(m.requests?.last7Days)], ['mLast30', num(m.requests?.last30Days)],
@@ -3865,7 +3690,7 @@ async function transferPage() {
 }
 function transferPreview(token, p, ref, c) {
   const buyer = p.kind === 'buyer';
-  const facts = h('dl', { class: 'facts' },
+  const facts = factList(
     h('dt', null, t('transferKind')), h('dd', null, t(buyer ? 'roleBuyer' : 'roleSupplier')),
     p.company ? [h('dt', null, t('transferCompanyName')), h('dd', null, p.company)] : null,
     h('dt', null, t('transferReceived')), h('dd', null, dateTimeText(p.receivedAt)),
@@ -3934,9 +3759,9 @@ async function loadAccess(asked) {
 async function factorPage() {
   await loadAccess();
   const access = state.access;
-  if (!access?.mfa) return page(t('factorTitle'), h('p', { class: 'panel' }, t('factorNotModerator')));
+  if (!access?.mfa) return page(t('factorTitle'), emptyBox(t('factorNotModerator')));
   if (access.mfa === 'verified') {
-    return page(t('factorTitle'), h('div', { class: 'notice notice-ok' }, t('factorVerified')),
+    return page(t('factorTitle'), noteBox('ok', t('factorVerified')),
       h('p', null, h('a', { class: 'btn', href: '#/moderation' }, t('modTitle'))));
   }
   const root = page(t('factorTitle'), h('p', null, t('factorLead')));
@@ -4003,7 +3828,7 @@ function factorVerifyForm(first) {
 // Shown once: the API keeps only their hashes.
 function showRecovery(codes) {
   page(t('factorRecoveryTitle'),
-    h('div', { class: 'notice notice-warn' }, t('factorRecoveryLead')),
+    noteBox('warn', t('factorRecoveryLead')),
     h('ol', { class: 'panel factor-codes' }, codes.map((x) => h('li', null, h('code', null, x)))),
     h('p', null, h('a', { class: 'btn', href: '#/moderation' }, t('factorRecoverySaved'))));
 }

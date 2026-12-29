@@ -21,7 +21,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'preparation.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'workflow.js'), 'utf8') + readFileSync(join(root, 'decision.js'), 'utf8') + readFileSync(join(root, 'answers.js'), 'utf8') + readFileSync(join(root, 'guests.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
+const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'ui.js'), 'utf8') + readFileSync(join(root, 'preparation.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'workflow.js'), 'utf8') + readFileSync(join(root, 'decision.js'), 'utf8') + readFileSync(join(root, 'answers.js'), 'utf8') + readFileSync(join(root, 'guests.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -48,6 +48,13 @@ await check('every file of the interface is a module a browser can read', async 
     const read = spawnSync(process.execPath, ['--input-type=module', '--check', '-'], { input: readFileSync(join(web, name)) });
     assert.equal(read.status, 0, `${name}: ${read.stderr}`);
   }
+});
+await check('TAP-184: every name a file of the interface uses is its own or imported', async () => {
+  const ts = createRequire(import.meta.url)('typescript'), files = readdirSync(root).filter((x) => x.endsWith('.js') && x !== 'sw.js').map((x) => join(root, x));
+  const program = ts.createProgram(files, { allowJs: true, checkJs: true, noEmit: true, target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ['lib.esnext.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: [] });
+  // Only names: no such name, no such export, a name used twice. The types themselves are not checked here.
+  const wrong = ts.getPreEmitDiagnostics(program).filter((d) => [2300, 2304, 2305, 2451, 2459, 2552, 2614, 2724, 18004].includes(d.code)).map((d) => `${d.file.fileName.split('/').pop()}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`);
+  assert.deepEqual(wrong, []);
 });
 await check('the interface uses only defined texts and builds no markup from strings', async () => {
   const used = new Set([...app.matchAll(/\bt\('([A-Za-z_]+)'/g)].map((m) => m[1]));
@@ -80,6 +87,28 @@ await check('the interface uses only defined texts and builds no markup from str
   }
   const weights = [...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]));
   assert.ok(Math.max(...weights) <= 720, 'weights of 720 at most (TAP-182)');
+});
+
+await check('TAP-184: sizes come from the tokens, and the parts of a page from one module', async () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, ''), body = plain.replace(/@font-face[^}]*\}/g, '');
+  assert.equal([...body.matchAll(/^:root \{/gm)].length, 1, 'one list of tokens');
+  const tokens = /^:root \{([\s\S]*?)\n\}/m.exec(body)[1], rules = body.replace(/^:root \{[\s\S]*?\n\}/m, '');
+  const names = new Set([...tokens.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1]));
+  for (const group of ['text-base', 'w-strong', 's-4', 'tap', 'radius', 'shadow', 'fast', 'side', 'ok', 'warn-ink', 'err']) assert.ok(names.has(group), group);
+  assert.deepEqual([...new Set([...rules.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]))].filter((x) => !names.has(x)), [], 'a token nobody defined');
+  assert.deepEqual([...rules.matchAll(/font-size: [\d.]+(?:rem|px)/g)].map((m) => m[0]), [], 'text sizes');
+  assert.deepEqual([...rules.matchAll(/border(?:-[a-z]+)*-radius: [^;}]*?(?<![\w.])([3-9]|\d\d+)px/g)].map((m) => m[0]), [], 'corners');
+  assert.deepEqual([...rules.matchAll(/font-weight: (\d+)/g)].map((m) => m[0]), [], 'weights');
+  const widths = [...new Set([...rules.matchAll(/\((min|max)-width: (\d+)px\)/g)].map((m) => Number(m[2]) + (m[1] === 'max' && m[2] !== '400' ? 1 : 0)))];
+  assert.deepEqual(widths.filter((n) => ![360, 400, 600, 768, 1000, 1100, 1200, 1240, 1280, 1340, 1440, 1500].includes(n)), [], 'a width nobody agreed on');
+  // A page takes a part from ui.js and never writes its markup again.
+  const ui = readFileSync(join(root, 'ui.js'), 'utf8'), pages = readdirSync(root).filter((x) => x.endsWith('.js') && !['ui.js', 'sw.js', 'i18n.js'].includes(x)).map((x) => [x, readFileSync(join(root, x), 'utf8')]);
+  for (const [name, text] of pages) for (const own of [/class: ['`]badge[ '`]/, /class: ['`]notice[ '`]/, /h\('dialog'/, /h\('li', \{ class: 'tile'/, /class: 'facts'/, /class: 'tabs'/, /class: 'panel aside'/]) assert.ok(!own.test(text), `${name} writes a part by itself: ${own}`);
+  assert.doesNotMatch(ui, /app\.js/, 'the parts know nothing about the site');
+  for (const part of ['button', 'input', 'select', 'searchField', 'dataTable', 'foldFilter', 'tabBar', 'badge', 'metric', 'modal', 'tip', 'breadcrumbs', 'noteBox', 'emptyBox', 'skeleton', 'failedBox', 'decisionPanel', 'sourceView']) {
+    assert.match(ui, new RegExp(`(function|const) ${part}\\b`), part);
+    assert.ok(pages.some(([, text]) => new RegExp(`\\b${part}\\(`).test(text)), `${part} is used by a page`);
+  }
 });
 
 await check('TAP-108: an answer from Excel or CSV: our file comes back in three languages, a foreign one is never guessed', async () => {

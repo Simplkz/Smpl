@@ -1,6 +1,7 @@
 // TAP-099: the figures of the open cabinet. The numbers come ready from the server (rfq_analytics); a supplier never sees the
 // prices of others. Every chart has its values in a table as well, so nothing depends on colour or on a pointer.
-import { api, base, categoryName, company, h, loadReference, money, page, state, t } from './app.js';
+import { api, base, categoryName, company, loadReference, money, page, state } from './app.js';
+import { h, metric, metrics, t, tabBar } from './ui.js';
 import { side } from './cabinet.js';
 
 const share = (part, all) => (all ? `${Math.round((part / all) * 100)}%` : '-');
@@ -38,7 +39,7 @@ function bars(id, title, rows, note) {
     h('ul', { class: 'an-rows' }, rows.map(([name, n, extra]) => h('li', null, h('span', null, name), h('b', null, String(n), extra ? h('span', { class: 'hint' }, ` ${extra}`) : null),
       h('span', { class: 'an-track', 'aria-hidden': 'true' }, sized(h('span', { class: 'an-fill' }), 'width', `${(n / max) * 100}%`))))));
 }
-const figure = (value, name, why) => h('li', { class: 'tile' }, h('span', null, name), h('b', null, value), h('span', { class: 'hint' }, why));
+const figure = (value, name, why) => metric(name, value, why);
 
 /** TAP-158: against the plan. Only a paid sum confirms a difference; what is expected stands apart and is never added to it. */
 function planPanel(x) {
@@ -64,7 +65,7 @@ function timePanel(x) {
   if (!x.report.of && !x.decision.of) return null;
   const tile = (key, name) => { const { n, hours, of } = x[key], node = figure(wait(hours), t(name), `${t('ptDone', { n, of })} ${t(hours === null ? 'ptFew' : 'anMedian')}`); node.dataset.time = key; return node; };
   return h('section', { class: 'panel', 'aria-labelledby': 'an-time' }, h('h2', { id: 'an-time' }, t('ptTitle')), h('p', { class: 'hint' }, t('ptLead')),
-    h('ul', { class: 'tiles figures' }, x.report.of ? [tile('report', 'ptReport'), tile('approval', 'ptApproval')] : null, x.decision.of ? tile('decision', 'ptDecision') : null));
+    metrics(x.report.of ? [tile('report', 'ptReport'), tile('approval', 'ptApproval')] : null, x.decision.of ? tile('decision', 'ptDecision') : null));
 }
 
 export async function analyticsPage() {
@@ -73,7 +74,7 @@ export async function analyticsPage() {
   const months = [3, 6, 12].includes(picked) ? picked : 6;
   const [d, , results, times] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference(), view === 'buyer' ? api('GET', `${base()}/plan-results?months=${months}`) : null, view === 'buyer' ? api('GET', `${base()}/preparation-times?months=${months}`) : null]);
   const plan = results && planPanel(results), time = times && timePanel(times);
-  const period = h('nav', { class: 'tabs', 'aria-label': t('anPeriod') }, [3, 6, 12].map((n) => h('a', { class: 'btn btn-secondary', href: `#/analytics?months=${n}`, 'aria-current': n === months ? 'page' : null }, t('anLast', { n }))));
+  const period = tabBar(t('anPeriod'), [3, 6, 12].map((n) => ({ href: `#/analytics?months=${n}`, text: t('anLast', { n }), current: n === months && 'page' })));
   const lead = h('p', { class: 'muted' }, t(view === 'buyer' ? 'anLeadBuyer' : 'anLeadSupplier'));
   if (view === 'buyer' ? !d.requests : !d.offers && !d.seen) {
     return page(t('navAnalytics'), lead, period, plan ?? '', time ?? '', h('div', { class: 'panel' }, h('p', null, t(view === 'buyer' ? 'anEmptyBuyer' : 'anEmptySupplier')),

@@ -1,6 +1,7 @@
 // TAP-180: a landmark from the official statistics - the average price of producers for the group of goods nearest to the need. It stands
 // apart from the prices of the research: a group is wider than one article, and an average is not an offer.
-import { api, dateText, h, money, t } from './app.js';
+import { api, dateText, money } from './app.js';
+import { h, noteBox, t } from './ui.js';
 import { path } from './preparation.js';
 
 const price = (minor, unit) => `${money(minor)} / ${t(`osUnit_${unit}`)}`;
@@ -16,7 +17,7 @@ export function statisticsBox(title) {
       x.regions.length ? h('details', null, h('summary', null, t('osRegions', { n: x.regions.length })), h('ul', { class: 'rs-lines' }, x.regions.map(([name, minor]) => h('li', null, h('span', { lang: 'ru' }, name), `: ${price(minor, x.unit)}`)))) : null)) : [h('p', null, t('osNone'))]),
     h('p', { class: 'hint' }, t('osNote')),
     h('p', { class: 'hint' }, `${t('osPeriod', { month: `${period.slice(5, 7)}.${period.slice(0, 4)}`, day: dateText(published) })} · ${t('osSource')}: `, h('a', { href: page, target: '_blank', rel: 'noopener noreferrer' }, h('span', { lang: 'ru' }, source))),
-    ...(old ? [h('p', { class: 'notice notice-warn' }, t('osOld'))] : []));
+    ...(old ? [noteBox('warn', t('osOld'))] : []));
     box.hidden = false;
   }).catch(() => {}); // a landmark only: the prices of the company work without it
   return box;
