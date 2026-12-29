@@ -59,6 +59,9 @@ try {
     assert.ok((await data('buyer', `/v1/companies/${buyer}/requests`)).items.length >= 3);
     assert.ok((await data('supplier', `/v1/companies/${supplier}/feed`)).items.length >= 2);
     assert.ok((await data('moderator', '/v1/moderation/requests')).items.length >= 1);
+    // TAP-172: the ready supplier has a past price of its own to put into a new answer.
+    const pump = (await data('supplier', `/v1/companies/${supplier}/feed`)).items.find((x) => x.title === 'Кабель для подключения насосной станции');
+    assert.deepEqual((await data('supplier', `/v1/companies/${supplier}/feed/${pump.id}/earlier-answers`)).items.map((x) => [x.lineNo, x.unitPriceMinor, x.vatIncluded]), [[1, '98500', true]]);
     // TAP-170: questions sent together get the answers they get alone, with the same rights; nothing but reading.
     const paths = [`/v1/companies/${buyer}/requests`, '/v1/auth/me', '/v1/companies', `/v1/companies/${supplier}/feed`, '/v1/cities', '/v1/no-such-page'];
     const all = async (cookie, json, from) => ask('/demo/together', { cookie, json, from });
