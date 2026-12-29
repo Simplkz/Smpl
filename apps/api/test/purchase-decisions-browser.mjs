@@ -197,6 +197,8 @@ try {
     await says('Фактическая сумма сохранена.');
     await waitFor("document.querySelector('[data-plan]').innerText.includes('62 000') || /62\\s000/.test(document.querySelector('[data-plan]').innerText)", 'the paid sum');
     await look('report-1280-ru');
+    const pack = await evaluate("Promise.all([...document.querySelectorAll('[data-package] a')].map((x) => fetch(x.href).then(async (r) => [r.status, r.headers.get('content-type').split(';')[0], (await r.arrayBuffer()).byteLength > 3000])))");
+    assert.deepEqual(pack.map((x) => [x[0], x[2]]), [[200, true], [200, true], [200, true]], 'three files of the package');
   });
   await check('TAP-158: the plan and the result in the analytics: confirmed and expected stand apart, in three languages', async () => {
     const see = async (options) => { await open('#/analytics', options); await waitFor("document.getElementById('an-plan')", 'the plan and the result'); return evaluate("document.getElementById('an-plan').closest('section').innerText.replace(/\\s+/g, ' ')"); };

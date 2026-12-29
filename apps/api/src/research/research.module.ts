@@ -16,15 +16,14 @@ import { passportDocx, passportPdf, passportXlsx } from './passport-files';
 import { type Line, readDescription } from './describe';
 import { askRates, officialRatesOn, RATE_SOURCE } from './official-rates';
 import { pricesCsv, type ResearchDocument } from './report';
-import { checkDocuments, type count, flag, MAX_LINES, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
+import { checkDocuments, flag, MAX_LINES, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
 import { SearchController } from './search.controller';
 import { sources } from './sources';
 import { templates } from './specification';
+import { type Fixed, researchDocument } from './version-document';
 
 // TAP-104: market research of a buyer (migration 096). Private to the company, nothing is sent to suppliers or to outside services.
 const uuid = new ParseUUIDPipe({ version: '4' });
-
-interface Fixed extends Omit<Saved, 'revision'> { no: number; status: string; result: ReturnType<typeof count>; createdAt: string; remarks: ResearchDocument['remarks'] }
 
 @Controller('v1/companies/:companyId/research')
 @UseGuards(AuthGuard)
@@ -192,17 +191,8 @@ class ResearchController {
     });
   }
 
-  /** A version as a file: the figures of that version, not of today. */
-  private async file(request: AuthenticatedRequest, company: string, id: string, no: number, format: string): Promise<ResearchDocument> {
-    const found = await this.run(request, company, async (client) => {
-      const version = await one<Fixed>(client, 'research_version($1, $2)', [id, no]);
-      const { rows: [names] } = await client.query(`SELECT (SELECT jsonb_build_object('ru', name_ru, 'kk', name_kk) FROM rfq_categories WHERE code = $1) AS category,
-        (SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) FROM rfq_units) AS units`, [version.categoryCode]);
-      await one(client, "intelligence_spend('exports')", []);
-      await one(client, "research_log($1, 'exported', $2)", [id, format]);
-      return { ...version, ...names };
-    });
-    return { ...found, trial: process.env.DEMO_MODE === 'on' };
+  private file(request: AuthenticatedRequest, company: string, id: string, no: number, format: string): Promise<ResearchDocument> {
+    return this.run(request, company, (client) => researchDocument(client, id, no, format));
   }
 
   @Get(':id/versions/:no/table.csv')
