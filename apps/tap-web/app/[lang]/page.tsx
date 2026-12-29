@@ -11,6 +11,7 @@ import { Icon, type IconName } from '@/components/Icons.tsx';
 export default async function Home({ params }: { params: Promise<{ lang: Lang }> }) {
   const { lang } = await params;
   const t = translator(lang);
+  const [first, marked] = t('homeTitle').split('\n');
   const range = priceRange(researchPrices.map((x) => x.priceMinor));
   const values: ReadonlyArray<readonly [string, string, IconName]> = [
     [t('valBuyerTitle'), t('valBuyerText'), 'search'],
@@ -34,7 +35,7 @@ export default async function Home({ params }: { params: Promise<{ lang: Lang }>
     <>
       <div className="band band-hero">
         <section className="hero-copy" aria-labelledby="home-title">
-          <h1 id="home-title">{t('homeTitle')}</h1>
+          <h1 id="home-title">{first}{marked && <> <span className="hero-mark">{marked}</span></>}</h1>
           <p className="lead">{t('homeLead')}</p>
         </section>
         {/* Two ways in, as on the site (TAP-107): ask suppliers, or prepare a purchase first. */}

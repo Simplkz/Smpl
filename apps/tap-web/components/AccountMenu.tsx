@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import type { Lang } from '@/lib/data.ts';
 import { createHref, href, translator } from '@/lib/i18n.ts';
 import { Icon } from '@/components/Icons.tsx';
-import { initials } from '@/components/CabinetBar.tsx';
+import { initials } from '@/components/CabinetSide.tsx';
 
 // The mock-up has no session: the cabinet pages stand for "signed in", every other page for "signed out".
 export function useCabinet(): 'buyer' | 'supplier' | null {
@@ -13,10 +13,13 @@ export function useCabinet(): 'buyer' | 'supplier' | null {
   return section === 'buyer' || section === 'supplier' ? section : null;
 }
 
-// "Create a request" in the header only for a signed-in company (TAP-037).
-export function HeaderCta({ lang, label }: { lang: Lang; label: string }) {
-  if (!useCabinet()) return null;
-  return <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}>{label}</a>;
+// The main action of the header, only for a signed-in company: a new purchase for a buyer, the requests for a supplier (TAP-182).
+export function HeaderCta({ lang }: { lang: Lang }) {
+  const role = useCabinet(), t = translator(lang);
+  if (!role) return null;
+  return role === 'buyer'
+    ? <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a>
+    : <a className="btn btn-primary btn-sm header-cta" href={href(lang, 'supplier')}><Icon name="search" />{t('homeFeed')}</a>;
 }
 
 // The footer link: straight to the form in a cabinet, through sign-in for a guest.
