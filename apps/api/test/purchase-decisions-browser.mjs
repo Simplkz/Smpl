@@ -210,6 +210,9 @@ try {
     await owner.query('COMMIT');
     assert.match(await see(), /Ниже плана, подтверждено оплатой 8 000[^]*Закупок: 1\.[^]*Ниже плана, ожидается -[^]*ТЕСТ Бюджет мастерской[^]*62 000[^]*ниже на 8 000/);
     await look('plan-1280-ru');
+    // TAP-163: one case is a case, not a figure; no saving of time is claimed.
+    const time = async () => evaluate("document.getElementById('an-time').closest('section').innerText.replace(/\\s+/g, ' ')");
+    assert.match(await time(), /экономия времени не показывается[^]*От заявки до решения -[^]*Завершено: 1 из 1\. Время покажем, когда их будет не меньше пяти/);
     await see({ lang: 'kk', width: 360 });
     await look('plan-360-kk');
     const { rows: [kept] } = await owner.query('DELETE FROM decision_results r USING purchase_decisions d WHERE d.id = r.decision_id AND d.request_id = $1 RETURNING r.*', [id]);

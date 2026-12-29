@@ -59,16 +59,24 @@ function planPanel(x) {
     planned > x.items.length ? h('p', { class: 'hint' }, t('pfLast', { n: x.items.length })) : null);
 }
 
+/** TAP-163: the company's own time. There is no "before Klick" here: nobody measured it, so nothing is compared with it. */
+function timePanel(x) {
+  if (!x.report.of && !x.decision.of) return null;
+  const tile = (key, name) => { const { n, hours, of } = x[key], node = figure(wait(hours), t(name), `${t('ptDone', { n, of })} ${t(hours === null ? 'ptFew' : 'anMedian')}`); node.dataset.time = key; return node; };
+  return h('section', { class: 'panel', 'aria-labelledby': 'an-time' }, h('h2', { id: 'an-time' }, t('ptTitle')), h('p', { class: 'hint' }, t('ptLead')),
+    h('ul', { class: 'tiles figures' }, x.report.of ? [tile('report', 'ptReport'), tile('approval', 'ptApproval')] : null, x.decision.of ? tile('decision', 'ptDecision') : null));
+}
+
 export async function analyticsPage() {
   const view = side(company());
   const picked = Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('months'));
   const months = [3, 6, 12].includes(picked) ? picked : 6;
-  const [d, , results] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference(), view === 'buyer' ? api('GET', `${base()}/plan-results?months=${months}`) : null]);
-  const plan = results && planPanel(results);
+  const [d, , results, times] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference(), view === 'buyer' ? api('GET', `${base()}/plan-results?months=${months}`) : null, view === 'buyer' ? api('GET', `${base()}/preparation-times?months=${months}`) : null]);
+  const plan = results && planPanel(results), time = times && timePanel(times);
   const period = h('nav', { class: 'tabs', 'aria-label': t('anPeriod') }, [3, 6, 12].map((n) => h('a', { class: 'btn btn-secondary', href: `#/analytics?months=${n}`, 'aria-current': n === months ? 'page' : null }, t('anLast', { n }))));
   const lead = h('p', { class: 'muted' }, t(view === 'buyer' ? 'anLeadBuyer' : 'anLeadSupplier'));
   if (view === 'buyer' ? !d.requests : !d.offers && !d.seen) {
-    return page(t('navAnalytics'), lead, period, plan ?? '', h('div', { class: 'panel' }, h('p', null, t(view === 'buyer' ? 'anEmptyBuyer' : 'anEmptySupplier')),
+    return page(t('navAnalytics'), lead, period, plan ?? '', time ?? '', h('div', { class: 'panel' }, h('p', null, t(view === 'buyer' ? 'anEmptyBuyer' : 'anEmptySupplier')),
       h('p', null, h('a', { href: view === 'buyer' ? '#/requests/new' : '#/feed' }, t(view === 'buyer' ? 'newRequest' : 'homeFeed')))));
   }
   const categories = d.categories.length ? bars('an-cat', t('anCategories'), d.categories.map((x) => [categoryName(x.code), x.n]), t(view === 'buyer' ? 'anCatBuyer' : 'anCatSupplier')) : null;
@@ -81,7 +89,7 @@ export async function analyticsPage() {
       figure(wait(d.firstHours), t('anFirst'), t('anMedian')),
       figure(d.comparedLines ? money(String(saved < 0n ? -saved : saved)) : '-', t(saved < 0n ? 'anDearer' : 'anSaved'), t(d.comparedLines ? 'anSavedWhy' : 'anSavedNone', { n: d.comparedLines })),
       figure(money(d.agreedMinor), t('anAgreedSum'), t('anAgreedSumWhy'))),
-    plan ?? '', columns('an-months', t('anByMonth'), d.byMonth, [t('anSerRequests'), t('anSerOffers')]),
+    plan ?? '', time ?? '', columns('an-months', t('anByMonth'), d.byMonth, [t('anSerRequests'), t('anSerOffers')]),
     bars('an-way', t('anWay'), [[t('anWayPublished'), d.requests], [t('anWayAnswered'), d.answered, share(d.answered, d.requests)], [t('anWayAgreed'), d.agreed, share(d.agreed, d.requests)]]),
     categories, advice([none > 0 && t('anTipNone', { n: none }), d.offers / d.requests < 3 && t('anTipFew'), d.answered > d.agreed && t('anTipDecide', { n: d.answered - d.agreed })]));
   }
