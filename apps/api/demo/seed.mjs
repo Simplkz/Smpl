@@ -127,6 +127,38 @@ async function showInvites(owner, buyer, supplier) {
     WHERE p.published_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM company_suppliers o WHERE o.buyer_company_id = p.buyer_company_id) ORDER BY p.created_at LIMIT 1`, [buyer, supplier]);
 }
 
+/**
+ * TAP-166: the ready requests stay open for the next weeks. The date is kept in the request and in its revision, which people see; both
+ * change together. Revisions and offers are closed for changes, so their guards are lifted for this one transaction, by the owner of
+ * the invented base only. The offers made before TAP-106 and TAP-114 get the terms that the present ones have.
+ */
+async function keepFresh(owner, demoEmail) {
+  const guards = [['request_revisions', 'request_revisions_guard'], ['offer_versions', 'offer_versions_immutable']];
+  await owner.query('BEGIN');
+  try {
+    for (const [table, guard] of guards) await owner.query(`ALTER TABLE ${table} DISABLE TRIGGER ${guard}`);
+    const { rows } = await owner.query(`UPDATE purchase_requests SET status = 'open', offers_due_at = date_trunc('hour', now()) + make_interval(days => 18 + 2 * right(public_no, 1)::integer),
+        needed_by = greatest(needed_by, current_date + 45)
+      WHERE status IN ('open', 'expired') AND offers_due_at < now() + interval '7 days' AND created_by IN (SELECT id FROM users WHERE email = ANY($1))
+      RETURNING id`, [[demoEmail('buyer'), demoEmail('plant')]]);
+    const ids = rows.map((x) => x.id);
+    await owner.query(`UPDATE request_revisions r SET offers_due_at = p.offers_due_at, needed_by = p.needed_by FROM purchase_requests p
+      WHERE p.id = r.request_id AND r.revision_no = p.current_revision AND (r.offers_due_at, r.needed_by) IS DISTINCT FROM (p.offers_due_at, p.needed_by)
+        AND p.status = 'open' AND p.created_by IN (SELECT id FROM users WHERE email = ANY($1))`, [[demoEmail('buyer'), demoEmail('plant')]]);
+    await owner.query(`WITH o AS (UPDATE offers x SET valid_until = p.offers_due_at + interval '14 days' FROM purchase_requests p
+        WHERE p.id = x.request_id AND p.id = ANY($1) AND x.status = 'active' AND x.valid_until < p.offers_due_at + interval '14 days'
+          AND x.created_by IN (SELECT id FROM users WHERE email = ANY($2)) RETURNING x.id, x.current_version, x.valid_until)
+      UPDATE offer_versions v SET valid_until = o.valid_until FROM o WHERE v.offer_id = o.id AND v.version_no = o.current_version`, [ids, ['supplier', 'cable', 'wear'].map(demoEmail)]);
+    const terms = (name, set) => owner.query(`UPDATE offer_versions v SET ${set} FROM offers o JOIN purchase_requests p ON p.id = o.request_id
+      WHERE v.offer_id = o.id AND v.version_no = 1 AND o.current_version = 1 AND v.payment_terms IS NULL AND v.warranty_months IS NULL
+        AND p.title = 'Кабель и автоматы для нового склада' AND o.created_by = (SELECT id FROM users WHERE email = $1)`, [demoEmail(name)]);
+    await terms('supplier', "payment_terms = 'on_delivery', warranty_months = 12, kit = 'Кабель в бухтах с бирками, автоматы в заводской упаковке', return_days = 14, documents = ARRAY['certificate', 'passport']");
+    await terms('cable', "payment_terms = 'partial', prepay_percent = 30, warranty_months = 24");
+    for (const [table, guard] of guards) await owner.query(`ALTER TABLE ${table} ENABLE TRIGGER ${guard}`);
+    await owner.query('COMMIT');
+  } catch (error) { await owner.query('ROLLBACK'); throw error; }
+}
+
 /** A later build keeps what people have done here. Only the ready part is looked after: texts, the moderator's key, deadlines. */
 export async function refresh(ownerUrl) {
   const { demoEmail, demoFactor } = require('../dist/demo/demo-mode.js');
@@ -139,8 +171,7 @@ export async function refresh(ownerUrl) {
     // The factor is sealed with DEMO_KEY, which may have been changed.
     const { rows: [chief] } = await owner.query('SELECT id FROM users WHERE email = $1', [demoEmail('moderator')]);
     if (chief) await owner.query('UPDATE moderator_factors SET secret = $2 WHERE user_id = $1', [chief.id, demoFactor(chief.id)]);
-    await owner.query(`UPDATE purchase_requests SET offers_due_at = now() + interval '10 days', needed_by = greatest(needed_by, current_date + 25)
-      WHERE status = 'open' AND offers_due_at < now() + interval '3 days' AND created_by IN (SELECT id FROM users WHERE email = ANY($1))`, [[demoEmail('buyer'), demoEmail('plant')]]);
+    await keepFresh(owner, demoEmail);
     await showResearch(owner, demoEmail('buyer'));
     await showInvites(owner, demoEmail('buyer'), demoEmail('supplier'));
     await owner.query('UPDATE deal_settings SET enabled = true'); // TAP-106; offers made before say "not stated"
