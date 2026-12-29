@@ -220,7 +220,12 @@ try {
     await see({ lang: 'en', width: 360 });
     await look('plan-360-en');
     await owner.query('INSERT INTO decision_results SELECT * FROM jsonb_populate_record(NULL::decision_results, $1)', [JSON.stringify(kept)]);
-    await open(`#/requests/${id}/report`);
+    // TAP-174: what the report shows after the approval is asked for before the decision comes.
+    await open('#/purchases');
+    await evaluate(`performance.clearResourceTimings(), location.hash = '#/requests/${id}/report', true`);
+    await waitFor("document.querySelector('#main [name=consent]')", 'the report with its next step');
+    const times = await evaluate("Object.fromEntries(performance.getEntriesByType('resource').filter((x) => x.name.includes('/v1/')).map((x) => [x.name.split('/').at(-1), [x.startTime, x.responseEnd]]))");
+    for (const part of ['offers', 'allocations']) assert.ok(times[part]?.[0] < times.decision[1], `${part} wait for the decision: ${JSON.stringify(times)}`);
   });
   await check('approval opens nothing; the lines are given out only with the consent', async () => {
     const given = async () => (await owner.query('SELECT line_no FROM request_allocations WHERE request_id = $1 ORDER BY line_no', [id])).rows.map((x) => x.line_no);
