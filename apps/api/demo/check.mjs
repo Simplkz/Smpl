@@ -17,6 +17,8 @@ try {
     for (const path of ['/guides', '/styles.css', '/v1/public/legal', '/app/app.css', '/demo']) assert.equal((await ask(path)).status, 200, path);
     assert.equal((await ask('/app/')).headers.get('location'), '/demo');
     for (const path of ['/v1/cities', '/v1/public/requests', '/v1/auth/me']) assert.equal((await ask(path)).status, 401, path);
+    // TAP-168: times and counts only.
+    assert.match((await ask('/v1/public/legal')).headers.get('server-timing') ?? '', /^copy;desc="[0-9a-f]{4}", age;dur=\d+, start;dur=\d+, work;dur=\d+, connects;desc="\d+", beside;desc="\d+"$/);
     assert.notEqual((await ask('/health/ready')).status, 200);
   });
   let visitor;

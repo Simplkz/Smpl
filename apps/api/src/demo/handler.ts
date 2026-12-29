@@ -7,6 +7,20 @@ import { demoCodes, demoEmail, demoEnvironment, demoGate, type DemoRole } from '
 // The entry of the demo on Vercel (demo/build.mjs): one function that answers for the whole site.
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
 let site: Promise<Handler> | undefined;
+// TAP-168: where the time of an answer goes: this copy of the server (its number and age), its start, a new connection to the
+// database, the work itself. Times and counts only, nothing of the request or its data.
+const copy = randomBytes(2).toString('hex'), born = performance.now();
+let connections = 0, busy = 0;
+function timed(response: ServerResponse, came: number, began: number) {
+  const before = connections, beside = busy, writeHead = response.writeHead;
+  busy += 1;
+  response.once('close', () => { busy -= 1; });
+  response.writeHead = function (this: ServerResponse, ...args: unknown[]) {
+    const now = performance.now(), ms = (name: string, value: number) => `${name};dur=${Math.round(value)}`;
+    response.setHeader('Server-Timing', [`copy;desc="${copy}"`, ms('age', came - born), ms('start', began - came), ms('work', now - began), `connects;desc="${connections - before}"`, `beside;desc="${beside}"`].join(', '));
+    return (writeHead as (...all: unknown[]) => ServerResponse).apply(this, args);
+  } as ServerResponse['writeHead'];
+}
 
 async function start(): Promise<Handler> {
   // The settings come first: the modules below read them while they load.
@@ -45,14 +59,18 @@ async function start(): Promise<Handler> {
       throw problem;
     }));
   });
+  app.get(Database, { strict: false }).pool.on('connect', () => { connections += 1; });
   await app.init();
   return app.getHttpAdapter().getInstance() as Handler;
 }
 
 module.exports = async (request: IncomingMessage, response: ServerResponse) => {
+  const came = performance.now();
   try {
     site ??= start();
-    (await site)(request, response);
+    const answer = await site;
+    timed(response, came, performance.now());
+    answer(request, response);
   } catch (error) {
     site = undefined;
     console.error('The demo did not start:', error instanceof Error ? error.message : 'unknown');
