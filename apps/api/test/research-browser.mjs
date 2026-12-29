@@ -140,7 +140,7 @@ try {
     await press('Сохранить и посчитать');
     id = (await evaluate('location.hash')).split('/')[2];
     await says('сопоставимых цен - 5');
-    const text = await evaluate("document.getElementById('main').innerText.replace(/\\u00a0/g, ' ')");
+    const text = await evaluate("(document.getElementById('main').innerText + document.querySelector('.rs-checks').textContent).replace(/\\u00a0/g, ' ')");
     for (const part of ['398 ₸', '415 ₸', '430 ₸', '249 000 ₸', 'Не в расчёте: аналог', 'Число жил: нет значения.']) assert.ok(text.includes(part), part);
     await look('research-1280-ru');
   });
@@ -149,7 +149,7 @@ try {
     const count = () => evaluate("document.getElementById('rs-checks').textContent.replace(/\\D/g, '') * 1");
     const go = (text) => evaluate(`[...document.querySelectorAll('.rs-check')].find((x) => x.textContent.includes(${JSON.stringify(text)})).click(); true`);
     const at = () => evaluate("(() => { const x = document.activeElement, block = x.closest('[data-spec], [data-price]'), r = x.getBoundingClientRect(); return [x.name, block?.querySelector('[name=lineName], [name=source]').value ?? '', r.top >= 0 && r.bottom <= innerHeight]; })()");
-    await open(`#/research/${id}`);
+    await open(`#/research/${id}`, { width: 1400 });
     await waitFor("document.querySelector('.rs-checks li')", 'the remarks');
     const before = await count();
     assert.equal(before, await evaluate("document.querySelectorAll('.rs-checks li').length"));
@@ -161,7 +161,20 @@ try {
     assert.equal(await count(), before, 'an emptied one is again');
     await go('Не вошло в расчёт цен: 1');
     assert.deepEqual(await at(), ['source', 'Прайс Е', true], 'the closed price is opened');
-    await look('checks-1280-ru');
+    await look('checks-1400-ru');
+    // TAP-162: rows of one table; every field keeps its own name for a screen reader.
+    for (const [width, lang, pro] of [[1400, 'ru', false], [1400, 'kk', true], [1280, 'en', false], [768, 'ru', true]]) {
+      await open(`#/research/${id}`, { width, lang });
+      if (pro) await evaluate("document.querySelectorAll('.rs-mode button')[1].click(); true");
+      const rows = await evaluate("[...document.querySelectorAll('[data-spec]')].map((x) => { const r = (n) => x.querySelector(`[name=${n}]`).getBoundingClientRect(), b = x.querySelector('[data-remove]').getBoundingClientRect(), all = ['lineName', 'lineValue', 'lineUnit'].map(r), must = r('lineMust'); return [all.every((y) => Math.abs(y.top - all[0].top) < 2) && must.top > all[0].top && must.bottom < all[0].bottom + 2 && Math.abs(b.bottom - all[0].bottom) < 3, all[0].width, all[1].width, x.getBoundingClientRect().height, ['lineName', 'lineValue', 'lineUnit', 'lineMust'].every((n) => x.querySelector(`[name=${n}]`).labels[0]?.textContent.length > 3), x.querySelector('[data-remove]').getAttribute('aria-label')?.length > 5]; })");
+      const heads = await evaluate("['lineName', 'lineValue', 'lineUnit'].map((n) => document.querySelector(`[data-spec] [name=${n}]`).labels[0].getBoundingClientRect().bottom)");
+      assert.ok(heads.every((x) => Math.abs(x - heads[0]) < 1.5), heads.join());
+      if (process.env.RESEARCH_SHOTS) console.log('rows', width, lang, JSON.stringify(rows.slice(0, 2)));
+      assert.ok(rows.length === 7 && rows.every(([line, name, value, , labels, remove]) => line && name > 150 && value > 125 && labels && remove), JSON.stringify(rows));
+      if (!pro) assert.ok(rows.slice(1).every((x) => x[3] < 70), 'a row, not a card');
+      await look(`table-${width}-${lang}`);
+    }
+    await evaluate("document.querySelectorAll('.rs-mode button')[0].click(); true");
     for (const lang of ['ru', 'kk']) {
       await open(`#/research/${id}`, { lang, width: 360 });
       await waitFor("document.querySelector('.rs-open')", 'the button');

@@ -9,7 +9,7 @@ import { describeBlock } from './describe.js';
 import { docText, documentsPanel } from './research-docs.js';
 import { checksBeside } from './speccheck.js';
 import {
-  act, api, ApiError, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, input, loadReference, money, named, page, required, select, setFlash,
+  act, api, ApiError, button, can, categoryName, check, company, dateText, dateTimeText, errorText, field, fromMinor, go, h, icon, input, loadReference, money, named, page, required, select, setFlash,
   showErrors, showItemErrors, startRequest, state, submitting, t, unitName,
 } from './app.js';
 import { categorySelect, closed, contextOptions, hasResearch, options, path, statusBadge, today } from './preparation.js';
@@ -70,7 +70,8 @@ function specBlock(x) {
       h('div', { 'data-pro': '' }, field(t('rsOrigin'), select('lineOrigin', options('rsOrigin_', ['need', 'system', 'source', 'unverified']), x?.origin ?? 'need')))),
     x?.doc ? h('p', { class: 'hint', 'data-from': '' }, `${t('rsFromDoc')}: ${docText(x.doc)}`) : null,
     h('details', { 'data-pro': '', open: Boolean(x?.source || x?.checkedOn || x?.origin === 'source') }, h('summary', null, t('rsSourceCheck')), h('div', { class: 'grid2' }, field(t('rsSource'), input('lineSource', 'text', x?.source, { maxlength: 500 }), { optional: true }), field(t('rsCheckedOn'), input('lineChecked', 'date', x?.checkedOn, { max: today() }), { optional: true }))),
-    check(t('rsMust'), h('input', { name: 'lineMust', checked: x?.must ?? true })), removeButton(t('rsRemoveLine')));
+    check(t('rsMust'), h('input', { name: 'lineMust', checked: x?.must ?? true })),
+    h('button', { type: 'button', class: 'btn btn-quiet', 'data-remove': '', title: t('rsRemoveLine') }, icon('close'), h('span', null, t('rsRemoveLine'))));
   block.saved = x;
   // A value changed by hand is not what the document says: it is unchecked until its own source is named.
   if (x?.doc) block.addEventListener('input', (event) => {
@@ -266,7 +267,7 @@ export async function researchPage(id) {
   const { need, spec, basis, prices, equivalents: known = [] } = found.body;
   const category = categorySelect(ref, found.categoryCode);
   const unit = select('unit', ref.units.map((u) => [u.code, named(u.name)]), need.unit ?? ref.units[0]?.code);
-  const lines = h('div', null, spec.lines.map(specBlock));
+  const lines = h('div', { class: 'rs-lines-table' }, spec.lines.map(specBlock));
   const priceList = h('div', { class: 'rs-prices' }, prices.map((x, i) => priceBlock(x, found.result.rows[i], ref.units, false)));
   const equivalents = h('div', null, known.map(equivalentBlock));
   const template = button(t('rsTemplate'), { class: 'btn btn-secondary', hidden: true });
