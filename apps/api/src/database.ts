@@ -13,6 +13,9 @@ export class Database implements OnApplicationShutdown {
     this.pool = new Pool({
       connectionString: process.env.DATABASE_URL,
       connectionTimeoutMillis: Number(process.env.DATABASE_CONNECT_TIMEOUT_MS || 2000),
+      // TAP-167: a new connection plans every function anew, which a small database feels.
+      max: Number(process.env.DATABASE_POOL_MAX || 10),
+      idleTimeoutMillis: Number(process.env.DATABASE_IDLE_TIMEOUT_MS || 10000),
       query_timeout: 2000,
       options: '-c statement_timeout=2000',
     });
