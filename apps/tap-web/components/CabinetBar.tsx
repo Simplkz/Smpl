@@ -24,7 +24,7 @@ export function CabinetBar({ lang, role }: { lang: Lang; role: 'buyer' | 'suppli
       </span>
       <span className="cabinet-actions">
         {/* A switch in the box of the bar's buttons (TAP-122), right before the notifications (TAP-124): left is the buyer, right is the supplier. */}
-        <a className="side-switch" data-side={role} href={href(lang, `${other}/home`)} aria-label={toOther} title={toOther}><span><Icon name="swap" /></span></a>
+        <a className="side-switch" data-side={role} href={href(lang, `${other}/home`)} aria-label={toOther} title={toOther}>{role === 'buyer' ? <><span><Icon name="list" /></span><Icon name="truck" /></> : <><Icon name="list" /><span><Icon name="truck" /></span></>}</a>
         <Bell lang={lang} role={role} />
         <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/analytics`)}><Icon name="gauge" /><span>{t('anTitle')}</span></a>
         <a className="btn btn-ghost btn-sm" href={href(lang, `${role}/settings`)}><Icon name="briefcase" /><span>{t('settingsNav')}</span></a>

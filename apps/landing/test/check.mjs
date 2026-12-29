@@ -90,9 +90,10 @@ check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && 
   // TAP-176: the example of a comparison is marked as invented and its sums add up.
 {
   const desk = /<div class="desk">([\s\S]*?)<p class="aside" data-i18n="how\.direct">/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
-  const lines = [...desk.matchAll(/<tr[^>]*><th scope="row">[\s\S]*?<\/tr>/g)].map(([row]) => [...row.matchAll(/([\d ]+) ₸/g)].map((m) => num(m[1])));
-  const totals = lines.map((x) => x[2]).sort((a, b) => a - b), said = num(/desk-sum">([^<]*)</.exec(desk)?.[1] ?? '');
-  check(/prep\.example/.test(desk) && lines.length === 3 && lines.every(([a, b, c]) => a + b === c) && said === totals[0] && totals[1] - totals[0] === 17000, 'the comparison example must be marked and add up');
+  const rows = [...desk.matchAll(/<tr[^>]*><th scope="row">[\s\S]*?<\/tr>/g)].map((m) => m[0]), lines = rows.map((row) => [...row.matchAll(/([\d ]+) ₸/g)].map((m) => num(m[1])));
+  // TAP-179: as on the site itself, an equivalent the buyer has not accepted is left out of the count.
+  const counted = lines.filter((_, i) => !/desk\.ask/.test(rows[i])), totals = counted.map((x) => x[2]).sort((a, b) => a - b), said = num(/desk-sum">([^<]*)</.exec(desk)?.[1] ?? '');
+  check(/prep\.example/.test(desk) && lines.length === 3 && lines.every(([a, b, c]) => a + b === c) && counted.length === 2 && said === totals[0] && totals[1] - totals[0] === 12000 && rows.filter((x) => /is-best/.test(x)).length === 1 && num(/<b>([^<]*)/.exec(rows.find((x) => /is-best/.test(x)))[1]) === said, 'the comparison example must be marked and add up');
 }
 const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
   const prices = (/sample-prices">([^<]*)</.exec(sample)?.[1] ?? '').split('·').map((x) => parseInt(x, 10));
