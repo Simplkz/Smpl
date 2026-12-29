@@ -301,6 +301,40 @@ try {
     assert.equal((await call(supplierB, 'GET', offerPath(companyB, strict))).status, 200, 'the supplier still reads its own offer');
   });
 
+  await check('TAP-172: the last own price for the same goods is shown; other goods, other suppliers and withdrawn offers are not', async () => {
+    const own = async (who, id, request) => { const x = await call(who, 'GET', `/v1/companies/${id}/feed/${request}/earlier-answers`); return x.status === 200 ? x.body.items : x.status; };
+    const goods = (extra = {}) => ({ name: 'Провод ПВ-3 1х6,0', specs: 'медный', qty: '100', unit: 'm', ...extra });
+    const older = await openRequest({ title: 'Провод, первая', items: [goods(), goods({ name: 'Наконечник', specs: undefined, unit: 'pcs' })] });
+    const newer = await openRequest({ title: 'Провод, вторая', items: [goods(), goods({ name: 'Зажим', specs: undefined, unit: 'pcs' })] });
+    const now = await openRequest({ title: 'Провод, сейчас', items: [goods({ name: ' провод  ПВ-3 1 x 6.0 ' }), goods({ specs: 'алюминиевый' }), goods({ unit: 'pcs' }), goods({ name: 'НАКОНЕЧНИК', specs: undefined, unit: 'pcs' }), goods({ name: 'Зажим', specs: undefined, unit: 'pcs' })] });
+    const lines = (...prices) => prices.map((unitPriceMinor, i) => ({ lineNo: i + 1, availability: 'in_stock', unitPriceMinor }));
+    const send = async (who, id, request, items, extra = {}) => { const x = await call(who, 'PUT', offerPath(id, request), offerForm({ items, comment: null, ...extra })); assert.equal(x.status, 200, JSON.stringify(x.body)); };
+    assert.deepEqual(await own(supplierA, companyA, now), []);
+    await send(supplierA, companyA, older, lines('70000', '1500'));
+    await send(supplierB, companyB, older, lines('11111', '22222'));
+    // An equivalent is another product: its price is not the price of what was asked for.
+    await send(supplierA, companyA, newer, [{ lineNo: 1, availability: 'in_stock', unitPriceMinor: '80000' }, { lineNo: 2, availability: 'in_stock', unitPriceMinor: '900', analog: true, analogNote: 'Другой зажим' }], { vatIncluded: false });
+    const seen = await own(supplierA, companyA, now);
+    assert.deepEqual(seen.map((x) => [x.lineNo, x.unitPriceMinor, x.vatIncluded, x.old]), [[1, '80000', false, false], [4, '1500', true, false]]);
+    assert.deepEqual(Object.keys(seen[0]).sort(), ['at', 'lineNo', 'old', 'publicNo', 'unitPriceMinor', 'vatIncluded']);
+    assert.equal((await call(supplierA, 'POST', `${offerPath(companyA, newer)}/withdraw`)).status, 200);
+    assert.deepEqual((await own(supplierA, companyA, now)).map((x) => x.unitPriceMinor), ['70000', '1500']);
+    assert.equal((await own(supplierA, companyA, older)).length, 0, 'the offer on the request itself is not a past price');
+    assert.deepEqual((await own(supplierB, companyB, now)).map((x) => x.unitPriceMinor), ['11111', '22222']);
+    // Rights: not in its feed, a made-up request, another company, no session, no direct way to the functions.
+    assert.equal(await own(supplierC, companyC, now), 404);
+    assert.equal(await own(supplierA, companyA, randomUUID()), 404);
+    assert.ok([403, 404].includes(await own(supplierB, companyA, now)));
+    assert.equal(await own(null, companyA, now), 401);
+    await assert.rejects(app.query("SELECT public.own_goods_key('a', 'b', 'c', 'd')"), /permission denied/);
+    await assert.rejects(app.query('SELECT public.rfq_own_prices($1)', [now]));
+    const { readFile } = await import('node:fs/promises');
+    await owner.query(await readFile('migrations/rollback/121_own_prices.down.sql', 'utf8'));
+    assert.equal((await owner.query("SELECT 1 FROM pg_proc WHERE proname IN ('rfq_own_prices', 'own_goods_key')")).rowCount, 0);
+    await owner.query(await readFile('migrations/121_own_prices.sql', 'utf8'));
+    assert.equal((await own(supplierA, companyA, now)).length, 2);
+  });
+
   console.log(`RFQ offer checks passed: ${passed}.`);
 } finally {
   api.kill();

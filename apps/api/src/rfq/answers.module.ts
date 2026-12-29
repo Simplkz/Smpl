@@ -52,6 +52,13 @@ class AnswersController {
   feedback(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
     return this.run(request, company, 'offer_feedback($1)', [id]);
   }
+
+  // TAP-172 (migration 121): the supplier's own last price for the same goods, for its offer form.
+  @Get('feed/:id/earlier-answers')
+  @Header('Cache-Control', 'no-store, private')
+  async ownPrices(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    return { items: await this.run(request, company, 'rfq_own_prices($1)', [id]) };
+  }
 }
 
 @Module({ imports: [DatabaseModule, AuthModule], controllers: [AnswersController] })

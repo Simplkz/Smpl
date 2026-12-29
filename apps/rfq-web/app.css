@@ -469,6 +469,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px
 }
 .item-block { border-color: var(--brand-soft-2); }
 .item-block > legend { background: var(--surface-3); color: var(--ink-2); }
+.own-price { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 10px; } .own-price[hidden] { display: none; }
 .item-block[data-revision-change] { border-color: var(--brand); }
 .item-block[data-revision-change] > .hint { padding: 8px 12px; border-radius: 12px; background: var(--warn-bg); color: var(--ink); font-weight: 500; }
 .field.refill input, .field.refill select { border-color: var(--warn-ink); background: var(--warn-bg); }

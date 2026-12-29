@@ -567,8 +567,8 @@ export function offerConsents(requestId, contact) {
 }
 
 // ---------- Questions ----------
-export async function questionsPanel(requestId, side, open) {
-  const { items } = await api('GET', `${base()}/requests/${requestId}/questions`).catch(() => ({ items: [] }));
+export async function questionsPanel(requestId, side, open, asked = api('GET', `${base()}/requests/${requestId}/questions`).catch(() => ({ items: [] }))) {
+  const { items } = await asked;
   const may = can(side === 'buyer' ? 'buy' : 'sell');
   const asks = side === 'supplier' && may && open;
   if (!items.length && !asks) return null;
