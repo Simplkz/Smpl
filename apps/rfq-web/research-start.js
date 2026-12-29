@@ -30,7 +30,7 @@ export async function researchStartPage() {
     read.replaceChildren(...[
       lines.length ? h('p', null, h('b', null, t('rqKnown')), ' ', lines.map((x) => `${lineName(x)}: ${x.value}${x.unit ? ` ${x.unit}` : ''}`).join('; ')) : null,
       !copied && found.missing.length ? h('p', null, h('b', null, t('rqMissing')), ' ', found.missing.map(named).join('; ')) : null,
-      found.unsureUnit ? h('p', null, t('rqUnit')) : null,
+      found.unsureUnit ? h('p', null, t(found.unsureSize ? 'rqSize' : 'rqUnit')) : null,
     ].filter(Boolean));
   };
   const take = (next) => {

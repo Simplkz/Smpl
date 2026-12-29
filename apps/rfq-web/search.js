@@ -20,6 +20,7 @@ export async function searchPage(id) {
   const what = h('textarea', { name: 'needText', rows: 2, maxlength: 1000, placeholder: t('rqExample') }, typed);
   const title = input('title', 'text', old?.query.title ?? '', { maxlength: 200 }), qty = input('qty', 'text', comma(old?.query.qty ?? ''), { inputmode: 'decimal', maxlength: 20 });
   const unit = select('unit', [['', t('rdChoose')], ...ref.units.map((u) => [u.code, named(u.name)])], old?.query.unit ?? ''), category = categorySelect(ref, old?.query.category ?? '');
+  const doubt = h('p', { class: 'hint', role: 'status' });
   const rows = h('div', { class: 'se-lines' }), out = h('div', { tabindex: '-1' });
   let lines = [], place = '';
 
@@ -40,6 +41,7 @@ export async function searchPage(id) {
     const x = parseNeed(what.value, { units: ref.units, cities: ref.cities, index, templates: about.templates });
     for (const [control, value] of [[title, x.title], [qty, comma(x.qty)], [unit, x.unit], [category, x.category]]) if (!touched.has(control.name)) control.value = value;
     place = x.cityCode;
+    doubt.textContent = x.unsureUnit ? t(x.unsureSize ? 'rqSize' : 'rqUnit') : '';
     draw(wanted(x.points));
   };
   const answers = () => lines.filter((x) => x.value.value.trim()).map((x) => ({ name: x.name, value: x.value.value.trim(), ...(x.unit ? { unit: x.unit } : {}), must: x.must.checked }));
@@ -48,7 +50,7 @@ export async function searchPage(id) {
   category.addEventListener('change', () => { touched.add('categoryCode'); draw(wanted(answers())); });
 
   const form = h('form', { novalidate: true, class: 'panel' }, field(t('lbLabel'), what, { hint: t('rqWhatHint') }), field(t('rqTitle'), title),
-    h('div', { class: 'grid2' }, field(t('qty'), qty, { optional: true }), field(t('unit'), unit)), field(t('category'), category, { optional: true }),
+    h('div', { class: 'grid2' }, field(t('qty'), qty, { optional: true }), field(t('unit'), unit)), doubt, field(t('category'), category, { optional: true }),
     h('fieldset', null, h('legend', null, t('sePoints')), h('p', { class: 'hint' }, t('sePointsHint')), rows),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('seFind'))));
   form.addEventListener('submit', (event) => {

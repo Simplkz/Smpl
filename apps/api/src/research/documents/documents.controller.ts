@@ -145,5 +145,5 @@ export class DocumentsController {
 
 const unitNames = async (client: PoolClient) => (await client.query<{ code: string; names: string[] }>('SELECT code, ARRAY[lower(name_ru), lower(name_kk), lower(name_en)] AS names FROM rfq_units')).rows;
 /** How the units are written in offers besides their own names. */
-const SPELLINGS: Record<string, string[]> = { pcs: ['штук', 'штука', 'штуки', 'ед', 'pc', 'piece'], m: ['метр', 'метров', 'пм', 'погм', 'мп', 'погонныйметр'], m2: ['м2', 'квм', 'кв.м'], kg: ['килограмм', 'кгс'], pack: ['упак', 'упаковка', 'уп', 'пачка'], hour: ['час', 'часов'], job: ['усл', 'услуга'] };
+const SPELLINGS: Record<string, string[]> = { pcs: ['штук', 'штука', 'штуки', 'ед', 'pc', 'piece'], m: ['метр', 'метров', 'пм', 'погм', 'мп', 'погонныйметр'], m2: ['м2', 'квм', 'кв.м'], kg: ['килограмм', 'кгс'], t: ['тонна', 'тонны', 'тонн', 'тн', 'tonne', 'tonnes'], m3: ['м3', 'кубм', 'куб.м', 'куб', 'кубометр', 'текшем'], l: ['литр', 'литра', 'литров', 'liter', 'litre'], pack: ['упак', 'упаковка', 'уп', 'пачка'], hour: ['час', 'часов'], job: ['усл', 'услуга'] };
 const withSpellings = (x: { code: string; names: string[] }): Unit => ({ code: x.code, names: [...x.names, ...(SPELLINGS[x.code] ?? [])] });

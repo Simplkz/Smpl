@@ -17,10 +17,15 @@ const UNITS = {
   m: ['м', 'метр', 'метра', 'метров', 'пм', 'мп', 'погм', 'погметр', 'мпог', 'm', 'meter', 'metre', 'meters', 'metres'],
   m2: ['м2', 'м²', 'квм', 'мкв', 'квметр', 'm2', 'm²', 'sqm', 'шм'],
   kg: ['кг', 'килограмм', 'килограммов', 'kg'],
+  t: ['т', 'тн', 'тонна', 'тонны', 'тонн', 't', 'ton', 'tons', 'tonne', 'tonnes'],
+  m3: ['м3', 'м³', 'кубм', 'мкуб', 'куб', 'куба', 'кубов', 'кубометр', 'кубометра', 'кубометров', 'текшем', 'текшеметр', 'm3', 'm³', 'cbm'],
+  l: ['л', 'литр', 'литра', 'литров', 'l', 'liter', 'liters', 'litre', 'litres'],
   pack: ['уп', 'упак', 'упаковка', 'упаковки', 'упаковок', 'пачка', 'пачек', 'пач', 'қаптама', 'қап', 'pack', 'packs'],
   hour: ['ч', 'час', 'часа', 'часов', 'сағ', 'сағат', 'h', 'hour', 'hours'],
   job: ['услуга', 'услуги', 'услуг', 'усл', 'қызмет', 'job', 'service'],
 };
+/** "Домкрат 10 т", "Канистра 20 л": behind the name these are as often what the goods are as how much of them is needed. */
+export const SIZES = new Set(['t', 'm3', 'l']);
 export const TOTAL = /^(итого|всего|барлығы|жиыны|total|subtotal)(?![\p{L}])/iu;
 const LIMIT = { name: 200, brand: 100, model: 100, specs: 1000 };
 
@@ -81,12 +86,13 @@ const WITH_UNIT = /^([\d ]+(?:[.,]\d+)?) ?([^\d\s].*)$/; // "500 м" in one cell
 // TAP-128: a line written by hand - "Кабель ВВГнг-LS 3×2,5 500 м", "10 шт перчаток", "Перчатки - 200". The unit must be known:
 // "Светильник 36 Вт" has no quantity. A number that can be read two ways ("Труба 20 300 м") is left to the buyer.
 const AMOUNT = '(\\d{1,3}(?: \\d{3})+|\\d+(?:[.,]\\d+)?)';
-const LAST = new RegExp(`^(.*?\\S)(\\s*[;:\\u2013\\u2014]\\s*|\\s+-\\s+|,\\s+|\\s+)${AMOUNT}\\s*(\\p{L}+(?:[.\\s/]{1,2}\\p{L}+)?[²2]?)\\.?$`, 'u');
-const FIRST = new RegExp(`^${AMOUNT}\\s*(\\p{L}+[²2]?)\\.?\\s+(.{3,})$`, 'u');
+const LAST = new RegExp(`^(.*?\\S)(\\s*[;:\\u2013\\u2014]\\s*|\\s+-\\s+|,\\s+|\\s+)${AMOUNT}\\s*(\\p{L}+(?:[.\\s/]{1,2}\\p{L}+)?[²2³3]?)\\.?$`, 'u');
+const FIRST = new RegExp(`^${AMOUNT}\\s*(куб\\.?\\s?м|\\p{L}+[²2³3]?)\\.?\\s+(.{3,})$`, 'u');
 const BARE = new RegExp(`^(.*?\\p{L}.*?)(?:\\s+[-\\u2013\\u2014]\\s*|\\s*:\\s*)${AMOUNT}$`, 'u');
 function handLine(source, unitOf) {
   const text = source.replace(/^(?:\d{1,2}[.)]|[-•*·])\s+/, '');
   const last = LAST.exec(text);
+  if (last && SIZES.has(unitOf(last[4])?.code) && !last[2].trim()) return { name: text, qty: last[3], unit: last[4], unsure: true };
   if (last && unitOf(last[4])) return { name: last[1], qty: last[3], unit: last[4], unsure: last[3].includes(' ') && !last[2].trim() };
   const first = FIRST.exec(text);
   if (first && unitOf(first[2])) return { name: first[3], qty: first[1], unit: first[2] };
@@ -98,7 +104,7 @@ function oneLine(source, unitOf) {
   const text = String(source ?? '').trim();
   if (/[\t\n]/.test(text)) return source;
   const parts = text.split(/;\s*|,\s+/).map(clean).filter(Boolean);
-  return parts.length > 1 && parts.every((x) => { const line = handLine(x, unitOf); return line.qty && line.unit; }) ? parts.join('\n') : source;
+  return parts.length > 1 && parts.every((x) => { const line = handLine(x, unitOf); return line.qty && line.unit && !line.unsure; }) ? parts.join('\n') : source;
 }
 
 export function columnsByHeader(row) {

@@ -24,10 +24,14 @@ export const units: Array<{ code: Unit; name: Text }> = [
   { code: 'job', name: { ru: 'услуга', kk: 'қызмет', en: 'job' } },
   { code: 'hour', name: { ru: 'ч', kk: 'сағ', en: 'h' } },
   { code: 'm2', name: { ru: 'м²', kk: 'м²', en: 'm²' } },
+  // Bulk goods (TAP-181).
+  { code: 't', name: { ru: 'т', kk: 'т', en: 't' } },
+  { code: 'm3', name: { ru: 'м³', kk: 'м³', en: 'm³' } },
+  { code: 'l', name: { ru: 'л', kk: 'л', en: 'l' } },
 ];
-// Units offered in the request form: goods are counted in pieces, metres, kilograms and packs; services by the job,
+// Units offered in the request form: goods are counted in pieces, metres, kilograms, packs, tonnes, cubic metres and litres; services by the job,
 // by the hour or by area.
-export const goodsUnits: Unit[] = ['pcs', 'm', 'kg', 'pack'];
+export const goodsUnits: Unit[] = ['pcs', 'm', 'kg', 'pack', 't', 'm3', 'l'];
 export const serviceUnits: Unit[] = ['job', 'hour', 'm2', 'm', 'pcs'];
 
 export interface DemoRequest {
