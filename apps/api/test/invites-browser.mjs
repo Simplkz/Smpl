@@ -245,6 +245,14 @@ try {
     await evaluate("document.querySelector('#main button[value=revise]').click(), true");
     await waitFor(`location.hash === '#/requests/${second}'`, 'the request');
     await says('Пригласить своих поставщиков');
+    // TAP-166: the parts of the page are asked for together, not one after another.
+    await open('#/suppliers');
+    await evaluate("performance.clearResourceTimings(), true");
+    await open(`#/requests/${second}`);
+    await says('Пригласить своих поставщиков');
+    const times = await evaluate(`Object.fromEntries(performance.getEntriesByType('resource').filter((x) => x.name.includes('${second}')).map((x) => [x.name.split('/').at(-1), [x.startTime, x.responseEnd]]))`);
+    assert.ok(times.invitations && times.questions, JSON.stringify(times));
+    assert.ok(times.questions[0] < times.invitations[1], 'the questions wait for the invitations');
     assert.equal((await owner.query('SELECT visibility FROM purchase_requests WHERE id = $1', [second])).rows[0].visibility, 'feed');
     await open(`#/requests/${second}/edit`);
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=visibility]'))"), false);

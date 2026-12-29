@@ -40,7 +40,7 @@ const linkBox = (token) => {
       try { await navigator.clipboard.writeText(link); announce(t('inviteCopied')); } catch { announce(t('inviteCopyManual')); }
     } }), navigator.share ? button(t('gaShare'), { class: 'btn btn-secondary', onclick: () => navigator.share({ text: t('gaShareText'), url: link }).catch(() => {}) }) : null));
 };
-/** Who sees this request: the own suppliers and the links. */
+/** Who sees this request: the own suppliers and the links; `guests` may still be on their way. */
 export async function audiencePanel(r, guests) {
   if (!hasInvites(company())) return null;
   const closed = isClosed(r), at = `${base()}/requests/${r.id}`;
@@ -65,7 +65,7 @@ export async function audiencePanel(r, guests) {
         return api('PUT', `${at}/invitations/${s.id}`);
       }, t('matchInviteDone', { name: s.name }))) : null,
       works && ['invited', 'seen'].includes(s.state) ? h('div', { class: 'actions' }, change(t('ivTakeBack'), s.name, () => api('DELETE', `${at}/invitations/${s.id}`), t('ivTakenBack'))) : null));
-    const answered = new Set((guests?.items ?? []).map((g) => g.linkId));
+    const answered = new Set(((await guests)?.items ?? []).map((g) => g.linkId));
     const links = board.links.map((x) => (answered.has(x.id) ? { ...x, state: 'answered' } : x)).map((l) => h('li', { class: 'card' }, h('h3', null, l.note), h('p', { class: 'meta' }, h('span', { class: 'badge' }, t(`ivLink_${l.state}`)),
       l.state === 'waiting' ? h('span', null, `${t('inviteUntil')}: ${dateTimeText(l.expiresAt)}`) : null),
       works && l.state === 'waiting' ? h('div', { class: 'actions' }, change(t('inviteRevoke'), l.note, async () => {

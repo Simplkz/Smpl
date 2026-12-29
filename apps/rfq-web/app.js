@@ -1903,6 +1903,8 @@ function showItemErrors(form, errors) {
   summary.focus();
 }
 
+/** TAP-166: a part of a page asked for at once and shown later, in its place; a failure is met there. */
+const soon = (part) => { part?.catch(() => {}); return part; };
 const lastStatus = new Map(); // of the requests already seen: their page asks for all its parts at once
 async function requestPage(id) {
   const parts = (status) => {
@@ -1917,10 +1919,11 @@ async function requestPage(id) {
   const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
-  const [comparison, offerList, selection, split, contact, reached, declines, decided, asks, guests] = await (r.status === expected ? early : parts(r.status));
+  const asked = r.status === expected ? early : parts(r.status), buys = can('buy'), live = r.status !== 'draft';
+  const audience = soon(audiencePanel(r, asked.then((x) => x.at(-1)))), talking = live && strict() ? soon(talksPanel(id, buys)) : null, questions = live ? soon(questionsPanel(id, 'buyer', false)) : null, reviews = strict() ? loadReviews(id) : null;
+  const [comparison, offerList, selection, split, contact, reached, declines, decided, asks, guests] = await asked;
   // C9: lines given to suppliers one by one; while any is active, the whole-offer selection and cancelling are closed.
   const allocated = (split?.allocations ?? []).some((a) => a.status === 'active');
-  const buys = can('buy');
   const actions = h('div', { class: 'actions' });
   if (r.status === 'draft' && buys) {
     actions.append(h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')));
@@ -1956,7 +1959,7 @@ async function requestPage(id) {
     reach === null ? null : h('p', { class: 'panel' }, reach ? t('reachSome', { n: reach }) : t('reachNone')),
     r.moderationReason && r.status === 'draft' ? h('div', { class: 'notice notice-warn' }, h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
     buys ? actions : h('p', { class: 'hint' }, t('roleCannot')),
-    await audiencePanel(r, guests),
+    await audience,
     declinesNote(declines),
     deciding && answered || decision ? h('div', { class: 'panel', 'data-decision': decision?.status ?? 'none' }, h('p', null, decision ? [t('dcHas', { n: decision.no }), ' ', h('strong', null, t(`dcSt_${decision.status}`)), `, ${money(decision.totalMinor)}`] : t('dcEntry')),
       h('div', { class: 'actions' }, decision ? h('a', { class: 'btn', href: reportHref(id) }, t('wfOpenReport')) : null, deciding && answered ? h('a', { class: decision ? 'btn btn-secondary' : 'btn', href: decisionHref(id) }, t(decision ? 'dcAgain' : 'dcEntryGo')) : null)) : null,
@@ -1989,11 +1992,11 @@ async function requestPage(id) {
     else if (!selection?.offerId) root.append(closePanel(id));
   }
   if (r.status !== 'draft') {
-    const talks = strict() ? await talksPanel(id, buys) : null;
+    const talks = await talking;
     if (talks) offers.prepend(talks);
-    append(root, [await questionsPanel(id, 'buyer', false)]);
+    append(root, [await questions]);
   }
-  if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id);
+  if (selection?.offerId || allocated || (split?.allocations ?? []).length || strict()) await reviewsPanel(root, id, reviews ?? loadReviews(id));
   root.append(h('details', { class: 'panel' }, h('summary', null, t('history')),
     h('ul', null, (r.history ?? []).map((e) => h('li', null, `${dateTimeText(e.occurredAt)} - ${hasText(`ev_${e.action}`) ? t(`ev_${e.action}`) : e.action}${e.reason ? `: ${e.reason}` : ''}`)))));
 }
@@ -2428,6 +2431,9 @@ async function feedItemPage(id, draft = null) {
   // A closed request is no longer in the feed: its title comes from the supplier's offer list.
   const title = r?.title ?? (await api('GET', `${base()}/offers`).then((x) => x.items.find((o) => o.requestId === id)?.title).catch(() => null));
   if (left(draft?.form)) return;
+  const toForm = () => { const title = document.getElementById('offer-form-h'); if (!title) return; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
+  const feedback = offer ? soon(feedbackPanel(id, toForm)) : null, talking = offer && strict() ? soon(talksPanel(id, can('sell'))) : null, reviews = offer ? loadReviews(id) : null;
+  const planned = r && can('sell') && !offer ? soon(loadPlan()) : null, questions = r ? soon(questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')) : null;
   const root = page(title ?? t('requestNo'));
   const heading = root.querySelector('h1');
   if (r) {
@@ -2443,8 +2449,7 @@ async function feedItemPage(id, draft = null) {
   }
   if (r) append(root, [purposeNote(r), r.declined ? declinePanel(id, r, offer) : null]);
   if (offer) {
-    const toForm = () => { const title = document.getElementById('offer-form-h'); if (!title) return; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
-    const [ask, why] = await feedbackPanel(id, toForm).catch(() => []);
+    const [ask, why] = await feedback.catch(() => []);
     append(root, [ask, myOfferPanel(id, offer), why]);
   }
   if (offer?.outcome === 'selected') {
@@ -2471,8 +2476,8 @@ async function feedItemPage(id, draft = null) {
     }
   }
   if (offer?.outcome === 'selected' && !strict()) append(root, [await dealPanel(id)]);
-  if (offer && strict()) append(root, [await talksPanel(id, can('sell'))]);
-  if (offer) await reviewsPanel(root, id);
+  if (talking) append(root, [await talking]);
+  if (offer) await reviewsPanel(root, id, reviews);
   if (!r) {
     root.append(h('p', { class: 'notice' }, t('requestUnavailable')));
     return;
@@ -2491,10 +2496,10 @@ async function feedItemPage(id, draft = null) {
       r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
-  const plan = can('sell') && !offer ? await loadPlan() : null;
+  const plan = await planned;
   if (left(heading)) return;
   append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft) : h('p', { class: 'hint' }, t('roleCannot')), r.declined ? null : declinePanel(id, r, offer)]);
-  append(root, [await questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open')]);
+  append(root, [await questions]);
   if (can('act')) root.append(h('div', { class: 'panel' }, reportForm({ requestId: id })));
 }
 function myOfferPanel(id, offer) {
@@ -3496,8 +3501,9 @@ function ratingText(rating) {
     ? t('lgRatingFew')
     : t('ratingAverage', { avg: Number(rating.average).toFixed(1).replace('.', state.lang === 'en' ? '.' : ','), n: rating.count });
 }
-async function reviewsPanel(root, id) {
-  const data = await api('GET', `${base()}/reviews/requests/${id}`).catch(() => null);
+const loadReviews = (id) => api('GET', `${base()}/reviews/requests/${id}`).catch(() => null);
+async function reviewsPanel(root, id, loaded) {
+  const data = await loaded;
   if (!data?.items?.length) return;
   const section = h('section', { class: 'panel', 'aria-labelledby': 'rev-h' }, h('h2', { id: 'rev-h' }, t('reviewTitle')), h('p', { class: 'hint' }, t('reviewLead')));
   for (const item of data.items) {
