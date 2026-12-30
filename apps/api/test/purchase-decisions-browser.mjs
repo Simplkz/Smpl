@@ -383,11 +383,13 @@ try {
     await says('Решение сохранено, отчёт готов.');
     await press('Пересчитать и сверить');
     await says('Совпало:');
-    for (const [lang, width] of [['kk', 360], ['en', 768]]) {
+    for (const [lang, width] of [['kk', 360], ['ru', 620], ['en', 768], ['ru', 1200]]) {
       await open(`#/requests/${shield}/decision?analogs=1:1`, { lang, width });
       await waitFor("document.querySelector('.dc-way')", 'the way');
       await evaluate("document.querySelector('[data-sim]').open = true, document.querySelector('[data-q=risks]').click(), true");
       assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\b(dc|cp|co|sr|tr|rs)[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
+      assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .panel > table.stack')].filter((x) => x.getBoundingClientRect().right > x.parentElement.getBoundingClientRect().right).length"), 0, `a table wider than its card at ${width}`);
+      assert.ok(await evaluate("(() => { const x = document.querySelector('.dc-aside'); return x.scrollHeight <= x.clientHeight + 1; })()"), 'the conditions above the ways have no scroll of their own');
       await look(`intelligence-${width}-${lang}`);
     }
     await open(`#/requests/${shield}?part=history`, { lang: 'kk', width: 360 });
