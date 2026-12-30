@@ -1,6 +1,6 @@
 // TAP-186: the pages of a buyer's request - the form, the request, the offers side by side, the choice. Loaded when opened.
 import { act, api, ApiError, base, can, categoryName, cityName, cityPicker, company, companyName, dateText, dateTimeText, errorText, go, itemsTable, lastStatus, loadReference, money, named, page, route, setFlash, soon, state, submitting, unitName } from './app.js';
-import { announce, append, badge, button, check, emptyBox, factList, field, h, input, metric, metrics, modal, noteBox, required, safeGet, safeSet, select, showErrors, t, tabBar } from './ui.js';
+import { announce, append, badge, button, check, emptyBox, factList, field, h, input, metric, metrics, modal, noteBox, required, safeGet, safeSet, select, showErrors, t, tabBar, box, icon } from './ui.js';
 import { loadContact, questionsPanel, talksControl, talksPanel } from './agreements.js';
 import { analogSection, pointsText, priorityFields } from './analogs.js';
 import { betterControl, loadBetter } from './answers.js';
@@ -437,7 +437,8 @@ export async function requestPage(id) {
   const open = (name) => { history.replaceState(null, '', `#/requests/${id}?part=${name}`); show(name); };
   const next = requestStep({ ...r, offerCount: count }, decision);
   page(r.title,
-    h('ul', { class: 'badges' }, h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
+    h('ul', { class: 'badges over' }, h('li', { class: 'hint' }, r.publicNo), h('li', null, statusBadge(r.status)), r.status === 'open' ? h('li', null, dueBadge(r.offersDueAt)) : null, isClosed(r) ? h('li', null, closedBadge(r)) : null),
+    h('p', { class: 'muted' }, [categoryName(r.categoryCode), cityName(r.cityCode), `${t('neededBy')}: ${dateText(r.neededBy)}`].join(' · ')), buys ? actions : null,
     requestTrack(r, count, decision && deciding ? next.step : undefined, button(t('toOffers'), { class: 'btn btn-secondary', onclick: () => {
       open('compare');
       const title = document.getElementById('offers-h') ?? document.getElementById('guests-h');
@@ -447,7 +448,7 @@ export async function requestPage(id) {
       title.scrollIntoView();
     } }), sent ? stageWays(id, { answered: deciding && answered, decided: Boolean(decision), from: linkOf(links, id) }) : undefined),
     r.moderationReason && r.status === 'draft' ? noteBox('warn', h('strong', null, `${t('moderationReason')}: `), r.moderationReason) : null,
-    buys ? actions : h('p', { class: 'hint' }, t('roleCannot')), tabs, present.map((name) => part[name]));
+    buys ? null : h('p', { class: 'hint' }, t('roleCannot')), tabs, present.map((name) => part[name]));
 
   const query = new URLSearchParams(location.hash.split('?')[1] ?? ''), wanted = query.get('part') ?? (query.get('stage') === 'need' ? 'need' : null);
   show(present.includes(wanted) ? wanted : now);
@@ -470,7 +471,7 @@ export async function requestPage(id) {
     buys ? null : [h('dt', null, t('bwResponsible')), h('dd', null, r.responsible?.name ?? t('bwNobody'))]), buys ? responsiblePanel(r) : null)]);
 
   // 2. The need and the specification.
-  append(part.need, [h('h2', null, t('secConditions')), h('div', { class: 'panel' }, factList(h('dt', null, t('requestNo')), h('dd', null, r.publicNo), conditions(r))), h('h2', null, t('secItems')), itemsTable(r.items)]);
+  append(part.need, [box(t('rqSubject'), { right: badge('brand', t('rqLines', { n: r.items.length })) }, itemsTable(r.items)), box(t('secConditions'), {}, h('div', { class: 'box-b' }, factList(h('dt', null, t('requestNo')), h('dd', null, r.publicNo), conditions(r))))]);
 
   // 3. The market: only what the company itself has prepared or can look up; nothing is counted here.
   const prepared = preparationOf(links, id), looks = hasResearch(company());

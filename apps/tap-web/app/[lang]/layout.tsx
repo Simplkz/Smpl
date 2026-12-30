@@ -4,6 +4,7 @@ import '../globals.css';
 import '../site.css';
 import { categories, langs } from '@/lib/data.ts';
 import { categoryPages, guides } from '@/lib/content.ts';
+import { frontText } from '@/lib/front.ts';
 import { isLang, translator, href } from '@/lib/i18n.ts';
 import { GuestTabs, LangSwitch, Nav } from '@/components/Nav.tsx';
 import { HeaderSearch } from '@/components/HeaderSearch.tsx';
@@ -57,7 +58,7 @@ export default async function Layout({ children, params }: { children: ReactNode
         <header className="site-header">
           <div className="wrap header-row">
             <Logo href={href(lang)} />
-            <Nav lang={lang} labels={{ buyer: t('navBuyer'), supplier: t('navSupplier'), prices: t('navPrices'), guides: t('navGuides'), open: t('menuOpen'), close: t('menuClose') }} />
+            <Nav lang={lang} labels={{ buyer: frontText[lang]['nav.buyer'], supplier: frontText[lang]['nav.supplier'], market: frontText[lang]['nav.market'], prices: frontText[lang]['nav.prices'], guides: frontText[lang]['nav.guides'], open: t('menuOpen'), close: t('menuClose') }} />
             <CabinetHead lang={lang} />
             <div className="header-tools">
               <HeaderCta lang={lang} />
@@ -101,8 +102,9 @@ export default async function Layout({ children, params }: { children: ReactNode
                 <h2>{t('footPlatform')}</h2>
                 <ul>
                   <li><a href={href(lang, 'catalog')}>{t('catalogTitle')}</a></li>
-                  <li><a href={href(lang) + '#faq'}>{t('faqTitle')}</a></li>
+                  <li><a href={href(lang, 'guides') + '#faq'}>{t('faqTitle')}</a></li>
                   <li><a href={href(lang, 'guides')}>{t('navGuides')}</a></li>
+                  <li><a href={href(lang, 'pricing')}>{t('navPrices')}</a></li>
                   {categoryPages.map((page) => (
                     <li key={page.code}><a href={href(lang, `categories/${page.code}`)}>{categories.find((c) => c.code === page.code)?.name[lang]}</a></li>
                   ))}

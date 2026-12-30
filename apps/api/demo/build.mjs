@@ -59,8 +59,8 @@ writeFileSync(join(out, 'config.json'), JSON.stringify({ version: 3, routes: [
   { src: '^/app/ocr/worker[.]js$', headers: { 'Content-Security-Policy': ocrWorkerPolicy }, continue: true },
   { src: '^/app/(sw|offline|manifest)[.][a-z]+$', headers: { 'Cache-Control': 'no-cache' }, continue: true },
   { src: '^/app/offline[.]html$', headers: { 'Content-Security-Policy': rfqWebPolicy, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }, continue: true },
-  { src: '^/(guides)?$', headers: { 'Content-Security-Policy': policy, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }, continue: true },
-  { src: '^/(guides)$', dest: '/$1.html' },
+  { src: '^/(guides|pricing)?$', headers: { 'Content-Security-Policy': policy, 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' }, continue: true },
+  { src: '^/(guides|pricing)$', dest: '/$1.html' },
   { handle: 'filesystem' },
   { src: '^/.*$', dest: '/api' },
 ] }, null, 2));
@@ -70,7 +70,7 @@ console.log('The demo is built');
 const probe = spawn(process.execPath, ['--no-experimental-require-module', 'demo/serve.mjs', '3079'], { stdio: ['ignore', 'pipe', 'inherit'] });
 try {
   await new Promise((done, fail) => { probe.stdout.once('data', done); probe.once('exit', () => fail(new Error('The built site stopped at once'))); });
-  for (const path of ['/', '/demo', '/app/sw.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/offline.html', '/app/app.css', '/app/ocr/worker.js', '/app/ocr/rus.traineddata.gz', `/app/v/${webVersion}/app.js`, `/app/v/${webVersion}/textskk.js`]) {
+  for (const path of ['/', '/pricing', '/guides', '/demo', '/app/sw.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/offline.html', '/app/app.css', '/app/ocr/worker.js', '/app/ocr/rus.traineddata.gz', `/app/v/${webVersion}/app.js`, `/app/v/${webVersion}/textskk.js`]) {
     const { status } = await fetch('http://127.0.0.1:3079' + path, { signal: AbortSignal.timeout(30000) });
     if (status !== 200) throw new Error(`The built site answers ${status} to ${path}`);
   }

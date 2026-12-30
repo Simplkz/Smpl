@@ -1,8 +1,8 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateText, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
-import { announce, badge, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, t, tabBar } from './ui.js';
-import { declinedBadge, hasInvites, purposeBadge, stepNames, waitingForMe } from './early.js';
+import { announce, badge, barList, box, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, split, t, tabBar, task, emptyBox } from './ui.js';
+import { declinedBadge, hasInvites, keepList, LIST_MAX, purposeBadge, readList, stepNames, waitingForMe } from './early.js';
 import { withTexts } from './language.js';
 import { loadPlan, planJob } from './plans.js';
 import { hasResearch, path as researchPath } from './preparation.js';
@@ -69,7 +69,6 @@ export function companyTabs() {
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
 const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
-/** The menu of a wide screen folds to its pictures; the choice is remembered on this device (TAP-176). */
 /** Any section by its name: Ctrl+K, or this button. */
 export const openQuick = () => withTexts(() => import('./palette.js')).then((x) => x.openPalette());
 /** Messages and the assistant (TAP-099): their file comes after the page, and only for a member of a company. */
@@ -79,13 +78,6 @@ function withDock(own, use) {
   dock?.then(use).catch(() => { dock = null; });
 }
 const quickButton = () => h('button', { type: 'button', class: 'top-quick', 'aria-haspopup': 'dialog', onclick: openQuick }, icon('search'), h('span', null, t('qjTitle')), h('kbd', null, 'Ctrl K'));
-function foldButton() {
-  const button = h('button', { type: 'button', class: 'side-fold' }, icon('back'), h('span', null, t('sideFold')));
-  const draw = (small) => { document.body.classList.toggle('side-small', small); button.setAttribute('aria-pressed', String(small)); button.title = small ? t('sideFold') : ''; };
-  button.addEventListener('click', () => { const small = !document.body.classList.contains('side-small'); draw(small); safeSet('klick-menu', small ? 'small' : ''); });
-  draw(safeGet('klick-menu') === 'small');
-  return button;
-}
 /** Draws the menu; on a narrow screen it opens under a button that names the current section. */
 export function renderSide(route) {
   const menu = document.getElementById('side');
@@ -124,8 +116,7 @@ export function renderSide(route) {
   const shown = [...all].sort((a, b) => ORDER.indexOf(a.link[1]) - ORDER.indexOf(b.link[1]));
   const both = own.isBuyer && own.isSupplier, label = (key) => h('p', { class: 'nav-label' }, t(key));
   nav.append(whoBox(own), label('navSpace'), h('ul', null, shown.map((x) => line(x.link))), both ? sideSwitch(own) : '',
-    h('div', { class: 'nav-foot' }, label('navSupport'), h('ul', null, line(['#/notifications', 'navNotices', 'bell']), line(['#/help', 'hpTitle', 'chat']), h('li', null, h('a', { href: siteHref(''), title: t('navSite') }, icon('globe'), h('span', null, t('navSite')))),
-      h('li', null, h('button', { type: 'button', title: t('logout'), onclick: () => signOut() }, icon('exit'), h('span', null, t('logout'))))), foldButton()));
+    h('div', { class: 'nav-foot' }, label('navSupport'), h('ul', null, line(['#/notifications', 'navNotices', 'bell']), line(['#/help', 'hpTitle', 'chat']), h('li', null, h('a', { href: siteHref(''), title: t('navSite') }, icon('globe'), h('span', null, t('navSite'))))), document.body.hasAttribute('data-trial') ? h('p', { class: 'side-hint' }, t('sideTrial')) : ''));
   if (section) crumb = { name: t(section.link[1]), href: section.link[0], root: route === current };
   if (current && route !== current && !section.beside?.includes(route)) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
   if (opened(c)) showCounts(c);
@@ -154,7 +145,7 @@ function renderTabs(c, route) {
   const bar = document.getElementById('tabbar');
   const links = c ? tidy([[null, [['#/home', 'navHome', 'home'], c.isBuyer && ['#/purchases', 'navPurchases', 'list'], c.isBuyer && can('buy', c) && ['#/new', 'tabCreate', 'plus'],
     c.isSupplier && ['#/feed', 'tabFeed', 'search'], c.isSupplier && !c.isBuyer && ['#/offers', 'tabOffers', 'send']]]])[0][1]
-    : state.me ? [] : [[siteHref(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [siteHref('#prices'), 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
+    : state.me ? [] : [[siteHref(''), 'tabMain', 'home'], ['#/public', 'tabMarket', 'search'], [`/pricing${siteHref('').slice(1)}`, 'topPrices', 'tag'], ['#/login', 'navLogin', 'user']];
   bar.hidden = !links.length;
   document.body.classList.toggle('with-tabs', links.length > 0);
   bar.setAttribute('aria-label', t('tabsLabel'));
@@ -187,7 +178,7 @@ export const showTodo = (c) => (c && opened(c) ? showCounts(c) : null);
 function whoBox(c) {
   const name = c.commercialName || c.legalName, title = t({ buyer: 'barBuyer', supplier: 'barSupplier' }[side(c)] ?? 'barBoth');
   return h('div', { class: 'cabinet-who' }, h('span', { class: 'who-mark', 'aria-hidden': 'true' }, companyLetter(name)),
-    h('div', null, h('b', null, title), h('span', { class: 'hint' }, `${name} - ${t(`role_${c.role === 'owner' ? 'owner' : c.serviceRole ?? 'viewer'}`)}`)), companySwitch());
+    h('div', null, h('b', { title: name }, name), h('span', { class: 'hint' }, title)), companySwitch());
 }
 /** The tools of the cabinet in the header: any page by its name, and the notifications. */
 function renderInside(c, route) {
@@ -296,20 +287,13 @@ export function keepButton({ on, path, about, sign, texts, onChange }) {
 /** One request in a supplier's list. */
 export function feedCard(r, onSave, heading = 'h2') {
   const open = !r.status || r.status === 'open';
-  return h('li', { class: 'card' },
-    h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
-    h('p', { class: 'badges' },
-      open ? dueBadge(r.offersDueAt) : badge('', t(`st_${r.status}`)),
-      r.invited ? badge('brand', t('invited')) : null, purposeBadge(r),
-      r.answered ? badge('ok', t('answered')) : declinedBadge(r)),
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${r.publicNo}`),
-      h('span', null, categoryName(r.categoryCode)),
-      h('span', null, cityName(r.cityCode)),
-      r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
-      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)),
-    can('sell') ? h('div', { class: 'actions card-actions' },
-      open && !r.answered && !r.declined ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
+  return h('li', { class: 'card slip' },
+    h('div', { class: 'slip-head' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, icon('list')), h('div', null, h('p', { class: 'hint' }, `${r.publicNo} · ${categoryName(r.categoryCode)}`),
+      h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title)),
+    h('p', { class: 'badges' }, open ? dueBadge(r.offersDueAt) : badge('', t(`st_${r.status}`)), r.invited ? badge('brand', t('invited')) : null, purposeBadge(r), r.answered ? badge('ok', t('answered')) : declinedBadge(r))),
+    h('p', { class: 'meta' }, h('span', null, cityName(r.cityCode)), r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null, r.neededBy ? h('span', null, `${t('neededBy')}: ${dateText(r.neededBy)}`) : null),
+    h('div', { class: 'slip-foot' }, h('p', null, h('span', { class: 'hint' }, t('pfUntil')), h('b', null, dateTimeText(r.offersDueAt))),
+      can('sell') ? h('div', { class: 'actions card-actions' }, saveButton(r, onSave), open && !r.answered && !r.declined ? h('a', { class: 'btn', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`), icon('go')) : null) : null));
 }
 
 // ---------- Saved requests ----------
@@ -320,8 +304,8 @@ export async function savedPage() {
   if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
   page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
-    items.length ? h('ul', { class: 'cards rows' }, items.map((r) => feedCard(r)))
-      : h('div', { class: 'panel' }, h('p', null, t('savedEmpty')), h('p', null, h('a', { href: '#/feed' }, t('homeFeed')))));
+    items.length ? h('ul', { class: 'cards slips' }, items.map((r) => feedCard(r)))
+      : emptyBox(t('savedEmpty'), h('a', { class: 'btn', href: '#/feed' }, t('homeFeed'))));
 }
 
 // ---------- Home ----------
@@ -331,6 +315,7 @@ export const TODO = {
   invited: ['feed', 'td_invited', 'td_invitedGo'], saved_due: ['feed', 'td_saved_due', 'td_invitedGo'], offer_ends: ['feed', 'td_offer_ends', 'td_offer_endsGo'],
   outdated: ['feed', 'td_outdated', 'td_outdatedGo'],
 };
+const SIGN = { returned: 'back', question: 'chat', decide: 'check', compare: 'mail', no_offers: 'clock', invited: 'send', saved_due: 'bookmark', offer_ends: 'clock', outdated: 'bolt' };
 export const URGENT = ['returned', 'decide', 'outdated', 'offer_ends', 'no_offers'];
 
 export async function homePage() {
@@ -375,53 +360,61 @@ export async function homePage() {
   const row = (n) => {
     const [where, text, verb] = TODO[n.kind];
     const href = n.kind === 'returned' ? `#/requests/${n.requestId}/edit` : `#/${where}/${n.requestId}`;
-    return h('li', { class: 'card todo' },
-      h('div', null, URGENT.includes(n.kind) ? badge('warn', t('urgent')) : null, h('h3', null, t(text, { n: n.n ?? 0 })), h('p', null, n.title),
-        h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${n.publicNo}`), n.at ? h('span', null, `${t(n.kind === 'offer_ends' ? 'validUntil' : 'offersDueAt')}: ${dateTimeText(n.at)}`) : null)),
-      h('a', { class: 'btn btn-secondary', href }, t(verb), h('span', { class: 'sr-only' }, `: ${n.publicNo}`)));
+    return task(SIGN[n.kind] ?? 'list', t(text, { n: n.n ?? 0 }), [n.title, h('span', { class: 'hint' }, `${n.publicNo}${n.at ? ` · ${t(n.kind === 'offer_ends' ? 'validUntil' : 'offersDueAt')}: ${dateTimeText(n.at)}` : ''}`)],
+      h('a', { class: 'btn btn-secondary btn-sm', href }, t(verb), h('span', { class: 'sr-only' }, `: ${n.publicNo}`)), URGENT.includes(n.kind) ? { 'data-urgent': '' } : {});
   };
   const list = [
-    inbox ? h('li', { class: 'card todo' }, h('div', null, badge('warn', t('urgent')), h('h3', null, t('td_contact')), h('p', null, t('td_contactWhy'))), h('a', { class: 'btn btn-secondary', href: '#/privacy' }, t('td_contactGo'))) : null,
-    asked ? h('li', { class: 'card todo' }, h('div', null, badge('warn', t('urgent')), h('h3', null, t('td_approve', { n: asked })), h('p', null, t('td_approveWhy'))), h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('apOpen'), h('span', { class: 'sr-only' }, `: ${t('navApprovals')}`))) : null,
+    inbox ? task('phone', t('td_contact'), t('td_contactWhy'), h('a', { class: 'btn btn-secondary btn-sm', href: '#/privacy' }, t('td_contactGo')), { 'data-urgent': '' }) : null,
+    asked ? task('check', t('td_approve', { n: asked }), t('td_approveWhy'), h('a', { class: 'btn btn-secondary btn-sm', href: '#/research/approvals' }, t('apOpen'), h('span', { class: 'sr-only' }, `: ${t('navApprovals')}`)), { 'data-urgent': '' }) : null,
     ...jobs.map(row), supplier ? planJob(plan) : null].filter(Boolean);
-  const todo = h('section', { 'aria-labelledby': 'todo-h' }, h('h2', { id: 'todo-h' }, t('todoTitle')),
-    list.length ? h('ul', { class: 'cards rows' }, list) : h('p', { class: 'panel' }, t(can('act') ? 'todoEmpty' : 'todoViewer')),
-    there ? noteBox('', t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', otherSide(c)) : null);
+  const todo = box(t('todoTitle'), { id: 'todo-h', right: list.length ? badge('brand', t('todoCount', { n: list.length })) : null },
+    list.length ? h('ul', { class: 'tasks' }, list) : h('p', { class: 'box-b' }, t(can('act') ? 'todoEmpty' : 'todoViewer')),
+    there ? h('div', { class: 'box-b' }, noteBox('', t(view === 'buyer' ? 'thereSupplier' : 'thereBuyer', { n: there }), ' ', otherSide(c))) : null);
 
   // Work that needs no step today, but should not be looked for: my requests in progress and new requests to answer.
   const named = new Set(jobs.map((x) => x.requestId));
-  const going = mine.filter((r) => ['open', 'pending_moderation', 'draft', 'expired'].includes(r.status) && !named.has(r.id)).slice(0, 4);
+  const going = mine.filter((r) => ['open', 'pending_moderation', 'draft', 'expired'].includes(r.status)).slice(0, 5);
   const fresh = feed.filter((r) => !r.answered && !r.declined && !named.has(r.id)).slice(0, 3);
-  const more = (id, title, cards, href, all) => (cards.length ? h('section', { 'aria-labelledby': id }, h('h2', { id }, t(title)), h('ul', { class: 'cards rows' }, cards), h('p', { class: 'more' }, h('a', { href }, t(all)))) : null);
-  const goingCard = (r) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)),
-    h('p', { class: 'badges' }, badge(r.status === 'open' ? 'ok' : 'warn', t(`st_${r.status}`)), r.offerCount ? badge('brand', t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null),
-    h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('span', null, categoryName(r.categoryCode)), h('span', null, `${t('items')}: ${r.itemCount}`)));
+  const all = (href, key) => h('p', { class: 'box-foot' }, h('a', { href }, t(key), icon('go')));
   // TAP-176: the figures come first and only as the server counted them; a sum that nobody confirmed is not called a saving.
   const cell = (value, name, href, note) => metric(name, String(value), note, { href, plain: true });
-  // Nothing waiting is not news: such a figure appears together with its first case.
-  const some = (value, ...rest) => (value ? cell(value, ...rest) : null);
   const strip = (title, cells) => metricStrip(t(title), cells.filter(Boolean));
-  const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length, late = mine.filter((r) => r.status === 'expired').length;
-  const against = (x, key, other) => { if (!x?.n) return null; const d = BigInt(x.planMinor) - BigInt(x[other]); return cell(money(String(d < 0n ? -d : d)), t(`pf${key}${d < 0n ? 'Over' : 'Under'}`), '#/analytics', key === 'Expected' ? t('pfNotSaved') : null); };
-  const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases'), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine'),
-    some(mine.filter((r) => r.status === 'closed').length, t('bwFinished'), '#/purchases?status=done'), some(news?.unread, t('bwNews'), '#/notifications'),
-    c.serviceRole === 'sales' ? null : some(asked, t('kpApprove'), '#/research/approvals'), prepares ? some(begun(ones) + begun(lists), t('kpResearch'), '#/purchases') : null, some(late, t('kpLate'), '#/purchases?status=mine'), some(buyer.draft, t('tl_draft'), '#/purchases?status=mine'),
-    figures ? cell(money(figures.agreedMinor), t('kpSpent'), '#/analytics', t('kpMonths')) : null, against(results?.confirmed, 'Confirmed', 'paidMinor'), against(results?.expected, 'Expected', 'decidedMinor')]) : null;
-  const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), cell(supplier.saved, t('tl_saved'), '#/saved'),
-    figures?.offers ? [cell(`${Math.round((figures.agreed / figures.offers) * 100)}%`, t('kpWin'), '#/analytics', t('kpWinOf', { n: figures.agreed, all: figures.offers })), cell(money(figures.agreedMinor), t('kpWon'), '#/analytics', t('kpMonths'))] : null].flat()) : null;
+  const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases', t('hmNeedYou', { n: jobs.length + asked })), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine', t('hmInOpen')),
+    c.serviceRole === 'sales' ? (buyer.draft ? cell(buyer.draft, t('tl_draft'), '#/purchases?status=mine') : null) : !asked ? null : cell(asked, t('kpApprove'), '#/research/approvals', t('hmByYou')),
+    figures ? cell(money(figures.agreedMinor), t('kpSpent'), '#/analytics', t('kpMonths')) : null]) : null;
+  const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), supplier.saved ? cell(supplier.saved, t('tl_saved'), '#/saved') : null,
+    figures?.offers ? cell(`${figures.agreed} / ${figures.offers}`, t('hmChosen'), '#/analytics', t('kpMonths')) : null]) : null;
   // TAP-187: the days that are near, out of the requests themselves; a new company gets a way to begin instead of zeros.
   const until = Date.now() + 14 * 86400_000, days = mine.flatMap((r) => [r.status === 'open' ? ['offersDueAt', r.offersDueAt] : null, ['open', 'expired', 'pending_moderation'].includes(r.status) ? ['neededBy', `${r.neededBy}T23:59:59+05:00`] : null].filter(Boolean).map(([key, at]) => ({ r, key, at: new Date(at) })))
     .filter((x) => x.at > Date.now() && x.at < until).sort((a, b) => a.at - b.at).slice(0, 5);
-  const near = more('near-h', 'bwNear', days.map(({ r, key, at }) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)), h('p', { class: 'badges' }, dueBadge(at)), h('p', { class: 'meta' }, h('span', null, `${t(key)}: ${key === 'neededBy' ? dateText(r.neededBy) : dateTimeText(at)}`)))), '#/purchases?sort=due', 'bwNearAll');
+  const near = days.length ? box(t('bwNear'), { id: 'near-h' }, h('ul', { class: 'near' }, days.map(({ r, key, at }) => h('li', null, h('a', { href: `#/requests/${r.id}` }, r.title), h('span', { class: 'hint' }, `${t(key)}: ${key === 'neededBy' ? dateText(r.neededBy) : dateTimeText(at)}`))))) : null;
   const way = (href, sign, key) => h('li', null, h('a', { class: 'btn btn-secondary', href }, icon(sign), t(key)));
-  const ways = buyer && can('buy') ? h('nav', { 'aria-label': t('bwWays') }, h('ul', { class: 'quick-ways' }, prepares ? way('#/research/search', 'search', 'bwMarketWay') : null, way('#/goods', 'layers', 'bwFromGoodsWay'), hasInvites(c) ? way('#/suppliers', 'users', 'navSellers') : null)) : null;
+  const ways = buyer && can('buy') && !mine.length ? h('nav', { 'aria-label': t('bwWays') }, h('ul', { class: 'quick-ways' }, prepares ? way('#/research/search', 'search', 'bwMarketWay') : null, way('#/goods', 'layers', 'bwFromGoodsWay'), hasInvites(c) ? way('#/suppliers', 'users', 'navSellers') : null)) : null;
+  const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length, late = mine.filter((r) => r.status === 'expired').length;
   const empty = buyer && !mine.length && !begun(ones) && !begun(lists) && can('buy') ? h('section', { class: 'panel begin', 'aria-labelledby': 'begin-h' }, h('h2', { id: 'begin-h' }, t('bwBegin')),
     h('ol', null, ['bwBegin1', 'bwBegin2', 'bwBegin3'].map((key) => h('li', null, t(key))))) : null;
-  page(t('navHome'),
-    h('div', { class: 'actions only-phone' }, // a wider screen has the same action in the header
-      buyer && can('buy') ? h('a', { class: 'btn', href: '#/new' }, icon('plus'), t('topCreate')) : null,
-      supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
-    buys, sells, ways, empty, start, empty && !list.length ? null : todo, near,
-    more('fresh-h', 'freshTitle', fresh.map((r) => feedCard(r, null, 'h3')), '#/feed', 'freshAll'),
-    more('going-h', 'goingTitle', going.map(goingCard), '#/purchases', 'goingAll'));
+  // The new purchase begins here (TAP-188): what is typed waits in this tab, nothing is sent.
+  const area = h('textarea', { name: 'list', rows: 4, maxlength: LIST_MAX, spellcheck: 'false', placeholder: t('hmBeginExample'), 'aria-label': t('lbLabel') }, readList());
+  const begin = buyer && can('buy') ? box(t('topCreate'), { kind: 'box-dark', sub: t('hmBegin') }, h('form', { class: 'box-b', novalidate: true, onsubmit: (event) => { event.preventDefault(); keepList(area.value); go('#/new'); } }, area,
+    h('button', { type: 'submit', class: 'btn btn-wide' }, t('hmBeginGo'), icon('go')))) : null;
+  const shares = figures?.categories?.length ? box(t('hmCategories'), { sub: t('kpMonths') }, h('div', { class: 'box-b' }, barList(figures.categories.slice(0, 5).map((x) => [categoryName(x.code), String(x.n), x.n]))), all('#/analytics', 'hmAnalytics')) : null;
+  const state_ = (r) => (r.status === 'open' ? badge(r.offerCount ? 'ok' : 'brand', t(r.offerCount ? 'hmHasOffers' : 'st_open')) : badge(r.status === 'draft' ? '' : 'warn', t(`st_${r.status}`)));
+  const table = (names, rows) => h('table', { class: 'stack grid-table' }, h('thead', null, h('tr', null, names.map((key) => h('th', { scope: 'col' }, key ? t(key) : h('span', { class: 'sr-only' }, t('hmAction')))))), h('tbody', null, rows));
+  const nameCell = (label, title, sub) => h('td', { 'data-label': t(label), class: 'is-name' }, h('b', null, title), h('span', { class: 'hint' }, sub));
+  const openCell = (href, no) => h('td', { class: 'is-act' }, h('a', { class: 'btn btn-secondary btn-sm', href }, t('pfOpen'), h('span', { class: 'sr-only' }, `: ${no}`)));
+  const work = going.length ? box(t('goingTitle'), { id: 'going-h' }, table(['wfColName', 'wfColState', 'dueShort', 'hmOffersN', ''], going.map((r) => h('tr', null, nameCell('wfColName', r.title, `${r.publicNo} · ${categoryName(r.categoryCode)}`),
+    h('td', { 'data-label': t('wfColState') }, state_(r)), h('td', { 'data-label': t('dueShort') }, r.status === 'open' ? dateText(r.offersDueAt) : '-'), h('td', { 'data-label': t('hmOffersN') }, String(r.offerCount ?? 0)), openCell(`#/requests/${r.id}`, r.publicNo)))),
+  h('p', { class: 'box-foot' }, h('span', { class: 'hint' }, t('hmShown', { n: going.length, all: mine.length })), h('a', { href: '#/purchases' }, t('goingAll'), icon('go')))) : null;
+  const news_ = fresh.length ? box(t('freshTitle'), { id: 'fresh-h', right: h('a', { class: 'btn btn-secondary btn-sm', href: '#/feed' }, t('freshAll')) }, h('ul', { class: 'tasks' }, fresh.map((r) => task('list', r.title, h('span', { class: 'hint' }, `${cityName(r.cityCode)} · ${t('items')}: ${r.itemCount} · ${t('dueShort')}: ${dateText(r.offersDueAt)}`),
+    h('a', { class: 'btn btn-secondary btn-sm', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)))))) : null;
+  const answers = sent.length ? box(t('navOffers'), { id: 'sent-h' }, table(['wfColName', 'hmSum', 'wfColState', ''], sent.slice(0, 4).map((o) => h('tr', null, nameCell('wfColName', o.title, o.publicNo),
+    h('td', { 'data-label': t('hmSum'), class: 'is-sum' }, o.totalMinor ? money(o.totalMinor) : '-'), h('td', { 'data-label': t('wfColState') }, o.outdated && o.status === 'active' ? badge('warn', t('hmOutdated')) : badge(o.status === 'active' ? 'ok' : '', t(`of_${o.status}`))), openCell(`#/feed/${o.requestId}`, o.publicNo)))), all('#/offers', 'hmAllOffers')) : null;
+  const watch = supplier ? box(t('hmWatch'), { kind: 'box-dark', sub: t('hmWatchText') }, h('div', { class: 'box-b' }, h('a', { class: 'btn btn-wide', href: '#/feed' }, t('hmWatchGo')))) : null;
+  const win = supplier && figures?.offers ? box(t('hmResult'), { sub: t('kpMonths') }, h('div', { class: 'box-b' }, barList([[t('kpWin'), `${Math.round((figures.agreed / figures.offers) * 100)}%`, 0]])), all('#/analytics', 'hmAnalytics')) : null;
+  if (win) win.querySelector('.bars b').style.width = `${Math.round((figures.agreed / figures.offers) * 100)}%`;
+  const month = new Date().toLocaleDateString({ kk: 'kk-KZ', en: 'en-GB' }[state.lang] ?? 'ru-RU', { month: 'long', year: 'numeric', timeZone: 'Asia/Almaty' });
+  page(t(supplier && !buyer ? 'hmSupplier' : 'navHome'), h('p', { class: 'muted' }, buyer ? `${t('hmSpace')} · ${month}` : t('hmSpaceSupplier')),
+    h('div', { class: 'actions' }, buyer ? h('a', { class: 'btn btn-secondary', href: '#/purchases' }, t('goingAll')) : null,
+      buyer && can('buy') ? h('a', { class: 'btn', href: '#/new' }, icon('plus'), t('topCreate')) : null, supplier && !buyer ? h('a', { class: 'btn', href: '#/feed' }, t('freshAll')) : null),
+    buys, sells, ways, empty, split([start, empty && !list.length ? null : todo, news_, work, answers], [begin, watch, near, shares, win]));
 }

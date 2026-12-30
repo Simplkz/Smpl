@@ -22,6 +22,8 @@ export function HeaderSearch({ lang, labels }: {
     setWords(onFeed ? (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 100) : '');
   }, [path, section]);
 
+  // As on the site (TAP-188): the search stands on the pages of the open requests, not over every page.
+  if (section !== 'catalog' && section !== 'categories') return null;
   return (
     <div className="wrap header-search">
       <a className="btn btn-primary header-catalog" href={href(lang, 'catalog')} aria-current={section === 'catalog' ? 'page' : undefined}>

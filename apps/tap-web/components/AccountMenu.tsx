@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import type { Lang } from '@/lib/data.ts';
+import { frontText } from '@/lib/front.ts';
 import { createHref, href, translator } from '@/lib/i18n.ts';
 import { Icon } from '@/components/Icons.tsx';
 import { initials } from '@/components/CabinetSide.tsx';
@@ -27,7 +28,7 @@ export function CreateLink({ lang, label }: { lang: Lang; label: string }) {
   return <a href={useCabinet() ? href(lang, 'buyer/new') : createHref(lang)}>{label}</a>;
 }
 
-// One drop-down in the header (TAP-037): sign-in and sign-up for a guest; the cabinet, a new request, settings
+// One drop-down in the header (TAP-037): the cabinet, a new request, settings
 // and sign-out for a signed-in company. The language sits beside it (LangSwitch, TAP-040); there is one light theme.
 // Escape, a click outside or moving focus out of it closes the panel.
 export function AccountMenu({ lang }: { lang: Lang }) {
@@ -56,47 +57,38 @@ export function AccountMenu({ lang }: { lang: Lang }) {
     };
   }, [open, id]);
 
+  // A guest has two plain links, as on the site (TAP-188).
+  if (!role) {
+    return (
+      <div className="acc acc-guest">
+        <a className="btn btn-ghost btn-sm" href={href(lang, 'login')}>{frontText[lang]['nav.login']}</a>
+        <a className="btn btn-primary btn-sm" href={href(lang, 'login') + '#no-account'}>{frontText[lang]['nav.signup']}</a>
+      </div>
+    );
+  }
   const cabinetName = role === 'buyer' ? t('cabBuyer') : t('cabSupplier');
 
   return (
     <div className="acc" ref={box}
       onBlur={(event) => { if (!box.current?.contains(event.relatedTarget as Node | null)) setOpen(false); }}>
-      <button type="button" id={`${id}-button`} className={'acc-toggle' + (role ? ' is-user' : '')} aria-expanded={open}
-        aria-controls={`${id}-panel`} aria-label={role ? t('accMenu') : `${t('loginNav')}, ${t('accMenu')}`} onClick={() => setOpen((value) => !value)}>
-        {role
-          ? <span className="acc-avatar" aria-hidden="true">{initials[role][lang]}</span>
-          : <><Icon name="user" /><span className="acc-label">{t('loginNav')}</span></>}
+      <button type="button" id={`${id}-button`} className="acc-toggle is-user" aria-expanded={open}
+        aria-controls={`${id}-panel`} aria-label={t('accMenu')} onClick={() => setOpen((value) => !value)}>
+        <span className="acc-avatar" aria-hidden="true">{initials[role][lang]}</span>
         <Icon name="chevron" className="icon acc-chevron" />
       </button>
       <div id={`${id}-panel`} className="acc-panel" role="region" aria-label={t('accMenu')} hidden={!open}>
-        {role ? (
-          <div className="acc-top acc-who">
-            <span className="acc-avatar acc-avatar-lg" aria-hidden="true">{initials[role][lang]}</span>
-            <span className="acc-who-text"><b>{cabinetName}</b><span>{role === 'buyer' ? t('buyerCompany') : t('supplierCompany')}</span></span>
-          </div>
-        ) : (
-          <div className="acc-top">
-            {/* The request search moved from here to the header (TAP-039). */}
-            <p className="acc-title">{t('accGuestTitle')}</p>
-            <p className="acc-sub">{t('accSignupHint')}</p>
-            <div className="acc-auth">
-              <a className="btn btn-primary btn-sm" href={href(lang, 'login')}>{t('loginNav')}</a>
-              <a className="btn btn-secondary btn-sm" href={href(lang, 'login') + '#no-account'}>{t('accSignup')}</a>
-            </div>
-          </div>
-        )}
-        {role && (
-          <ul className="acc-list">
-            <li><a href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a></li>
-            <li><a href={href(lang, `${role}/home`)}><Icon name="home" />{t('accCabinet')}</a></li>
-            <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
-          </ul>
-        )}
-        {role && (
-          <ul className="acc-list">
-            <li><a href={href(lang, 'login') + '?role=' + role}><Icon name="back" />{t('logout')}</a></li>
-          </ul>
-        )}
+        <div className="acc-top acc-who">
+          <span className="acc-avatar acc-avatar-lg" aria-hidden="true">{initials[role][lang]}</span>
+          <span className="acc-who-text"><b>{cabinetName}</b><span>{role === 'buyer' ? t('buyerCompany') : t('supplierCompany')}</span></span>
+        </div>
+        <ul className="acc-list">
+          <li><a href={href(lang, 'buyer/new')}><Icon name="plus" />{t('newRequest')}</a></li>
+          <li><a href={href(lang, `${role}/home`)}><Icon name="home" />{t('accCabinet')}</a></li>
+          <li><a href={href(lang, `${role}/settings`)}><Icon name="cog" />{t('settingsNav')}</a></li>
+        </ul>
+        <ul className="acc-list">
+          <li><a href={href(lang, 'login') + '?role=' + role}><Icon name="back" />{t('logout')}</a></li>
+        </ul>
       </div>
     </div>
   );

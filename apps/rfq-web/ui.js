@@ -193,7 +193,7 @@ const fitMark = (state, words) => badge(`mark ${MARK[state][0]}`, h('i', { 'aria
 /** Said on the page: kind as in a badge. { kind: 'ok', role: 'status' } is read aloud when it appears. */
 const noteBox = (kind, ...content) => h('div', dress('notice', kind), content);
 /** Nothing to show yet: says so and, where there is one, gives the next step. */
-const emptyBox = (text, ...actions) => h('div', { class: 'panel empty' }, h('p', null, text), actions.filter(Boolean).length ? h('div', { class: 'actions' }, actions) : null);
+const emptyBox = (text, ...actions) => h('div', { class: 'panel empty' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, icon('list')), h('p', null, text), actions.filter(Boolean).length ? h('div', { class: 'actions' }, actions) : null);
 /** Something did not come: what happened in words, and the way to try again or to go on. */
 const failedBox = (text, again, ...ways) => h('div', { class: 'panel failed', role: 'alert' }, h('p', null, text), again || ways.length ? h('div', { class: 'actions' }, again ? button(t('uiAgain'), { onclick: again }) : null, ways) : null);
 /** The place of what is being loaded: grey lines for the eye, words for a screen reader. */
@@ -206,7 +206,28 @@ const metric = (name, value, why, { href, plain, ...attrs } = {}) => {
   return h('li', { class: plain ? null : 'tile', ...attrs }, href ? h('a', { href }, inside) : plain ? h('div', null, inside) : inside);
 };
 const metrics = (...cards) => h('ul', { class: 'tiles figures' }, cards);
-const metricStrip = (label, cards) => h('section', { 'aria-label': label }, h('ul', { class: 'kpi' }, cards));
+/** Parts of the approved prototype (TAP-188): a sheet with its own head, two columns, a line that asks for an action, bars by size. */
+const box = (title, { right, sub, id = nextId(), kind = '', level = 'h2', ...attrs } = {}, ...content) => h('section', { class: ['box', kind].filter(Boolean).join(' '), 'aria-labelledby': id, ...attrs },
+  h('div', { class: 'box-h' }, h('div', null, h(level, { id }, title), sub ? h('p', { class: 'hint' }, sub) : null), right), content);
+const split = (left, right) => h('div', { class: 'split' }, h('div', { class: 'split-main' }, left), h('div', { class: 'split-side' }, right));
+const task = (sign, title, text, action, attrs = {}) => h('li', { class: 'task', ...attrs }, h('span', { class: 'task-icon', 'aria-hidden': 'true' }, icon(sign)), h('div', null, h('h3', null, title), text ? h('p', null, text) : null), action);
+/** rows: [name, value in words, size]. The bar repeats the value for the eye. */
+function barList(rows) {
+  const top = Math.max(...rows.map((r) => r[2]), 1);
+  return h('ul', { class: 'bars' }, rows.map(([name, value, size]) => {
+    const line = h('i', { 'aria-hidden': 'true' }, h('b'));
+    line.firstChild.style.width = `${Math.max(size ? 2 : 0, Math.round((size / top) * 100))}%`;
+    return h('li', null, h('span', null, name), h('strong', null, value), line);
+  }));
+}
+/** A list with the look of a table: the name, the values under the heads, one action. rows: [title node, words under it, values, action]. */
+function rowList(heads, rows, foot) {
+  const sized = (node) => { node.style.setProperty('--cols', heads.length - 1); return node; };
+  return h('div', { class: 'box row-list' }, sized(h('div', { class: 'row-head', 'aria-hidden': 'true' }, heads.map((x) => h('span', null, x)), h('span'))),
+    h('ul', { class: 'cards rows' }, rows.map(([title, under, values, action]) => sized(h('li', { class: 'card row' }, h('div', { class: 'row-name' }, h('h2', null, title), under ? h('p', { class: 'hint' }, under) : null),
+      values.map((v, i) => h('div', { class: 'row-cell' }, h('span', { class: 'row-label' }, heads[i + 1]), h('div', null, v))), h('div', { class: 'row-act' }, action))))), foot ? h('p', { class: 'box-foot' }, foot) : null);
+}
+const metricStrip = (label, cards, even = false) => h('section', { 'aria-label': label }, h('ul', { class: even ? 'kpi even' : 'kpi' }, cards));
 
 // ---------- Tabs, Breadcrumbs, FilterBar ----------
 /** items: { href, text, current, n }. current: 'page' where a tab is an address of its own, 'true' where it is a view of one list. */
@@ -351,6 +372,6 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
 }
 
 export {
-  announce, append, badge, breadcrumbs, button, check, clearErrors, decisionPanel, emptyBox, factList, failedBox, field, fitMark, foldFilter, h, icon, input, metric, metrics, metricStrip, modal, nextId, noteBox, opener, radios, required,
-  safeGet, safeSet, searchField, select, showErrors, skeleton, sourceView, t, tabBar, tip,
+  announce, append, badge, barList, box, breadcrumbs, button, check, clearErrors, decisionPanel, emptyBox, factList, failedBox, field, fitMark, foldFilter, h, icon, input, metric, metrics, metricStrip, modal, rowList, nextId, noteBox, opener, radios, required,
+  safeGet, safeSet, searchField, select, showErrors, skeleton, split, task, sourceView, t, tabBar, tip,
 };

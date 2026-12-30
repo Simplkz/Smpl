@@ -86,7 +86,7 @@ export async function approvalsPage() {
     h('div', null, h('h3', null, d.title), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${d.publicNo}`), h('span', null, money(d.totalMinor)))),
     h('a', { class: can('members') ? 'btn' : 'btn btn-secondary', href: `#/requests/${d.requestId}/report` }, t(can('members') ? 'apDecide' : 'apOpen'), h('span', { class: 'sr-only' }, `: ${d.title}`)))))) : null;
   const none = !choices && !data.waiting.length && !data.sent.length && !data.done.length;
-  page(t('navApprovals'), h('p', { class: 'muted' }, t('apLead')),
+  page(t('apTitle'), h('p', { class: 'muted' }, t('apLead')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/purchases' }, t('navPurchases'))),
     none ? h('section', { class: 'panel' }, h('p', null, t('apEmpty')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/purchases' }, t('navPurchases'))))
       : [choices, can('members') && hasResearch(c) ? part('waiting', choices ? undefined : 'apNoWaiting') : null, part('sent'), part('done')]);
 }

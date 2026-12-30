@@ -86,7 +86,9 @@ await check('the interface uses only defined texts and builds no markup from str
     assert.ok((x + 0.05) / (y + 0.05) >= least, `${a} on ${b}`);
   }
   const weights = [...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]));
-  assert.ok(Math.max(...weights) <= 720, 'weights of 720 at most (TAP-182)');
+  assert.ok(Math.max(0, ...weights) <= 720, 'weights of 720 at most (TAP-182)');
+  for (const [, name, value] of css.matchAll(/--(w-[a-z]+):\s*(\d+)/g)) assert.ok(Number(value) <= (name === 'w-logo' ? 850 : 720), `${name}: only the word of the logo is heavier (TAP-188)`);
+  assert.equal([...css.matchAll(/var\(--w-logo\)/g)].length, 1, 'and nothing else takes its weight');
 });
 
 await check('TAP-184: sizes come from the tokens, and the parts of a page from one module', async () => {

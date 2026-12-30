@@ -218,7 +218,7 @@ try {
     await waitFor("location.hash === '#/login' && document.body.classList.contains('is-login')", 'the sign-in');
     await waitFor('window.lateFeed === true', 'the late answer of the feed');
     await delay(300);
-    assert.equal(await evaluate("document.querySelector('#main h1').textContent"), 'Вход');
+    assert.equal(await evaluate("document.querySelector('#main h1').textContent"), 'Войдите в Klick');
     assert.equal(await evaluate("document.body.classList.contains('is-login')"), true);
     const page = await (await fetch(`${origin}/app/`)).text();
     assert.match(page, /<body [^>]*class="is-starting">/, 'the page starts with the logo alone');
@@ -292,7 +292,7 @@ try {
     await open(section.href);
     assert.equal(await evaluate("document.querySelectorAll('.slip').length"), section.n, 'the number of a section');
     // The order is kept in the address together with the section.
-    await evaluate("(() => { const f = document.querySelector('#main form'); f.elements.sort.value = 'due'; f.requestSubmit(); return true; })()");
+    await evaluate("(() => { const f = document.querySelector('#main form [name=sort]').form; f.elements.sort.value = 'due'; f.requestSubmit(); return true; })()");
     await waitFor("location.hash.includes('sort=due') && location.hash.includes('category=')", 'the order');
     await open('#/public?city=zzz');
     assert.ok(await evaluate("document.querySelectorAll('.slip').length === 0 && !!document.querySelector('#main form a[href=\"#/public\"]')"), 'nothing found: a way back');
@@ -341,7 +341,7 @@ try {
     await open('#/public');
     assert.equal(await evaluate("document.querySelector('.top .logo').getAttribute('href')"), '/');
     await evaluate("document.querySelector('.top-links [data-t=topBuyer]').click(); true");
-    await waitFor("location.hash === '#/login' && document.querySelector('.login-card a[href=\"#/signup\"]')", 'the sign-in with the sign-up under it');
+    await waitFor("location.hash === '#/login' && document.querySelector('.login-side a[href=\"#/signup\"]')", 'the sign-in with the sign-up under it');
     assert.equal(await evaluate("document.getElementById('hero-h')"), null, 'the sign-in stays short');
     await open('#/requests/new');
     await waitFor("location.hash === '#/login' && document.querySelector('.login-card form')", 'the sign-in');
@@ -383,10 +383,10 @@ try {
     const after = await evaluate(`({ label: document.getElementById('lang-toggle').getAttribute('aria-label'), saved: localStorage.getItem('klick-lang'),
       pressed: document.querySelector('#lang-list [aria-pressed="true"]').lang })`);
     assert.deepEqual(after, { label: 'KZ, Тіл: Қазақша', saved: 'kk', pressed: 'kk' });
-    // The narrowest phone: the logo, the language and the account keep one row; nothing scrolls sideways.
+    // The narrowest phone: the logo, the language and the way in keep one row; nothing scrolls sideways.
     await open('#/public', { lang: 'kk', width: 320 });
     const row = await evaluate(`(() => { const box = (s) => document.querySelector(s).getBoundingClientRect();
-      return { oneRow: box('#lang-toggle').top < box('.top .logo').bottom && box('#acc-toggle').top < box('.top .logo').bottom,
+      return { oneRow: box('#lang-toggle').top < box('.top .logo').bottom && box('#top-signup').top < box('.top .logo').bottom && box('#top-signup').width > 40,
         fits: document.documentElement.scrollWidth <= innerWidth }; })()`);
     assert.deepEqual(row, { oneRow: true, fits: true });
   });
@@ -405,7 +405,7 @@ try {
     await send('Network.setBlockedURLs', { urls: [] });
     await open('#/login', { lang: 'kk' });
     await press('ru');
-    await waitFor("document.documentElement.lang === 'ru' && document.querySelector('#main h1').textContent === 'Вход'", 'Russian');
+    await waitFor("document.documentElement.lang === 'ru' && document.querySelector('#main h1').textContent === 'Войдите в Klick'", 'Russian');
     await signIn(buyer);
     await open('#/home');
     await evaluate("location.hash = '#/analytics'; true");
@@ -728,7 +728,7 @@ try {
     // The supplier is told where it matters: on the overview, in the list and on the request.
     await signIn(supplier);
     await open('#/home');
-    await waitFor(`document.querySelector('.todo a[href="#/feed/${own.id}"]')?.textContent.startsWith('Обновить')`, 'the overview asks to update the offer');
+    await waitFor(`document.querySelector('.tasks a[href="#/feed/${own.id}"]')?.textContent.startsWith('Обновить')`, 'the overview asks to update the offer');
     await open('#/offers?status=update');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#main .cards h2')].map((x) => x.textContent)"), [`Две цены ${runId}`]);
     for (const [lang, qtyLabel, changedLabel] of [
@@ -887,13 +887,8 @@ try {
     assert.equal(await evaluate("document.getElementById('side').hidden"), true, 'a guest has no cabinet menu');
     await evaluate("document.querySelector('.reveal').click(); true");
     assert.equal(await evaluate("document.querySelector('[name=password]').type"), 'text');
-    // TAP-082: the slides beside the form are turned by the person and leave with the page.
-    const slide = () => evaluate("document.querySelector('.login-promo h2').textContent");
-    const seen = [await slide()];
-    for (let i = 0; i < 2; i++) { await evaluate("document.querySelector('.login-turn.is-next').click(); true"); seen.push(await slide()); }
-    assert.equal(new Set(seen).size, 3);
-    await evaluate("document.querySelector('.login-turn.is-next').click(); true");
-    assert.equal(await slide(), seen[0], 'the last slide leads to the first');
+    // TAP-188: one promise beside the form instead of the slides; nothing there to press.
+    assert.deepEqual(await evaluate("[document.querySelectorAll('.login-promo h2').length, document.querySelector('.login-promo h2').textContent, document.querySelectorAll('.login-promo :is(a, button)').length]"), [1, 'Все закупочные решения в одной системе.', 0]);
     assert.equal(await evaluate("document.body.classList.contains('is-login')"), true);
     await open('#/signup');
     assert.equal(await evaluate("Boolean(document.querySelector('.is-login .login-promo')) && document.querySelector('.login-side form').password.type"), 'password', 'sign-up stands beside the same panel');
@@ -983,7 +978,7 @@ try {
     for (const width of [1280, 320]) {
       await evaluate("localStorage.removeItem('klick-side'); true");
       await open('#/home', { width });
-      const menu = () => evaluate("[document.querySelector('.cabinet-who b').textContent, ...['#/purchases', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
+      const menu = () => evaluate("[document.querySelector('.cabinet-who .hint').textContent, ...['#/purchases', '#/feed'].map((x) => Boolean(document.querySelector('#nav a[href=\"' + x + '\"]')))]");
       assert.deepEqual(await menu(), ['Кабинет покупателя', true, false]);
       // TAP-182: the switch says in words where it leads; on a phone it stands in the opened menu.
       const lit = () => evaluate("document.querySelector('.side-switch').textContent");
@@ -991,11 +986,11 @@ try {
       if (width === 320) await press('#tabbar [data-more]');
       assert.ok(await evaluate("(() => { const x = document.querySelector('.side-switch').getBoundingClientRect(); return x.height >= 44 && x.left >= 0 && x.right <= innerWidth; })()"), 'large enough for a finger');
       await press('.side-switch');
-      await has('.cabinet-who b', 'Кабинет поставщика');
+      await has('.cabinet-who .hint', 'Кабинет поставщика');
       assert.deepEqual(await menu(), ['Кабинет поставщика', false, true]);
       assert.equal(await lit(), 'Кабинет покупателя');
       await evaluate("location.hash = '#/requests'; true");
-      await has('.cabinet-who b', 'Кабинет покупателя');
+      await has('.cabinet-who .hint', 'Кабинет покупателя');
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
       problems099.push(...await runAxe(`two cabinets, ${width}`));
     }
@@ -1008,7 +1003,7 @@ try {
     await press('[data-side-add]');
     await waitFor("document.querySelector('.side-switch') && !document.querySelector('[data-side-add]')", 'the second cabinet');
     await press('.side-switch');
-    await has('.cabinet-who b', 'Кабинет поставщика');
+    await has('.cabinet-who .hint', 'Кабинет поставщика');
     assert.deepEqual(problems099, [], problems099.join('\n'));
   });
 

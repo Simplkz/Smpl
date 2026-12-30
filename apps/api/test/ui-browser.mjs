@@ -245,7 +245,7 @@ try {
   await check('the front page: its example counts again for every aim; help and an empty search lead further', async () => {
     const files = join(import.meta.dirname, '..', '..', 'landing'), types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
     const front = createServer((q, r) => {
-      const path = new URL(q.url, 'http://x').pathname, name = path === '/' ? 'index.html' : path === '/guides' ? 'guides.html' : path.slice(1);
+      const path = new URL(q.url, 'http://x').pathname, name = path === '/' ? 'index.html' : /^\/(guides|pricing)$/.test(path) ? path.slice(1) + '.html' : path.slice(1);
       if (!/^(fonts\/)?[a-z0-9-]+\.(html|css|js|svg|woff2)$/.test(name)) return r.writeHead(404).end();
       r.writeHead(200, { 'Content-Type': types[name.split('.').pop()] }).end(readFileSync(join(files, name)));
     });
@@ -254,12 +254,11 @@ try {
       for (const [width, code] of [[360, 'kk'], [768, 'en'], [1440, 'ru']]) {
         await size(width);
         await send('Page.navigate', { url: `http://127.0.0.1:${front.address().port}/?lang=${code}` });
-        await waitFor(`document.documentElement.lang === '${code}' && document.querySelector('.desk-tools')?.hidden === false`, 'the example');
-        const now = () => evaluate("[document.querySelector('.desk-sum').textContent, document.querySelector('.is-best').getAttribute('data-days')].join()");
-        const press = (what) => evaluate(`document.querySelector('.desk-tools [${what}]').click(); true`);
+        await waitFor(`document.documentElement.lang === '${code}' && document.querySelector('[data-desk-turn]')?.hidden === false`, 'the example');
+        const now = () => evaluate("[document.querySelector('[data-desk-sum]').textContent, document.querySelector('.is-best').getAttribute('data-days')].join()");
         const seen = [await now()];
-        for (const what of ['data-goal=days', 'data-goal=sum', 'data-take']) { await press(what); seen.push(await now()); }
-        assert.deepEqual(seen, ['540 000 ₸,5', '552 000 ₸,3', '540 000 ₸,5', '523 000 ₸,12'], code);
+        for (let i = 0; i < 2; i++) { await evaluate("document.querySelector('[data-desk-turn]').click(); true"); seen.push(await now()); }
+        assert.deepEqual(seen, ['283 200 ₸,5', '292 800 ₸,3', '283 200 ₸,5'], code);
         await tidy(`the front page at ${width}`);
       }
     } finally { front.close(); front.closeAllConnections(); }
