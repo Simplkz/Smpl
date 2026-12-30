@@ -110,10 +110,10 @@ export function withGuests(table: Comparison, guests: GuestAnswer[], now = new D
   const offers = live.map((g): Offer => {
     const b = g.body!, until = endOf(b.validUntil), outdated = g.revision < table.request.revision, incomplete = lacks(b).some((x) => x !== 'lines'), expired = until !== null && new Date(until) <= now;
     return { supplierNo: GUEST_FROM + g.no, supplierVerified: false, version: g.version, incomplete, outdated, status: expired ? 'expired' : 'active', comparable: !outdated && !incomplete && !expired, offeredLines: b.items.filter((l) => l.state === 'price').length,
-      deliveryMode: b.deliveryMode ?? 'delivery', deliveryCostMinor: b.deliveryCostMinor ?? '0', vatIncluded: b.vat === 'included', leadDays: b.leadDays ?? 0, validUntil: until ?? '', paymentTerms: b.paymentTerms, prepayPercent: b.prepayPercent, paymentDays: b.paymentDays, warrantyMonths: b.warrantyMonths };
+      deliveryMode: b.deliveryMode ?? 'delivery', deliveryCostMinor: b.deliveryCostMinor ?? '0', vatIncluded: b.vat === 'included', leadDays: b.leadDays ?? 0, validUntil: until ?? '', paymentTerms: b.paymentTerms, prepayPercent: b.prepayPercent, paymentDays: b.paymentDays, warrantyMonths: b.warrantyMonths, submittedAt: g.sentAt };
   });
   return { ...table, offers: [...table.offers, ...offers], lines: table.lines.map((line) => ({ ...line, offers: [...line.offers, ...live.flatMap((g) => {
     const said = g.revision < table.request.revision ? undefined : g.body!.items.find((l) => l.lineNo === line.lineNo);
-    return said?.state === 'price' ? [{ supplierNo: GUEST_FROM + g.no, availability: 'in_stock', unitPriceMinor: said.unitPriceMinor!, qty: line.qty, lineTotalMinor: lineTotal(said.unitPriceMinor!, line.qty).toString(), analog: Boolean(said.analog), analogNote: said.analog ?? null, short: false, expired: offers.find((o) => o.supplierNo === GUEST_FROM + g.no)!.status === 'expired' }] : [];
+    return said?.state === 'price' ? [{ supplierNo: GUEST_FROM + g.no, availability: 'in_stock', unitPriceMinor: said.unitPriceMinor!, qty: line.qty, lineTotalMinor: lineTotal(said.unitPriceMinor!, line.qty).toString(), analog: Boolean(said.analog), analogNote: said.analog ?? null, short: false, stockUnknown: true as const, expired: offers.find((o) => o.supplierNo === GUEST_FROM + g.no)!.status === 'expired' }] : [];
   })] })) };
 }

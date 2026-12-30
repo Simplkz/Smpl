@@ -8,7 +8,7 @@ function safeGet(key) { try { return localStorage.getItem(key); } catch { return
 function safeSet(key, value) { try { localStorage.setItem(key, value); } catch { /* private mode */ } }
 function t(key, vars) {
   let text = textOf(key);
-  for (const [name, value] of Object.entries(vars ?? {})) text = text.replace(`{${name}}`, String(value));
+  for (const [name, value] of Object.entries(vars ?? {})) text = text.replace(`{${name}}`, () => String(value));
   return text;
 }
 function h(tag, attrs, ...children) {
@@ -283,13 +283,14 @@ const decisionPanel = ({ head, total, open, status = 'none' }, ...content) => h(
 const compare = (a, b) => (a === null || a === undefined ? 1 : b === null || b === undefined ? -1 : typeof a === 'string' ? a.localeCompare(b) : a < b ? -1 : a > b ? 1 : 0);
 /**
  * columns: { key, title, width, num, fixed, off, node(row), sort(row), text(row) }; rows are plain objects with an id.
+ * group(row): what the row is about, as [key, words]; it gives the switches "by line" and "differences" (TAP-189).
  * tools: { filters: [[value, words, (row) => boolean]], more(row), exportRows(rows), name }.
  */
-export function dataTable(columns, rows, { filters = [], filterName, more, exportRows, name, memory }) {
+export function dataTable(columns, rows, { filters = [], filterName, more, exportRows, name, memory, group }) {
   const kept = (() => { try { return JSON.parse(safeGet(memory) || 'null'); } catch { return null; } })();
   const off = new Set(Array.isArray(kept) ? kept : columns.filter((x) => x.off).map((x) => x.key));
   const picked = new Set(), widths = new Map(columns.map((x) => [x.key, x.width]));
-  let order = null, down = false, words = '', kind = '';
+  let order = null, down = false, words = '', kind = '', grouped = false, differ = false, apart = new Map();
   const shown = () => columns.filter((x) => x.fixed || !off.has(x.key));
   const table = h('table', { class: 'stack dt' }), cols = h('colgroup'), head = h('tr'), body = h('tbody'), found = h('p', { class: 'hint', role: 'status' });
   table.append(cols, h('thead', null, head), body);
@@ -327,7 +328,10 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
     return cell;
   }
   const open = new Set();
+  /** The columns of a group in which its rows do not say the same. */
+  const differences = (list) => { const by = new Map(); for (const row of list) { const [key] = group(row); by.set(key, [...(by.get(key) ?? []), row]); } return new Map([...by].map(([key, own]) => [key, new Set(columns.filter((x) => !x.fixed && new Set(own.map((row) => String(x.text(row)))).size > 1).map((x) => x.key))])); };
   function line(row) {
+    const other = differ ? apart.get(group(row)[0]) : null;
     const list = shown(), tick = exportRows ? h('input', { type: 'checkbox', checked: picked.has(row.id), 'aria-label': `${t('cpPick')}: ${row.name}` }) : null;
     tick?.addEventListener('change', () => { if (tick.checked) picked.add(row.id); else picked.delete(row.id); count(); });
     const rest = h('tr', { class: 'dt-more', hidden: !open.has(row.id) }), fill = () => { if (!rest.firstChild) rest.append(h('td', { colspan: String(list.length + (PICK ? 1 : 0)) }, more(row))); };
@@ -340,7 +344,7 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
       unfold.setAttribute('aria-expanded', String(now));
     } });
     return [h('tr', { 'data-row': row.id }, tick ? h('td', { class: 'dt-pick', 'data-label': t('cpPick') }, tick) : null,
-      list.map((x, i) => h(x.fixed ? 'th' : 'td', { scope: x.fixed ? 'row' : null, 'data-label': x.title, class: `${x.num ? 'num' : ''} ${x.fixed ? 'dt-fixed' : ''}`.trim() || null }, h('div', null, x.node(row), i === 0 ? h('div', null, unfold) : null)))), rest];
+      list.map((x, i) => h(x.fixed ? 'th' : 'td', { scope: x.fixed ? 'row' : null, 'data-label': x.title, class: `${x.num ? 'num' : ''} ${x.fixed ? 'dt-fixed' : ''} ${other?.has(x.key) ? 'is-apart' : ''}`.trim() || null }, h('div', null, x.node(row), other?.has(x.key) ? h('span', { class: 'sr-only' }, ` (${t('cpApart')})`) : null, i === 0 ? h('div', null, unfold) : null)))), rest];
   }
   function draw() {
     const list = visible();
@@ -348,7 +352,12 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
     const all = exportRows ? h('input', { type: 'checkbox', 'aria-label': t('cpPickAll'), checked: list.length > 0 && list.every((x) => picked.has(x.id)) }) : null;
     all?.addEventListener('change', () => { for (const x of list) if (all.checked) picked.add(x.id); else picked.delete(x.id); draw(); });
     head.replaceChildren(...(all ? [h('th', { class: 'dt-pick' }, all)] : []), ...shown().map(heading));
-    body.replaceChildren(...list.flatMap(line));
+    if (differ) apart = differences(list);
+    if (grouped) {
+      const heads = new Map();
+      for (const row of list) { const [key, title] = group(row); if (!heads.has(key)) heads.set(key, { title, rows: [] }); heads.get(key).rows.push(row); }
+      body.replaceChildren(...[...heads].sort((a, b) => compare(a[0], b[0])).flatMap(([, x]) => [h('tr', { class: 'dt-group' }, h('th', { colspan: String(shown().length + (PICK ? 1 : 0)), scope: 'rowgroup' }, h('span', null, x.title))), ...x.rows.flatMap(line)]));
+    } else body.replaceChildren(...list.flatMap(line));
     found.textContent = list.length ? t('cpFound', { n: list.length, all: rows.length }) : t('cpNothing');
     count();
   }
@@ -359,6 +368,8 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
     for (const x of chips) x.setAttribute('aria-pressed', String(x.dataset.kind === kind));
     draw();
   } })) : null;
+  const flip = (key, get, set) => { const node = button(t(key), { class: 'chip', 'data-flip': key, 'aria-pressed': 'false', onclick: () => { set(!get()); node.setAttribute('aria-pressed', String(get())); draw(); } }); return node; };
+  const flips = group ? h('div', { class: 'chips dt-flips', role: 'group', 'aria-label': t('cpLook') }, flip('cpGroup', () => grouped, (v) => { grouped = v; }), flip('cpDiffer', () => differ, (v) => { differ = v; })) : null;
   const choose = h('details', { class: 'dt-cols' }, h('summary', { class: 'btn btn-secondary' }, t('cpColumns')), h('div', { class: 'dt-list' }, columns.filter((x) => !x.fixed).map((x) => {
     const box = h('input', { type: 'checkbox', name: 'dtColumn', value: x.key, checked: !off.has(x.key) });
     box.addEventListener('change', () => { if (box.checked) off.delete(x.key); else off.add(x.key); safeSet(memory, JSON.stringify([...off])); draw(); });
@@ -367,7 +378,7 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
   choose.addEventListener('keydown', (event) => { if (event.key === 'Escape' && choose.open) { choose.open = false; choose.querySelector('summary').focus(); } });
   choose.addEventListener('focusout', (event) => { if (event.relatedTarget && !choose.contains(event.relatedTarget)) choose.open = false; });
   draw();
-  return h('div', { class: 'dt-box' }, h('div', { class: 'dt-tools' }, finder, h('div', { class: 'dt-by' }, field(t('cpSort'), sortBy)), choose, send), chips ? h('div', { class: 'chips', role: 'group', 'aria-label': filterName }, chips) : null, found,
+  return h('div', { class: 'dt-box' }, h('div', { class: 'dt-tools' }, finder, h('div', { class: 'dt-by' }, field(t('cpSort'), sortBy)), choose, send), chips ? h('div', { class: 'chips', role: 'group', 'aria-label': filterName }, chips) : null, flips, found,
     h('div', { class: 'dt-scroll', role: 'region', tabindex: '0', 'aria-label': name }, table));
 }
 

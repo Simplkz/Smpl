@@ -4,18 +4,18 @@
 const MOST = 30, LONG = 300;
 // TAP-113: a point is mandatory unless the buyer marked it as desirable. The mark is a word at the end of the point, in the
 // buyer's own text, so everyone who reads the request sees it; the market research writes the same mark.
-const WISH = /\s*\((?:желательно|қалаулы|desirable)\)$/iu, MUST = /\s*\((?:обязательно|міндетті|mandatory)\)$/iu;
+const WISH = /\s*\((?:желательно|қалаулы|desirable)\)$/iu, MUST = /\s*\((?:обязательно|міндетті|mandatory)\)$/iu, ASK = /\s*\((?:уточнить|нақтылау керек|to be clarified)\)$/iu;
 const isPoint = (x) => /[\p{L}\p{N}]/u.test(x);
 
 /**
  * The points of a free text: parts between semicolons or lines. `asked` stays an exact piece of the text: the server checks
- * it. `name` is the point without the mark, `wish` tells whether it is only desirable.
+ * it. `name` is the point without the mark, `wish` tells whether it is only desirable, `ask` (TAP-189) that it is still to be clarified.
  */
 export function specPoints(text) {
   const found = new Map();
   for (const whole of String(text ?? '').split(/[;\n\r]+/).map((x) => x.trim()).filter(isPoint)) {
     const asked = whole.slice(0, LONG).trim();
-    if (!found.has(asked)) found.set(asked, { asked, name: asked.replace(WISH, '').replace(MUST, '') || asked, wish: WISH.test(whole) });
+    if (!found.has(asked)) found.set(asked, { asked, name: asked.replace(WISH, '').replace(MUST, '').replace(ASK, '') || asked, wish: WISH.test(whole), ...(ASK.test(whole) ? { ask: true } : {}) });
   }
   return [...found.values()].slice(0, MOST);
 }
@@ -24,7 +24,7 @@ export function markPoint(text, asked, word) {
   return String(text ?? '').split(/([;\n\r]+)/).map((part) => {
     const whole = part.trim();
     if (!isPoint(whole) || whole.slice(0, LONG).trim() !== asked) return part;
-    const bare = whole.replace(WISH, '').replace(MUST, '');
+    const bare = whole.replace(WISH, '').replace(MUST, '').replace(ASK, '');
     return part.replace(whole, () => (word ? `${bare} (${word})` : bare));
   }).join('');
 }

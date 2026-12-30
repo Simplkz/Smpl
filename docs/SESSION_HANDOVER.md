@@ -1,6 +1,6 @@
 # Передача контекста
 
-Обновлено: 30.12.2026. Начинать новую сессию отсюда, подробности - в [CURRENT_STATUS.md](CURRENT_STATUS.md).
+Обновлено: 31.12.2026. Начинать новую сессию отсюда, подробности - в [CURRENT_STATUS.md](CURRENT_STATUS.md).
 
 ## Где мы
 
@@ -13,6 +13,8 @@ Klick 3.1, P0 сделан: соответствие, поиск, ответ п�
 Публичная часть переработана (TAP-185): [klick-redesign/03-public-pages.md](klick-redesign/03-public-pages.md). Следующий этап редизайна ждёт задания владельца. Первое открытие `/app` ускорено (TAP-186): новую страницу кладите в файл из `lateFiles` в `app.js`, тест не даст утяжелить первую загрузку.
 
 Рабочее место закупщика готово (TAP-187, миграция 124): [klick-redesign/04-buyer-workspace.md](klick-redesign/04-buyer-workspace.md). Разделы закупки живут в `requestPage` файла `requests.js` и открываются по `?part=`. Весь вид приведён к прототипу 3.2 (TAP-188): порядок правки главной и макетов описан в конце [DESIGN_SYSTEM.md](klick-redesign/DESIGN_SYSTEM.md). Следующая миграция - 125, следующий этап редизайна - подготовка закупки (этап 4).
+
+Закупочное решение готово (TAP-189, миграция 125): [klick-redesign/05-procurement-intelligence.md](klick-redesign/05-procurement-intelligence.md). Правила живут в `rfq/compliance.ts` и `rfq/decide.ts`, страница их не повторяет. Новый общий файл страницы добавляйте в `WITH` в `app.js`, иначе `rfq-web` не пройдёт.
 
 ## Коммиты
 
