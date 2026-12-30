@@ -1066,4 +1066,4 @@ body:has(.auth) main.wrap { width: 100%; }
 .auth-big { margin: 0 0 14px; color: var(--on-dark); font-size: clamp(2rem, 3.4vw, 3.1rem); font-weight: 700; line-height: 1.1; letter-spacing: -.045em; } .auth-big span { color: var(--fill); }
 @media (max-width: 500px) { .logo { gap: 6px; font-size: 1.56rem; } .acc-guest .btn-ghost { display: none; } }
 @media (min-width: 900px) { .auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .auth-aside { display: grid; align-content: center; padding: 48px max(40px, calc(50vw - 616px)); padding-right: 60px; border-radius: 0; } .auth-aside > p { max-width: 460px; } }
-.front .hero-copy { text-align: left; max-width: none; margin: 0; } .front .badge::before { content: none; }
+.front .hero-copy { justify-items: start; text-align: left; max-width: none; margin: 0; } .front .badge::before { content: none; }
