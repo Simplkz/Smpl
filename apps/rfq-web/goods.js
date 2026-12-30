@@ -1,7 +1,7 @@
 // TAP-187: the goods a company asked for before, as they were written the last time. A line goes into a new request with its
 // characteristics, so an earlier description serves as a template. Prices are not here: they are in "Prices" with their dates.
 import { api, base, can, categoryName, company, dateText, loadReference, page, unitName } from './app.js';
-import { badge, button, check, emptyBox, field, h, searchField, select, t } from './ui.js';
+import { badge, button, check, emptyBox, field, h, searchField, select, t, metric, metricStrip } from './ui.js';
 import { hasResearch } from './preparation.js';
 import { spelling } from './nomenclature.js';
 import { startRequest } from './requests.js';
@@ -47,5 +47,5 @@ export async function goodsPage() {
   more.addEventListener('click', () => { const next = shown; shown += PART; draw(); body.children[next]?.querySelector('a, button').focus(); });
   draw();
   say();
-  page(t('navGoods'), h('p', { class: 'muted' }, t('bwGoodsLead')), other, find, h('div', { class: 'actions goods-make' }, make), status, body, h('div', { class: 'actions' }, more), left ? h('p', { class: 'hint' }, t('rhLeft', { n: left })) : null);
+  page(t('navGoods'), h('p', { class: 'muted' }, t('bwGoodsLead')), other, metricStrip(t('navGoods'), [metric(t('gdLines'), String(items.length), null, { plain: true }), metric(t('spCategories'), String(new Set(items.map((x) => x.categoryCode)).size), null, { plain: true }), metric(t('gdAgain'), String(items.filter((x) => x.times > 1).length), null, { plain: true }), metric(t('gdAlike'), String(items.filter(alike).length), null, { plain: true })], true), find, h('div', { class: 'actions goods-make' }, make), status, body, h('div', { class: 'actions' }, more), left ? h('p', { class: 'hint' }, t('rhLeft', { n: left })) : null);
 }

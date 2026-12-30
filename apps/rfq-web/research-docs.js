@@ -1,7 +1,7 @@
 // TAP-118: documents of a research - added, read by the rules of the server, and checked by a person field by field. Nothing read
 // from a file is in the research before "Confirm". A doubtful value is marked and says why; every value shows its place.
 import { act, api, ApiError, can, company, dateText, errorText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
-import { badge, button, check, field, h, input, noteBox, required, select, t } from './ui.js';
+import { badge, button, check, field, h, input, noteBox, required, select, t, icon } from './ui.js';
 import { likeNeed } from './need.js';
 import { closed, hasResearch, path, today } from './preparation.js';
 import { readMinor, readQty } from './prices.js';
@@ -238,12 +238,12 @@ export async function researchDocumentPage(id, docId, group = false) {
   const read = [...Object.entries(doc.found.facts).filter(([, x]) => x.value).map(([name, x]) => [t(`rdFact_${name}`), ['total', 'deliveryCost'].includes(name) ? comma(fromMinor(x.value)) : ['vat', 'delivery'].includes(name) ? t(`rsSide_${x.value}`) : name === 'discount' ? `${comma(x.value)}%` : /^\d{4}-\d{2}-\d{2}$/.test(x.value) ? dateText(x.value) : x.value]),
     ...doc.found.items.map((x) => [x.name, [x.qty && `${comma(x.qty)} ${x.unit ? unitName(x.unit) : x.unitText ?? ''}`, x.priceMinor && comma(fromMinor(x.priceMinor))].filter(Boolean).join(' · ')]), ...doc.found.lines.map((x) => [x.name, `${x.value}${x.unit ? ` ${x.unit}` : ''}`])];
   page(t('rdCheckTitle'),
-    h('p', null, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${group ? `${t('rgPurchase')}: ${research.title}` : `${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`}`)),
+    h('p', { class: 'muted' }, h('b', null, doc.name), ' ', h('span', { class: 'hint' }, `${t(`rdKind_${doc.kind}`)} · ${group ? `${t('rgPurchase')}: ${research.title}` : `${t('rsTitle')}: ${research.title}, ${comma(research.body.need.qty)} ${unitName(research.body.need.unit)}`}`)),
+    h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: back }, icon('back'), t(group ? 'rgBack' : 'rsBack')), h('a', { class: 'btn btn-secondary', href: url, download: '' }, t('rdOpen')), remove),
     doc.confirmedAt ? noteBox('ok', t('rdIsConfirmed', { date: dateText(doc.confirmedAt) })) : noteBox('', t('rdLead')),
     doc.found.check && !doc.found.check.same ? noteBox({ kind: 'warn', 'data-sums': '' }, t('rdSums', { lines: money(doc.found.check.linesMinor), total: money(doc.found.check.totalMinor) })) : null,
     doc.found.facts.discount ? noteBox('warn', t('rdDiscountNote', { n: comma(doc.found.facts.discount.value) })) : null,
     ['scan', 'recognized', 'unreadable', 'cut', 'commands'].filter((x) => notes.includes(x)).map((x) => noteBox('warn', t(`rdNote_${x === 'scan' && doc.type === 'pdf' && !doc.found.pages ? 'fax' : x}`))),
-    h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: url, download: '' }, t('rdOpen')), remove),
     h('div', { class: 'doc-check' }, documentPictures(id, doc, may, group), doc.confirmedAt || !may ? h('section', { class: 'panel' }, h('h2', null, t('rdWasRead')), read.length ? h('dl', { class: 'rs-facts' }, read.map(([a, b]) => [h('dt', null, a), h('dd', null, b || '-')])) : h('p', null, t('rdNothing')), h('a', { href: back }, t(group ? 'rgBack' : 'rsBack')))
       : doc.kind === 'offer' ? offerForm(id, doc, research, ref, group ? research.positions : null) : technicalForm(id, doc, research)));
 }

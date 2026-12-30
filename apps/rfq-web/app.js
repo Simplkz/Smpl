@@ -305,7 +305,7 @@ async function docPage(kind, version) {
     h('p', { class: 'hint' }, t('docVersion', { version: doc.version, date: dateText(doc.registeredAt) })),
     doc.current ? null : noteBox('', t('docOld')),
     state.lang === 'en' && doc.lang !== 'en' ? h('p', { class: 'hint' }, t('lgOnlyRu')) : null,
-    h('div', { class: 'panel doc', lang: doc.lang }, legalText(doc.body)));
+    h('div', { class: 'panel doc narrow', lang: doc.lang }, legalText(doc.body)));
 }
 
 // ---------- Formatting ----------
@@ -870,6 +870,7 @@ const routes = [
   [/^\/public$/, () => publicFeedPage(), { open: true }],
   [/^\/install$/, () => installPage(), { open: true }],
   [/^\/help$/, () => helpPage(), { open: true }],
+  [/^\/docs$/, () => docsPage(), { open: true }],
   [/^\/docs\/([a-z_]+)(?:\/([a-z0-9.-]{1,40}))?$/, (m) => docPage(m[1], m[2]), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
@@ -930,15 +931,20 @@ function helpPage() {
   const site = (part) => `/${part.replace('?', state.lang === 'ru' ? '' : `?lang=${state.lang}`)}`;
   const row = (href, text, why) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href }, text)), why ? h('p', { class: 'hint' }, why) : null);
   const guide = (n) => row(site(`guides?#g${n}`), t(`hpG${n}`), t(`hpG${n}Why`));
-  const part = (key, ...rows) => h('section', { 'aria-labelledby': key }, h('h2', { id: key }, t(key)), h('ul', { class: 'cards help-cards' }, rows));
-  const rules = (state.texts ?? []).filter((x) => ['rules', 'privacy', 'restricted', 'reviews'].includes(x.kind));
-  page(t('hpTitle'), h('p', { class: 'muted' }, t('hpLead')),
-    part('hpBuyers', guide(0), guide(1), row('#/new', t('hpStart'), t('hpStartWhy'))),
-    part('hpSuppliers', guide(2), row('#/public', t('publicTitle'), t('hpFeedWhy')), row(site('pricing?'), t('hpPrices'), t('hpPricesHint'))),
-    part('hpCommon', row(site('guides?#faq'), t('hpFaq'), t('hpFaqHint')), row('#/install', t('hpInstall'), t('hpInstallHint'))),
-    rules.length ? part('hpRules', ...rules.map((x) => row(`#/docs/${x.kind}`, x.kind === 'restricted' ? t('lgRestricted') : x.title))) : null,
-    h('section', { class: 'panel' }, h('h2', null, t('hpWrite')), h('p', null, t('hpWriteText'), ' ', h('a', { href: 'mailto:simplkz@yahoo.com' }, 'simplkz@yahoo.com')), h('p', { class: 'hint' }, t('hpWriteHint'))),
-    h('section', { class: 'panel' }, h('h2', null, t('hpData')), h('p', null, t('hpDataText')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/privacy-request' }, t('hpDataGo')))));
+  const part = (key, ...rows) => h('section', { class: 'help-part', 'aria-labelledby': key }, h('h2', { id: key }, t(key)), h('ul', { class: 'cards help-cards' }, rows));
+  page(t('hpTitle'), h('p', { class: 'muted' }, t('hpLead')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: site('guides?') }, t('topGuides'))),
+    h('div', { class: 'help-two' }, h('div', { class: 'panel' }, h('h2', null, t('hpTopics')),
+      part('hpBuyers', guide(0), guide(1), row('#/new', t('hpStart'), t('hpStartWhy'))),
+      part('hpSuppliers', guide(2), row('#/public', t('publicTitle'), t('hpFeedWhy')), row(site('pricing?'), t('hpPrices'), t('hpPricesHint'))),
+      part('hpCommon', row(site('guides?#faq'), t('hpFaq'), t('hpFaqHint')), row('#/install', t('hpInstall'), t('hpInstallHint')), row('#/docs', t('hpRules'), t('dxLead')))),
+    h('div', null, h('section', { class: 'panel' }, h('h2', null, t('hpWrite')), h('p', null, t('hpWriteText'), ' ', h('a', { href: 'mailto:simplkz@yahoo.com' }, 'simplkz@yahoo.com')), h('p', { class: 'hint' }, t('hpWriteHint'))),
+      h('section', { class: 'panel' }, h('h2', null, t('hpData')), h('p', null, t('hpDataText')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/privacy-request' }, t('hpDataGo')))))));
+}
+/** The rules of the service in one list: the approved texts themselves open by the button (TAP-188). */
+function docsPage() {
+  const texts = (state.texts ?? []).filter((x) => ['rules', 'privacy', 'restricted', 'reviews'].includes(x.kind));
+  const row = (title, under, href) => h('li', { class: 'file-row' }, h('span', { class: 'file-icon', 'aria-hidden': 'true' }, 'DOC'), h('div', null, h('b', null, title), h('p', { class: 'hint' }, under)), h('a', { class: 'btn btn-secondary btn-sm', href }, t('dxOpen'), h('span', { class: 'sr-only' }, `: ${title}`)));
+  page(t('dxTitle'), h('p', { class: 'muted' }, t('dxLead')), h('div', { class: 'panel narrow' }, h('ul', { class: 'file-rows' }, texts.map((x) => row(x.kind === 'restricted' ? t('lgRestricted') : x.title, t('dxCurrent'), `#/docs/${x.kind}`)), row(t('lgAppeals'), t('hpDataText'), '#/privacy-request'))));
 }
 // ---------- Auth pages ----------
 function loginPage() {

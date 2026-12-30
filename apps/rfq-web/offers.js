@@ -1,6 +1,6 @@
 // TAP-186: the pages of a supplier - the feed, a request with the form of an offer, the offers sent. Loaded when opened.
 import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, errorText, go, itemsTable, loadReference, money, page, route, setFlash, soon, state, submitting, unitName } from './app.js';
-import { append, badge, button, check, emptyBox, factList, field, h, input, noteBox, radios, select, t } from './ui.js';
+import { append, badge, button, check, emptyBox, factList, field, h, input, noteBox, radios, select, t, box, icon, metric, metricStrip, rowList, split } from './ui.js';
 import { loadContact, offerConsents, questionsPanel, talksPanel } from './agreements.js';
 import { analogFields, readAnalog } from './analogs.js';
 import { answerFor, answerNote, feedbackPanel, loadOwnPrices, ownPrices, ownTerms } from './answers.js';
@@ -21,7 +21,7 @@ export async function feedPage(scope) {
   const buyers = scope === 'invited' ? soon(invitingPanel()) : null;
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=${scope}`), loadReference()]);
   const tabs = feedTabs(scope === 'invited' ? '#/feed/invited' : '#/feed');
-  const root = page(t('feedTitle'), tabs);
+  const root = page(t('feedTitle'), h('p', { class: 'muted' }, t('feedLead')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/saved' }, icon('bookmark'), t('navSaved'))), tabs);
   const inviting = await buyers;
   if (!items.length) {
     root.append(h('div', { class: 'panel' }, h('p', null, t('feedEmpty')), scope === 'matching' ? h('p', null, h('a', { href: '#/company' }, t('feedNoProfile'))) : null));
@@ -31,7 +31,7 @@ export async function feedPage(scope) {
   const filtered = listFilters(scope === 'invited' ? '/feed/invited' : '/feed', items, { groups: [['new', t('tabNew'), (r) => !r.answered && !r.declined], ['answered', t('answered'), (r) => r.answered],
     ...(state.deals ? [['declined', t('tmDeclined'), (r) => r.declined]] : [])] });
   root.append(...filtered.nodes);
-  root.append(h('ul', { class: 'cards rows' }, filtered.items.map((r) => feedCard(r))));
+  root.append(h('ul', { class: 'cards slips' }, filtered.items.map((r) => feedCard(r))));
   append(root, [inviting]);
 }
 /** `draft`: line entries typed for an earlier revision that the server refused (TAP-089). */
@@ -54,8 +54,10 @@ export async function feedItemPage(id, draft = null) {
   const toForm = () => { const title = document.getElementById('offer-form-h'); if (!title) return; title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); };
   const feedback = offer ? soon(feedbackPanel(id, toForm)) : null, talking = offer && strict() ? soon(talksPanel(id, can('sell'))) : null, reviews = offer ? loadReviews(id) : null;
   const questions = r ? soon(questionsPanel(id, 'supplier', r.status === undefined || r.status === 'open', asked)) : null;
-  const root = page(title ?? t('requestNo'));
-  const heading = root.querySelector('h1');
+  const top = page(title ?? t('requestNo'), r ? h('p', { class: 'over' }, badge('ok', t('st_open')), dueBadge(r.offersDueAt)) : null, r ? h('p', { class: 'muted' }, [r.publicNo, cityName(r.cityCode), categoryName(r.categoryCode)].join(' · ')) : null,
+    h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: r ? '#/feed' : '#/offers' }, icon('back'), t(r ? 'toPublic' : 'navOffers'))));
+  const heading = top.querySelector('h1'), frame = split([], []), root = frame.firstChild;
+  top.append(frame);
   if (r) {
     const jump = (key, target, main) => button(t(key), { class: main ? 'btn' : 'btn btn-secondary', onclick: () => {
       const title = document.getElementById(target);
@@ -64,8 +66,8 @@ export async function feedItemPage(id, draft = null) {
       title.focus({ preventScroll: true });
       title.scrollIntoView();
     } });
-    root.append(h('p', { class: 'badges' }, dueBadge(r.offersDueAt)), h('div', { class: 'request-top' },
-      can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
+    frame.lastChild.append(box(t('answerTitle'), { sub: t('feedPrivate') }, h('div', { class: 'box-b request-top' },
+      can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? '')));
   }
   // Not only the lines: the buyer may have changed what the offer was answering to.
   const moved = offer?.outdated ? r?.changesSinceOffer?.terms ?? [] : [], NAMES = { neededBy: 'neededBy', offersDueAt: 'offersDueAt', deliveryMode: 'deliveryMode', paymentTerms: 'paymentTerms', vatRequired: 'vatRequired', description: 'requestDescription', warrantyMonths: 'bwWarranty', documents: 'bwDocs', supplierNeeds: 'bwNeeds', criteria: 'bwCriteria' };
@@ -106,7 +108,8 @@ export async function feedItemPage(id, draft = null) {
     return;
   }
   root.append(
-    h('div', { class: 'panel' }, factList(
+    box(t('pfNeed'), { sub: r.description || null }, itemsTable(r.items ?? [])),
+    box(t('pfTerms'), {}, h('div', { class: 'box-b' }, factList(
       h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
       h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
       h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
@@ -116,9 +119,7 @@ export async function feedItemPage(id, draft = null) {
       h('dt', null, t('paymentTerms')), h('dd', null, t({ prepay: 'ptPrepay', postpay: 'ptPostpay', on_delivery: 'ptOnDelivery', any: 'ptAny' }[r.paymentTerms] ?? 'ptAny')),
       h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
       r.budgetMinor ? [h('dt', null, t('budget')), h('dd', null, money(r.budgetMinor))] : null,
-      r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null, requirementFacts(r))),
-    h('h2', null, t('secItems')),
-    itemsTable(r.items ?? []));
+      requirementFacts(r)))));
   append(root, [requestFiles({ ...r, id })]);
   const plan = offer ? null : await planned, before = await own;
   if (left(heading)) return;
@@ -400,20 +401,16 @@ function offerForm(id, r, offer, contact, draft, before) {
 export async function myOffersPage() {
   if (!company().isSupplier) return page(t('offersListTitle'), h('p', null, t('supplierOnly')));
   const { items } = await api('GET', `${base()}/offers`);
-  const root = page(t('offersListTitle'));
+  const n = (test) => String(items.filter(test).length), open = (o) => o.status === 'active' && !o.outcome;
+  const root = page(t('offersListTitle'), h('p', { class: 'muted' }, t('offersLead')), h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/feed' }, t('offersFind'))), items.length ? metricStrip(t('offersListTitle'), [metric(t('offersAll'), String(items.length), null, { plain: true }),
+    metric(t('offersWait'), n((o) => open(o) && !o.outdated), null, { plain: true }), metric(t('tabUpdate'), n((o) => open(o) && o.outdated), null, { plain: true }), metric(t('hmChosen'), n((o) => o.outcome === 'selected'), null, { plain: true })]) : null);
   if (!items.length) return root.append(emptyBox(t('noMyOffers')));
   const live = (o) => o.status === 'active' && !o.outcome;
   const filtered = listFilters('/offers', items, { plain: true, groups: [['update', t('tabUpdate'), (o) => live(o) && o.outdated], ['wait', t('tabWait'), (o) => live(o) && !o.outdated],
     ['selected', t('oc_selected'), (o) => o.outcome === 'selected'], ['done', t('tabDone'), (o) => !live(o) && o.outcome !== 'selected']] });
   root.append(...filtered.nodes);
-  root.append(h('ul', { class: 'cards rows' }, filtered.items.map((o) => h('li', { class: 'card' },
-    h('h2', null, h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title)),
-    h('p', { class: 'badges' }, badge(o.outcome === 'selected' ? 'ok' : '', o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`)),
-      live(o) && o.outdated ? badge('warn', t('nk_revised')) : null),
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${o.publicNo}`),
-      h('span', null, `${t('total')}: ${money(o.totalMinor)}`),
-      h('span', null, `${t('leadDays')}: ${o.leadDays}`),
-      h('span', null, `${t('validUntil')}: ${dateTimeText(o.validUntil)}`)),
-    live(o) && o.outdated && can('sell') ? h('div', { class: 'actions card-actions' }, h('a', { class: 'btn btn-secondary', href: `#/feed/${o.requestId}` }, t('td_outdatedGo'), h('span', { class: 'sr-only' }, `: ${o.publicNo}`))) : null))));
+  if (!filtered.items.length) return;
+  root.append(rowList([t('wfColName'), t('hmSum'), t('leadDays'), t('wfColState'), t('validUntil')], filtered.items.map((o) => [h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title), o.publicNo,
+    [h('strong', null, money(o.totalMinor)), t('leadDaysShort', { n: o.leadDays }), [badge(o.outcome === 'selected' || live(o) && !o.outdated ? 'ok' : '', o.outcome ? t(`oc_${o.outcome}`) : t(`of_${o.status}`)), live(o) && o.outdated ? badge('warn', t('nk_revised')) : null], dateText(o.validUntil)],
+    live(o) && o.outdated && can('sell') ? h('a', { class: 'btn btn-secondary btn-sm', href: `#/feed/${o.requestId}` }, t('td_outdatedGo'), h('span', { class: 'sr-only' }, `: ${o.publicNo}`)) : h('span', { class: 'btn btn-secondary btn-sm', 'aria-hidden': 'true' }, t('pfOpen'))])));
 }

@@ -2,7 +2,7 @@
 // The figures come from the server; nothing here is sent to suppliers. A commercial need can be carried into a request form,
 // which the buyer checks and publishes by hand.
 import { act, api, ApiError, can, categoryName, company, dateText, dateTimeText, errorText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
-import { badge, button, check, field, h, icon, input, metric, metrics, noteBox, required, select, showErrors, t, tip } from './ui.js';
+import { badge, button, check, field, h, icon, input, metric, metrics, noteBox, required, select, showErrors, t, tip, box, split, factList } from './ui.js';
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { approvalPanel, askApproval } from './approvals.js';
 import { describeBlock } from './describe.js';
@@ -42,13 +42,22 @@ function warningsList(warnings, body) {
 }
 /** Three separate answers: how full the price data is, how far the sources can be believed, whether the specification is ready. */
 const scoreWhy = (name, x) => (x ? h('details', { 'data-score': name }, h('summary', null, t(`${name}Why`)), h('ul', null, x.parts.map((p) => h('li', null, `${t(`${name === 'rsQuality' ? 'rsQPart' : name}_${p.code}`, { have: p.have, of: p.of })} ${t('rsQPoints', { n: p.points, most: p.most })}`))), h('p', { class: 'hint' }, t(`${name}Note`))) : null);
+/** Beside the page (TAP-188): the landmark in short and how good the data behind it are. Nothing is counted here. */
+function resultAside({ summary: s }, body) {
+  if (!s) return [];
+  const { estimate, past, quality, trust, readiness } = s, amount = `${number(body.need.qty)} ${unitName(body.need.unit)}`, facts = (rows) => factList(rows.filter(Boolean).map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)]));
+  const score = (key, q) => (q ? [key, [badge(q.level === 'high' ? 'ok' : q.level === 'low' ? 'warn' : '', t(`rsQ_${q.level}`)), h('span', { class: 'hint' }, ` ${t('rsQScore', { n: q.score })}`)]] : null);
+  return [h('section', { class: 'panel aside dc-best', 'aria-labelledby': 'rs-mark' }, h('h2', { id: 'rs-mark' }, t('rsMark')), h('p', { class: 'hint' }, t('rsBudget', { qty: number(body.need.qty), unit: unitName(body.need.unit) })), h('p', { class: 'dc-sum' }, estimate ? money(estimate.midMinor) : '-'),
+    estimate ? facts([estimate.count > 1 ? ['rsRange', `${money(estimate.minMinor)} - ${money(estimate.maxMinor)}`] : null, ['rsUnitPrice', money(estimate.unitMinor)], ['rsHow', t(`rsBy_${estimate.by}`, { n: estimate.count })], past ? ['rsPast', past.shift === null ? money(past.meanMinor) : tenth(past.shift)] : null]) : h('p', { class: 'hint' }, t('rsNoEstimate', { amount })), h('p', { class: 'hint' }, t('rsDisclaimer'))),
+  quality || trust || readiness ? box(t('rsDataQuality'), {}, h('div', { class: 'box-b' }, facts([score('rsQuality', quality), score('rsTrust', trust), score('rsReady', readiness)]))) : null];
+}
 /** `editing`: the remarks stand beside the form instead. */
 function resultPanel(result, body, open = true, editing = false) {
   const tile = metric;
   const s = result.summary, out = s ? Object.values(s.excluded).reduce((a, b) => a + b, 0) : 0;
   return h('section', { class: 'panel', 'aria-labelledby': 'rs-result' }, h('h2', { id: 'rs-result' }, t('rsResult')),
     h('p', { class: 'hint' }, t('rsResultLead', { date: dateText(result.asOf), vat: t(`rsSide_${body.basis.vat}`), delivery: t(`rsSide_${body.basis.delivery}`), n: body.basis.maxAgeDays })),
-    s ? summaryTiles(s, body, tile) : null,
+    s && !editing ? summaryTiles(s, body, tile) : null,
     s?.estimate?.market === false ? noteBox('warn', t('rsNotMarket')) : null,
     result.ranges.length ? h('details', { open: open || !s }, h('summary', null, t('rsInDetail')), result.ranges.map((r) => [h('h3', null, `${t(`rsKind_${r.kind}`)}: ${t('rsComparable', { n: r.count })}`),
       metrics(tile(t('rsMin'), money(r.minMinor)), r.meanMinor ? tile(t('rsMean'), money(r.meanMinor)) : null, r.weightedMinor ? tile([t('rsWeighted'), ' ', tip(t('rsWeighted'), t('rsWeightedWhy'))], money(r.weightedMinor)) : null, r.enough ? tile(t('rsMedian'), money(r.medianMinor)) : null, tile(t('rsMax'), money(r.maxMinor)),
@@ -59,7 +68,7 @@ function resultPanel(result, body, open = true, editing = false) {
     out ? h('p', { class: 'hint' }, `${t('rsExcluded', { n: out })} ${Object.entries(s.excluded).map(([code, n]) => `${t(`rsReason_${code}`)} - ${n}`).join(', ')}.`) : null,
     s ? [scoreWhy('rsQuality', s.quality), scoreWhy('rsTrust', s.trust), scoreWhy('rsReady', s.readiness)] : null,
     editing ? null : warningsList(result.warnings, body),
-    h('p', { class: 'hint' }, t('rsDisclaimer')));
+    editing ? null : h('p', { class: 'hint' }, t('rsDisclaimer')));
 }
 const rowState = (row) => (!row ? t('rsNotCounted') : `${row.used ? (row.outlier ? t('rsOutlier') : t('rsUsed')) : `${t('rsOut')}: ${t(`rsReason_${row.reason}`)}`}${row.steps?.length ? `. ${t('rsSteps', { x: row.steps.map((s) => t(`rsStep_${s}`)).join(', ') })}` : ''}`);
 
@@ -359,14 +368,12 @@ export async function researchPage(id) {
   });
   const archive = found && can('buy') ? button(t(found.group ? (found.archived ? 'rgPutBack' : 'rgTakeOut') : found.archived ? 'rsUnarchive' : 'rsArchive'), { class: 'btn btn-quiet' }) : null;
   archive?.addEventListener('click', () => act(archive, async () => { await api('PUT', `${path(id)}/archive`, { archived: !found.archived }); setFlash(t(found.group ? 'rgSaved' : found.archived ? 'rsUnarchived' : 'rsArchivedDone')); go(up); }));
-  page(found.title, mode.node,
+  page(found.title, h('p', { class: 'over' }, badge('', t('rsPrivateShort'))), h('p', { class: 'muted' }, [categoryName(found.categoryCode), need.qty ? `${number(need.qty)} ${unitName(need.unit)}` : null, need.place].filter(Boolean).join(' · ')), h('div', { class: 'actions' }, mode.node),
     found.group ? h('p', null, h('a', { href: up }, found.group.title), `, ${t('rgLine', { n: found.group.no })}`) : null,
     found?.archived ? noteBox('warn', t('rsIsArchived')) : purchaseTrack(1),
-    resultPanel(found.result, found.body, pro, true),
-    documentsPanel(id, found.documents, may),
-    found ? equivalentsPanel(found.body, found.result) : null,
+    split([resultPanel(found.result, found.body, pro, true), documentsPanel(id, found.documents, may), equivalentsPanel(found.body, found.result)], [...resultAside(found.result, found.body),
     found?.versions.length ? h('section', { class: 'panel', 'aria-labelledby': 'rs-versions' }, h('h2', { id: 'rs-versions' }, t('rsVersions')), h('ul', { class: 'rs-versions' },
-      found.versions.map((v) => h('li', null, h('a', { href: `#/research/${id}/v/${v.no}` }, t('rsVersionNo', { n: v.no })), ' ', statusBadge(v.status), ' ', h('span', { class: 'hint' }, dateText(v.createdAt) + (v.current ? '' : `, ${t('rsChangedAfter')}`)))))) : null,
+      found.versions.map((v) => h('li', null, h('a', { href: `#/research/${id}/v/${v.no}` }, t('rsVersionNo', { n: v.no })), ' ', statusBadge(v.status), ' ', h('span', { class: 'hint' }, dateText(v.createdAt) + (v.current ? '' : `, ${t('rsChangedAfter')}`)))))) : null]),
     checksBeside(form, { lines, prices: priceList, template, addLine, addPrice, reveal: () => mode.set(true) }, found), statisticsPanel(() => title.value), sourcesPanel(about), journalPanel(id), archive ? h('div', { class: 'actions' }, archive) : null);
   mode.set(pro);
 }

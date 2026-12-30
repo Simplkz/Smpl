@@ -90,9 +90,8 @@ export async function analyticsPage() {
       figure(wait(d.firstHours), t('anFirst'), t('anMedian')),
       figure(d.comparedLines ? money(String(saved < 0n ? -saved : saved)) : '-', t(saved < 0n ? 'anDearer' : 'anSaved'), t(d.comparedLines ? 'anSavedWhy' : 'anSavedNone', { n: d.comparedLines })),
       figure(money(d.agreedMinor), t('anAgreedSum'), t('anAgreedSumWhy'))),
-    plan ?? '', time ?? '', columns('an-months', t('anByMonth'), d.byMonth, [t('anSerRequests'), t('anSerOffers')]),
-    bars('an-way', t('anWay'), [[t('anWayPublished'), d.requests], [t('anWayAnswered'), d.answered, share(d.answered, d.requests)], [t('anWayAgreed'), d.agreed, share(d.agreed, d.requests)]]),
-    categories, advice([none > 0 && t('anTipNone', { n: none }), d.offers / d.requests < 3 && t('anTipFew'), d.answered > d.agreed && t('anTipDecide', { n: d.answered - d.agreed })]));
+    h('div', { class: 'duo' }, columns('an-months', t('anByMonth'), d.byMonth, [t('anSerRequests'), t('anSerOffers')]),
+    bars('an-way', t('anWay'), [[t('anWayPublished'), d.requests], [t('anWayAnswered'), d.answered, share(d.answered, d.requests)], [t('anWayAgreed'), d.agreed, share(d.agreed, d.requests)]])), plan ?? '', h('div', { class: 'duo' }, categories, advice([none > 0 && t('anTipNone', { n: none }), d.offers / d.requests < 3 && t('anTipFew'), d.answered > d.agreed && t('anTipDecide', { n: d.answered - d.agreed })])), time ?? '');
   }
   const missed = Math.max(0, d.seen - d.offers);
   return page(t('navAnalytics'), lead, period, h('ul', { class: 'tiles figures' },
@@ -101,7 +100,7 @@ export async function analyticsPage() {
     figure(wait(d.firstHours), t('anReply'), t('anMedian')),
     figure(money(d.offersMinor), t('anOfferSum'), t('anOfferSumWhy')),
     figure(money(d.agreedMinor), t('anWonSum'), t('anWonSumWhy'))),
-  columns('an-months', t('anByMonth'), d.byMonth, [t('anSerSent'), t('anSerWon')]),
-  bars('an-way', t('anWay'), [[t('anWaySeen'), d.seen], [t('anWaySent'), d.offers, share(d.offers, d.seen)], [t('anWayWon'), d.agreed, share(d.agreed, d.offers)]]),
-  categories, advice([missed > 0 && t('anTipMissed', { n: missed }), d.firstHours > 24 && t('anTipSlow'), d.offers >= 5 && d.agreed / d.offers < 0.1 && t('anTipWin')]));
+  h('div', { class: 'duo' }, columns('an-months', t('anByMonth'), d.byMonth, [t('anSerSent'), t('anSerWon')]),
+  bars('an-way', t('anWay'), [[t('anWaySeen'), d.seen], [t('anWaySent'), d.offers, share(d.offers, d.seen)], [t('anWayWon'), d.agreed, share(d.agreed, d.offers)]])),
+  h('div', { class: 'duo' }, categories, advice([missed > 0 && t('anTipMissed', { n: missed }), d.firstHours > 24 && t('anTipSlow'), d.offers >= 5 && d.agreed / d.offers < 0.1 && t('anTipWin')])));
 }

@@ -2,7 +2,7 @@
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
 import { api, base, can, categoryName, company, dateText, go, loadReference, page, seen } from './app.js';
-import { badge, field, h, t } from './ui.js';
+import { badge, box, field, h, icon, metric, metricStrip, split, t, task } from './ui.js';
 import { heroPanel } from './agreements.js';
 import { dueBadge, steps } from './cabinet.js';
 import { loadDecisions } from './decision.js';
@@ -84,9 +84,9 @@ export function requestsOf(links, id) {
   const own = links.filter((x) => x.of === id);
   return own.length ? h('p', { class: 'panel' }, `${t('wfTo')}: `, own.map((x, i) => [i ? ', ' : '', h('a', { href: `#/requests/${x.requestId}` }, x.publicNo), alive(x) ? '' : ` (${t('st_cancelled')})`])) : null;
 }
-export function listBox() {
+export function listBox(title) {
   const area = h('textarea', { name: 'list', rows: 3, maxlength: LIST_MAX, spellcheck: 'false', placeholder: t('lbExample') }, readList());
-  const form = h('form', { novalidate: true, class: 'panel list-box' }, field(t('lbLabel'), area, { hint: t('lbHint') }),
+  const form = h('form', { novalidate: true, class: 'panel list-box' }, title ? h('h2', null, title) : null, field(t('lbLabel'), area, { hint: t('lbHint') }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('lbGo')), hasResearch(company()) ? [h('button', { type: 'submit', class: 'btn btn-secondary', value: '#/research/search' }, t('seFind')), h('button', { type: 'submit', class: 'btn btn-secondary', value: '#/research/new' }, t('wfPrepareAhead'))] : null, h('a', { class: 'btn btn-quiet', href: '#/requests/new', onclick: dropList }, t('lbByHand'))));
   form.addEventListener('submit', (event) => { event.preventDefault(); keepList(area.value); go(event.submitter?.value || '#/requests/new'); });
   return form;
@@ -96,8 +96,11 @@ export function listBox() {
 export function newPurchasePage() {
   if (!company().isBuyer) return page(t('topCreate'), h('p', null, t('buyerOnly')));
   if (!can('buy')) return page(t('topCreate'), h('p', { class: 'hint' }, t('roleCannot')));
-  const way = (href, key, hint) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href }, t(key))), h('p', { class: 'hint' }, t(hint)));
-  page(t('topCreate'), h('p', null, t('nwLead')), listBox(), h('ul', { class: 'cards nw-ways' }, hasResearch(company()) ? way('#/research/new', 'nwDocs', 'nwDocsHint') : null, way('#/purchases', 'nwAgain', 'nwAgainHint')));
+  const way = (href, sign, key, hint, verb) => task(sign, t(key), t(hint), h('a', { class: 'btn btn-secondary btn-sm', href }, t(verb), h('span', { class: 'sr-only' }, `: ${t(key)}`)));
+  const prepares = hasResearch(company());
+  page(t('topCreate'), h('p', { class: 'muted' }, t('nwLead')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/purchases' }, icon('back'), t('navPurchases'))),
+    split([listBox(t('nwWhat')), box(t('nwImport'), {}, h('ul', { class: 'tasks nw-ways' }, prepares ? way('#/research/new', 'layers', 'nwDocs', 'nwDocsHint', 'nwChoose') : null, way('#/purchases', 'swap', 'nwAgain', 'nwAgainHint', 'nwChoose')))],
+      box(t('nwTask'), {}, h('ul', { class: 'tasks' }, prepares ? way('#/research/search', 'search', 'nwPrepare', 'nwPrepareHint', 'hmBeginGo') : null, way('#/requests/new', 'mail', 'nwAsk', 'nwAskHint', 'hmBeginGo')), h('div', { class: 'box-b' }, h('p', { class: 'note' }, t('nwNote'))))));
 }
 
 const when = (value) => (value ? new Date(value).getTime() || 0 : 0);
@@ -119,11 +122,13 @@ export async function purchasesPage() {
     ...groups.items.filter((x) => !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [t('rgPriced', { n: x.priced, all: x.positions }), dateText(x.updatedAt)] })),
   ].sort((a, b) => Boolean(a.at.over || a.at.step >= STEPS.length) - Boolean(b.at.over || b.at.step >= STEPS.length) || when(b.date) - when(a.date));
-  const buys = can('buy'), ahead = h('div', { class: 'actions' },
+  const buys = can('buy'), ahead = h('div', { class: 'actions' }, buys ? h('a', { class: 'btn', href: '#/new' }, icon('plus'), t('topCreate')) : null,
     c.serviceRole === 'sales' ? null : h('a', { class: 'btn btn-secondary', href: '#/research/approvals' }, t('navApprovals'), asked ? [h('span', { class: 'count', 'aria-hidden': 'true' }, String(asked)), h('span', { class: 'sr-only' }, ` (${t('cntApprovals', { n: asked })})`)] : null));
-  const root = page(t('navPurchases'), ahead, buys ? null : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
+  const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length), live = all.filter((x) => !over(x)), n = (test) => String(live.filter(test).length);
+  const strip = all.length ? metricStrip(t('navPurchases'), [metric(t('wfNow'), String(live.length), t('wfNowHint'), { plain: true }), metric(t('hmHasOffers'), n((x) => x.kind === 'wfRequest' && x.status === 'open'), null, { plain: true }),
+    metric(t('wfPrepares'), n((x) => x.kind !== 'wfRequest'), null, { plain: true }), metric(t('kpApprove'), n((x) => x.at.step === 4), null, { plain: true })], true) : null;
+  const root = page(t('navPurchases'), h('p', { class: 'muted' }, t('wfLead')), ahead, buys ? null : h('p', { class: 'hint' }, t('roleCannot')), strip);
   if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? listBox() : '', buys ? heroPanel() : '');
-  const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
   const people = new Map(all.filter((x) => x.responsible).map((x) => [x.responsible.id, x.responsible])), states = [...new Set(requests.items.map((r) => r.status))];
   const stage = (x) => (x.at.over ? 'over' : x.at.step >= STEPS.length ? 'done' : String(x.at.step)), stageText = (key) => (key === 'over' ? t('bwStopped') : key === 'done' ? t('wfAllDone') : `${Number(key) + 1}. ${t(STEPS[key])}`);
   const WAYS = { stage: [stage, stageText], person: [(x) => x.responsible?.id ?? '', (key) => people.get(key)?.name ?? t('bwNobody')], category: [(x) => x.categoryCode ?? '', (key) => (key ? categoryName(key) : t('bwNoCategory'))] };

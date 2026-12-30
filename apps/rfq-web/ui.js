@@ -220,7 +220,14 @@ function barList(rows) {
     return h('li', null, h('span', null, name), h('strong', null, value), line);
   }));
 }
-const metricStrip = (label, cards) => h('section', { 'aria-label': label }, h('ul', { class: 'kpi' }, cards));
+/** A list with the look of a table: the name, the values under the heads, one action. rows: [title node, words under it, values, action]. */
+function rowList(heads, rows, foot) {
+  const sized = (node) => { node.style.setProperty('--cols', heads.length - 1); return node; };
+  return h('div', { class: 'box row-list' }, sized(h('div', { class: 'row-head', 'aria-hidden': 'true' }, heads.map((x) => h('span', null, x)), h('span'))),
+    h('ul', { class: 'cards rows' }, rows.map(([title, under, values, action]) => sized(h('li', { class: 'card row' }, h('div', { class: 'row-name' }, h('h2', null, title), under ? h('p', { class: 'hint' }, under) : null),
+      values.map((v, i) => h('div', { class: 'row-cell' }, h('span', { class: 'row-label' }, heads[i + 1]), h('div', null, v))), h('div', { class: 'row-act' }, action))))), foot ? h('p', { class: 'box-foot' }, foot) : null);
+}
+const metricStrip = (label, cards, even = false) => h('section', { 'aria-label': label }, h('ul', { class: even ? 'kpi even' : 'kpi' }, cards));
 
 // ---------- Tabs, Breadcrumbs, FilterBar ----------
 /** items: { href, text, current, n }. current: 'page' where a tab is an address of its own, 'true' where it is a view of one list. */
@@ -365,6 +372,6 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
 }
 
 export {
-  announce, append, badge, barList, box, breadcrumbs, button, check, clearErrors, decisionPanel, emptyBox, factList, failedBox, field, fitMark, foldFilter, h, icon, input, metric, metrics, metricStrip, modal, nextId, noteBox, opener, radios, required,
+  announce, append, badge, barList, box, breadcrumbs, button, check, clearErrors, decisionPanel, emptyBox, factList, failedBox, field, fitMark, foldFilter, h, icon, input, metric, metrics, metricStrip, modal, rowList, nextId, noteBox, opener, radios, required,
   safeGet, safeSet, searchField, select, showErrors, skeleton, split, task, sourceView, t, tabBar, tip,
 };

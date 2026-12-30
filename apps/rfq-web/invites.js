@@ -1,7 +1,7 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
 import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, go, keepInvite, loadReference, page, route, setFlash, soon, state, submitting } from './app.js';
-import { announce, badge, button, check, clearErrors, factList, field, h, icon, input, noteBox, radios, required, searchField, select, showErrors, t } from './ui.js';
+import { announce, badge, button, check, clearErrors, factList, field, h, icon, input, noteBox, radios, required, searchField, select, showErrors, t, box, metric, metricStrip, rowList, split, task } from './ui.js';
 import { bindAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
 import { dropAnswer, hasInvites, isClosed, purposeNote } from './early.js';
 import { guestLook, guestPage } from './guests.js';
@@ -104,11 +104,10 @@ const AREAS = { city: 'areaCity', region: 'areaRegion', country: 'areaCountry' }
 export async function suppliersPage() {
   if (!hasInvites(company())) return page(t('navSuppliers'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/suppliers`), loadReference()]);
-  const drawn = (found) => (found.length ? h('ul', { class: 'cards' }, found.map((s) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name)),
-      h('p', { class: 'badges' }, badge(s.cooperation === 'active' ? 'ok' : s.cooperation === 'paused' ? 'warn' : '', t(`spWork_${s.cooperation}`)), s.kind ? badge('', t(`spKind_${s.kind}`)) : null, s.favourite ? badge('brand', t('bwStarred')) : null, s.rating?.count ? badge('', ratingText(s.rating)) : null),
-      h('p', { class: 'meta' }, h('span', null, t('ivSince', { date: dateText(s.addedAt) })), h('span', null, t('ivTimes', { n: s.invitations })), h('span', null, t('spAnswers', { n: s.answers })),
-        s.cityCode ? h('span', null, cityName(s.cityCode)) : null, s.serviceArea ? h('span', null, `${t('spArea')}: ${t(AREAS[s.serviceArea])}`) : null,
-        h('span', null, s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')))))) : h('p', { class: 'panel' }, t(items.length ? 'spNoneFound' : 'ivSuppliersEmpty')));
+  const drawn = (found) => (found.length ? rowList([t('supplierCol'), t('spKind'), t('city'), t('wfColState'), t('spAnswersCol')], found.map((s) => [h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name),
+    [s.categories.slice(0, 2).map(categoryName).join(', '), s.serviceArea ? `${t('spArea')}: ${t(AREAS[s.serviceArea])}` : '', s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')].filter(Boolean).join(' · '),
+    [s.kind ? t(`spKind_${s.kind}`) : t('spKindUnknown'), s.cityCode ? cityName(s.cityCode) : '-', [badge(s.cooperation === 'active' ? 'ok' : s.cooperation === 'paused' ? 'warn' : '', t(`spWork_${s.cooperation}`)), s.favourite ? badge('brand', t('bwStarred')) : null, s.rating?.count ? badge('', ratingText(s.rating)) : null], t('spAnswersOf', { n: s.answers, all: s.invitations })],
+    h('span', { class: 'btn btn-secondary btn-sm', 'aria-hidden': 'true' }, t('pfOpen'))]), t('spFound', { n: found.length })) : h('p', { class: 'panel' }, t(items.length ? 'spNoneFound' : 'ivSuppliersEmpty')));
   items.sort((a, b) => b.favourite - a.favourite);
   const shown = h('div', null, drawn(items)), codes = [...new Set(items.flatMap((s) => s.categories))].map((c) => [c, categoryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   // A short list is seen at a glance: the search comes when it helps. It works on the page and asks the server nothing.
@@ -131,7 +130,9 @@ export async function suppliersPage() {
   find?.addEventListener('submit', (event) => event.preventDefault());
   find?.q.addEventListener('input', filter);
   find?.addEventListener('change', filter);
-  page(t('navSuppliers'), h('p', { class: 'muted' }, t('ivSuppliersLead')), find, shown,
+  const n = (test) => String(items.filter(test).length);
+  page(t('navSellers'), h('p', { class: 'muted' }, t('ivSuppliersLead')), h('div', { class: 'actions' }, button(t('spAddSupplier'), { class: 'btn', onclick: () => { const title = document.getElementById('how-h'); title.tabIndex = -1; title.focus({ preventScroll: true }); title.scrollIntoView(); } })),
+    items.length ? metricStrip(t('navSellers'), [metric(t('spInList'), String(items.length), null, { plain: true }), metric(t('spWorking'), n((s) => s.cooperation === 'active'), null, { plain: true }), metric(t('spNeedCheck'), n((s) => !s.checkedOn), t('spNeedCheckWhy'), { plain: true }), metric(t('spCategories'), String(new Set(items.flatMap((s) => s.categories)).size), null, { plain: true })], true) : null, find, shown,
     h('section', { class: 'panel iv-part', 'aria-labelledby': 'how-h' }, h('h2', { id: 'how-h' }, t('ivHow')), h('ol', null, h('li', null, t('ivHow1')), h('li', null, t('ivHow2')), h('li', null, t('ivHow3'))),
       can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest'))) : null));
 }
@@ -211,9 +212,8 @@ export async function supplierPage(id) {
     send.addEventListener('click', () => act(send, async () => { await api('PUT', `${base()}/requests/${which.value}/invitations/${id}`, {}); setFlash(t('bwInvited')); }));
     asking.replaceChildren(h('section', { class: 'panel sp-block', 'aria-labelledby': 'ask-h' }, h('h2', { id: 'ask-h' }, t('bwInviteTitle')), field(t('bwInviteWhich'), which, { hint: t('bwInviteHint') }), h('div', { class: 'actions' }, send)));
   }).catch(() => {});
-  page(s.name, h('p', { class: 'badges' }, s.rating?.count ? badge('', ratingText(s.rating)) : badge('', t('bwNoRating'))), works ? h('div', { class: 'actions' }, starButton(s)) : null, asking,
-    block('spKlick', t('spKlickFrom'), factList([t('spInKlick'), dateText(s.klick.since)], [t('spDocs'), s.klick.verified ? `${t('verified')}, ${dateText(s.klick.verifiedAt)}` : t('notVerified')], [t('spContacts'), t('spContactsLater')]), h('p', { class: 'hint' }, t('lgVerifiedNote'))),
-    profile, history, own, checks,
+  page(s.name, h('p', { class: 'over' }, badge(s.own.cooperation === 'active' ? 'ok' : s.own.cooperation === 'paused' ? 'warn' : '', t(`spWork_${s.own.cooperation}`)), badge('', s.rating?.count ? ratingText(s.rating) : t('bwNoRating'))),
+    h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/suppliers' }, icon('back'), t('navSellers')), works ? starButton(s) : null), split([profile, history, own, checks], [asking, block('spKlick', t('spKlickFrom'), factList([t('spInKlick'), dateText(s.klick.since)], [t('spDocs'), s.klick.verified ? `${t('verified')}, ${dateText(s.klick.verifiedAt)}` : t('notVerified')], [t('spContacts'), t('spContactsLater')]), h('p', { class: 'hint' }, t('lgVerifiedNote')))]),
     works ? h('div', { class: 'actions' }, button(t('ivRemove'), { class: 'btn btn-secondary', onclick: (event) => {
       if (!confirm(t('ivRemoveConfirm', { name: s.name }))) return;
       act(event.target, async () => { await api('DELETE', at); setFlash(t('ivRemoved')); go('#/suppliers'); });

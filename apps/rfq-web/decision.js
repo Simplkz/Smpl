@@ -1,7 +1,7 @@
 // TAP-131, TAP-132: the decision of a purchase and its report. The server counts the ways under the buyer's rules; this page shows them,
 // says why and what can go wrong, and keeps the one a person has chosen. Contacts are opened afterwards, with the consents they always need.
 import { act, api, ApiError, base, can, dateText, dateTimeText, errorText, go, money, page, route, setFlash, soon, state, submitting, unitName } from './app.js';
-import { announce, badge, button, check, decisionPanel, factList, failedBox, field, h, input, noteBox, select, showErrors, skeleton, t } from './ui.js';
+import { announce, badge, button, check, decisionPanel, factList, failedBox, field, h, input, noteBox, select, showErrors, skeleton, t, icon } from './ui.js';
 import { loadContact, talksControl, talksPanel } from './agreements.js';
 import { paymentText } from './deals.js';
 import { reportHref } from './early.js';
@@ -137,7 +137,7 @@ export async function decisionPage(id) {
   let rules = rulesHere(), kind = rules.weights ? 'balanced' : 'cheapest', turn = 0;
   const load = () => api('GET', at(id, `/options?${query(rules)}`));
   const first = await load(), r = first.request, live = ['open', 'expired'].includes(r.status), may = can('buy') && live;
-  const result = h('div', { class: 'dc-result' });
+  const result = h('div', { class: 'dc-result' }), best0 = h('section', { class: 'panel aside dc-best', 'aria-labelledby': 'best-h' });
   const ask = async (change) => {
     rules = { ...rules, ...change };
     const mine = ++turn;
@@ -203,6 +203,7 @@ export async function decisionPage(id) {
     for (const chip of chips) chip.setAttribute('aria-pressed', String(rules[chip.dataset.rule]));
     within.value = String(rules.maxDays ?? '');
     warranty.value = String(rules.minWarranty ?? '');
+    best0.hidden = !x.options.cheapest;
     if (!x.options.cheapest) {
       const none = x.answers === 0;
       result.replaceChildren(h('section', { class: 'panel', 'data-none': '' }, h('h2', null, t('dcNone')), none ? h('p', null, t('noOffers')) : [
@@ -221,6 +222,10 @@ export async function decisionPage(id) {
         h('span', { class: 'dc-name' }, names.join(' · ')), h('span', { class: 'dc-sum' }, money(o.totalMinor)),
         h('span', { class: 'hint' }, `${days(o.leadDays)} · ${o.suppliers.map((s) => supplier(s.supplierNo)).join(', ')}`), h('span', { class: 'hint' }, name === 'cheapest' ? t('dcWithDelivery') : apart(o.totalMinor, best.totalMinor)), h('span', { class: 'hint' }, `${t('dcUpfront')}: ${money(o.upfrontMinor)}`));
     });
+    // The chosen way in short, with the nearest other one: the numbers are the server's, a difference is not called a saving.
+    const other = shown.filter((name) => name !== kind).map((name) => x.options[name]).sort((a, b) => Number(BigInt(a.totalMinor) - BigInt(b.totalMinor)))[0];
+    best0.replaceChildren(h('h2', { id: 'best-h' }, t('asHead')), h('p', { class: 'hint' }, option.suppliers.map((s) => supplier(s.supplierNo)).join(', ')), h('p', { class: 'dc-sum' }, money(option.totalMinor)),
+      factList([['itemsTotal', money(option.itemsMinor)], ['deliveryCost', money(option.deliveryMinor)], ['leadDays', days(option.leadDays)], other ? ['dcOther', money(other.totalMinor)] : null, other ? ['dcApart', apart(other.totalMinor, option.totalMinor)] : null].filter(Boolean).map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])), h('p', { class: 'hint' }, t('dcNotSaving')));
     const save = button(t('dcSave'), { 'data-save': '', onclick: (event) => { const baseline = plan(); if (baseline === false) return; act(event.currentTarget, async () => {
       try { await api('POST', at(id), { kind, rules, totalMinor: option.totalMinor, ...(baseline ? { baseline } : {}) }); } catch (error) {
         if (!(error instanceof ApiError && error.status === 409)) throw error;
@@ -237,9 +242,9 @@ export async function decisionPage(id) {
     if (focus) [...result.querySelectorAll('.dc-way, [name="analog"]')].find((node) => (node.dataset.kind ?? node.value) === focus)?.focus();
   }
   const saved = first.saved;
-  page(`${t('dcTitle')}: ${r.title}`, h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('a', { href: `#/requests/${id}` }, t('dcBack'))), purchaseTrack(3, stageWays(id, { answered: true, decided: Boolean(first.saved) })),
+  page(t('dcTitle'), h('p', { class: 'over' }, h('a', { class: 'hint', href: `#/requests/${id}` }, r.publicNo), badge('brand', t(`st_${r.status}`))), h('p', { class: 'muted' }, r.title), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: `#/requests/${id}` }, icon('back'), t('dcBack'))), purchaseTrack(3, stageWays(id, { answered: true, decided: Boolean(first.saved) })),
     saved ? noteBox(saved.status === 'returned' ? 'warn' : '', t('dcHas', { n: saved.no }), ' ', badge(STATUS[saved.status], t(`dcSt_${saved.status}`)), saved.status === 'returned' ? ` ${saved.remark} ` : ' ', h('a', { href: reportHref(id) }, t('wfOpenReport'))) : null,
-    h('div', { class: 'dc-work' }, h('section', { class: 'panel dc-rules' }, h('h2', null, t('dcRulesTitle')), h('p', { class: 'hint' }, t('dcRulesHint')), h('div', { class: 'chips' }, chips), h('div', { class: 'grid2' }, field(t('dcDays'), within), field(t('dcWarranty'), warranty)), balance(), costs()), result));
+    h('div', { class: 'dc-work' }, h('div', { class: 'dc-aside' }, best0, h('section', { class: 'panel dc-rules' }, h('h2', null, t('dcRulesTitle')), h('p', { class: 'hint' }, t('dcRulesHint')), h('div', { class: 'chips' }, chips), h('div', { class: 'grid2' }, field(t('dcDays'), within), field(t('dcWarranty'), warranty)), balance(), costs())), result));
   draw(first);
 }
 
@@ -258,7 +263,7 @@ export async function reportPage(id) {
     factList([['itemsTotal', money(option.itemsMinor)], ['deliveryCost', money(option.deliveryMinor)], option.discountMinor ? ['dcCutSum', `-${money(option.discountMinor)}`] : null, option.receivingMinor ? ['dcReceivingSum', money(option.receivingMinor)] : null, option.upfrontMinor ? ['dcUpfront', money(option.upfrontMinor)] : null, ['leadDays', String(option.leadDays)], ['dcSuppliers', option.suppliers.map((s) => supplier(s.supplierNo)).join(', ')], ['dcMade', `${who(d.by)}, ${dateTimeText(d.createdAt)}`],
       d.decidedAt ? ['dcAnswered', `${who(d.decidedBy)}, ${dateTimeText(d.decidedAt)}`] : null, d.remark ? ['dcRemark', d.remark] : null].filter(Boolean).map(([key, value]) => [h('dt', null, t(key)), h('dd', null, value)])));
   const again = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${decisionHref(id)}?${query(d.body.rules)}` }, t('dcAgain')) : null;
-  page(`${t('dcReport')}: ${request.title}`, h('p', { class: 'badges' }, badge(STATUS[d.status], t(`dcSt_${d.status}`))), h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${request.publicNo}`), h('span', null, t('dcNo', { n: d.no })), h('a', { href: `#/requests/${id}` }, t('dcBack'))),
+  page(t('dcReport'), h('p', { class: 'over' }, h('span', { class: 'hint' }, request.publicNo), h('span', { class: 'hint' }, t('dcNo', { n: d.no })), badge(STATUS[d.status], t(`dcSt_${d.status}`))), h('p', { class: 'muted' }, request.title), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: `#/requests/${id}` }, icon('back'), t('dcBack'))),
     purchaseTrack(verdictStep(d.status), stageWays(id, { answered: true, decided: true })), alive ? null : noteBox({ kind: 'warn', 'data-stale': '' }, t('dcStale')), facts,
     d.status === 'review' ? verdictPanel(id, d) : null, d.status === 'approved' && alive ? [option.suppliers.some((s) => isGuest(s.supplierNo)) && can('buy') ? guestNext(option.suppliers, await ahead.guests) : null, option.suppliers.every((s) => isGuest(s.supplierNo)) ? null : await nextPanel(id, d, ahead)] : null,
     h('div', { class: 'dc-two' }, block('dcWhy', whyList(d.kind, { ...d.body })), block('dcRisks', risksList(option))), h('h2', null, t('dcWho')), sharesList(option),

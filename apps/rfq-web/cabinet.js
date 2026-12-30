@@ -287,20 +287,13 @@ export function keepButton({ on, path, about, sign, texts, onChange }) {
 /** One request in a supplier's list. */
 export function feedCard(r, onSave, heading = 'h2') {
   const open = !r.status || r.status === 'open';
-  return h('li', { class: 'card' },
-    h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title),
-    h('p', { class: 'badges' },
-      open ? dueBadge(r.offersDueAt) : badge('', t(`st_${r.status}`)),
-      r.invited ? badge('brand', t('invited')) : null, purposeBadge(r),
-      r.answered ? badge('ok', t('answered')) : declinedBadge(r)),
-    h('p', { class: 'meta' },
-      h('span', null, `${t('requestNo')} ${r.publicNo}`),
-      h('span', null, categoryName(r.categoryCode)),
-      h('span', null, cityName(r.cityCode)),
-      r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null,
-      h('span', null, `${t('dueShort')}: ${dateTimeText(r.offersDueAt)}`)),
-    can('sell') ? h('div', { class: 'actions card-actions' },
-      open && !r.answered && !r.declined ? h('a', { class: 'btn btn-secondary', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`)) : null, saveButton(r, onSave)) : null);
+  return h('li', { class: 'card slip' },
+    h('div', { class: 'slip-head' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, icon('list')), h('div', null, h('p', { class: 'hint' }, `${r.publicNo} · ${categoryName(r.categoryCode)}`),
+      h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title)),
+    h('p', { class: 'badges' }, open ? dueBadge(r.offersDueAt) : badge('', t(`st_${r.status}`)), r.invited ? badge('brand', t('invited')) : null, purposeBadge(r), r.answered ? badge('ok', t('answered')) : declinedBadge(r))),
+    h('p', { class: 'meta' }, h('span', null, cityName(r.cityCode)), r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null, r.neededBy ? h('span', null, `${t('neededBy')}: ${dateText(r.neededBy)}`) : null),
+    h('div', { class: 'slip-foot' }, h('p', null, h('span', { class: 'hint' }, t('pfUntil')), h('b', null, dateTimeText(r.offersDueAt))),
+      can('sell') ? h('div', { class: 'actions card-actions' }, saveButton(r, onSave), open && !r.answered && !r.declined ? h('a', { class: 'btn', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`), icon('go')) : null) : null));
 }
 
 // ---------- Saved requests ----------

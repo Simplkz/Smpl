@@ -1,7 +1,7 @@
 // TAP-121: what the company paid before for the same goods - the list, one goods, and its own table of purchases.
 // The figures come from the server (history.ts). A past price is never shown as a price of today.
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
-import { badge, button, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t } from './ui.js';
+import { badge, button, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
@@ -24,7 +24,7 @@ export async function historyPage() {
   const [{ items, left }] = await Promise.all([api('GET', at()), loadReference()]);
   const summary = h('a', { class: 'btn btn-secondary', href: `${HERE}/summary` }, t('rhSummary'));
   const load = can('buy') ? h('a', { class: items.length ? 'btn btn-secondary' : 'btn', href: `${HERE}/add` }, t('rhLoad')) : null;
-  if (!items.length) return page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'panel' }, h('p', null, t('rhEmpty')), h('ul', null, ['rhFrom1', 'rhFrom2', 'rhFrom3'].map((x) => h('li', null, t(x)))), h('div', { class: 'actions' }, load)));
+  if (!items.length) return page(t('rhTitle'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'panel' }, h('p', null, t('rhEmpty')), h('ul', null, ['rhFrom1', 'rhFrom2', 'rhFrom3'].map((x) => h('li', null, t(x)))), h('div', { class: 'actions' }, load)));
   const find = input('find', 'search', '', { maxlength: 100, autocomplete: 'off' }), body = h('tbody'), status = h('p', { class: 'hint', role: 'status' }), more = button(t('showMore'), { class: 'btn btn-secondary' });
   let shown = SHOWN;
   const cell = (label, value, cls) => h('td', { 'data-label': t(label), class: cls }, h('div', null, value));
@@ -41,7 +41,8 @@ export async function historyPage() {
   find.addEventListener('input', () => { shown = SHOWN; draw(); });
   more.addEventListener('click', () => { const next = shown; shown += SHOWN; draw(); body.children[next]?.querySelector('a').focus(); });
   draw();
-  page(t('navHistory'), h('p', { class: 'muted' }, t('rhLead')), noteBox('', t('rhPastOnly')), h('div', { class: 'actions' }, load, summary),
+  const n = (test) => String(items.filter(test).length), plain = { plain: true };
+  page(t('rhTitle'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'actions' }, summary, load), metricStrip(t('navHistory'), [metric(t('gdLines'), String(items.length), null, plain), metric(t('rhSeen'), String(items.reduce((sum, x) => sum + x.count, 0)), null, plain), metric(t('rhDearer'), n((x) => x.main.comparable && x.main.change > 0), t('rhToBefore'), plain), metric(t('rhCheaper'), n((x) => x.main.comparable && x.main.change < 0), t('rhToBefore'), plain)], true), noteBox('', t('rhPastOnly')),
     h('section', { class: 'panel' }, items.length > 5 ? field(t('rhFind'), find) : null, status, h('table', { class: 'stack rh-table' }, h('thead', null, h('tr', null, ['rgName', 'rhLast', 'rhChange', 'rhLowest'].map((x) => h('th', { scope: 'col' }, t(x))))), body), h('div', { class: 'actions' }, more)),
     left ? h('p', { class: 'hint' }, t('rhLeft', { n: left })) : null);
 }

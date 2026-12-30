@@ -257,7 +257,7 @@ export async function companyPage() {
     });
   }
 
-  page(t('companyTitle'),
+  page(t('companyTitle'), h('p', { class: 'muted' }, t('companyLead')),
     h('div', { class: 'panel' },
       factList(
         h('dt', null, t('legalName')), h('dd', null, companyName(c)),
@@ -324,7 +324,7 @@ export async function notificationsPage() {
   const box = '/v1/rfq/notifications';
   const [data, settings] = await Promise.all([api('GET', box), api('GET', `${box}/settings`)]);
   refreshUnread(data.unread);
-  const list = h('ul', { class: 'cards' });
+  const list = h('ul', { class: 'cards rows' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   function item(n) {
     const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.service ? t('sv_rfq') : n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
@@ -341,13 +341,11 @@ export async function notificationsPage() {
       if (n.kind === 'message_received') askChat({ requestId: n.requestId });
       go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
     });
-    return h('li', { class: `card${n.readAt ? '' : ' unread'}` },
-      h('p', { class: 'meta' },
-        n.readAt ? null : badge('brand', t('unread')),
-        h('span', null, t(noticeKinds[n.kind] ?? 'nk_matched')),
-        h('span', null, dateTimeText(n.createdAt))),
-      h('h2', null, link),
-      n.service ? h('p', { class: 'hint' }, t(n.kind === 'service_connected' ? 'nk_service_onWhy' : 'nk_service_offWhy')) : null);
+    const kind = String(n.kind), sign = /offer|selected|chosen/.test(kind) ? 'mail' : /message|question|answer/.test(kind) ? 'chat' : /approv|decision/.test(kind) ? 'check' : /contact/.test(kind) ? 'phone' : /due|soon|expire/.test(kind) ? 'clock' : 'list';
+    return h('li', { class: `card notice-row${n.readAt ? '' : ' unread'}` }, h('span', { class: 'task-icon', 'aria-hidden': 'true' }, icon(sign)),
+      h('div', null, h('p', { class: 'notice-kind' }, t(noticeKinds[n.kind] ?? 'nk_matched'), n.readAt ? null : h('span', { class: 'sr-only' }, ` (${t('unread')})`)), h('h2', null, link),
+        n.service ? h('p', { class: 'hint' }, t(n.kind === 'service_connected' ? 'nk_service_onWhy' : 'nk_service_offWhy')) : null, h('p', { class: 'hint' }, dateTimeText(n.createdAt))),
+      h('span', { class: 'btn btn-secondary btn-sm', 'aria-hidden': 'true' }, t('pfOpen')));
   }
   function add(items) {
     items.forEach((n) => list.append(item(n)));
@@ -386,7 +384,7 @@ export async function notificationsPage() {
     });
   });
 
-  page(t('noticesTitle'),
+  page(t('noticesTitle'), h('p', { class: 'muted' }, t('noticesLead')),
     data.items.length ? h('div', { class: 'actions' }, readAll) : emptyBox(t('noNotices')),
     list, h('div', { class: 'actions' }, more), form);
   add(data.items);
