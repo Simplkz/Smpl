@@ -10,6 +10,7 @@ import { leftOut, offerLines } from './compare.js';
 import { COMPLETENESS, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, warrantyText } from './deals.js';
 import { decisionAside } from './decision.js';
 import { chatButton } from './dock.js';
+import { sourcesOfComparison, sourcesPanel, trailPanel } from './evidence.js';
 import { closedBadge, isClosed, keepList, takeList } from './early.js';
 import { guestsPanel, liveGuests, loadGuests } from './guests.js';
 import { audience, audienceBody, audiencePanel } from './invites.js';
@@ -431,6 +432,8 @@ export async function requestPage(id) {
   tabs.classList.add('request-parts');
   const show = (name) => {
     for (const x of present) part[x].hidden = x !== name;
+    // The whole history is asked for when somebody looks at it.
+    if (name === 'history' && sent && !part.history.querySelector('[data-trail]')) part.history.prepend(trailPanel(id));
     [...tabs.children].forEach((x, i) => { if (present[i] === name) { x.setAttribute('aria-current', 'page'); if (onPhone()) x.scrollIntoView({ block: 'nearest', inline: 'center' }); } else x.removeAttribute('aria-current'); });
     for (const x of document.querySelectorAll('#main .track [data-step]')) x.classList.toggle('is-open', x.dataset.step === { need: '0', offers: '2', compare: '2' }[name]);
   };
@@ -491,7 +494,7 @@ export async function requestPage(id) {
     const withIds = own ? { ...comparison, offers: (comparison.offers ?? []).map((o) => ({ ...o, id: ids.get(o.supplierNo)?.id, rating: ids.get(o.supplierNo)?.supplierRating })) } : null;
     const parts = own ? comparisonPanel(id, r, withIds, allocated, contact, asks, () => open('offers')) : null;
     append(part.offers, [parts?.offers, guestsPanel(r, guests)]);
-    const aside = deciding && answered || decision ? decisionAside(id, { decision, counts: deciding && answered, offers: (comparison?.offers ?? []).filter((o) => !comparison.lines.some((line) => line.offers.some((x) => x.supplierNo === o.supplierNo && leftOut(x, o)))) }) : null;
+    const aside = deciding && answered || decision ? decisionAside(id, { decision, counts: deciding && answered, offers: (comparison?.offers ?? []).filter((o) => !comparison.lines.some((line) => line.offers.some((x) => x.supplierNo === o.supplierNo && leftOut(x, o, r.items.find((i) => i.lineNo === line.lineNo))))) }) : null;
     append(part.compare, [h('div', { class: aside ? 'work-grid' : null }, h('div', { class: 'work-main' }, parts?.compare ?? h('div', { class: 'panel' }, h('p', null, t(selection?.offerId ? 'bwChosen' : count ? 'bwByLinkOnly' : 'noOffers')))), aside)]);
     if (selection?.offerId) part.decision.append(selectionPanel(id, selection));
     else if (own && split && (!strict() || allocated) && (deciding ? withIds.offers.length > 0 : allocated)) part.decision.append(allocationPanel(id, withIds, split, deciding && buys));
@@ -511,7 +514,7 @@ export async function requestPage(id) {
 
   // 8. Documents: the files of the request, and the report of the decision where it is ready.
   append(part.docs, [requestFiles(r) ?? emptyBox(t(r.status === 'draft' ? 'bwNoFilesDraft' : 'bwNoFiles'), r.status === 'draft' && buys ? h('a', { class: 'btn btn-secondary', href: `#/requests/${id}/edit` }, t('edit')) : null),
-    decision ? h('p', { class: 'panel' }, h('a', { href: `#/requests/${id}/report` }, t('wfOpenReport'))) : null]);
+    comparison?.offers?.length ? sourcesPanel(id, sourcesOfComparison(r, comparison)) : null, decision ? h('p', { class: 'panel' }, h('a', { href: `#/requests/${id}/report` }, t('wfOpenReport'))) : null]);
 
   // 9. The events as the server wrote them.
   part.history.append(h('section', { class: 'panel', 'aria-labelledby': 'events-h' }, h('h2', { id: 'events-h' }, t('history')),

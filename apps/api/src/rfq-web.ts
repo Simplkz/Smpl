@@ -54,7 +54,7 @@ const types: Record<string, string> = {
   'categories.js': 'text/javascript; charset=utf-8',
   'unfinished.js': 'text/javascript; charset=utf-8',
   'analogs.js': 'text/javascript; charset=utf-8',
-  'specs.js': 'text/javascript; charset=utf-8',
+  'specs.js': 'text/javascript; charset=utf-8', 'copilot.js': 'text/javascript; charset=utf-8', 'evidence.js': 'text/javascript; charset=utf-8',
   'install.js': 'text/javascript; charset=utf-8',
   'app.css': 'text/css; charset=utf-8',
   'chevron.svg': 'image/svg+xml',

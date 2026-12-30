@@ -768,22 +768,22 @@ function newer(error) {
 }
 /** Files a late file reads itself: asked for together with it, not one after another. The test compares the list with the imports. */
 const WITH = {
-  requests: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories'],
+  requests: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories', 'evidence', 'copilot'],
   offers: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'dock', 'invites', 'guests', 'offerfile', 'sheet', 'paste', 'prices'],
   settings: ['agreements', 'deals', 'shared', 'dock'],
   moderation: ['deals', 'shared', 'agreements', 'requirements'],
   agreements: ['deals', 'shared'],
   invites: ['answers', 'shared', 'agreements', 'deals', 'requirements', 'guests'],
-  workflow: ['agreements', 'deals', 'shared', 'decision', 'guests', 'answers', 'requirements'],
-  decision: ['agreements', 'deals', 'shared', 'guests', 'answers', 'requirements', 'workflow'],
+  workflow: ['agreements', 'deals', 'shared', 'decision', 'guests', 'answers', 'requirements', 'evidence', 'copilot', 'specs'],
+  decision: ['agreements', 'deals', 'shared', 'guests', 'answers', 'requirements', 'workflow', 'evidence', 'copilot', 'specs'],
   approvals: ['shared', 'agreements', 'deals'],
-  research: ['analogs', 'specs', 'approvals', 'shared', 'agreements', 'deals', 'describe', 'ask', 'prices', 'requests', 'answers', 'requirements', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories', 'research-docs', 'need', 'speccheck', 'statistics'],
+  research: ['analogs', 'specs', 'approvals', 'shared', 'agreements', 'deals', 'describe', 'ask', 'prices', 'requests', 'answers', 'requirements', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories', 'research-docs', 'need', 'speccheck', 'statistics', 'evidence', 'copilot'],
   'research-docs': ['need', 'categories', 'paste', 'prices', 'shared', 'agreements', 'deals'],
-  'research-start': ['categories', 'need', 'paste', 'research-docs', 'prices', 'shared', 'agreements', 'deals', 'research-groups', 'approvals', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'sheet'],
-  search: ['categories', 'need', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'statistics'],
-  'research-groups': ['approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'paste', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'research-docs', 'prices', 'sheet'],
-  goods: ['nomenclature', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'categories'],
-  goodscheck: ['nomenclature', 'paste', 'prices', 'research-groups', 'approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'research-docs', 'sheet'],
+  'research-start': ['categories', 'need', 'paste', 'research-docs', 'prices', 'shared', 'agreements', 'deals', 'research-groups', 'approvals', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'sheet', 'evidence', 'copilot'],
+  search: ['categories', 'need', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'statistics', 'evidence', 'copilot'],
+  'research-groups': ['approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'paste', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'research-docs', 'prices', 'sheet', 'evidence', 'copilot'],
+  goods: ['nomenclature', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'categories', 'evidence', 'copilot'],
+  goodscheck: ['nomenclature', 'paste', 'prices', 'research-groups', 'approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'research-docs', 'sheet', 'evidence', 'copilot'],
   'research-history': ['prices', 'purchases', 'paste', 'shared', 'agreements', 'deals', 'sheet'],
 };
 const asked = new Set();

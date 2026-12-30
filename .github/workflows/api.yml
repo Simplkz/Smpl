@@ -216,7 +216,7 @@ jobs:
         run: npm run test:buyer-workspace-browser
       - name: Offer terms TAP-106 in a browser (synthetic data; the test starts its own API)
         run: npm run test:deals-browser
-      - name: The best way to buy TAP-130, control figures and a search over every assignment (no database)
+      - name: The best way to buy TAP-130, control figures and a search over every assignment; the scenarios of TAP-189 (no database)
         run: npm run test:decide
       - name: The decision of a purchase and its report TAP-131, TAP-132, rights, stale offers and the rollback of 108 (synthetic data; the test starts its own API)
         run: npm run test:decisions

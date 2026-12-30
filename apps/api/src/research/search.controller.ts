@@ -22,7 +22,7 @@ interface Offered {
 /** "Номинальный ток: 16 А; Число полюсов: 1" to names and values; a part without a name stays with the name of the goods. */
 function paramsOf(specs: string | null) {
   const params: Array<{ name: string; value: string }> = [], rest: string[] = [];
-  for (const part of (specs ?? '').split(/[;\n]+/).map((x) => x.replace(/\s*\((?:желательно|қалаулы|desirable|обязательно|міндетті|mandatory)\)\s*$/iu, '').trim()).filter(Boolean)) {
+  for (const part of (specs ?? '').split(/[;\n]+/).map((x) => x.replace(/\s*\((?:желательно|қалаулы|desirable|обязательно|міндетті|mandatory|уточнить|нақтылау керек|to be clarified)\)\s*$/iu, '').trim()).filter(Boolean)) {
     const found = /^([^:]{2,100}):\s*(.+)$/u.exec(part);
     if (found) params.push({ name: found[1].trim(), value: found[2].trim() }); else rest.push(part);
   }

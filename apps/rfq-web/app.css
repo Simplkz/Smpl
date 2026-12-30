@@ -1433,6 +1433,19 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
 @media (min-width: 1000px) and (max-width: 1199px) { .nav li > a, .nav li > button { gap: 8px; padding-inline: 8px; font-size: var(--text-sm); } .nav-foot li > a { gap: 6px; font-size: var(--text-xs); } .row-list .row, .row-head { gap: 0 8px; } }
 @media (min-width: 768px) and (max-width: 999px) { .steps li { font-size: var(--text-xs); } .steps li > a, .steps li:not(:has(> a)) { gap: 5px; } }
 
+/* TAP-189: the simulator, the assistant of a purchase, sources and history. */
+.dc-sim > summary, .dc-fit > summary { font-weight: var(--w-head); } .dc-sim-line { padding: 10px 0; border-top: 1px solid var(--line); } .dc-sim-line .field { margin: 12px 0 0; } .dc-sim-point { display: grid; gap: 0 var(--s-4); }
+.dc-fit { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .dc-fit > summary .badge { margin-left: 6px; }
+.sr-points { list-style: none; margin: 8px 0 0; padding: 0; } .sr-points li { display: grid; gap: 4px var(--s-4); padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .sr-points .badge { justify-self: start; }
+.co-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; } .co-form .field { flex: 1 1 240px; margin: 0; }
+.co-list { list-style: none; margin: 0; padding: 0; } .co-list li { display: grid; gap: 4px var(--s-3); padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .co-list .badge { justify-self: start; }
+.trail { list-style: none; margin: 0; padding: 0; } .trail > li { display: grid; gap: 2px var(--s-4); padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.dt-flips { margin: 8px 0 0; } .dt td.is-apart { position: relative; background: var(--brand-soft); } .dt-group > th { background: var(--surface-3); text-align: left; } .dt-group span { position: sticky; left: 10px; }
+.must-row + .must-row { margin-top: 10px; } .must-row .field { margin: 0; }
+@media (min-width: 768px) { .sr-points li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 170px; } .drawer .sr-points li { grid-template-columns: 1fr; } .co-list li { grid-template-columns: 140px minmax(0, 1fr); } .trail > li { grid-template-columns: 170px minmax(0, 1fr); } .dc-sim-point { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; } }
+
+.drawer .dc-lines li { grid-template-columns: minmax(0, 1fr) auto; } .dc-unfit { margin: 10px 0 0; overflow-wrap: anywhere; } .dc-change .facts, [data-risks] { margin-bottom: 12px; } .co-out:not(:empty) { margin-top: 16px; } .dc-best [data-open] { margin: 12px 0 6px; }
+
 /* Movement only answers an action, lasts a moment and is off for those who asked for less of it. */
 @media (prefers-reduced-motion: no-preference) {
   .btn, .chip, .nav a, .card, .dc-way, .kpi a, .step-dot, tbody td { transition: background-color var(--fast), border-color var(--fast), color var(--fast); }

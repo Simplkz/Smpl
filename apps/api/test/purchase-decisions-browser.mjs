@@ -148,7 +148,7 @@ try {
     assert.deepEqual(await rows(), ['2-2', '2-1', '1-1', '1-2'], 'the cheapest first');
     await evaluate("document.querySelector('[data-sort=price]').click(), true");
     assert.deepEqual([await rows(), await evaluate("document.querySelector('[data-sort=price]').parentElement.getAttribute('aria-sort')")], [['1-2', '1-1', '2-1', '2-2'], 'descending']);
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dt-box .chip')].map((x) => x.textContent)"), ['Все 4', 'Как в заявке, со слов поставщика 4', 'В расчёте 4']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dt-box .chip[data-kind]')].map((x) => x.textContent)"), ['Все 4', 'Как в заявке, со слов поставщика 4', 'В расчёте 4']);
     await set('dtFind', 'гофра');
     assert.deepEqual(await rows(), ['2-1', '2-2'], 'found by the name');
     await evaluate("document.querySelector('.dt [data-row=\"2-2\"] input').click(), true");
@@ -157,6 +157,13 @@ try {
     assert.match(await evaluate("document.querySelector('.dt-more:not([hidden])').innerText"), /Предложение в Klick[^]*Klick их не проверял/);
     assert.equal(await evaluate("document.querySelectorAll('.dt .badge-ok').length === document.querySelectorAll('.dt [data-row]').length"), true, 'only the term of the price is green: nobody confirmed the goods');
     await look('lines-1280-ru');
+    // TAP-189: by line, and what is different inside a line.
+    await evaluate("document.querySelector('[data-flip=cpGroup]').click(), document.querySelector('[name=dtFind]').value = '', document.querySelector('[name=dtFind]').dispatchEvent(new Event('input')), true");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.dt-group')].map((x) => x.textContent)"), ['1. Кабель ВВГнг 3x1,5', '2. Гофра 20 мм']);
+    await evaluate("document.querySelector('[data-flip=cpDiffer]').click(), true");
+    const apart = await evaluate("[...document.querySelectorAll('.dt [data-row=\"1-1\"] .is-apart')].map((x) => x.dataset.label)");
+    assert.ok(apart.includes('Цена за единицу') && !apart.includes('НДС'), apart.join());
+    await look('differ-1280-ru');
     await evaluate("document.querySelector('.dt-cols').open = true, document.querySelector('[name=dtColumn][value=vat]').click(), true");
     assert.equal(await evaluate("Boolean(document.querySelector('[data-sort=vat]'))"), false, 'a column is put away');
     await open(`#/requests/${id}`, { lang: 'kk', width: 360 });
@@ -315,6 +322,77 @@ try {
     await press('Повторить закупку: Кабель для мастерской');
     await waitFor(`location.hash === '#/requests/${id}/repeat' && document.querySelector('#main [name=name]')`, 'the form');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#main [name=name]')].map((x) => x.value)"), ['Кабель ВВГнг 3x1,5', 'Гофра 20 мм']);
+  });
+  await check('TAP-189 the simulator: an unfit cheap offer is out, another requirement and quantity recount at once and explain themselves; a trial is not saved', async () => {
+    const need = form('100');
+    need.title = 'Автоматы для щита';
+    need.items = [{ name: 'Автомат 1P', qty: '100', unit: 'pcs', specs: 'Ток: 16 А; Характеристика: C; Цвет (уточнить)', analogsAllowed: true }];
+    const shield = (await ask(buyer, ids.buyer, 'POST', 'requests', need)).id;
+    await ask(buyer, ids.buyer, 'POST', `requests/${shield}/publish`, {});
+    const put = (who, company, item, more) => ask(who, company, 'PUT', `feed/${shield}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: '0', leadDays: 3, vatIncluded: true, paymentTerms: 'postpay', validUntil: new Date(Date.now() + 10 * day).toISOString(), requestRevision: 1, ...more, items: [{ lineNo: 1, availability: 'in_stock', ...item }] });
+    await put(first, ids.first, { unitPriceMinor: '50000', analog: true, analogNote: 'ТЕСТ Другая серия', analogParams: [{ asked: 'Ток: 16 А', meets: true, value: '25 А' }, { asked: 'Характеристика: C', meets: false, value: 'B' }] });
+    await put(second, ids.second, { unitPriceMinor: '90000' });
+    await signIn(buyer);
+    await open(`#/requests/${shield}/decision?analogs=1:1`);
+    const text = (at) => evaluate(`document.querySelector('${at}')?.innerText.replace(/\\s+/g, ' ') ?? null`);
+    await waitFor("document.querySelector('.dc-way')", 'the way');
+    assert.deepEqual(await ways(), ['cheapest 90000 *'], 'the cheaper one does not meet a mandatory requirement');
+    assert.match(await text('[data-outs]'), /Поставщик 1[^]*нужно «Характеристика: C», предложено «B»/);
+    assert.match(await text('.dc-unfit'), /ТЕСТ Другая серия[^]*Не соответствует/);
+    assert.doesNotMatch(await evaluate("document.getElementById('main').innerText"), /\bnull\b|undefined|\{\w+\}/);
+    await look('intelligence-1280-ru');
+    const change = async (at, value) => { await evaluate(`(() => { const x = ${at}; if (x.type === 'checkbox') x.click(); else { x.value = ${JSON.stringify(value ?? '')}; x.dispatchEvent(new Event('change', { bubbles: true })); } return true; })()`); await delay(300); await waitFor("!document.querySelector('.dc-result').hasAttribute('aria-busy')", 'counted'); };
+    await evaluate("document.querySelector('[data-sim]').open = true, true");
+    await change("document.querySelectorAll('[data-sim] [name=simFree]')[1]");
+    assert.match(await text('[data-change]'), /Было Поставщик 2[^]*Стало Поставщик 1[^]*50 000[^]*Снова подходят: Поставщик 1/);
+    await change("document.querySelectorAll('[data-sim] [name=simPoint]')[0]", 'не менее 20 А');
+    assert.match(await text('[data-change]'), /Поставщик 2[^]*не выполнено обязательное требование/);
+    await change("document.querySelector('[data-sim] [name=simQty]')", '200');
+    assert.deepEqual([await ways(), await evaluate("document.querySelector('.dc-best [data-open]').innerText.includes('изменены для пробы')"), await evaluate("Boolean(document.querySelector('[data-save]'))"), await evaluate("location.hash.includes('qty')")], [['cheapest 100000 *'], true, false, false]);
+    await says('Это проба');
+    await look('trial-1280-ru');
+    await press('Вернуть условия заявки');
+    await waitFor("document.querySelector('[data-save]') && !document.querySelector('[data-trial]')", 'back to the request');
+    assert.deepEqual(await ways(), ['cheapest 90000 *']);
+    await set('budget', '1000');
+    await evaluate("document.querySelector('[name=budget]').dispatchEvent(new Event('change', { bubbles: true })), true");
+    await says('В бюджет не укладывается ни один вариант');
+    assert.equal(await evaluate("document.querySelector('.dc-best').hidden"), true, 'no recommendation is made up');
+    await press('Снять бюджет');
+    await waitFor("document.querySelector('.dc-way')", 'the way is back');
+    // The assistant and the source it names.
+    await evaluate("document.querySelector('[data-q=unfit]').click(), true");
+    assert.match(await text('.co-out'), /Факт Поставщик 1, 1\. Автомат 1P: нужно «Характеристика: C», предложено «B»[^]*Рекомендация/);
+    await evaluate("(() => { const x = document.querySelector('[name=coAsk]'); x.value = 'что если увеличить количество'; x.closest('form').requestSubmit(); return true; })()");
+    await waitFor("document.querySelector('.co-out').innerText.includes('Предположение')", 'a trial with more');
+    assert.match(await text('.co-out'), /Расчёт Было 90 000[^]*станет 108 000/);
+    await evaluate("(() => { const x = document.querySelector('[name=coAsk]'); x.value = 'какая завтра погода'; x.closest('form').requestSubmit(); return true; })()");
+    await waitFor("document.querySelector('.co-out').innerText.includes('Такого ответа')", 'no answer is made up');
+    await look('assistant-1280-ru');
+    await evaluate("document.querySelector('[data-sources] tbody tr button').click(), true");
+    assert.match(await evaluate("document.querySelector('dialog[open]').innerText.replace(/\\s+/g, ' ')"), /Источник: Поставщик 1[^]*Предложение в Klick[^]*Klick их не проверял[^]*25 А/);
+    await look('source-1280-ru');
+    await evaluate("document.querySelector('dialog[open]').close(), true");
+    await open(`#/requests/${shield}?part=history`);
+    await waitFor("document.querySelectorAll('.trail > li').length === 2", 'the history');
+    assert.match(await text('.trail'), /Поставщик 2: получено предложение, 90 000/);
+    await open(`#/requests/${shield}?part=docs`);
+    await waitFor("document.querySelectorAll('[data-sources] tbody tr').length === 2", 'the sources of the request');
+    await open(`#/requests/${shield}/decision`);
+    await press('Сохранить решение');
+    await says('Решение сохранено, отчёт готов.');
+    await press('Пересчитать и сверить');
+    await says('Совпало:');
+    for (const [lang, width] of [['kk', 360], ['en', 768]]) {
+      await open(`#/requests/${shield}/decision?analogs=1:1`, { lang, width });
+      await waitFor("document.querySelector('.dc-way')", 'the way');
+      await evaluate("document.querySelector('[data-sim]').open = true, document.querySelector('[data-q=risks]').click(), true");
+      assert.equal(await evaluate("(document.getElementById('main').innerText.match(/\\b(dc|cp|co|sr|tr|rs)[A-Z_]\\w+/g) ?? []).join(' ')"), '', 'a text without a translation');
+      await look(`intelligence-${width}-${lang}`);
+    }
+    await open(`#/requests/${shield}?part=history`, { lang: 'kk', width: 360 });
+    await waitFor("document.querySelectorAll('.trail > li').length === 3", 'the history with the decision');
+    await look('history-360-kk');
   });
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
     for (const [at, lang, width, name] of [['decision', 'kk', 360, 'decision-360-kk'], ['decision?maxDays=1&noPrepay=1', 'kk', 360, 'none-360-kk'], ['report', 'kk', 360, 'report-360-kk'], ['decision', 'en', 1280, 'decision-1280-en'], ['report', 'en', 1280, 'report-1280-en']]) {

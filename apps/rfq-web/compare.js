@@ -2,7 +2,7 @@
 // It shows only what the offers say. Three things are never mixed: whether the goods fit, where the price comes from, whether it still holds.
 import { dateText, dateTimeText, money, unitName } from './app.js';
 import { button, dataTable, emptyBox, fitMark, h, sourceView, t } from './ui.js';
-import { paymentText } from './deals.js';
+import { paymentText, warrantyText } from './deals.js';
 import { answerTo, pointState, specPoints } from './specs.js';
 
 
@@ -14,14 +14,14 @@ export const FITS = { fits: 'ok', ask: 'ask', differs: 'no', asked: 'none', unkn
 export function fitOf(mine, item) {
   if (!mine || mine.availability === 'unavailable') return 'absent';
   if (!mine.analog) return 'asked';
-  const must = specPoints(item?.specs).filter((x) => !x.wish).map((x) => pointState(x.asked, answerTo(mine.analogParams, x.asked)));
-  if (!must.length) return 'unknown';
-  return must.includes('differs') ? 'differs' : must.every((x) => x === 'meets') ? 'fits' : 'ask';
+  const all = specPoints(item?.specs), of = (list) => list.map((x) => pointState(x.asked, answerTo(mine.analogParams, x.asked))), must = of(all.filter((x) => !x.wish && !x.ask)), open = of(all.filter((x) => x.ask)).some((x) => x !== 'meets');
+  if (!must.length) return open ? 'ask' : 'unknown';
+  return must.includes('differs') ? 'differs' : must.every((x) => x === 'meets') && !open ? 'fits' : 'ask';
 }
 /** Whether the price can be relied on today. */
 export const priceState = (o) => (o.outdated ? 'old' : o.status === 'expired' || new Date(o.validUntil) <= new Date() ? 'over' : 'valid');
 /** Why the calculation does not take this price; null when it does. The server has the same rule (rfq/decide.ts): an equivalent waits for the buyer. */
-export const leftOut = (mine, o) => (mine.availability === 'unavailable' ? 'absent' : mine.short ? 'short' : mine.unitPriceMinor === null ? 'absent' : priceState(o) !== 'valid' ? priceState(o) : mine.analog ? 'analog' : null);
+export const leftOut = (mine, o, item) => (mine.availability === 'unavailable' ? 'absent' : mine.short ? 'short' : mine.unitPriceMinor === null ? 'absent' : priceState(o) !== 'valid' ? priceState(o) : item && fitOf(mine, item) === 'differs' ? 'unfit' : mine.analog ? 'analog' : null);
 const HOLDS = { old: 'ask', over: 'no', valid: 'ok' };
 
 /** The offered lines of a request. toCard(o): opens the whole offer; exportRows(rows): the marked lines as a file. */
@@ -30,11 +30,14 @@ export function offerLines(r, offers, lines, { toCard, exportRows }) {
   for (const [lineNo, line] of lines) for (const o of offers) {
     const mine = (line.offers ?? []).find((x) => x.supplierNo === o.supplierNo);
     if (!mine) continue;
-    const item = r.items?.find((x) => x.lineNo === lineNo) ?? line, out = leftOut(mine, o);
+    const item = r.items?.find((x) => x.lineNo === lineNo) ?? line, out = leftOut(mine, o, item);
     rows.push({ id: `${lineNo}-${o.supplierNo}`, lineNo, line, o, mine, item, out, fit: fitOf(mine, item), holds: priceState(o), name: `${t('supplierN', { n: o.supplierNo })}, ${lineNo}. ${line.name}` });
   }
   const minor = (value) => (value === null || value === undefined ? null : BigInt(value)), plain = (text) => ({ node: text, text, sort: text });
   const fit = (x) => t(`cpFit_${x.fit}`), vat = (x) => t(x.o.vatIncluded ? 'cpVat' : 'cpNoVat'), way = (x) => (x.o.deliveryMode === 'pickup' ? t('odPickup') : money(x.o.deliveryCostMinor));
+  const holds = (x) => t(`av_${x.mine.availability}`), term = (x) => (x.o.warrantyMonths === null || x.o.warrantyMonths === undefined ? t('eq_unknown') : warrantyText(x.o));
+  /** What can go wrong with this price: what the offer says and what it does not. Unknown is only a question. */
+  const risks = (x) => [!x.o.supplierVerified && 'unverified', x.mine.availability === 'to_order' && 'to_order', !x.o.vatIncluded && 'no_vat', x.o.deliveryMode === 'pickup' && 'pickup', x.o.paymentTerms === 'prepay' || Number(x.o.prepayPercent) > 0 ? 'prepay' : !x.o.paymentTerms && 'payment_unknown', (x.o.warrantyMonths === null || x.o.warrantyMonths === undefined) && 'warranty_unknown'].filter(Boolean);
   const maker = rows.some((x) => x.item.brand), model = rows.some((x) => x.item.model);
   const columns = [
     { key: 'supplier', title: t('supplierCol'), width: 150, fixed: true, ...plain((x) => t('supplierN', { n: x.o.supplierNo })), sort: (x) => x.o.supplierNo },
@@ -45,9 +48,12 @@ export function offerLines(r, offers, lines, { toCard, exportRows }) {
     { key: 'sum', title: t('lineTotal'), width: 130, num: true, ...plain((x) => money(x.mine.lineTotalMinor)), sort: (x) => minor(x.mine.lineTotalMinor) },
     { key: 'fit', title: t('cpFit'), width: 180, node: (x) => fitMark(FITS[x.fit], fit(x)), text: fit, sort: (x) => Object.keys(FITS).indexOf(x.fit) },
     { key: 'lead', title: t('leadDays'), width: 120, num: true, ...plain((x) => t('leadDaysShort', { n: x.o.leadDays })), sort: (x) => x.o.leadDays },
+    { key: 'stock', title: t('availability'), width: 130, ...plain(holds) },
     { key: 'delivery', title: t('cpDelivery'), width: 140, num: true, ...plain(way), sort: (x) => (x.o.deliveryMode === 'pickup' ? -1n : minor(x.o.deliveryCostMinor)) },
     { key: 'vat', title: t('cpVatCol'), width: 110, ...plain(vat) },
     { key: 'pay', title: t('tmPayment'), width: 160, ...plain((x) => paymentText(x.o)) },
+    { key: 'warranty', title: t('dcWarranty'), width: 130, ...plain(term), sort: (x) => x.o.warrantyMonths ?? null },
+    { key: 'risks', title: t('dcRisks'), width: 230, ...plain((x) => risks(x).map((code) => t(`dcNote_${code}`)).join(', ') || '-'), sort: (x) => risks(x).length },
     { key: 'source', title: t('cpSource'), width: 170, ...plain(() => t('cpSourceOffer')) },
     { key: 'date', title: t('cpHolds'), width: 200, node: (x) => [fitMark(HOLDS[x.holds], t(`cpHolds_${x.holds}`)), h('div', { class: 'hint' }, `${t('cpGiven')}: ${dateText(x.o.submittedAt)}`)], text: (x) => `${t(`cpHolds_${x.holds}`)} ${dateText(x.o.submittedAt)}`, sort: (x) => new Date(x.o.submittedAt).getTime() },
   ].filter(Boolean).map((x) => ({ off: ['source'].includes(x.key), ...x }));
@@ -60,5 +66,5 @@ export function offerLines(r, offers, lines, { toCard, exportRows }) {
         [t('eqDocument'), x.mine.analogDocument ?? t('eq_unknown')], [t('supplierCol'), t(x.o.supplierVerified ? 'verified' : 'dcNotVerified')], x.out && [t('cpOut'), t(`cpOut_${x.out}`)]] },
       button(t('cpWhole'), { class: 'btn btn-secondary', onclick: () => toCard(x.o) })));
   };
-  return dataTable(columns, rows, { name: t('cpLines'), memory: 'klick-columns', filterName: t('cpShow'), more, exportRows, filters: [...Object.keys(FITS).filter((key) => rows.some((x) => x.fit === key)).map((key) => [key, t(`cpFit_${key}`), (x) => x.fit === key]), ['count', t('cpCounted'), (x) => !x.out], ...(rows.some((x) => x.out) ? [['out', t('cpNotCounted'), (x) => Boolean(x.out)]] : [])] });
+  return dataTable(columns, rows, { name: t('cpLines'), memory: 'klick-columns', group: (x) => [x.lineNo, `${x.lineNo}. ${x.line.name}`], filterName: t('cpShow'), more, exportRows, filters: [...Object.keys(FITS).filter((key) => rows.some((x) => x.fit === key)).map((key) => [key, t(`cpFit_${key}`), (x) => x.fit === key]), ['count', t('cpCounted'), (x) => !x.out], ...(rows.some((x) => x.out) ? [['out', t('cpNotCounted'), (x) => Boolean(x.out)]] : [])] });
 }

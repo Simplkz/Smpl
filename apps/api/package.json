@@ -58,7 +58,7 @@
     "test:analogs-browser": "node test/analogs-browser.mjs",
     "test:install-browser": "node test/install-browser.mjs",
     "test:ui-browser": "node test/ui-browser.mjs",
-    "test:decide": "node test/purchase-decide.mjs",
+    "test:decide": "node test/purchase-decide.mjs && node test/purchase-intelligence.mjs",
     "test:decisions": "node test/purchase-decisions.mjs",
     "test:decisions-browser": "node test/purchase-decisions-browser.mjs",
     "test:answers": "node test/supplier-answers.mjs",

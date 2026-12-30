@@ -141,7 +141,7 @@ try {
     const saved = await save({}, worker);
     assert.equal(saved.status, 201, JSON.stringify(saved.body));
     const { decision } = saved.body;
-    assert.deepEqual([decision.no, decision.status, decision.totalMinor, decision.current, decision.last, decision.body.others.map((x) => x.kind)], [1, 'review', '60130000', true, true, ['single', 'fastest', 'fewest', 'terms']]);
+    assert.deepEqual([decision.no, decision.status, decision.totalMinor, decision.current, decision.last, decision.body.others.map((x) => x.kind)], [1, 'review', '60130000', true, true, ['single', 'fastest', 'fewest', 'terms', 'safest']]);
     assert.deepEqual((await buyer.do('GET', 'decisions')).body.items.map((x) => [x.requestId, x.status, x.requestStatus, x.title]), [[id, 'review', 'open', `Электрика для цеха ${runId}`]]);
   });
   await check('returned with a remark, then approved: by an owner or an administrator, once', async () => {
@@ -165,6 +165,7 @@ try {
       const text = Object.values(unzipSync(bytes)).map((x) => Buffer.from(x).toString()).join('');
       assert.match(text, lang === 'ru' ? /Всё у одного поставщика/ : /Барлығы бір жеткізушіден/);
       assert.match(text, lang === 'ru' ? /Дешевле на 17 100,00 ₸/ : /17 100,00 ₸ арзан/);
+      for (const part of lang === 'ru' ? ['1. Предмет закупки', '3. Техническая спецификация', '5. Список источников', '8. Расчёт стоимости', '10. Рассмотренные альтернативы', '13. Ограничения анализа', '14. Дата, версия и ответственный', 'не является юридическим заключением'] : ['1. Сатып алу мәні', '14. Күні, нұсқасы және жауапты адам', 'заңдық қорытынды емес']) assert.ok(text.includes(part), part);
       assert.doesNotMatch(text, /seller|undefined|\{\w+\}/);
     }
     assert.equal((await get('report.pdf?lang=en')).status, 400);
@@ -174,7 +175,7 @@ try {
     const read = async (path) => { const answer = await get(path); assert.equal(answer.status, 200, path); const bytes = Buffer.from(await answer.arrayBuffer()); if (process.env.DECISION_FILES) writeFileSync(`${process.env.DECISION_FILES}/package-${path.replace(/(\w+)\?lang=(\w+)/, '$2.$1')}`, bytes); return bytes; };
     const words = (bytes) => Object.values(unzipSync(bytes)).map((x) => Buffer.from(x).toString()).join(' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const bare = words(await read('docx?lang=ru'));
-    for (const text of ['Чего не хватает', 'Нет подготовки', 'В решении нет плана', 'Нет требований в заявке у позиций: 6', '1.1 Условия заявки', '1.2 Позиции заявки', '3.1 Что предлагается', 'Светильник LED 36 Вт', 'не юридическое заключение']) assert.ok(bare.includes(text), text);
+    for (const text of ['Чего не хватает', 'Нет подготовки', 'В решении нет плана', 'Нет требований в заявке у позиций: 6', '1.1 Условия заявки', '1.2 Позиции заявки', '3.1 Предмет закупки', '3.6 Проверка технического соответствия', '3.13 Дата, версия и ответственный', 'Светильник LED 36 Вт', 'не юридическое заключение']) assert.ok(bare.includes(text), text);
     assert.doesNotMatch(bare, / 2\.1 |undefined|\{\w+\}/);
     const list = await buyer.do('POST', 'research/groups', { title: 'ТЕСТ Подготовка электрики', context: 'commercial', items: [{ title: 'Кабель ВВГнг-LS 3x2,5', categoryCode: 'cables', qty: '500', unit: 'm', lines: [{ name: 'Сечение', value: '2,5', unit: 'мм²', must: true, origin: 'need' }] }] });
     assert.equal(list.status, 201, JSON.stringify(list.body));
@@ -185,7 +186,7 @@ try {
     assert.equal((await buyer.do('POST', 'research/links', { requestId: id, of: group.id, no: version })).status, 204);
     for (const lang of ['ru', 'kk']) {
       const full = words(await read(`docx?lang=${lang}`)), book = unzipSync(await read(`xlsx?lang=${lang}`)), names = [...Buffer.from(book['xl/workbook.xml']).toString().matchAll(/<sheet name="([^"]+)"/g)].map((x) => x[1]);
-      for (const text of lang === 'ru' ? ['2.1 Общие сведения', 'ТЕСТ Подготовка электрики', 'Проекты технических спецификаций', 'Сечение', '3.1 Что предлагается', 'не все позиции: 1 из 6', 'у позиций подготовки: 1 из 1', ' 500 м '] : ['2.1 Жалпы мәліметтер', '1.2 Өтінім позициялары', '3.1 ']) assert.ok(full.includes(text), text);
+      for (const text of lang === 'ru' ? ['2.1 Общие сведения', 'ТЕСТ Подготовка электрики', 'Проекты технических спецификаций', 'Сечение', '3.1 Предмет закупки', 'не все позиции: 1 из 6', 'у позиций подготовки: 1 из 1', ' 500 м '] : ['2.1 Жалпы мәліметтер', '1.2 Өтінім позициялары', '3.1 ']) assert.ok(full.includes(text), text);
       assert.doesNotMatch(full, /500,000|Сумма ниже|Нет подготовки|Дайындық жоқ|undefined|\{\w+\}/);
       assert.ok(names.length > 4 && new Set(names).size === names.length && names.every((x) => x.length <= 31), names.join());
       assert.equal((await read(`pdf?lang=${lang}`)).subarray(0, 5).toString(), '%PDF-');
@@ -207,6 +208,41 @@ try {
     assert.equal((await verdict(3, { verdict: 'approved' })).status, 409);
     assert.equal((await save()).status, 409, 'the sum is another one now');
     assert.equal((await verdict(3, { verdict: 'returned', remark: 'Цена изменилась' })).status, 200);
+  });
+  await check('TAP-189 a trial of another quantity: it is counted and explained, goes nowhere and cannot be saved', async () => {
+    const trying = (body, by = buyer.who) => buyer.do('POST', `requests/${id}/decision/options`, body, by), rules = { ...RULES, maxDays: null }, now = (await trying({ rules })).body, n = async () => (await owner.query('SELECT count(*)::int AS n FROM purchase_decisions WHERE request_id = $1', [id])).rows[0].n, saved = await n();
+    const more = await trying({ rules: { ...rules, qty: { 1: '1000' } }, before: rules, kind: 'cheapest' });
+    assert.equal(more.status, 200, JSON.stringify(more.body));
+    assert.deepEqual([more.body.whatIf, more.body.change.before.totalMinor, more.body.change.after.totalMinor, more.body.options.cheapest.open.includes('assumed')], [true, now.options.cheapest.totalMinor, more.body.options.cheapest.totalMinor, true]);
+    assert.ok(BigInt(more.body.options.cheapest.totalMinor) > BigInt(now.options.cheapest.totalMinor));
+    const poor = (await trying({ rules: { ...rules, budgetMinor: '100' } })).body;
+    assert.deepEqual([poor.options.cheapest, poor.overBudgetMinor, poor.relax], [null, now.options.cheapest.totalMinor, ['budgetMinor']]);
+    assert.equal((await save({ rules: { ...rules, qty: { 1: '1000' } }, totalMinor: more.body.options.cheapest.totalMinor })).body.field, 'rules.trial');
+    for (const bad of [{ qty: { 1: '0' } }, { qty: { 0: '5' } }, { qty: [1] }, { points: [{ lineNo: 1, no: 1 }] }, { points: [{ lineNo: 1, no: 1, value: '' }] }, { costs: [{ supplierNo: 1, kind: 'gift', minor: '1' }] }, { costs: [{ supplierNo: 1, kind: 'fee', minor: '1' }, { supplierNo: 1, kind: 'fee', minor: '2' }] }, { split: 'yes' }, { budgetMinor: '-1' }]) assert.equal((await trying({ rules: { ...rules, ...bad } })).status, 400, JSON.stringify(bad));
+    for (const bad of ['costs=1:gift:5', 'costs=x', 'split=yes', 'budgetMinor=x']) assert.equal((await options(bad)).status, 400, bad);
+    assert.equal((await options('costs=1:trip:500000,2:service:0&split=1&vatOnly=1&budgetMinor=99999999999')).status, 200);
+    assert.deepEqual([(await trying({ rules }, viewer)).status, await n()], [200, saved], 'nothing is kept');
+  });
+  await check('TAP-189 a saved decision is counted again out of its own data, whatever the offers say now', async () => {
+    const recount = (no, who = buyer) => who.do('GET', `requests/${id}/decision/${no}/recount`), old = (await recount(3)).body;
+    assert.deepEqual([old.repeatable, old.same, old.savedMinor, old.againMinor], [true, true, '60130000', '60130000']);
+    assert.equal((await recount(99)).status, 404);
+    const { decision } = (await buyer.do('GET', `requests/${id}/decision`)).body;
+    assert.deepEqual([decision.body.input, decision.body.repeatable, decision.body.fits.length > 0, decision.body.risks.length], [undefined, true, true, 4], 'the page gets no copy of the input');
+  });
+  await check('TAP-189 the history: offers with their former sums, decisions and answers; numbers in the place of names', async () => {
+    const trail = (await buyer.do('GET', `requests/${id}/trail`)).body.events, of = (what) => trail.filter((e) => e.what === what);
+    assert.deepEqual([of('offer').length, of('offer_changed').length, of('decision').length, of('returned').length, of('approved').length], [4, 1, 3, 2, 1]);
+    assert.ok(of('offer_changed')[0].wasMinor && of('offer_changed')[0].wasMinor !== of('offer_changed')[0].totalMinor);
+    assert.ok(trail.every((e, i) => !i || trail[i - 1].at >= e.at), 'the latest first');
+    assert.doesNotMatch(JSON.stringify(trail), new RegExp(sellers.map((y) => y.id).join('|')));
+    assert.equal((await buyer.do('GET', `requests/${id}/trail`, undefined, viewer)).status, 200);
+  });
+  await check('TAP-189 scenario 14: another company opens nothing of this purchase, with its own number or with this one', async () => {
+    const paths = [['GET', 'trail'], ['GET', 'decision/3/recount'], ['POST', 'decision/options', { rules: RULES }], ['GET', 'decision/3/report.pdf'], ['GET', `guest-answers/files/${id}`]], seen = [];
+    for (const [method, path, body] of paths) for (const [of, by] of [[stranger, stranger.who], [buyer, stranger.who], [sellers[0], sellers[0].who]]) seen.push((await of.do(method, `requests/${id}/${path}`, body, by)).status);
+    console.log(`     expected no 200, actual ${[...new Set(seen)].join(', ')}`);
+    assert.ok(seen.every((status) => [403, 404, 409].includes(status)), seen.join());
   });
   await check('TAP-150 weights, the plan kept with the decision, the paid sum apart from it: rights and nonsense', async () => {
     const x = (await options('maxDays=5&weights=0:0:0:2')).body;
@@ -317,6 +353,24 @@ try {
     await assert.rejects(app.query('SELECT decision_request(gen_random_uuid(), $1)', ['read']), /permission denied/);
     await assert.rejects(owner.query('UPDATE purchase_decisions SET total_minor = 1 WHERE request_id = $1', [id]), /cannot be changed/);
   });
+  await check('TAP-189 migration 125: the way with the fewest risks is saved; the rollback stops while there is such a decision', async () => {
+    const x = (await options()).body.options.safest;
+    assert.equal((await save({ kind: 'safest', totalMinor: x.totalMinor })).body.decision.kind, 'safest');
+    await assert.rejects(app.query('SELECT purchase_trail($1)', [id]), /not found/i, 'without a signed-in person there is nothing');
+    const down = readFileSync(new URL('../migrations/rollback/125_purchase_intelligence.down.sql', import.meta.url), 'utf8');
+    await assert.rejects(owner.query(down), /keep migration 125/);
+    await owner.query('BEGIN');
+    try {
+      const there = async () => (await owner.query("SELECT to_regprocedure('purchase_trail(uuid)') IS NOT NULL AS x")).rows[0].x;
+      await owner.query('ALTER TABLE purchase_decisions DISABLE TRIGGER USER');
+      await owner.query("UPDATE purchase_decisions SET kind = 'cheapest' WHERE kind = 'safest'");
+      await owner.query('ALTER TABLE purchase_decisions ENABLE TRIGGER USER');
+      await owner.query(down);
+      assert.equal(await there(), false);
+      await owner.query(readFileSync(new URL('../migrations/125_purchase_intelligence.sql', import.meta.url), 'utf8'));
+      assert.equal(await there(), true);
+    } finally { await owner.query('ROLLBACK'); }
+  });
   await check('the rollback of 108 takes back exactly this and runs again; requests and offers stay', async () => {
     const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
     const count = async () => (await owner.query('SELECT (SELECT count(*) FROM purchase_requests)::int AS requests, (SELECT count(*) FROM offer_versions)::int AS versions')).rows[0];
@@ -325,6 +379,7 @@ try {
     try {
       const before = await count(), there = await own();
       await owner.query('DELETE FROM purchase_decisions');
+      await owner.query(read('../migrations/rollback/125_purchase_intelligence.down.sql'));
       await owner.query(read('../migrations/rollback/116_decision_balance.down.sql'));
       await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // the later one goes first and takes its notices away
       await owner.query(read('../migrations/rollback/109_supplier_answers.down.sql'));
@@ -334,6 +389,7 @@ try {
       await owner.query(read('../migrations/109_supplier_answers.sql'));
       await owner.query(read('../migrations/115_guest_answers.sql'));
       await owner.query(read('../migrations/116_decision_balance.sql'));
+      await owner.query(read('../migrations/125_purchase_intelligence.sql'));
       assert.deepEqual(await own(), there);
     } finally { await owner.query('ROLLBACK'); }
   });

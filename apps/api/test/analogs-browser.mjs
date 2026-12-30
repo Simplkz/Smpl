@@ -245,28 +245,29 @@ try {
     assert.ok(text.includes('крепление на DIN-рейку (обязательно) - Не подтверждено') && text.includes('цвет: белый (желательно) - Не указано'));
   });
 
-  await check('the request form at 360 px: a tick puts the mark into the text, the text moves the ticks, the draft keeps both', async () => {
+  await check('the request form at 360 px: a choice puts the mark into the text, the text moves the choices, the draft keeps both', async () => {
     await signIn(buyer);
     await open('#/requests/new', { width: 360 });
     await evaluate("document.querySelector('#main details.more-fields').open = true; true");
     assert.equal(await evaluate("document.querySelector('#main [data-must]').hidden"), true, 'nothing to mark yet');
     await set('specs', 'ток: 16 А; цвет: белый; марка (қалаулы)');
-    const ticks = () => evaluate("[...document.querySelectorAll('#main [data-must] .check')].map((x) => [x.querySelector('label').textContent, x.querySelector('input').checked])");
-    assert.deepEqual(await ticks(), [['ток: 16 А', true], ['цвет: белый', true], ['марка', false]]);
-    const tick = (n) => evaluate(`(() => { const x = document.querySelectorAll('#main [name=specMust]')[${n}]; x.focus(); x.click(); return [document.querySelector('#main [name=specs]').value, document.activeElement === x]; })()`);
-    assert.deepEqual(await tick(1), ['ток: 16 А; цвет: белый (желательно); марка (қалаулы)', true]);
-    assert.deepEqual(await tick(1), ['ток: 16 А; цвет: белый; марка (қалаулы)', true]);
-    assert.deepEqual(await tick(1), ['ток: 16 А; цвет: белый (желательно); марка (қалаулы)', true]);
-    assert.deepEqual(await tick(2), ['ток: 16 А; цвет: белый (желательно); марка', true]);
+    const ticks = () => evaluate("[...document.querySelectorAll('#main [data-must] .must-row')].map((x) => [x.querySelector('label').textContent, x.querySelector('select').value])");
+    assert.deepEqual(await ticks(), [['ток: 16 А', 'must'], ['цвет: белый', 'must'], ['марка', 'wish']]);
+    const tick = (n, value) => evaluate(`(() => { const x = document.querySelectorAll('#main [name=specMust]')[${n}]; x.focus(); x.value = '${value}'; x.dispatchEvent(new Event('change', { bubbles: true })); return [document.querySelector('#main [name=specs]').value, document.activeElement === x]; })()`);
+    assert.deepEqual(await tick(1, 'wish'), ['ток: 16 А; цвет: белый (желательно); марка (қалаулы)', true]);
+    assert.deepEqual(await tick(1, 'must'), ['ток: 16 А; цвет: белый; марка (қалаулы)', true]);
+    assert.deepEqual(await tick(1, 'ask'), ['ток: 16 А; цвет: белый (уточнить); марка (қалаулы)', true], 'TAP-189: a point still to be clarified');
+    assert.deepEqual(await tick(1, 'wish'), ['ток: 16 А; цвет: белый (желательно); марка (қалаулы)', true]);
+    assert.deepEqual(await tick(2, 'must'), ['ток: 16 А; цвет: белый (желательно); марка', true]);
     await look('must-360-ru');
     await delay(700);
     await open('#/requests/new', { width: 360 });
     assert.equal(await evaluate("document.querySelector('#main [name=specs]').value"), 'ток: 16 А; цвет: белый (желательно); марка', 'the unfinished request');
-    assert.deepEqual((await ticks()).map((x) => x[1]), [true, false, true]);
+    assert.deepEqual((await ticks()).map((x) => x[1]), ['must', 'wish', 'must']);
     await set('specs', `${'а'.repeat(200)};${'б'.repeat(790)}`);
-    assert.equal((await tick(0))[0].length, 991, 'no room for the mark: the text stays');
+    assert.equal((await tick(0, 'wish'))[0].length, 991, 'no room for the mark: the text stays');
     assert.ok(await evaluate("document.querySelector('#main [data-must] [role=status]').textContent.includes('1000')"));
-    assert.equal((await ticks())[0][1], true);
+    assert.equal((await ticks())[0][1], 'must');
     await set('specs', '');
   });
 

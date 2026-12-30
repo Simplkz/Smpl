@@ -2,14 +2,10 @@ import type { DocumentLanguage } from '../document-language';
 import type { Block, Passport } from '../research/passport';
 import { fill } from '../research/passport';
 import { dated, money, number } from '../research/report';
-import type { Saved } from './decision-report';
+import type { Needed, Saved } from './decision-report';
 
 // TAP-159: one document of a purchase - the request, the approved preparation it was filled from and the decision. It is put together from
 // the two reports that exist already and counts nothing anew. What is missing is said on the first page. Not a tender and not a legal opinion.
-export interface Needed {
-  publicNo: string; title: string; revision: number; description: string | null; neededBy: string; paymentTerms: string; vatRequired: boolean; deliveryMode: string; partialAllowed: boolean; budgetMinor: string | null;
-  items: Array<{ lineNo: number; name: string; brand: string | null; model: string | null; specs: string | null; qty: string; unit: string; analogsAllowed: boolean }>;
-}
 /** The report of the preparation, with how many positions it has and for how many a cost was counted. */
 export interface Prepared { report: Passport; positions: number; priced: number }
 const texts = {
