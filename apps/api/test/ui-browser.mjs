@@ -6,11 +6,10 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
-import { launchChrome } from './chrome.mjs';
+import { axeSource, launchChrome } from './chrome.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 assert.ok(ownerUrl && process.env.DATABASE_URL, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
@@ -19,7 +18,6 @@ const port = Number(process.env.SMPL_UI_TEST_PORT ?? 3053);
 const origin = `http://localhost:${port}`;
 const apiUrl = `http://127.0.0.1:${port}`;
 const shots = process.env.UI_SHOTS;
-const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const owner = new pg.Client({ connectionString: ownerUrl });
 let passed = 0;
 async function check(name, body) { await body(); passed += 1; console.log('PASS ' + name); }
