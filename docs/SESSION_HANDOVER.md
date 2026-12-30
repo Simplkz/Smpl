@@ -16,6 +16,8 @@ Klick 3.1, P0 сделан: соответствие, поиск, ответ п�
 
 Закупочное решение готово (TAP-189, миграция 125): [klick-redesign/05-procurement-intelligence.md](klick-redesign/05-procurement-intelligence.md). Правила живут в `rfq/compliance.ts` и `rfq/decide.ts`, страница их не повторяет. Новый общий файл страницы добавляйте в `WITH` в `app.js`, иначе `rfq-web` не пройдёт.
 
+Рабочее место поставщика готово (TAP-190, миграция 126): [klick-redesign/06-supplier-workspace.md](klick-redesign/06-supplier-workspace.md). Лента живёт в `feed.js`, форма ответа - в `offers.js` и `desk.js`, справочник - в `mygoods.js`. Новый файл страницы нужен ещё и в списке `src/rfq-web.ts`. Тест, который откатывает миграцию старше 126, сначала вызывает `undo126` из `test/undo.mjs`. Следующая миграция - 127. Макеты `tap-web` под этапы 4 и 5 не обновлялись.
+
 ## Коммиты
 
 | Коммит | Что |

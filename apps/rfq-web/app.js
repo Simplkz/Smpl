@@ -2,7 +2,7 @@
 // Plain ES module, no build step, served by the API at /app (same origin, session cookie, strict CSP).
 // The DOM is built with h(), never from HTML strings, so text from the API cannot become markup.
 import { announce, append, badge, box, button, check, emptyBox, factList, failedBox, field, foldFilter, h, icon, input, nextId, noteBox, radios, required, safeGet, safeSet, select, showErrors, t, tabBar } from './ui.js';
-import { companyTabs, drawCrumbs, dueBadge, homePage, openQuick, renderSide, savedPage, setupSide, showUnread, side, steps, withReveal } from './cabinet.js';
+import { companyTabs, drawCrumbs, dueBadge, homePage, openQuick, renderSide, setupSide, showUnread, side, steps, withReveal } from './cabinet.js';
 import { dropAllUnfinished, dropAnswer, keepList, keptInvite } from './early.js';
 import { installed, installPage, setupInstall } from './install.js';
 import { FIELD_LABELS, LANGS, loadLanguage, withTexts } from './language.js';
@@ -735,6 +735,8 @@ function home() {
 const lateFiles = {
   requests: () => import('./requests.js'),
   offers: () => import('./offers.js'),
+  feed: () => import('./feed.js'),
+  mygoods: () => import('./mygoods.js'),
   settings: () => import('./settings.js'),
   moderation: () => import('./moderation.js'),
   agreements: () => import('./agreements.js'),
@@ -769,8 +771,10 @@ function newer(error) {
 /** Files a late file reads itself: asked for together with it, not one after another. The test compares the list with the imports. */
 const WITH = {
   requests: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories', 'evidence', 'copilot'],
-  offers: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'dock', 'invites', 'guests', 'offerfile', 'sheet', 'paste', 'prices'],
-  settings: ['agreements', 'deals', 'shared', 'dock'],
+  feed: ['invites', 'shared', 'answers', 'guests', 'agreements', 'requirements', 'deals'],
+  mygoods: ['paste', 'shared', 'sheet', 'agreements', 'prices', 'deals'],
+  offers: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'dock', 'invites', 'guests', 'offerfile', 'sheet', 'paste', 'prices', 'desk', 'feed'],
+  settings: ['agreements', 'deals', 'shared', 'dock', 'papers', 'requirements'],
   moderation: ['deals', 'shared', 'agreements', 'requirements'],
   agreements: ['deals', 'shared'],
   invites: ['answers', 'shared', 'agreements', 'deals', 'requirements', 'guests'],
@@ -785,6 +789,7 @@ const WITH = {
   goods: ['nomenclature', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'categories', 'evidence', 'copilot'],
   goodscheck: ['nomenclature', 'paste', 'prices', 'research-groups', 'approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'research-docs', 'sheet', 'evidence', 'copilot'],
   'research-history': ['prices', 'purchases', 'paste', 'shared', 'agreements', 'deals', 'sheet'],
+  analytics: ['shared', 'agreements', 'deals'],
 };
 const asked = new Set();
 function askWith(file) {
@@ -810,7 +815,8 @@ const routes = [
   [/^\/reset$/, () => resetPage(), { guest: true }],
   [/^\/company\/new$/, () => companyNewPage(), { noCompany: true }],
   [/^\/home$/, () => homePage()],
-  [/^\/saved$/, () => savedPage()],
+  [/^\/saved$/, late('feed', 'feedPage', 'saved')],
+  [/^\/my-goods$/, late('mygoods', 'myGoodsPage')],
   [/^\/analytics$/, late('analytics', 'analyticsPage')],
   [/^\/company$/, late('settings', 'companyPage')],
   [/^\/research$/, () => moved('#/purchases')],
@@ -843,8 +849,8 @@ const routes = [
   [/^\/requests\/([0-9a-f-]{36})\/decision$/, late('decision', 'decisionPage')],
   [/^\/requests\/([0-9a-f-]{36})\/report$/, late('decision', 'reportPage')],
   [/^\/requests\/([0-9a-f-]{36})$/, late('requests', 'requestPage')],
-  [/^\/feed$/, late('offers', 'feedPage', 'matching')],
-  [/^\/feed\/invited$/, late('offers', 'feedPage', 'invited')],
+  [/^\/feed$/, late('feed', 'feedPage', 'matching')],
+  ...['all', 'invited', 'answered', 'finished'].map((scope) => [new RegExp(`^/feed/${scope}$`), late('feed', 'feedPage', scope)]),
   [/^\/feed\/([0-9a-f-]{36})$/, late('offers', 'feedItemPage')],
   [/^\/offers$/, late('offers', 'myOffersPage')],
   [/^\/plan$/, late('settings', 'planPage')],

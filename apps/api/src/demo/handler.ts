@@ -12,6 +12,8 @@ let site: Promise<Handler> | undefined;
 // database, the work itself. Times and counts only, nothing of the request or its data.
 const copy = randomBytes(2).toString('hex'), born = performance.now();
 let connections = 0, busy = 0;
+// TAP-190: there is no process here that lives between the requests, so the reminders are made beside an ordinary one, at most every ten minutes.
+let remind: (() => Promise<void>) | undefined, reminded = 0;
 function timed(response: ServerResponse, came: number, began: number) {
   const before = connections, beside = busy, writeHead = response.writeHead;
   busy += 1;
@@ -61,7 +63,9 @@ async function start(): Promise<Handler> {
     }));
   });
   app.get(Database, { strict: false }).pool.on('connect', () => { connections += 1; });
+  const { NotificationOutbox } = require('../notifications/rfq-notifications.module') as typeof import('../notifications/rfq-notifications.module');
   await app.init();
+  remind = () => app.get(NotificationOutbox, { strict: false }).remind();
   return app.getHttpAdapter().getInstance() as Handler;
 }
 
@@ -71,6 +75,7 @@ module.exports = async (request: IncomingMessage, response: ServerResponse) => {
     site ??= start();
     const answer = await site;
     timed(response, came, performance.now());
+    if (remind && request.url?.startsWith('/v1/') && Date.now() - reminded > 600_000) { reminded = Date.now(); void remind(); }
     if (request.url === '/demo/together') await together(answer, request, response, process.env.APP_ORIGIN!);
     else answer(request, response);
   } catch (error) {

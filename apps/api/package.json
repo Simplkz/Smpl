@@ -70,6 +70,8 @@
     "test:invites-browser": "node test/invites-browser.mjs",
     "test:guest-answers": "node test/guest-answers.mjs",
     "test:guests-browser": "node test/guests-browser.mjs",
+    "test:supplier-workspace": "node test/supplier-workspace.mjs",
+    "test:supplier-workspace-browser": "node test/supplier-workspace-browser.mjs",
     "test:service": "node test/company-service.mjs",
     "test:legal": "node test/legal-acceptance.mjs",
     "test:rfq-load": "node test/rfq-load.mjs",

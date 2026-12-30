@@ -6,7 +6,7 @@ import { analogSection, pointsText, priorityFields } from './analogs.js';
 import { betterControl, loadBetter } from './answers.js';
 import { nextQuestion, questionBox } from './ask.js';
 import { dueBadge, requestTrack } from './cabinet.js';
-import { leftOut, offerLines } from './compare.js';
+import { offeredGoods, offeredNotes, leftOut, offerLines } from './compare.js';
 import { COMPLETENESS, declinesNote, isComplete, outcomeChoices, outcomeText, paymentText, resultText, termFacts, warrantyText } from './deals.js';
 import { decisionAside } from './decision.js';
 import { chatButton } from './dock.js';
@@ -19,7 +19,7 @@ import { strict } from './legal.js';
 import { parseItems } from './paste.js';
 import { hasResearch } from './preparation.js';
 import { remarks } from './reqcheck.js';
-import { fileField, hasRequirements, requestFiles, requirementFacts, requirementFields } from './requirements.js';
+import { fileField, fileList, hasRequirements, requestFiles, requirementFacts, requirementFields } from './requirements.js';
 import { aktobeIso, aktobeLocal, aktobeToday, contactText, loadReviews, ratingText, reportForm, reviewsPanel, showItemErrors } from './shared.js';
 import { autosave, categoryFinder, unfinished } from './unfinished.js';
 import { linkOf, loadLinks, preparationOf, requestStep, stageWays } from './workflow.js';
@@ -565,7 +565,7 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks, openCards)
       rows.push(h('tr', null,
         h('th', { scope: 'row', 'data-label': t('itemName') }, `${lineNo}. ${line.name}`),
         h('td', { 'data-label': t('availability') }, h('div', null, t(`av_${mine.availability}`),
-          mine.analog ? h('div', { class: 'hint' }, mine.analogNote ? `${t('analog')}: ${mine.analogNote}` : t('analog')) : null)),
+          mine.analog ? h('div', { class: 'hint' }, mine.analogNote ? `${t('analog')}: ${mine.analogNote}` : t('analog')) : null, offeredNotes(mine))),
         h('td', { 'data-label': t('qty'), class: 'num' }, mine.qty ? `${mine.qty} ${unitName(line.unit)}` : '-'),
         h('td', { 'data-label': t('unitPrice'), class: 'num' }, money(mine.unitPriceMinor)),
         h('td', { 'data-label': t('lineTotal'), class: 'num' }, money(mine.lineTotalMinor))));
@@ -579,7 +579,8 @@ function comparisonPanel(id, r, comparison, allocated, contact, asks, openCards)
         h('dt', null, t('deliveryCost')), h('dd', null, o.deliveryMode === 'pickup' ? t('odPickup') : money(o.deliveryCostMinor)),
         h('dt', null, t('leadDays')), h('dd', null, t('leadDaysShort', { n: o.leadDays })),
         h('dt', null, t('validUntil')), h('dd', null, dateTimeText(o.validUntil)), termFacts(o, r),
-        o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null),
+        o.comment ? [h('dt', null, t('comment')), h('dd', null, o.comment)] : null,
+        o.files?.length ? [h('dt', null, t('gaFiles')), h('dd', null, fileList(o.files, `${base()}/requests/${id}/offer-files`), h('span', { class: 'hint' }, t('dkFilesBuyer')))] : null),
       rows.length ? h('details', { class: 'offer-lines', open: !onPhone() }, h('summary', null, `${t('secItems')} (${rows.length})`), h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : null }, x)))),
         h('tbody', null, rows))) : null);
@@ -670,7 +671,7 @@ function downloadComparison(r, offers, lines, only) {
     return `"${text.replaceAll('"', '""')}"`;
   };
   const rows = [[t('supplierCol'), t('lineNoCol'), t('itemName'), t('availability'), t('analog'), t('analogNoteCol'), t('qty'), t('unit'),
-    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty'), ...COMPLETENESS.map(([key]) => t(key)), t('eqTitle'), t('eqDocument')] : [])]];
+    t('unitPrice'), t('lineTotal'), t('itemsTotal'), t('deliveryCost'), t('total'), t('vatIncluded'), t('leadDays'), t('validUntil'), ...(state.deals ? [t('tmPayment'), t('tmWarranty'), ...COMPLETENESS.map(([key]) => t(key)), t('eqTitle'), t('eqDocument')] : []), t('dkOffered'), t('dkDeviation')]];
   for (const o of offers) {
     const common = [amount(o.itemsTotalMinor), o.deliveryMode === 'pickup' ? t('odPickup') : amount(o.deliveryCostMinor),
       amount(o.totalMinor), o.vatIncluded ? t('yes') : t('no'), o.leadDays, dateTimeText(o.validUntil), ...(state.deals ? [paymentText(o), warrantyText(o), ...COMPLETENESS.map(([, text]) => text(o))] : [])];
@@ -681,7 +682,7 @@ function downloadComparison(r, offers, lines, only) {
         mine.analog ? t('yes') : t('no'), mine.analog ? mine.analogNote ?? '' : '',
         mine.qty ? (en ? mine.qty : String(mine.qty).replace('.', ',')) : '', unitName(line.unit),
         amount(mine.unitPriceMinor), amount(mine.lineTotalMinor), ...common,
-        ...(state.deals ? [mine.analog ? pointsText(r.items.find((x) => x.lineNo === lineNo)?.specs, mine.analogParams) : '', mine.analogDocument ?? ''] : [])]);
+        ...(state.deals ? [mine.analog ? pointsText(r.items.find((x) => x.lineNo === lineNo)?.specs, mine.analogParams) : '', mine.analogDocument ?? ''] : []), offeredGoods(mine), mine.deviation ?? '']);
     }
   }
   const text = '﻿' + rows.map((row) => row.map(cell).join(sep)).join('\r\n') + '\r\n';

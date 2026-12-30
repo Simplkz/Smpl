@@ -5,6 +5,7 @@ import { badge, button, emptyBox, failedBox, fitMark, h, input, field, modal, sk
 import { answer, match, QUESTIONS } from './copilot.js';
 import { documentsText } from './deals.js';
 import { GUEST_FROM, guestName, isGuest, loadGuests } from './guests.js';
+import { fileList } from './requirements.js';
 import { answerTo, pointState, specPoints } from './specs.js';
 
 export const supplierName = (n) => (isGuest(n) ? guestName(n) : t('supplierN', { n }));
@@ -21,7 +22,7 @@ export function sourcesOfComparison(r, comparison) {
     const said = answerTo(x.analogParams, p.asked);
     answers.push({ lineNo: line.lineNo, supplierNo: x.supplierNo, name: p.name, given: said?.value ?? null, state: x.analog ? pointState(p.asked, said) : 'said', document: x.analogDocument ?? null });
   }
-  return { offers: comparison.offers.map((o) => ({ supplierNo: o.supplierNo, version: o.version, submittedAt: o.submittedAt, validUntil: o.validUntil, documents: o.documents })), answers,
+  return { offers: comparison.offers.map((o) => ({ supplierNo: o.supplierNo, version: o.version, submittedAt: o.submittedAt, validUntil: o.validUntil, documents: o.documents, files: o.files })), answers,
     prices: comparison.lines.map((l) => ({ lineNo: l.lineNo, name: l.name, offers: (l.offers ?? []).filter((x) => x.unitPriceMinor !== null) })) };
 }
 /** The whole of one source in a window beside the page: the purchase stays where it is. */
@@ -38,6 +39,7 @@ export function openSource(id, all, no) {
     h('div', { class: 'actions' }, button(t('dockClose'), { class: 'btn btn-secondary', onclick: () => node.close() })));
   document.body.append(node);
   node.showModal();
+  if (o.files?.length) files.append(h('h3', null, t('srFiles')), fileList(o.files, `${base()}/requests/${id}/offer-files`));
   if (isGuest(no)) Promise.resolve(loadGuests(id)).then((guests) => {
     const list = guests?.items?.find((g) => g.no === no - GUEST_FROM)?.files ?? [];
     if (list.length) files.append(h('h3', null, t('srFiles')), h('ul', { class: 'sa-list' }, list.map((f) => h('li', null, h('a', { href: `${base()}/requests/${id}/guest-answers/files/${f.id}`, download: '' }, f.name)))));

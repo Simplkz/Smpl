@@ -311,7 +311,7 @@ function offerAccessForm(r) {
       h('table', { class: 'stack' },
         h('thead', null, h('tr', null, ...[t('itemName'), t('availability'), t('qty'), t('unitPrice'), t('lineTotal')].map((x) => h('th', { scope: 'col' }, x)))),
         h('tbody', null, (o.items ?? []).map((x) => h('tr', null,
-          h('td', { 'data-label': t('itemName') }, String(x.lineNo), x.analog ? ` (${t('analog')}${x.analogNote ? `: ${x.analogNote}` : ''})` : ''),
+          h('td', { 'data-label': t('itemName') }, String(x.lineNo), x.analog ? ` (${t('analog')}${x.analogNote ? `: ${x.analogNote}` : ''})` : '', x.goods ? h('div', { class: 'hint' }, `${t('dkOffered')}: ${Object.values(x.goods).join(', ')}`) : null, x.deviation ? h('div', { class: 'hint' }, `${t('dkDeviation')}: ${x.deviation}`) : null),
           h('td', { 'data-label': t('availability') }, t(`av_${x.availability}`)),
           h('td', { 'data-label': t('qty') }, x.qty || '-'),
           h('td', { 'data-label': t('unitPrice') }, money(x.unitPriceMinor)),

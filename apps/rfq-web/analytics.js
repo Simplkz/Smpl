@@ -1,8 +1,9 @@
 // TAP-099: the figures of the open cabinet. The numbers come ready from the server (rfq_analytics); a supplier never sees the
 // prices of others. Every chart has its values in a table as well, so nothing depends on colour or on a pointer.
-import { api, base, categoryName, company, loadReference, money, page, state } from './app.js';
-import { h, metric, metrics, t, tabBar } from './ui.js';
+import { api, base, categoryName, company, loadReference, money, page, placeName, state } from './app.js';
+import { factList, h, metric, metrics, t, tabBar } from './ui.js';
 import { side } from './cabinet.js';
+import { ratingText } from './shared.js';
 
 const share = (part, all) => (all ? `${Math.round((part / all) * 100)}%` : '-');
 const wait = (hours) => (hours === null || hours === undefined ? '-' : hours < 1 ? t('anUnderHour') : hours < 48 ? t('anHours', { n: Math.round(hours) }) : t('anDays', { n: Math.round(hours / 24) }));
@@ -68,11 +69,26 @@ function timePanel(x) {
     metrics(x.report.of ? [tile('report', 'ptReport'), tile('approval', 'ptApproval')] : null, x.decision.of ? tile('decision', 'ptDecision') : null));
 }
 
+/**
+ * TAP-190: what became of the offers. An opened contact, a chosen offer and a purchase confirmed by both sides stand apart and are never
+ * added up; the sum of the offers is not an income. Of the others the server says neither names nor prices.
+ */
+function supplierPanels(x) {
+  if (!x?.sent && !x?.declines?.length) return null;
+  const { quality: q } = x, part = (n) => share(n, x.sent), whys = Object.entries(x.whyNot).sort((a, b) => b[1] - a[1]);
+  const row = (key, value) => [t(key), value];
+  return [h('div', { class: 'duo' }, x.sent ? bars('an-end', t('sfEnd'), [['sfSent', x.sent], ['sfOpened', x.opened], ['sfChosen', x.chosen, part(x.chosen)], ['sfDone', x.done, part(x.done)], ['sfFell', x.fell], ['sfUnsaid', x.unsaid], ['sfWithdrawn', x.withdrawn]].filter(([key, n]) => n || ['sfSent', 'sfChosen', 'sfDone'].includes(key)).map(([key, ...more]) => [t(key), ...more]), t('sfEndHint')) : null,
+    h('section', { class: 'panel', 'aria-labelledby': 'an-quality', 'data-quality': '' }, h('h2', { id: 'an-quality' }, t('sfQuality')), h('p', { class: 'hint' }, t('sfQualityHint')), factList(
+      row('sfVerified', t(q.verified ? 'verified' : 'notVerified')), row('sfRating', q.rating?.count ? ratingText(q.rating) : t('sfNoReviews')), row('sfWhole', x.sent ? t('sfOf', { n: q.whole, all: x.sent }) : '-'), row('sfAnswer', q.asked ? wait(q.answerHours) : t('sfNotAsked'))),
+      h('p', null, h('a', { href: '#/reviews' }, t('navReviews'))))),
+  h('div', { class: 'duo' }, x.regions.length ? bars('an-region', t('sfRegions'), x.regions.map((r) => [r.code ? placeName(r.code) : t('sfCities'), r.n, r.agreed ? t('sfAgreed', { n: r.agreed }) : null]), t('sfRegionsHint')) : null,
+    whys.length ? bars('an-why', t('sfWhy'), whys.map(([state_, n]) => [t(`saWhy_${state_}`), n]), t('sfWhyHint')) : null, x.declines.length ? bars('an-no', t('sfDeclines'), x.declines.map((d) => [t(`tmWhy_${d.reason}`), d.n]), t('sfDeclinesHint')) : null)];
+}
 export async function analyticsPage() {
   const view = side(company());
   const picked = Number(new URLSearchParams(location.hash.split('?')[1] ?? '').get('months'));
   const months = [3, 6, 12].includes(picked) ? picked : 6;
-  const [d, , results, times] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference(), view === 'buyer' ? api('GET', `${base()}/plan-results?months=${months}`) : null, view === 'buyer' ? api('GET', `${base()}/preparation-times?months=${months}`) : null]);
+  const [d, , results, times, own] = await Promise.all([api('GET', `${base()}/analytics?side=${view}&months=${months}`), loadReference(), view === 'buyer' ? api('GET', `${base()}/plan-results?months=${months}`) : null, view === 'buyer' ? api('GET', `${base()}/preparation-times?months=${months}`) : null, view === 'supplier' ? api('GET', `${base()}/supplier-figures?months=${months}`) : null]);
   const plan = results && planPanel(results), time = times && timePanel(times);
   const period = tabBar(t('anPeriod'), [3, 6, 12].map((n) => ({ href: `#/analytics?months=${n}`, text: t('anLast', { n }), current: n === months && 'page' })));
   const lead = h('p', { class: 'muted' }, t(view === 'buyer' ? 'anLeadBuyer' : 'anLeadSupplier'));
@@ -102,5 +118,5 @@ export async function analyticsPage() {
     figure(money(d.agreedMinor), t('anWonSum'), t('anWonSumWhy'))),
   h('div', { class: 'duo' }, columns('an-months', t('anByMonth'), d.byMonth, [t('anSerSent'), t('anSerWon')]),
   bars('an-way', t('anWay'), [[t('anWaySeen'), d.seen], [t('anWaySent'), d.offers, share(d.offers, d.seen)], [t('anWayWon'), d.agreed, share(d.agreed, d.offers)]])),
-  h('div', { class: 'duo' }, categories, advice([missed > 0 && t('anTipMissed', { n: missed }), d.firstHours > 24 && t('anTipSlow'), d.offers >= 5 && d.agreed / d.offers < 0.1 && t('anTipWin')])));
+  h('div', { class: 'duo' }, categories, advice([missed > 0 && t('anTipMissed', { n: missed }), d.firstHours > 24 && t('anTipSlow'), d.offers >= 5 && d.agreed / d.offers < 0.1 && t('anTipWin')])), supplierPanels(own));
 }

@@ -50,7 +50,10 @@ class MessagesController {
   @Post('messages/:offerId')
   @Header('Cache-Control', 'no-store, private')
   send(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('offerId', uuid) offer: string, @Body() body: unknown) {
-    return this.run(request, company, 'message_send($1, $2)', [offer, readForm(body, ['body']).body]);
+    // TAP-190: a question may name what it is about; the other side then sees that something is waited for.
+    const { topic, ...rest } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+    if (topic !== undefined && typeof topic !== 'string') throw invalid('topic');
+    return this.run(request, company, 'message_send($1, $2, $3)', [offer, readForm(rest, ['body']).body, topic ?? null]);
   }
 
   @Post('message-reports/:id')

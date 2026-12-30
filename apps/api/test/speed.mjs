@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
+import { undo126 } from './undo.mjs';
 
 const url = process.env.MIGRATION_DATABASE_URL;
 assert.ok(url && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
@@ -81,6 +82,7 @@ try {
   });
   await check('the rollback of 095 and the migration again both work and answer the same', async () => {
     const all = async () => { await as(supplier); const [x] = await rows("SELECT rfq_home() AS home, rfq_analytics('supplier', 3) AS figures, rfq_supplier_feed('matching') AS feed, message_threads('supplier') AS threads"); return x; };
+    await undo126(db);
     const now = await all();
     await db.query(readFileSync('migrations/rollback/095_speed.down.sql', 'utf8'));
     assert.deepEqual(await all(), now, 'the old functions say the same');

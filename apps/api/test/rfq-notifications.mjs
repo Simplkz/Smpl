@@ -278,14 +278,14 @@ try {
 
   await check('settings: email per kind and language, validated; a turned-off email is skipped, the notification stays', async () => {
     assert.deepEqual((await call(supplierB, 'GET', '/v1/rfq/notifications/settings')).body,
-      { locale: 'ru', emailNewRequests: true, emailOffers: true, emailSelection: true });
+      { locale: 'ru', emailNewRequests: true, emailOffers: true, emailSelection: true, emailReminders: true, matchedDaily: false });
     for (const [body, field] of [[{ locale: 'de', emailNewRequests: true, emailOffers: true, emailSelection: true }, 'locale'],
       [{ locale: 'kk', emailNewRequests: 'no', emailOffers: true, emailSelection: true }, 'emailNewRequests'],
       [{ locale: 'kk', emailNewRequests: true, emailSelection: true }, 'emailOffers']]) {
       assert.equal((await call(supplierB, 'PUT', '/v1/rfq/notifications/settings', body)).body.field, field);
     }
     const saved = await call(supplierFar, 'PUT', '/v1/rfq/notifications/settings', { locale: 'kk', emailNewRequests: false, emailOffers: true, emailSelection: true });
-    assert.deepEqual(saved.body, { locale: 'kk', emailNewRequests: false, emailOffers: true, emailSelection: true });
+    assert.deepEqual(saved.body, { locale: 'kk', emailNewRequests: false, emailOffers: true, emailSelection: true, emailReminders: true, matchedDaily: false });
     assert.equal((await call(supplierA, 'PUT', '/v1/rfq/notifications/settings', { locale: 'kk', emailNewRequests: true, emailOffers: true, emailSelection: true })).status, 200);
   });
 

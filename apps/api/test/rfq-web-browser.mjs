@@ -879,7 +879,7 @@ try {
     await evaluate("document.querySelector('.save-btn').click(); true");
     await waitFor("document.querySelector('.save-btn').getAttribute('aria-pressed') === 'true'", 'saved');
     await open('#/saved');
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav > ul a')].map((x) => [x.getAttribute('href'), x.getAttribute('aria-current')])"), [['#/home', null], ['#/feed', null], ['#/offers', null], ['#/saved', 'page'], ['#/analytics', null], ['#/company', null]], 'a section of its own (TAP-182)');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav > ul a')].map((x) => [x.getAttribute('href'), x.getAttribute('aria-current')])"), [['#/home', null], ['#/feed', null], ['#/offers', null], ['#/saved', 'page'], ['#/my-goods', null], ['#/analytics', null], ['#/company', null]], 'a section of its own (TAP-182)');
     assert.equal(await evaluate("document.getElementById('back-link').hidden"), true, 'a section is not a page inside');
     assert.equal(await evaluate(`Boolean(document.querySelector('#main a[href="#/feed/${request.id}"]'))`), true);
     await signIn(null);

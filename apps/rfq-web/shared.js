@@ -17,21 +17,21 @@ export const aktobeToday = (days = 0) => new Date(Date.now() + 5 * 3600_000 + da
 // ---------- Buyer: requests ----------
 // P1 (TAP-042): filters for the buyer's requests and the supplier's feed. At most 200 rows come at once, so the
 // page filters them itself; the choice lives in the address, so Back and a reload keep it.
-/** more: [name, label, options, test(row, value), text of no choice]; without a test the page itself uses the choice. */
+/** more: [name, label, options, test(row, value), text of no choice]; without a test the page itself uses the choice. sorts: [code, name, compare]. asked: the server has already looked for the words. */
 /** Search and order of a list. groups: [code, name, test] - shown above the search with their numbers, empty ones left out. */
-export function listFilters(path, items, { groups = [], plain = false, found = 'publicFound', more = [] } = {}) {
+export function listFilters(path, items, { groups = [], plain = false, found = 'publicFound', more = [], sorts = [], asked = false } = {}) {
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
   const category = params.get('category') ?? '';
   const group = groups.find(([code]) => code === params.get('status'));
-  const sort = params.get('sort') === 'due' ? 'due' : 'new';
+  const order = sorts.find(([code]) => code === params.get('sort')), sort = order?.[0] ?? (params.get('sort') === 'due' ? 'due' : 'new');
   const present = [...new Set(items.map((r) => r.categoryCode).filter(Boolean))]
     .map((code) => [code, categoryName(code)]).sort((a, b) => a[1].localeCompare(b[1]));
   const form = h('form', { class: 'panel', role: 'search', 'aria-label': t('filters') },
     searchField(t('listSearch'), 'q', params.get('q') ?? '', { hint: t('listSearchHint'), placeholder: t('listSearchHint') }),
     h('div', { class: 'grid2' },
       present.length > 1 || category ? field(t('category'), select('category', [['', t('allCategories')], ...present], category)) : null,
-      plain ? null : field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')]], sort)),
+      plain ? null : field(t('sortBy'), select('sort', [['new', t('sortNew')], ['due', t('sortDue')], ...sorts], sort)),
       more.map(([name, label, options, , none]) => field(label, select(name, [['', none ?? t('tabAll')], ...options], params.get(name) ?? '')))),
     groups.length ? h('input', { type: 'hidden', name: 'status', value: group?.[0] ?? '' }) : null,
     h('div', { class: 'actions' },
@@ -42,15 +42,15 @@ export function listFilters(path, items, { groups = [], plain = false, found = '
     const query = new URLSearchParams();
     if (form.q.value.trim()) query.set('q', form.q.value.trim());
     for (const name of ['category', 'status', ...more.map(([name]) => name)]) if (form.elements[name]?.value) query.set(name, form.elements[name].value);
-    if (form.elements.sort?.value === 'due') query.set('sort', 'due');
+    if (form.elements.sort && form.elements.sort.value !== 'new') query.set('sort', form.elements.sort.value);
     go(`#${path}${query.size ? `?${query}` : ''}`);
   });
-  foldFilter(form, (category ? 1 : 0) + (sort === 'due' ? 1 : 0) + more.filter(([name]) => params.get(name)).length);
-  const shown = items.filter((r) => (!q || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
+  foldFilter(form, (category ? 1 : 0) + (sort === 'new' ? 0 : 1) + more.filter(([name]) => params.get(name)).length);
+  const shown = items.filter((r) => (!q || asked || r.title.toLocaleLowerCase().includes(q) || String(r.publicNo).toLocaleLowerCase().includes(q))
     && (!category || r.categoryCode === category) && (!group || group[2](r)) && more.every(([name, , , test]) => !test || !params.get(name) || test(r, params.get(name))));
   // What has no deadline, a preparation, stands after what has one.
   const due = (r) => new Date(r.offersDueAt ?? 8.64e15).getTime();
-  if (sort === 'due') shown.sort((a, b) => due(a) - due(b));
+  if (order) shown.sort(order[2]); else if (sort === 'due') shown.sort((a, b) => due(a) - due(b));
   const tab = (code, name, n) => {
     const query = new URLSearchParams(params);
     if (code) query.set('status', code); else query.delete('status');

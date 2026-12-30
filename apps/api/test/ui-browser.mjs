@@ -155,7 +155,7 @@ try {
     assert.deepEqual([await layout(), await menu()], ['buyer', ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company']]);
     await evaluate("document.querySelector('.side-switch').click(); true");
     await waitFor("document.body.dataset.layout === 'supplier'", 'the other cabinet');
-    assert.deepEqual(await menu(), ['home', 'feed', 'offers', 'saved', 'analytics', 'company']);
+    assert.deepEqual(await menu(), ['home', 'feed', 'offers', 'saved', 'my-goods', 'analytics', 'company']);
     await tidy('the cabinet of a supplier');
     // A page of the other cabinet opens it with its own menu.
     await open('/app/#/purchases');
@@ -172,7 +172,7 @@ try {
         seen[role].push(await menu(), await evaluate("document.getElementById('top-create').hidden ? null : document.getElementById('top-create').getAttribute('href')"));
       }
     }
-    const buyer = ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company'], supplier = ['home', 'feed', 'offers', 'saved', 'analytics', 'company'];
+    const buyer = ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company'], supplier = ['home', 'feed', 'offers', 'saved', 'my-goods', 'analytics', 'company'];
     assert.deepEqual(seen.procurement, ['buyer', buyer, '#/new', supplier, '#/public']);
     // A salesman starts in the cabinet of the supplier; the preparations and the list of suppliers are closed for this role on the server too.
     assert.deepEqual(seen.sales, ['supplier', ['home', 'purchases', 'goods', 'analytics', 'company'], null, supplier, '#/public']);

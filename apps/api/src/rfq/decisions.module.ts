@@ -224,7 +224,7 @@ class DecisionsController {
       const { id: _id, revision: _revision, ...about } = table.request;
       const ratings = await one<Array<{ supplierNo: number; supplierRating: { count: number } | null }>>(client, 'rfq_buyer_offers($1)', [id]);
       return { request: { id, ...about }, ...found, ...(before ? { change: explain(count(before), found, kind) } : {}), lines: table.lines.map((l) => ({ lineNo: l.lineNo, name: l.name, qty: l.qty, unit: l.unit })),
-        sources: snapshot(table).offers.map((o) => ({ supplierNo: o.supplierNo, version: o.version, submittedAt: o.submittedAt, validUntil: o.validUntil, documents: o.documents, warrantyMonths: o.warrantyMonths, rating: ratings.find((r) => r.supplierNo === o.supplierNo)?.supplierRating ?? null })),
+        sources: snapshot(table).offers.map((o) => ({ supplierNo: o.supplierNo, version: o.version, submittedAt: o.submittedAt, validUntil: o.validUntil, documents: o.documents, files: table.offers.find((y) => y.supplierNo === o.supplierNo)?.files ?? null, warrantyMonths: o.warrantyMonths, rating: ratings.find((r) => r.supplierNo === o.supplierNo)?.supplierRating ?? null })),
         prices: pricesOf(table), savings: Object.fromEntries(kinds.map((name) => [name, found.options[name] && savingsOf(found.options[name]!, id, history)])), saved: light(await one<Saved | null>(client, 'decision_read($1, NULL)', [id])) };
     });
   }

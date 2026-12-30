@@ -2,7 +2,7 @@
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateText, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
 import { announce, badge, barList, box, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, split, t, tabBar, task, emptyBox } from './ui.js';
-import { declinedBadge, hasInvites, keepList, LIST_MAX, purposeBadge, readList, stepNames, waitingForMe } from './early.js';
+import { hasInvites, keepList, LIST_MAX, readList, stepNames, waitingForMe } from './early.js';
 import { withTexts } from './language.js';
 import { loadPlan, planJob } from './plans.js';
 import { hasResearch, path as researchPath } from './preparation.js';
@@ -54,9 +54,10 @@ function sections(c) {
     { link: ['#/analytics', 'navAnalytics', 'chart'], of: /^\/analytics$/ },
     c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(new|purchases|requests|research)(\/|$)/ },
     c.isBuyer && hasInvites(c) && { link: ['#/suppliers', 'navSellers', 'users'], of: /^\/suppliers(\/|$)/ },
-    c.isSupplier && { link: ['#/feed', 'navFeed', 'list'], of: /^\/feed(\/|$)/, beside: ['/feed/invited'] },
+    c.isSupplier && { link: ['#/feed', 'navFeed', 'list'], of: /^\/feed(\/|$)/, beside: ['/feed/all', '/feed/invited', '/feed/answered', '/feed/finished'] },
     c.isSupplier && { link: ['#/offers', 'navOffers', 'send'], of: /^\/offers$/ },
     c.isSupplier && { link: ['#/saved', 'navSaved', 'bookmark'], of: /^\/saved$/ },
+    c.isSupplier && { link: ['#/my-goods', 'navMyGoods', 'layers'], of: /^\/my-goods$/ },
     { link: ['#/company', 'groupCompany', 'briefcase'], of: /^\/(company|team|reviews|plan|reports|transfer|security)(\/|$)/, beside: COMPANY.map(([href]) => href.slice(1)) },
   ].filter(Boolean);
 }
@@ -68,7 +69,7 @@ export function companyTabs() {
   return tabBar(t('groupCompany'), COMPANY.filter(([href]) => href !== '#/plan' || (c.isSupplier && state.plans)).map(([href, key]) => ({ href, text: t(key), current: href === now && 'page' })));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
-const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
+const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navMyGoods', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
 /** Any section by its name: Ctrl+K, or this button. */
 export const openQuick = () => withTexts(() => import('./palette.js')).then((x) => x.openPalette());
 /** Messages and the assistant (TAP-099): their file comes after the page, and only for a member of a company. */
@@ -85,7 +86,7 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const own = state.me ? company() : null;
   // A page of the other cabinet opens that cabinet.
-  const of = /^\/(new|purchases|requests|research|suppliers|goods)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  const of = /^\/(new|purchases|requests|research|suppliers|goods)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|my-goods|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.dataset.layout = layoutOf(own);
@@ -284,39 +285,15 @@ export function keepButton({ on, path, about, sign, texts, onChange }) {
   });
   return button;
 }
-/** One request in a supplier's list. */
-export function feedCard(r, onSave, heading = 'h2') {
-  const open = !r.status || r.status === 'open';
-  return h('li', { class: 'card slip' },
-    h('div', { class: 'slip-head' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, icon('list')), h('div', null, h('p', { class: 'hint' }, `${r.publicNo} · ${categoryName(r.categoryCode)}`),
-      h(heading, null, open || r.answered ? h('a', { class: 'stretch', href: `#/feed/${r.id}` }, r.title) : r.title)),
-    h('p', { class: 'badges' }, open ? dueBadge(r.offersDueAt) : badge('', t(`st_${r.status}`)), r.invited ? badge('brand', t('invited')) : null, purposeBadge(r), r.answered ? badge('ok', t('answered')) : declinedBadge(r))),
-    h('p', { class: 'meta' }, h('span', null, cityName(r.cityCode)), r.itemCount ? h('span', null, `${t('items')}: ${r.itemCount}`) : null, r.neededBy ? h('span', null, `${t('neededBy')}: ${dateText(r.neededBy)}`) : null),
-    h('div', { class: 'slip-foot' }, h('p', null, h('span', { class: 'hint' }, t('pfUntil')), h('b', null, dateTimeText(r.offersDueAt))),
-      can('sell') ? h('div', { class: 'actions card-actions' }, saveButton(r, onSave), open && !r.answered && !r.declined ? h('a', { class: 'btn', href: `#/feed/${r.id}` }, t('td_invitedGo'), h('span', { class: 'sr-only' }, `: ${r.publicNo}`), icon('go')) : null) : null));
-}
-
-// ---------- Saved requests ----------
-/** One feed of a supplier: what fits, invitations, saved and answered are its tabs (TAP-137). */
-export const feedTabs = (now) => tabBar(t('feedTitle'), [['#/feed', 'feedMatching'], ['#/feed/invited', 'feedInvited']]
-  .map(([href, key]) => ({ href, text: t(key), current: href === now ? 'page' : null })));
-export async function savedPage() {
-  if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
-  const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
-  page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
-    items.length ? h('ul', { class: 'cards slips' }, items.map((r) => feedCard(r)))
-      : emptyBox(t('savedEmpty'), h('a', { class: 'btn', href: '#/feed' }, t('homeFeed'))));
-}
-
 // ---------- Home ----------
 export const TODO = {
   returned: ['requests', 'td_returned', 'td_returnedGo'], question: ['requests', 'td_question', 'td_questionGo'], decide: ['requests', 'td_decide', 'td_decideGo'],
   compare: ['requests', 'td_compare', 'td_compareGo'], no_offers: ['requests', 'td_no_offers', 'td_no_offersGo'],
   invited: ['feed', 'td_invited', 'td_invitedGo'], saved_due: ['feed', 'td_saved_due', 'td_invitedGo'], offer_ends: ['feed', 'td_offer_ends', 'td_offer_endsGo'],
-  outdated: ['feed', 'td_outdated', 'td_outdatedGo'],
+  outdated: ['feed', 'td_outdated', 'td_outdatedGo'], clarify: ['feed', 'td_clarify', 'td_questionGo'], draft_due: ['feed', 'td_draft', 'td_draftGo'],
 };
-const SIGN = { returned: 'back', question: 'chat', decide: 'check', compare: 'mail', no_offers: 'clock', invited: 'send', saved_due: 'bookmark', offer_ends: 'clock', outdated: 'bolt' };
-export const URGENT = ['returned', 'decide', 'outdated', 'offer_ends', 'no_offers'];
+const SIGN = { returned: 'back', question: 'chat', decide: 'check', compare: 'mail', no_offers: 'clock', invited: 'send', saved_due: 'bookmark', offer_ends: 'clock', outdated: 'bolt', clarify: 'chat', draft_due: 'clock' };
+export const URGENT = ['returned', 'decide', 'outdated', 'clarify', 'offer_ends', 'no_offers'];
 
 export async function homePage() {
   const c = company();
@@ -325,9 +302,9 @@ export async function homePage() {
   const buying = c.isBuyer && (!both || view === 'buyer'), selling = c.isSupplier && (!both || view === 'supplier');
   const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
   const prepares = buying && hasResearch(c), part = (path) => (path ? api('GET', path).catch(() => null) : null);
-  const [data, inbox, plan, mine, feed, sent, asked, , figures, results, ones, lists, news] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
+  const [data, inbox, plan, mine, feed, sent, asked, , figures, results, ones, lists, news, own] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
     loadPlan(), buying ? get('requests') : [], selling ? get('feed?scope=matching') : [], selling && can('sell') ? get('offers') : [], buying ? waitingForMe(c) : 0, loadReference(),
-    part(`${base()}/analytics?side=${buying ? 'buyer' : 'supplier'}&months=6`), part(buying && `${base()}/plan-results?months=6`), part(prepares && researchPath()), part(prepares && researchPath('groups')), part(buying && '/v1/rfq/notifications')]);
+    part(`${base()}/analytics?side=${buying ? 'buyer' : 'supplier'}&months=6`), part(buying && `${base()}/plan-results?months=6`), part(prepares && researchPath()), part(prepares && researchPath('groups')), part(buying && '/v1/rfq/notifications'), part(selling && `${base()}/supplier-counts`)]);
   const buyer = both && view !== 'buyer' ? null : data.buyer, supplier = both && view !== 'supplier' ? null : data.supplier, { setup } = data;
   const here = (x) => !both || (TODO[x.kind][0] === 'requests') === (view === 'buyer');
   const there = data.todo.filter((x) => !here(x)).length;
@@ -356,7 +333,8 @@ export async function homePage() {
   // The buyer changed a request after our answer: until it is updated the offer cannot be chosen.
   const stale = sent.filter((o) => o.outdated && o.status === 'active' && !o.outcome && o.requestStatus === 'open')
     .map((o) => ({ kind: 'outdated', requestId: o.requestId, publicNo: o.publicNo, title: o.title }));
-  const jobs = [...stale, ...data.todo.filter((x) => here(x) && !stale.some((o) => o.requestId === x.requestId))].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
+  const counts = own?.counts, known = [...stale, ...(counts?.todo ?? [])].filter((n, i, all) => all.findIndex((o) => o.requestId === n.requestId) === i);
+  const jobs = [...known, ...data.todo.filter((x) => here(x) && !known.some((o) => o.requestId === x.requestId))].sort((a, b) => URGENT.includes(b.kind) - URGENT.includes(a.kind));
   const row = (n) => {
     const [where, text, verb] = TODO[n.kind];
     const href = n.kind === 'returned' ? `#/requests/${n.requestId}/edit` : `#/${where}/${n.requestId}`;
@@ -382,8 +360,8 @@ export async function homePage() {
   const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases', t('hmNeedYou', { n: jobs.length + asked })), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine', t('hmInOpen')),
     c.serviceRole === 'sales' ? (buyer.draft ? cell(buyer.draft, t('tl_draft'), '#/purchases?status=mine') : null) : !asked ? null : cell(asked, t('kpApprove'), '#/research/approvals', t('hmByYou')),
     figures ? cell(money(figures.agreedMinor), t('kpSpent'), '#/analytics', t('kpMonths')) : null]) : null;
-  const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), supplier.saved ? cell(supplier.saved, t('tl_saved'), '#/saved') : null,
-    figures?.offers ? cell(`${figures.agreed} / ${figures.offers}`, t('hmChosen'), '#/analytics', t('kpMonths')) : null]) : null;
+  const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), counts?.invited ? cell(counts.invited, t('tl_invited'), '#/feed/invited') : null, counts?.drafts ? cell(counts.drafts, t('tl_offerDrafts'), '#/offers?status=draft') : null, cell(supplier.offers, t('tl_sent'), '#/offers', counts?.review ? t('tl_review', { n: counts.review }) : undefined), supplier.saved ? cell(supplier.saved, t('tl_saved'), '#/saved') : null,
+    figures?.offers ? cell(`${figures.agreed} / ${figures.offers}`, t('hmChosen'), '#/analytics', t('kpMonths')) : null, counts?.done ? cell(counts.done, t('tl_done'), '#/offers?status=done', t('tl_doneWhy')) : null]) : null;
   // TAP-187: the days that are near, out of the requests themselves; a new company gets a way to begin instead of zeros.
   const until = Date.now() + 14 * 86400_000, days = mine.flatMap((r) => [r.status === 'open' ? ['offersDueAt', r.offersDueAt] : null, ['open', 'expired', 'pending_moderation'].includes(r.status) ? ['neededBy', `${r.neededBy}T23:59:59+05:00`] : null].filter(Boolean).map(([key, at]) => ({ r, key, at: new Date(at) })))
     .filter((x) => x.at > Date.now() && x.at < until).sort((a, b) => a.at - b.at).slice(0, 5);

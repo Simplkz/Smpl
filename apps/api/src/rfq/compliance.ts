@@ -9,7 +9,9 @@ export interface PointFit { no: number; name: string; weight: Point['weight']; g
 /** Green, yellow, red, grey. */
 export type Colour = 'ok' | 'ask' | 'no' | 'none';
 export type FitKind = 'exact' | 'equivalent' | 'potential' | 'unfit';
-export interface LineFit { lineNo: number; supplierNo: number; state: Colour; kind: FitKind; document: string | null; points: PointFit[] }
+export interface LineFit { lineNo: number; supplierNo: number; state: Colour; kind: FitKind; document: string | null; points: PointFit[]; goods?: Goods; deviation?: string }
+/** What exactly is offered, in the words of the supplier (TAP-190). */
+export interface Goods { maker?: string; model?: string; article?: string }
 /** A trial change of one point: another value, or null when it is not mandatory any more. */
 export interface PointChange { lineNo: number; no: number; value: string | null }
 
@@ -48,10 +50,10 @@ export function fits(asked: string, given: string | null | undefined): boolean |
   return low ? have.n >= wanted.n : high ? have.n <= wanted.n : have.n === wanted.n;
 }
 
-interface Offered { analog: boolean; analogParams?: Answer[] | null; analogDocument?: string | null }
+interface Offered { analog: boolean; analogParams?: Answer[] | null; analogDocument?: string | null; goods?: Goods | null; deviation?: string | null }
 /**
  * One line of one offer. A mandatory point that differs makes the goods unfit, whatever they cost. Goods offered "as asked" are the word of
- * the supplier: grey, never green. An equivalent is confirmed only when every mandatory point is answered and a document is named.
+ * the supplier: grey, never green; with a difference that the supplier has named itself they are a question to it. An equivalent is confirmed only when every mandatory point is answered and a document is named.
  */
 export function lineFit(lineNo: number, supplierNo: number, specs: string | null | undefined, x: Offered, changes: PointChange[] = []): LineFit {
   const points = specPoints(specs).map((p): PointFit => {
@@ -68,6 +70,6 @@ export function lineFit(lineNo: number, supplierNo: number, specs: string | null
     return { ...base, state: !answer ? 'unknown' : !answer.meets ? 'differs' : fits(p.asked, answer.value) === false ? 'check' : 'meets' };
   });
   const must = points.filter((p) => p.weight === 'must'), open = points.some((p) => p.weight === 'ask' && p.state !== 'meets' && p.state !== 'said'), document = x.analogDocument || null;
-  const state: Colour = must.some((p) => p.state === 'differs') ? 'no' : must.some((p) => p.state === 'check' || p.state === 'unknown') || (x.analog && open) ? 'ask' : !x.analog || !must.length ? 'none' : 'ok';
-  return { lineNo, supplierNo, state, kind: state === 'no' ? 'unfit' : !x.analog ? 'exact' : state === 'ok' && document ? 'equivalent' : 'potential', document, points };
+  const state: Colour = must.some((p) => p.state === 'differs') ? 'no' : must.some((p) => p.state === 'check' || p.state === 'unknown') || (x.analog && open) || (!x.analog && x.deviation) ? 'ask' : !x.analog || !must.length ? 'none' : 'ok';
+  return { lineNo, supplierNo, state, kind: state === 'no' ? 'unfit' : !x.analog && !x.deviation ? 'exact' : x.analog && state === 'ok' && document ? 'equivalent' : 'potential', document, points, ...(x.goods ? { goods: x.goods } : {}), ...(x.deviation ? { deviation: x.deviation } : {}) };
 }
