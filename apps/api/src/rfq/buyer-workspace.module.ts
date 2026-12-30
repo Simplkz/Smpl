@@ -18,10 +18,10 @@ import { object, one, refuse } from '../research/research-body';
 // the favourite suppliers. Every rule is in the database functions of migration 124; nothing here decides who may see what.
 const uuid = new ParseUUIDPipe({ version: '4' });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-interface Stored { name: string; type: string; content: Buffer }
+export interface Stored { name: string; type: string; content: Buffer }
 
 /** Only a picture, written anew by us, has a type of its own; everything else is saved to the disk. */
-function sent({ name, type, content }: Stored) {
+export function sent({ name, type, content }: Stored) {
   const image = type === 'image', shown = encodeURIComponent(image ? `${name.replace(/\.\w+$/, '')}.jpg` : name).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16).toUpperCase()}`);
   return new StreamableFile(content, { type: image ? 'image/jpeg' : 'application/octet-stream', length: content.length, disposition: `attachment; filename="document.${image ? 'jpg' : type}"; filename*=UTF-8''${shown}` });
 }

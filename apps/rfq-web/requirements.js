@@ -1,6 +1,6 @@
 // TAP-187: what a buyer asks besides the goods - warranty, documents, the supplier itself, what matters in the comparison - and the
 // files of a request. The same words for the buyer, the supplier, the moderator and whoever answers by a link.
-import { act, api, ApiError, base } from './app.js';
+import { act, api, ApiError, base, errorText } from './app.js';
 import { button, check, field, h, input, t } from './ui.js';
 
 const DOCUMENTS = ['certificate', 'passport', 'manual', 'test_report', 'warranty_card'];
@@ -44,6 +44,12 @@ export const fileList = (files, at, drop) => (files?.length ? h('ul', { class: '
   drop ? button(t('gaFileDrop'), { class: 'btn btn-quiet', 'aria-label': `${t('gaFileDrop')}: ${f.name}`, onclick: (event) => drop(f, event.currentTarget) }) : null))) : null);
 export const requestFiles = (r) => (r.files?.length ? h('section', { class: 'panel', 'aria-labelledby': 'files-h' }, h('h2', { id: 'files-h' }, t('gaFiles')), fileList(r.files, `${base()}/requests/${r.id}/files`), h('p', { class: 'hint' }, t('bwFilesNotice'))) : null);
 
+/** Why a file was not taken, in words. */
+export function fileTrouble(name, error) {
+  if (!(error instanceof ApiError)) throw error;
+  const known = ['type', 'old', 'locked', 'broken', 'big', 'slow'].includes(error.body.problem) ? error.body.problem : null;
+  return t('gaFileLost', { name, why: known ? t(`rdBad_${known}`) : error.status === 409 ? t('gaFileMany') : error.body.field === 'fileName' ? t('bwFileName') : errorText(error) });
+}
 /** Files are taken with the draft: chosen here, sent after the request is saved. */
 export function fileField(id, kept) {
   let old = [...(kept ?? [])];
@@ -66,11 +72,7 @@ export function fileField(id, kept) {
       try {
         if (file.size > 4 * 1024 * 1024) throw new ApiError(422, { problem: 'big' });
         await api('POST', `${base()}/requests/${request}/files`, body);
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-        const known = ['type', 'old', 'locked', 'broken', 'big', 'slow'].includes(error.body.problem) ? error.body.problem : null;
-        lost.push(t('gaFileLost', { name: file.name, why: known ? t(`rdBad_${known}`) : error.status === 409 ? t('gaFileMany') : error.body.field === 'fileName' ? t('bwFileName') : t('errServer') }));
-      }
+      } catch (error) { lost.push(fileTrouble(file.name, error)); }
     }
     return lost;
   };

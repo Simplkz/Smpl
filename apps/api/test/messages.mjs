@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { redo126, undo126 } from './undo.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -220,9 +221,11 @@ try {
     await owner.query('BEGIN');
     await owner.query('SELECT request_erase($1)', [request]);
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM rfq_messages WHERE offer_id = ANY($1)', [[offer, other]])).rows[0].n, 0);
+    await undo126(owner);
     await owner.query(readFileSync('migrations/rollback/094_messages_analytics.down.sql', 'utf8'));
     assert.equal((await owner.query("SELECT to_regclass('rfq_messages') AS t")).rows[0].t, null);
     await owner.query(readFileSync('migrations/094_messages_analytics.sql', 'utf8'));
+    await redo126(owner);
     await owner.query('ROLLBACK');
   });
   console.log(`messages and figures: ${passed} checks passed`);

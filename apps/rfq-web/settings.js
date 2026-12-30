@@ -8,6 +8,7 @@ import { section, strict } from './legal.js';
 import { pickedPlan, planName } from './plans.js';
 import { journalLine, opened } from './service.js';
 import { aktobeToday, ratingText } from './shared.js';
+import { papersPanel } from './papers.js';
 
 const SESSION_METHODS = { password: 'methodPassword', passkey: 'methodPasskey', email_link: 'methodEmailLink', password_reset: 'methodReset' };
 const SECURITY_EVENTS = {
@@ -241,15 +242,20 @@ export async function companyPage() {
       radios(t('serviceArea'), 'serviceArea', [['city', t('areaCity')], ['region', t('areaRegion')], ['country', t('areaCountry')]], profile?.serviceArea ?? 'city'),
       check(t('delivery'), h('input', { name: 'delivery', checked: profile?.delivery, disabled: !seller })),
       field(t('description'), h('textarea', { name: 'description', maxlength: 1000, disabled: !seller }, profile?.description ?? ''), { hint: t('descriptionHint'), optional: true }),
+      field(t('pfBrands'), h('textarea', { name: 'brands', maxlength: 3000, rows: 2, disabled: !seller }, (profile?.brands ?? []).join(', ')), { hint: t('pfBrandsHint'), optional: true }),
+      h('details', { class: 'more-fields', open: Boolean(profile?.regions?.length) }, h('summary', null, t('pfRegions')), h('fieldset', { 'data-field': 'regions' }, h('legend', null, t('pfRegions')), h('p', { class: 'hint' }, t('pfRegionsHint')),
+        [...ref.regions, ...ref.cities.filter((c) => !c.regionCode)].map((x) => check(named(x.name), h('input', { name: 'regions', value: x.code, checked: Boolean(profile?.regions?.includes(x.code)), disabled: !seller }))))),
       seller ? h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))) : h('p', { class: 'hint' }, t('profileRoles')));
     if (!seller) profileForm.querySelectorAll('input').forEach((x) => { x.disabled = true; });
     profileForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const categories = [...profileForm.querySelectorAll('input[name="categories"]:checked:not(:disabled)')].map((x) => x.value);
       if (!categories.length) return showErrors(profileForm, [{ name: 'categories', message: t('errRequired') }]);
+      const brands = [...new Map(profileForm.brands.value.split(/[,;\n]+/).map((b) => b.trim()).filter(Boolean).map((b) => [b.toLowerCase(), b])).values()];
+      if (brands.length > 50 || brands.some((b) => b.length > 120)) return showErrors(profileForm, [{ name: 'brands', message: t('pfBrandsMany') }]);
       submitting(profileForm, async () => {
         await api('PUT', `${base()}/supplier-profile`, { categories, serviceArea: profileForm.serviceArea.value,
-          delivery: profileForm.delivery.checked, description: profileForm.description.value.trim() });
+          delivery: profileForm.delivery.checked, description: profileForm.description.value.trim(), brands, regions: [...profileForm.querySelectorAll('input[name="regions"]:checked')].map((b) => b.value) });
         clearErrors(profileForm);
         announce(t('saved'));
         profileForm.prepend(noteBox({ kind: 'ok', role: 'status' }, t('saved')));
@@ -257,6 +263,7 @@ export async function companyPage() {
     });
   }
 
+  const papers = profileForm ? await papersPanel(seller) : null;
   page(t('companyTitle'), h('p', { class: 'muted' }, t('companyLead')),
     h('div', { class: 'panel' },
       factList(
@@ -267,7 +274,7 @@ export async function companyPage() {
       owner ? cityChange(c) : null, owner && rfq ? sideAdd(c) : null),
     verification ? verificationPanel(verification, owner) : null,
     h('h2', null, t('contactTitle')), personal ?? h('div', { class: 'panel' }, contactForm),
-    profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm)] : null,
+    profileForm ?[h('h2', null, t('profileTitle')), h('div', { class: 'panel' }, profileForm), papers] : null,
     risk,
     h('p', null, h('a', { href: '#/team' }, t('teamTitle'))),
     rfq ? [h('p', null, h('a', { href: '#/reports' }, t('reportsTitle'))),
@@ -310,7 +317,7 @@ const noticeKinds = {
   question_asked: 'nk_question_asked', question_answered: 'nk_question_answered', message_received: 'nk_message',
   service_connected: 'nk_service_on', service_disconnected: 'nk_service_off',
   approval_asked: 'nk_apAsked', approval_approved: 'nk_apApproved', approval_returned: 'nk_apReturned', approval_recalled: 'nk_apRecalled', approval_comment: 'nk_apComment',
-  better_asked: 'nk_better_asked', better_answered: 'nk_better_answered', decision_asked: 'nk_decision_asked', decision_approved: 'nk_decision_approved', decision_returned: 'nk_decision_returned', guest_answered: 'nk_guest_answered',
+  better_asked: 'nk_better_asked', better_answered: 'nk_better_answered', decision_asked: 'nk_decision_asked', decision_approved: 'nk_decision_approved', decision_returned: 'nk_decision_returned', guest_answered: 'nk_guest_answered', deadline_near: 'nk_deadline_near', offer_ending: 'nk_offer_ending',
 };
 function noticeTarget(n) {
   if (n.service) return n.kind === 'service_connected' && can('members') ? '#/team' : '#/company';
@@ -341,7 +348,7 @@ export async function notificationsPage() {
       if (n.kind === 'message_received') askChat({ requestId: n.requestId });
       go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
     });
-    const kind = String(n.kind), sign = /offer|selected|chosen/.test(kind) ? 'mail' : /message|question|answer/.test(kind) ? 'chat' : /approv|decision/.test(kind) ? 'check' : /contact/.test(kind) ? 'phone' : /due|soon|expire/.test(kind) ? 'clock' : 'list';
+    const kind = String(n.kind), sign = /_near|_ending/.test(kind) ? 'clock' : /offer|selected|chosen/.test(kind) ? 'mail' : /message|question|answer/.test(kind) ? 'chat' : /approv|decision/.test(kind) ? 'check' : /contact/.test(kind) ? 'phone' : /due|soon|expire/.test(kind) ? 'clock' : 'list';
     return h('li', { class: `card notice-row${n.readAt ? '' : ' unread'}` }, h('span', { class: 'task-icon', 'aria-hidden': 'true' }, icon(sign)),
       h('div', null, h('p', { class: 'notice-kind' }, t(noticeKinds[n.kind] ?? 'nk_matched'), n.readAt ? null : h('span', { class: 'sr-only' }, ` (${t('unread')})`)), h('h2', null, link),
         n.service ? h('p', { class: 'hint' }, t(n.kind === 'service_connected' ? 'nk_service_onWhy' : 'nk_service_offWhy')) : null, h('p', { class: 'hint' }, dateTimeText(n.createdAt))),
@@ -370,7 +377,9 @@ export async function notificationsPage() {
     h('fieldset', null, h('legend', null, t('emailAbout')),
       check(t('emailNewRequests'), input('emailNewRequests', 'checkbox', '', { checked: settings.emailNewRequests })),
       check(t('emailOffers'), input('emailOffers', 'checkbox', '', { checked: settings.emailOffers })),
-      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection }))),
+      check(t('emailSelection'), input('emailSelection', 'checkbox', '', { checked: settings.emailSelection })),
+      company()?.isSupplier ? [check(t('ntReminders'), input('emailReminders', 'checkbox', '', { checked: settings.emailReminders })), check(t('ntDaily'), input('matchedDaily', 'checkbox', '', { checked: settings.matchedDaily }))] : null),
+    h('p', { class: 'hint' }, t('ntChannels')),
     field(t('emailLanguage'), select('locale', [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']], settings.locale)),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('save'))));
   form.addEventListener('submit', (event) => {
@@ -379,6 +388,7 @@ export async function notificationsPage() {
       await api('PUT', `${box}/settings`, {
         locale: form.locale.value, emailNewRequests: form.emailNewRequests.checked,
         emailOffers: form.emailOffers.checked, emailSelection: form.emailSelection.checked,
+        ...(form.emailReminders ? { emailReminders: form.emailReminders.checked, matchedDaily: form.matchedDaily.checked } : {}),
       });
       announce(t('saved'));
     });

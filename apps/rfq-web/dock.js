@@ -151,8 +151,10 @@ function take(data) {
   if (low) log.scrollTop = log.scrollHeight;
   if (chat.open !== data.open) { chat.open = data.open; drawForm(); }
 }
+/** What a message asks about: then the other side sees that an answer is waited for. */
+const TOPICS = ['technical', 'quantity', 'delivery', 'documents', 'terms', 'new_offer'];
 function bubble(m) {
-  const item = h('div', { class: `dock-msg${m.mine ? ' is-mine' : ''}` }, h('p', null, h('span', { class: 'sr-only' }, `${m.mine ? t('msgYou') : t(side() === 'buyer' ? 'msgSupplier' : 'msgBuyer')}: `), m.body),
+  const item = h('div', { class: `dock-msg${m.mine ? ' is-mine' : ''}` }, m.topic ? h('span', { class: 'dock-topic' }, t(`tpc_${m.topic}`)) : null, h('p', null, h('span', { class: 'sr-only' }, `${m.mine ? t('msgYou') : t(side() === 'buyer' ? 'msgSupplier' : 'msgBuyer')}: `), m.body),
     h('span', { class: 'hint' }, dateTimeText(m.at)));
   if (!m.mine && writes()) item.append(h('button', { type: 'button', class: 'dock-link', onclick: (event) => { event.currentTarget.hidden = true; item.append(complaint(m, event.currentTarget)); item.querySelector('select').focus(); } }, t('msgReport')));
   return item;
@@ -187,7 +189,9 @@ function drawForm() {
   const status = h('p', { class: 'dock-err', role: 'alert' });
   const text = h('textarea', { name: 'body', id: 'dock-text', maxlength: 1000, rows: 2, 'aria-describedby': 'dock-hint', placeholder: t('msgWrite') }, drafts.get(id) ?? '');
   const send = h('button', { type: 'submit', class: 'btn dock-send' }, icon('send'), h('span', { class: 'sr-only' }, t('msgSend')));
-  const form = h('form', { novalidate: true }, h('label', { class: 'sr-only', for: 'dock-text' }, t('msgWrite')), h('div', { class: 'dock-write' }, text, send), status,
+  const topic = select('topic', [['', t('tpc_none')], ...TOPICS.map((x) => [x, t(`tpc_${x}`)])], '');
+  topic.setAttribute('aria-label', t('tpcLabel'));
+  const form = h('form', { novalidate: true }, topic, h('label', { class: 'sr-only', for: 'dock-text' }, t('msgWrite')), h('div', { class: 'dock-write' }, text, send), status,
     h('p', { class: 'hint', id: 'dock-hint' }, t('msgHint')));
   text.addEventListener('input', () => { drafts.set(id, text.value); status.textContent = ''; });
   // Enter sends where there is a keyboard; on a phone it starts a new line.
@@ -198,7 +202,8 @@ function drawForm() {
     if (!body || send.disabled) return;
     send.disabled = true;
     try {
-      await api('POST', `${base()}/messages/${id}`, { body });
+      await api('POST', `${base()}/messages/${id}`, { body, ...(topic.value ? { topic: topic.value } : {}) });
+      topic.value = '';
       drafts.delete(id);
       if (text.value.trim() === body) text.value = '';
       announce(t('msgSent'));

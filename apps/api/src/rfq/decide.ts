@@ -1,6 +1,6 @@
 // TAP-130: whom to buy what from, counted under the buyer's own rules. Plain enumeration, no model; weights only when the buyer sets them (TAP-150): every sum can be
 // checked by hand. Klick shows three ways and why; the person decides. The rules are written down in docs/adr/0012-purchase-decision.md.
-import { type Answer, type Colour, type FitKind, type LineFit, lineFit, type PointChange } from './compliance';
+import { type Answer, type Colour, type FitKind, type Goods, type LineFit, lineFit, type PointChange } from './compliance';
 
 /** What a supplier told the buyer besides the offer: the least sum it ships, and a discount from a sum. The offer has no such fields, so the buyer enters it. */
 export interface Extra { supplierNo: number; minMinor: string | null; fromMinor: string | null; percent: number | null }
@@ -14,13 +14,13 @@ export type CostKind = (typeof COSTS)[number];
 export interface Cost { supplierNo: number; kind: CostKind; minor: string }
 /** The last six came with TAP-189. `qty` and `points` are a trial: "what if". Suppliers have not answered to it, so it is never saved as a decision. */
 export interface Rules { budgetMinor?: string; vatOnly?: true; split?: true; costs?: Cost[]; qty?: Record<string, string>; points?: PointChange[]; weights?: Weights | null; verified: boolean; noPrepay: boolean; pickup: boolean; maxDays: number | null; analogs: string[]; minWarranty?: number | null; documents?: boolean; receivingMinor?: string | null; extras?: Extra[] }
-interface Cell { supplierNo: number; availability: string; unitPriceMinor: string | null; qty: string | null; analog: boolean; analogNote: string | null; short: boolean; expired: boolean; analogParams?: Answer[] | null; analogDocument?: string | null;
+interface Cell { supplierNo: number; availability: string; unitPriceMinor: string | null; qty: string | null; analog: boolean; analogNote: string | null; short: boolean; expired: boolean; analogParams?: Answer[] | null; analogDocument?: string | null; goods?: Goods | null; deviation?: string | null;
   /** An answer by a link names a price and nothing about the stock. */
   stockUnknown?: true }
 export interface Line { lineNo: number; name: string; brand: string | null; model: string | null; unit: string; qty: string; specs?: string | null; offers: Cell[] }
 export interface Offer {
   supplierNo: number; supplierVerified: boolean; version: number; comparable: boolean; outdated: boolean; status: string; offeredLines: number | null; deliveryMode: 'delivery' | 'pickup'; deliveryCostMinor: string;
-  vatIncluded: boolean; leadDays: number; validUntil: string; paymentTerms: string | null; prepayPercent: number | null; paymentDays: number | null; warrantyMonths?: number | null; documents?: unknown; submittedAt?: string;
+  vatIncluded: boolean; leadDays: number; validUntil: string; paymentTerms: string | null; prepayPercent: number | null; paymentDays: number | null; warrantyMonths?: number | null; documents?: unknown; files?: unknown; submittedAt?: string;
   /** An answer by a link that has not named the delivery, the VAT, the time or how long it holds (TAP-149). */
   incomplete?: boolean;
 }
@@ -245,7 +245,7 @@ function describe(x: Comparison, kind: Kind, way: Way, c: Counted, rules: Rules)
     for (const p of pieces) {
       const cell = line.offers.find((y) => y.supplierNo === p.from.supplierNo)!, fit = c.fits.get(analogKey(line.lineNo, p.from.supplierNo))!;
       shares.get(p.from.supplierNo)!.push({ lineNo: line.lineNo, name: [line.name, line.brand, line.model].filter(Boolean).join(' '), qty: whatIf || pieces.length > 1 ? words(p.qty) : line.qty, unit: line.unit, unitPriceMinor: cell.unitPriceMinor!, lineTotalMinor: p.cost.toString(),
-        analog: cell.analog, analogNote: cell.analogNote, availability: cell.availability, ...(pieces.length > 1 ? { part: true as const } : {}), ...(line.specs || cell.analog ? { fit: fit.state } : {}) });
+        analog: cell.analog, analogNote: cell.analogNote, availability: cell.availability, ...(pieces.length > 1 ? { part: true as const } : {}), ...(line.specs || cell.analog || cell.deviation ? { fit: fit.state } : {}) });
     }
   });
   const suppliers = who.map((o): Share => {
@@ -296,7 +296,7 @@ export function snapshot(x: Comparison): Comparison {
   const { id, publicNo, title, status, revision, vatRequired, deliveryMode, partialAllowed, neededBy } = x.request;
   return { request: { id, publicNo, title, status, revision, vatRequired, deliveryMode, partialAllowed, ...(neededBy ? { neededBy } : {}) },
     lines: x.lines.map((l) => ({ lineNo: l.lineNo, name: l.name, brand: l.brand, model: l.model, unit: l.unit, qty: l.qty, ...(l.specs ? { specs: l.specs } : {}), offers: l.offers.map((c) => ({ supplierNo: c.supplierNo, availability: c.availability, unitPriceMinor: c.unitPriceMinor, qty: c.qty, analog: c.analog, analogNote: c.analogNote, short: c.short, expired: c.expired,
-      ...(c.analogParams?.length ? { analogParams: c.analogParams } : {}), ...(c.analogDocument ? { analogDocument: c.analogDocument } : {}), ...(c.stockUnknown ? { stockUnknown: true as const } : {}) })) })),
+      ...(c.analogParams?.length ? { analogParams: c.analogParams } : {}), ...(c.analogDocument ? { analogDocument: c.analogDocument } : {}), ...(c.goods ? { goods: c.goods } : {}), ...(c.deviation ? { deviation: c.deviation } : {}), ...(c.stockUnknown ? { stockUnknown: true as const } : {}) })) })),
     offers: x.offers.map((o) => ({ supplierNo: o.supplierNo, supplierVerified: o.supplierVerified, version: o.version, comparable: o.comparable, outdated: o.outdated, status: o.status, offeredLines: o.offeredLines, deliveryMode: o.deliveryMode, deliveryCostMinor: o.deliveryCostMinor, vatIncluded: o.vatIncluded, leadDays: o.leadDays, validUntil: o.validUntil,
       paymentTerms: o.paymentTerms, prepayPercent: o.prepayPercent, paymentDays: o.paymentDays, warrantyMonths: o.warrantyMonths ?? null, documents: o.documents ?? null, ...(o.submittedAt ? { submittedAt: o.submittedAt } : {}), ...(o.incomplete ? { incomplete: true } : {}) })) };
 }

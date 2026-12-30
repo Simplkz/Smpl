@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { undo126 } from './undo.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -256,9 +257,10 @@ try {
   });
   await check('the rollback of the contents, returns and documents keeps the offers and runs again', async () => {
     const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-    const state = async () => (await owner.query("SELECT (SELECT count(*) FROM offer_versions)::int AS versions, (SELECT md5(string_agg(pg_get_functiondef(p.oid), '' ORDER BY p.oid::regprocedure::text)) FROM pg_proc p WHERE proname IN ('rfq_submit_offer', 'rfq_offer_json', 'rfq_buyer_comparison')) AS code")).rows[0];
+    const state = async () => (await owner.query("SELECT (SELECT count(*) FROM offer_versions)::int AS versions, (SELECT md5(string_agg(replace(pg_get_functiondef(p.oid), chr(13), ''), '' ORDER BY p.oid::regprocedure::text)) FROM pg_proc p WHERE proname IN ('rfq_submit_offer', 'rfq_offer_json', 'rfq_buyer_comparison')) AS code")).rows[0];
     await owner.query('BEGIN');
     try {
+      await undo126(owner);
       const before = await state();
       await owner.query(read('../migrations/rollback/102_offer_completeness.down.sql'));
       assert.equal((await state()).versions, before.versions);

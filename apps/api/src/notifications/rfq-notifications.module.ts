@@ -87,6 +87,7 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
   private readonly logger = new Logger('NotificationOutbox');
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
+  private reminding?: NodeJS.Timeout;
   private readonly send = transport();
   private readonly link = appUrl();
 
@@ -94,6 +95,9 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 
   onApplicationBootstrap() {
     if (process.env.NOTIFY_WORKER === 'off') return;
+    // Reminders stand in the cabinet even where no email is set up. The database makes each of them once.
+    this.reminding = setInterval(() => { void this.remind(); }, Math.max(1000, Number(process.env.REMIND_INTERVAL_MS ?? 300000)));
+    this.reminding.unref();
     if (!this.send) {
       this.logger.warn('Email is not configured: notifications stay in the interface and wait in the outbox');
       return;
@@ -105,7 +109,12 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 
   async onApplicationShutdown() {
     clearInterval(this.timer);
+    clearInterval(this.reminding);
     await this.running;
+  }
+
+  async remind() {
+    await this.database.pool.query('SELECT public.supplier_remind()').catch(() => this.logger.warn('Reminders were not made; the next round tries again'));
   }
 
   /** Sends what is due, in batches of 20, until nothing is due. Errors are counted, never logged with addresses. */
@@ -141,6 +150,8 @@ export class NotificationOutbox implements OnApplicationBootstrap, OnApplication
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 const flags = ['emailNewRequests', 'emailOffers', 'emailSelection'] as const;
+// TAP-190: reminders and one letter a day about new requests; a page that does not know them leaves them as they are.
+const laterFlags = ['emailReminders', 'matchedDaily'] as const;
 
 @Controller('v1/rfq/notifications')
 @UseGuards(AuthGuard)
@@ -197,22 +208,26 @@ class NotificationsController {
     for (const flag of flags) {
       if (typeof input[flag] !== 'boolean') throw new BadRequestException({ message: 'Invalid field', field: flag, statusCode: 400 });
     }
+    for (const flag of laterFlags) {
+      if (input[flag] !== undefined && typeof input[flag] !== 'boolean') throw new BadRequestException({ message: 'Invalid field', field: flag, statusCode: 400 });
+    }
     return this.as(request, async (client) => {
       await client.query(
-        `INSERT INTO notification_settings (user_id, locale, email_new_requests, email_offers, email_selection)
-         VALUES (nullif(current_setting('smpl.user_id', true), '')::uuid, $1, $2, $3, $4)
+        `INSERT INTO notification_settings (user_id, locale, email_new_requests, email_offers, email_selection, email_reminders, matched_daily)
+         VALUES (nullif(current_setting('smpl.user_id', true), '')::uuid, $1, $2, $3, $4, coalesce($5, true), coalesce($6, false))
          ON CONFLICT (user_id) DO UPDATE SET locale = EXCLUDED.locale, email_new_requests = EXCLUDED.email_new_requests,
-           email_offers = EXCLUDED.email_offers, email_selection = EXCLUDED.email_selection, updated_at = now()`,
-        [input.locale, input.emailNewRequests, input.emailOffers, input.emailSelection]);
+           email_offers = EXCLUDED.email_offers, email_selection = EXCLUDED.email_selection,
+           email_reminders = coalesce($5, notification_settings.email_reminders), matched_daily = coalesce($6, notification_settings.matched_daily), updated_at = now()`,
+        [input.locale, input.emailNewRequests, input.emailOffers, input.emailSelection, input.emailReminders ?? null, input.matchedDaily ?? null]);
       return this.readSettings(client);
     });
   }
 
   private async readSettings(client: PoolClient) {
     const { rows: [row] } = await client.query(
-      `SELECT locale, email_new_requests AS "emailNewRequests", email_offers AS "emailOffers", email_selection AS "emailSelection"
+      `SELECT locale, email_new_requests AS "emailNewRequests", email_offers AS "emailOffers", email_selection AS "emailSelection", email_reminders AS "emailReminders", matched_daily AS "matchedDaily"
        FROM notification_settings WHERE user_id = nullif(current_setting('smpl.user_id', true), '')::uuid`);
-    return row ?? { locale: 'ru', emailNewRequests: true, emailOffers: true, emailSelection: true };
+    return row ?? { locale: 'ru', emailNewRequests: true, emailOffers: true, emailSelection: true, emailReminders: true, matchedDaily: false };
   }
 }
 

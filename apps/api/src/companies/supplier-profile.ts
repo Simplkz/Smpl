@@ -20,6 +20,19 @@ interface SupplierProfileInput {
   serviceArea: 'city' | 'region' | 'country';
   delivery: boolean;
   categories: string[];
+  /** TAP-190: absent in a form that does not know them, and then they stay as they are. */
+  brands: string[] | null;
+  regions: string[] | null;
+}
+
+/** A list of different short words. */
+function words(value: unknown, field: string, most: number, test: (x: string) => boolean): string[] | null {
+  if (value === undefined) return null;
+  const clean = Array.isArray(value) ? value.map((x) => (typeof x === 'string' ? x.trim() : '')) : [];
+  if (!Array.isArray(value) || clean.length > most || !clean.every(test) || new Set(clean.map((x) => x.toLowerCase())).size !== clean.length) {
+    throw new BadRequestException({ message: `${field}: up to ${most} different values`, field, statusCode: 400 });
+  }
+  return clean;
 }
 
 export function readSupplierProfile(input: unknown): SupplierProfileInput {
@@ -27,9 +40,9 @@ export function readSupplierProfile(input: unknown): SupplierProfileInput {
     throw new BadRequestException('Expected a supplier profile object');
   }
   const data = input as Record<string, unknown>;
-  const allowed = ['description', 'serviceArea', 'delivery', 'categories'];
+  const allowed = ['description', 'serviceArea', 'delivery', 'categories', 'brands', 'regions'];
   if (Object.keys(data).some((key) => !allowed.includes(key))) {
-    throw new BadRequestException('Provide only description, serviceArea, delivery and categories');
+    throw new BadRequestException('Provide only description, serviceArea, delivery, categories, brands and regions');
   }
   const description = data.description ?? '';
   if (typeof description !== 'string' || [...description.trim()].length > MAX_DESCRIPTION || description.includes('\0')) {
@@ -52,7 +65,9 @@ export function readSupplierProfile(input: unknown): SupplierProfileInput {
       || new Set(categories).size !== categories.length) {
     throw new BadRequestException({ message: `categories must list 1-${MAX_SUPPLIER_CATEGORIES} different category codes`, field: 'categories', statusCode: 400 });
   }
-  return { description: description.trim(), serviceArea, delivery, categories: categories as string[] };
+  const brands = words(data.brands, 'brands', 50, (x) => x.length >= 1 && x.length <= 120 && !contactPattern.test(x) && !x.includes('\0'));
+  const regions = words(data.regions, 'regions', 20, (x) => /^[a-z][a-z0-9_-]{1,39}$/.test(x));
+  return { description: description.trim(), serviceArea, delivery, categories: categories as string[], brands, regions };
 }
 
 @Controller('v1/companies/:companyId/supplier-profile')
@@ -88,6 +103,10 @@ export class SupplierProfileController {
       if (known.length !== profile.categories.length) {
         throw new BadRequestException({ message: 'Unknown category', field: 'categories', statusCode: 400 });
       }
+      if (profile.regions?.length) {
+        const { rows: [{ n }] } = await client.query<{ n: number }>('SELECT count(*)::integer AS n FROM regions WHERE code = ANY($1::text[])', [profile.regions]);
+        if (n !== profile.regions.length) throw new BadRequestException({ message: 'Unknown region', field: 'regions', statusCode: 400 });
+      }
       await client.query(
         `INSERT INTO supplier_profiles (company_id, description, service_area, delivery) VALUES ($1, $2, $3, $4)
          ON CONFLICT (company_id) DO UPDATE
@@ -95,6 +114,9 @@ export class SupplierProfileController {
                delivery = EXCLUDED.delivery, updated_at = now()`,
         [companyId, profile.description, profile.serviceArea, profile.delivery],
       );
+      if (profile.brands || profile.regions) {
+        await client.query('UPDATE supplier_profiles SET brands = coalesce($2::text[], brands), regions = coalesce($3::text[], regions) WHERE company_id = $1', [companyId, profile.brands, profile.regions]);
+      }
       await client.query('DELETE FROM supplier_categories WHERE company_id = $1 AND NOT (category_code = ANY($2::text[]))',
         [companyId, profile.categories]);
       await client.query(
@@ -122,7 +144,7 @@ export class SupplierProfileController {
 
   private async read(client: PoolClient, companyId: string) {
     const { rows: [profile] } = await client.query(
-      `SELECT description, service_area AS "serviceArea", delivery, updated_at AS "updatedAt"
+      `SELECT description, service_area AS "serviceArea", delivery, updated_at AS "updatedAt", brands, regions
        FROM supplier_profiles WHERE company_id = $1`,
       [companyId],
     );
@@ -137,6 +159,8 @@ export class SupplierProfileController {
       delivery: profile?.delivery ?? false,
       categories: rows.map((row) => row.code),
       updatedAt: profile?.updatedAt ?? null,
+      brands: profile?.brands ?? [],
+      regions: profile?.regions ?? [],
     };
   }
 }

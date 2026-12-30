@@ -1,6 +1,6 @@
 // TAP-149: an answer to a request by its one-time link, without an account. The browser makes a key at the first sending: only with it the
 // link opens the answer again, to change it, to add a file or to take it back. The buyer sees such answers apart from the offers of companies.
-import { act, api, ApiError, base, can, dateText, dateTimeText, keepInvite, money, page, route, setFlash, state, submitting, unitName } from './app.js';
+import { act, api, ApiError, base, can, company, companyName, dateText, dateTimeText, go, keepInvite, money, page, route, setFlash, state, submitting, unitName } from './app.js';
 import { announce, badge, button, check, factList, field, h, input, noteBox, radios, select, showErrors, t } from './ui.js';
 import { linkFacts } from './answers.js';
 import { paymentText } from './deals.js';
@@ -54,9 +54,35 @@ export function guestPage(token, x, typed = typedFrom(x), notice = null) {
   const form = answerForm(token, x, typed);
   page(x.title, h('p', { class: 'muted' }, t('saLead')), trial ? noteBox('warn', t('gaTrial')) : null,
     x.purpose && x.purpose !== 'purchase' ? noteBox('warn', t(`ivPurposeNote_${x.purpose}`)) : null, notice,
-    done ? sentPanel(token, x) : null, h('div', { class: 'panel' }, linkFacts(x)),
+    done ? [bindPanel(token, x), sentPanel(token, x)] : null, h('div', { class: 'panel' }, linkFacts(x)),
     done && !typed.late ? h('details', { class: 'ga-change' }, h('summary', { class: 'btn btn-secondary' }, t('gaChange')), form) : form,
     state.me ? null : h('p', { class: 'hint' }, t('gaHaveAccount'), ' ', h('a', { href: '#/login' }, t('navLogin')), ' · ', h('a', { href: '#/signup' }, t('navSignup'))));
+}
+/**
+ * TAP-190: whoever answered by the link and has a company here takes the answer over. The server lets only a checked company do it; the
+ * answer becomes a draft of an offer, and nothing is sent until the person has looked it through and pressed "Send".
+ */
+function bindPanel(token, x) {
+  const c = company();
+  if (!c?.isSupplier || !can('sell') || x.answer.body.decline || !keyOf(token)) return null;
+  const status = h('p', { role: 'alert' }), press = button(t('gbTake'), { onclick: () => act(press, async () => {
+    status.textContent = '';
+    try {
+      const { requestId, revision, answer, files } = await api('POST', `${base()}/request-links/bind`, { token, key: keyOf(token) }), b = answer.body;
+      const items = b.items.map((i) => ({ lineNo: i.lineNo, availability: ['none', 'not_supplied'].includes(i.state) ? 'unavailable' : 'in_stock', price: fromMinor(i.unitPriceMinor), analog: Boolean(i.analog), analogNote: i.analog ?? '' }));
+      const text = (value) => (value === null || value === undefined ? '' : String(value));
+      const terms = { deliveryMode: b.deliveryMode, deliveryCost: fromMinor(b.deliveryCostMinor), leadDays: text(b.leadDays), validUntil: text(b.validUntil), paymentTerms: text(b.paymentTerms), prepayPercent: text(b.prepayPercent), paymentDays: text(b.paymentDays), warrantyMonths: text(b.warrantyMonths), comment: text(b.comment), ...(b.vat ? { vatIncluded: b.vat === 'included' } : {}) };
+      // Prices given to an earlier revision are not carried over: nobody knows if they still hold.
+      if (answer.revision === revision) await api('PUT', `${base()}/feed/${requestId}/draft`, { revision, body: { items, terms: Object.fromEntries(Object.entries(terms).filter(([, v]) => v !== '' && v !== undefined)), files } });
+      forget(token);
+      setFlash(t(answer.revision === revision ? 'gbDone' : 'gbDoneOld'));
+      go(`#/feed/${requestId}`);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.body.message !== 'COMPANY_NOT_CHECKED') throw error;
+      status.replaceChildren(t('gbCheck'), ' ', h('a', { href: '#/company' }, t('verifyTitle')));
+    }
+  }, { stay: true }) });
+  return h('section', { class: 'panel', 'data-bind': '' }, h('h2', null, t('gbTitle')), h('p', null, t('gbText', { name: companyName(c) })), status, h('div', { class: 'actions' }, press));
 }
 function sentPanel(token, x) {
   const a = x.answer, late = a.revision < x.revision;

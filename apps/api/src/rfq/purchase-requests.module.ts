@@ -158,7 +158,7 @@ export class PurchaseRequestsService {
   // C3: the supplier feed. The database returns only what a supplier may see.
   feed(userId: string, companyId: string, scope: string | undefined) {
     const value = scope ?? 'matching';
-    if (value !== 'matching' && value !== 'invited' && value !== 'saved') {
+    if (!['matching', 'invited', 'saved', 'answered', 'finished'].includes(value)) {
       throw new BadRequestException({ message: 'Invalid field', field: 'scope', statusCode: 400 });
     }
     return this.buyer(userId, companyId, 'read', async (client) => {
@@ -193,7 +193,7 @@ export class PurchaseRequestsService {
     if (action === 'submit') {
       if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Expected an offer object');
       const allowed = ['deliveryMode', 'deliveryCostMinor', 'leadDays', 'vatIncluded', 'validUntil', 'comment', 'items',
-        'warrantyMonths', 'paymentTerms', 'prepayPercent', 'paymentDays', 'kit', 'returnDays', 'documents'];
+        'warrantyMonths', 'paymentTerms', 'prepayPercent', 'paymentDays', 'kit', 'returnDays', 'documents', 'files'];
       const { formId: shown, preliminary: confirmed, requestRevision, ...offer } = input as Record<string, unknown>;
       if (requestRevision !== undefined) {
         if (typeof requestRevision !== 'number' || !Number.isInteger(requestRevision) || requestRevision < 1 || requestRevision > 2147483647) {

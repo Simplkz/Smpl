@@ -147,7 +147,7 @@ try {
   await check('the owner fills the supplier profile and categories', async () => {
     const empty = await call(supplier, 'GET', `/v1/companies/${supplierCompany}/supplier-profile`);
     assert.equal(empty.status, 200);
-    assert.deepEqual(empty.body, { description: '', serviceArea: 'city', delivery: false, categories: [], updatedAt: null });
+    assert.deepEqual(empty.body, { description: '', serviceArea: 'city', delivery: false, categories: [], brands: [], regions: [], updatedAt: null });
     const saved = await call(supplier, 'PUT', `/v1/companies/${supplierCompany}/supplier-profile`,
       { description: 'Кабель, автоматы, щиты в наличии на складе', serviceArea: 'region', delivery: true, categories: ['breakers', 'cables', 'svc_office_cleaning'] });
     assert.equal(saved.status, 200);
