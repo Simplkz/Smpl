@@ -1,13 +1,16 @@
 // TAP-148: "find prices". One phrase becomes a question with characteristics; the server looks through the company's own sources and says
 // of every result whether it fits, how far it may be believed and how fresh it is - three answers, never one mark. Nothing is sent anywhere.
-import { act, api, can, categoryName, cityName, company, dateText, dateTimeText, go, loadReference, money, named, page, setFlash, showItemErrors, startRequest, state, submitting, unitName } from './app.js';
+import { act, api, can, categoryName, cityName, company, dateText, dateTimeText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { announce, badge, button, check, field, h, input, metric, metrics, noteBox, select, t } from './ui.js';
 import { categoryIndex } from './categories.js';
+import { takeList } from './early.js';
 import { parseNeed } from './need.js';
 import { readQty } from './paste.js';
 import { categorySelect, closed, hasResearch, path } from './preparation.js';
+import { startRequest } from './requests.js';
+import { showItemErrors } from './shared.js';
 import { statisticsBox } from './statistics.js';
-import { takeList } from './workflow.js';
+
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));
 const FIT = { full: 'ok', partial: 'ok', review: 'warn', insufficient: 'warn', no: '' };

@@ -1,22 +1,12 @@
 // TAP-123: a purchase goes to a colleague for a decision: the panel on a version and the page "Approvals".
-import { ApiError, act, api, base, can, company, dateText, money, page, setFlash, showItemErrors, soon, submitting } from './app.js';
+import { act, api, ApiError, can, company, dateText, money, page, setFlash, soon, submitting } from './app.js';
 import { badge, button, field, h, noteBox, showErrors, t } from './ui.js';
+import { at, decisionsToAnswer, versionHref } from './early.js';
 import { closed, hasResearch } from './preparation.js';
+import { showItemErrors } from './shared.js';
 
-const at = (rest = '') => `${base()}/research/approvals${rest}`;
-/** The address of a version: a research or a list of positions. */
-export const versionHref = (x) => `#/research/${x.place === 'group' ? 'groups/' : ''}${x.of}/v/${x.no}`;
 const who = (x) => (x?.me ? t('rsYou') : x?.name ?? t('apGone'));
 const OUTCOME = { approved: 'ok', returned: 'warn', recalled: '' };
-
-/** How many decisions wait for me; 0 for everybody who does not decide. */
-export async function waitingForMe(c = company()) {
-  if (!c?.isBuyer || !can('members', c)) return 0;
-  const [asked, decisions] = await Promise.all([hasResearch(c) ? api('GET', at('/waiting')).then((x) => x.waiting, () => 0) : 0, decisionsToAnswer()]);
-  return asked + decisions.length;
-}
-/** Decisions on price requests that nobody has answered yet; a finished request waits for nobody. */
-const decisionsToAnswer = () => api('GET', `${base()}/decisions`).then((x) => x.items.filter((d) => d.status === 'review' && ['open', 'expired'].includes(d.requestStatus)), () => []);
 
 /**
  * What stands on a version: a question to me, a question on its way, or the form that sends it.

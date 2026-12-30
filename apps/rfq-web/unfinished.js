@@ -2,23 +2,17 @@
 // company, for seven days: nothing goes to the server, nothing is published. Saving the request or signing out removes it.
 import { named, state } from './app.js';
 import { h, t } from './ui.js';
-import { dropList } from './workflow.js';
 import { categoryIndex, hintCategories, searchCategories } from './categories.js';
+import { each, PREFIX } from './early.js';
 
-const PREFIX = 'klick-unfinished:';
 const DAYS = 7;
 const slot = (where) => `${PREFIX}${state.me?.id}:${state.companyId}:${where}`;
-const each = (visit) => {
-  try { for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX)) visit(key); } catch { /* no storage: nothing is kept */ }
-};
 const readSlot = (key) => {
   try {
     const kept = JSON.parse(localStorage.getItem(key));
     return kept && Date.now() - kept.at < DAYS * 86400_000 && kept.at <= Date.now() + 60_000 && Array.isArray(kept.form?.items) ? kept : null;
   } catch { return null; }
 };
-/** On sign-out: the next person at this computer finds nothing. */
-export const dropAllUnfinished = () => { dropList(); each((key) => localStorage.removeItem(key)); };
 
 /**
  * The place for one form. where: 'new', 'repeat-<id>' or the id of a request; stamp: the state of the request it was typed over -

@@ -21,7 +21,7 @@ async function check(name, body) {
 }
 
 const { T, LANGS, FIELD_LABELS } = await import(pathToFileURL(join(root, 'i18n.js')).href);
-const app = readFileSync(join(root, 'app.js'), 'utf8') + readFileSync(join(root, 'ui.js'), 'utf8') + readFileSync(join(root, 'preparation.js'), 'utf8') + readFileSync(join(root, 'invites.js'), 'utf8') + readFileSync(join(root, 'deals.js'), 'utf8') + readFileSync(join(root, 'legal.js'), 'utf8') + readFileSync(join(root, 'cabinet.js'), 'utf8') + readFileSync(join(root, 'workflow.js'), 'utf8') + readFileSync(join(root, 'decision.js'), 'utf8') + readFileSync(join(root, 'answers.js'), 'utf8') + readFileSync(join(root, 'guests.js'), 'utf8') + readFileSync(join(root, 'service.js'), 'utf8') + readFileSync(join(root, 'paste.js'), 'utf8') + readFileSync(join(root, 'research.js'), 'utf8') + readFileSync(join(root, 'prices.js'), 'utf8') + readFileSync(join(root, 'sheet.js'), 'utf8') + readFileSync(join(root, 'offerfile.js'), 'utf8') + readFileSync(join(root, 'unfinished.js'), 'utf8') + readFileSync(join(root, 'categories.js'), 'utf8') + readFileSync(join(root, 'analogs.js'), 'utf8') + readFileSync(join(root, 'specs.js'), 'utf8') + readFileSync(join(root, 'install.js'), 'utf8') + readFileSync(join(root, 'plans.js'), 'utf8') + readFileSync(join(root, 'dock.js'), 'utf8') + readFileSync(join(root, 'analytics.js'), 'utf8');
+const app = readdirSync(root).filter((x) => x.endsWith('.js') && !['sw.js', 'i18n.js', 'offline.js'].includes(x)).map((x) => readFileSync(join(root, x), 'utf8')).join('\n');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 const css = readFileSync(join(root, 'app.css'), 'utf8');
 
@@ -312,6 +312,12 @@ try {
     assert.ok(later.length >= 8 && later.every((name) => !modules.has(name)), 'the first load does not carry them: ' + later.filter((name) => modules.has(name)));
     for (const name of later) assert.equal((await fetch(`${files[0].startsWith('/') ? origin : ''}${files[0].replace(/[^/]+$/, name)}`)).status, 200, name);
     for (const name of modules) assert.ok(files.some((path) => path.endsWith('/' + name)), name + ' is not preloaded');
+    // TAP-186: the first page stays light, and a late file names all it reads, so that everything comes together.
+    const carried = [...modules].reduce((sum, name) => sum + readFileSync(join(root, name)).length, 0);
+    assert.ok(carried < 190_000, `the first page carries ${carried} bytes of scripts: is a late page imported by an early file?`);
+    const reach = (name) => { const got = new Set([name]); for (const one of got) for (const [, next] of readFileSync(join(root, one), 'utf8').matchAll(/from '\.\/([a-z0-9-]+\.js)'/g)) if (!modules.has(next)) got.add(next); got.delete(name); return [...got].map((y) => y.slice(0, -3)).sort(); };
+    const main = readFileSync(join(root, 'app.js'), 'utf8'), named = Function(`return {${/const WITH = \{([\s\S]*?)\n\};/.exec(main)[1]}\n}`)();
+    for (const [, name] of /const lateFiles = \{([\s\S]*?)\n\};/.exec(main)[1].matchAll(/import\('\.\/([a-z-]+)\.js'\)/g)) assert.deepEqual([...(named[name] ?? [])].sort(), reach(name + '.js'), `WITH.${name} in app.js`);
     const old = await fetch(origin + files[0].replace(/v\/[0-9a-f]{12}/, 'v/000000000000'));
     assert.deepEqual([old.status, old.headers.get('cache-control')], [200, 'no-store'], 'a page opened before an update still works');
     for (const path of ['/app/v/x/app.js', '/app/v/000000000000/index.html']) assert.equal((await fetch(origin + path)).status, 404, path);
@@ -322,9 +328,11 @@ try {
   await check('TAP-160: a visitor loads one language, whole; the page asks for the right one at once', async () => {
     const all = readFileSync(join(root, 'i18n.js')).length;
     for (const [n, lang] of LANGS.entries()) {
-      const code = await (await fetch(`${origin}/app/texts${lang}.js`)).text(), { default: texts } = await import('data:text/javascript,' + encodeURIComponent(code));
-      assert.deepEqual(texts, Object.fromEntries(Object.entries(T).map(([key, row]) => [key, row[n]])), lang);
-      assert.ok(Buffer.byteLength(code) < all / 2, `${lang}: ${Buffer.byteLength(code)} of ${all}`);
+      const part = async (name) => { const code = await (await fetch(`${origin}/app/${name}${lang}.js`)).text(); return [(await import('data:text/javascript,' + encodeURIComponent(code))).default, Buffer.byteLength(code)]; };
+      const [[first, size], [more]] = await Promise.all([part('texts'), part('more')]);
+      assert.deepEqual({ ...more, ...first }, Object.fromEntries(Object.entries(T).map(([key, row]) => [key, row[n]])), lang);
+      assert.deepEqual(Object.keys(first).filter((key) => key in more), [], 'a text comes once');
+      assert.ok(size < all / 8, `${lang}: the first texts are ${size} of ${all}`); // TAP-186
     }
     for (const [query, accept, lang] of [['', '', 'ru'], ['?lang=kk', 'en-US', 'kk'], ['', 'kk-KZ,ru;q=0.8', 'kk'], ['', 'en-US,en', 'en'], ['', 'de-DE', 'ru'], ['?lang=%22%3E', 'ru', 'ru'], ['?lang=en&lang=kk', 'ru', 'ru']]) {
       const page = await (await fetch(`${origin}/app${query}`, { headers: { 'Accept-Language': accept } })).text();

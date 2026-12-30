@@ -1,8 +1,9 @@
 // TAP-154: the buyer's own words become proposed characteristics. Each shows the words it was read from; the person adds it.
 // A filled line is never changed by "add all": to replace it takes a press of its own beside both values.
-import { questionBox } from './ask.js';
 import { api, base, errorText, named, state } from './app.js';
-import { announce, append, button, field, h, t } from './ui.js';
+import { announce, button, field, h, t } from './ui.js';
+import { questionBox } from './ask.js';
+
 
 export function describeBlock({ title, category, lines, append }) {
   const words = h('textarea', { name: 'describe', maxlength: 4000, rows: 3 }, title.value);

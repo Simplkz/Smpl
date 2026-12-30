@@ -1,11 +1,15 @@
 // TAP-131, TAP-132: the decision of a purchase and its report. The server counts the ways under the buyer's rules; this page shows them,
 // says why and what can go wrong, and keeps the one a person has chosen. Contacts are opened afterwards, with the consents they always need.
-import { act, fromMinor, toMinor, api, base, can, dateText, dateTimeText, errorText, go, money, page, route, setFlash, soon, state, submitting, unitName, ApiError } from './app.js';
+import { act, api, ApiError, base, can, dateText, dateTimeText, errorText, go, money, page, route, setFlash, soon, state, submitting, unitName } from './app.js';
 import { announce, badge, button, check, decisionPanel, factList, failedBox, field, h, input, noteBox, select, showErrors, skeleton, t } from './ui.js';
+import { loadContact, talksControl, talksPanel } from './agreements.js';
 import { paymentText } from './deals.js';
+import { reportHref } from './early.js';
 import { guestName, guestNext, isGuest, loadGuests } from './guests.js';
-import { loadContact, strict, talksControl, talksPanel } from './legal.js';
+import { strict } from './legal.js';
+import { fromMinor, toMinor } from './shared.js';
 import { purchaseTrack, stageWays, verdictStep } from './workflow.js';
+
 
 const KINDS = ['cheapest', 'single', 'fastest', 'fewest', 'terms', 'balanced'];
 const WEIGHTS = ['price', 'time', 'payment', 'suppliers'];
@@ -15,7 +19,6 @@ const DAYS = [1, 2, 3, 5, 7, 10, 14, 30];
 const STATUS = { review: 'brand', approved: 'ok', returned: 'warn' };
 const at = (id, rest = '') => `${base()}/requests/${id}/decision${rest}`;
 export const decisionHref = (id) => `#/requests/${id}/decision`;
-export const reportHref = (id) => `#/requests/${id}/report`;
 const supplier = (n) => (isGuest(n) ? guestName(n) : t('supplierN', { n }));
 const days = (n) => t('leadDaysShort', { n });
 const qty = (value) => String(Number(value)).replace('.', state.lang === 'en' ? '.' : ',');

@@ -226,7 +226,7 @@ try {
     const page = await (await fetch(`${origin}/app/`)).text();
     assert.match(page, /<body [^>]*class="is-starting">/, 'the page starts with the logo alone');
     assert.equal(await evaluate("document.body.classList.contains('is-starting')"), false);
-    for (const name of ['language', 'texts(?:ru|en)', 'paste', 'plans', 'service', 'cabinet', 'legal']) assert.match(page, new RegExp(`<link rel="modulepreload" href="/app/v/[0-9a-f]{12}/${name}\\.js">`), name);
+    for (const name of ['language', 'texts(?:ru|en)', 'early', 'plans', 'service', 'cabinet', 'legal']) assert.match(page, new RegExp(`<link rel="modulepreload" href="/app/v/[0-9a-f]{12}/${name}\\.js">`), name);
   });
 
   await check('TAP-103: a slow page says it is loading at once; nothing is asked for twice while the site opens', async () => {

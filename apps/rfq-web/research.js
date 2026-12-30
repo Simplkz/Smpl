@@ -1,18 +1,21 @@
 // TAP-104: market research of a buyer - the need, a draft specification, observed prices and their range, fixed versions.
 // The figures come from the server; nothing here is sent to suppliers. A commercial need can be carried into a request form,
 // which the buyer checks and publishes by hand.
+import { act, api, ApiError, can, categoryName, company, dateText, dateTimeText, errorText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
+import { badge, button, check, field, h, icon, input, metric, metrics, noteBox, required, select, showErrors, t, tip } from './ui.js';
 import { equivalentBlock, equivalentsPanel, readEquivalents, syncEquivalents } from './analogs.js';
 import { approvalPanel, askApproval } from './approvals.js';
-import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
-import { categoryFinder } from './unfinished.js';
 import { describeBlock } from './describe.js';
-import { docText, documentsPanel } from './research-docs.js';
-import { checksBeside } from './speccheck.js';
-import { statisticsPanel } from './statistics.js';
-import { act, api, ApiError, can, categoryName, company, dateText, dateTimeText, errorText, fromMinor, go, loadReference, money, named, page, setFlash, showItemErrors, startRequest, state, submitting, unitName } from './app.js';
-import { badge, button, check, field, h, icon, input, metric, metrics, noteBox, required, select, showErrors, t, tip } from './ui.js';
 import { categorySelect, closed, contextOptions, hasResearch, options, path, statusBadge, today } from './preparation.js';
 import { parsePrices, readMinor, readQty } from './prices.js';
+import { startRequest } from './requests.js';
+import { docText, documentsPanel } from './research-docs.js';
+import { fromMinor, showItemErrors } from './shared.js';
+import { checksBeside } from './speccheck.js';
+import { statisticsPanel } from './statistics.js';
+import { categoryFinder } from './unfinished.js';
+import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
+
 
 const KINDS = ['offer', 'contract', 'catalog', 'own', 'plan'];
 const MAX_PRICES = 200, MAX_LINES = 60, MAX_EQUIVALENTS = 10;

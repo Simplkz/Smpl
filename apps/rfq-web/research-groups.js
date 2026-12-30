@@ -1,15 +1,18 @@
 // TAP-119: a purchase of many positions. A list from Excel becomes positions, each an ordinary research; here are the list, its sum,
 // one offer for several positions (research-docs.js), the versions and the way into one request form. All figures come from the server.
-import { categoryIndex } from './categories.js';
-import { act, api, ApiError, can, company, dateText, errorText, go, loadReference, money, named, page, setFlash, showItemErrors, startRequest, state, submitting, unitName } from './app.js';
+import { act, api, ApiError, can, company, dateText, errorText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, field, h, input, metric, metrics, noteBox, required, select, showErrors, t } from './ui.js';
 import { approvalPanel, askApproval } from './approvals.js';
-import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
+import { categoryIndex } from './categories.js';
 import { needOfRow } from './need.js';
 import { parseItems, readQty } from './paste.js';
-import { documentsPanel } from './research-docs.js';
 import { closed, contextOptions, hasResearch, path, statusBadge } from './preparation.js';
+import { startRequest } from './requests.js';
+import { documentsPanel } from './research-docs.js';
+import { showItemErrors } from './shared.js';
 import { readSheet } from './sheet.js';
+import { loadLinks, purchaseTrack, requestsOf, verdictStep } from './workflow.js';
+
 
 export const MAX_POSITIONS = 50;
 const comma = (value) => (state.lang === 'en' ? value ?? '' : String(value ?? '').replace('.', ','));
