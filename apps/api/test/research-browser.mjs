@@ -184,6 +184,8 @@ try {
       await waitFor("document.querySelector('.rs-work dialog').open && document.querySelectorAll('dialog .rs-check').length", 'the sheet');
       await look(`checks-360-${lang}`);
       await evaluate("document.querySelector('dialog .rs-check').click(); true");
+      // The browser tells of a closed window a little later; the list goes back to its place then.
+      await waitFor(`document.querySelectorAll('.rs-beside .rs-check').length === ${before}`, 'the remarks are back in their place');
       assert.deepEqual(await evaluate("[document.querySelector('.rs-work dialog').open, document.activeElement.name, document.querySelectorAll('.rs-beside .rs-check').length]"), [false, 'neededBy', before]);
     }
   });
