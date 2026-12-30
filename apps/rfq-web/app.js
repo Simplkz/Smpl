@@ -291,7 +291,9 @@ async function submitting(form, work, hold = 1500) {
 
 // ---------- Legal texts ----------
 // They come from the API: only approved texts, by version. While no release is published the list is empty.
-async function loadTexts() {
+let textsComing = null;
+const loadTexts = () => (textsComing = readTexts());
+async function readTexts() {
   const lang = state.lang;
   const items = await api('GET', `/v1/public/consents?lang=${lang}`).then((x) => x.items, () => null);
   if (items && lang === state.lang) {
@@ -941,7 +943,8 @@ function helpPage() {
       h('section', { class: 'panel' }, h('h2', null, t('hpData')), h('p', null, t('hpDataText')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/privacy-request' }, t('hpDataGo')))))));
 }
 /** The rules of the service in one list: the approved texts themselves open by the button (TAP-188). */
-function docsPage() {
+async function docsPage() {
+  await textsComing;
   const texts = (state.texts ?? []).filter((x) => ['rules', 'privacy', 'restricted', 'reviews'].includes(x.kind));
   const row = (title, under, href) => h('li', { class: 'file-row' }, h('span', { class: 'file-icon', 'aria-hidden': 'true' }, 'DOC'), h('div', null, h('b', null, title), h('p', { class: 'hint' }, under)), h('a', { class: 'btn btn-secondary btn-sm', href }, t('dxOpen'), h('span', { class: 'sr-only' }, `: ${title}`)));
   page(t('dxTitle'), h('p', { class: 'muted' }, t('dxLead')), h('div', { class: 'panel narrow' }, h('ul', { class: 'file-rows' }, texts.map((x) => row(x.kind === 'restricted' ? t('lgRestricted') : x.title, t('dxCurrent'), `#/docs/${x.kind}`)), row(t('lgAppeals'), t('hpDataText'), '#/privacy-request'))));

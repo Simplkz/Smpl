@@ -193,7 +193,7 @@ const fitMark = (state, words) => badge(`mark ${MARK[state][0]}`, h('i', { 'aria
 /** Said on the page: kind as in a badge. { kind: 'ok', role: 'status' } is read aloud when it appears. */
 const noteBox = (kind, ...content) => h('div', dress('notice', kind), content);
 /** Nothing to show yet: says so and, where there is one, gives the next step. */
-const emptyBox = (text, ...actions) => h('div', { class: 'panel empty' }, h('p', null, text), actions.filter(Boolean).length ? h('div', { class: 'actions' }, actions) : null);
+const emptyBox = (text, ...actions) => h('div', { class: 'panel empty' }, h('span', { class: 'slip-icon', 'aria-hidden': 'true' }, icon('list')), h('p', null, text), actions.filter(Boolean).length ? h('div', { class: 'actions' }, actions) : null);
 /** Something did not come: what happened in words, and the way to try again or to go on. */
 const failedBox = (text, again, ...ways) => h('div', { class: 'panel failed', role: 'alert' }, h('p', null, text), again || ways.length ? h('div', { class: 'actions' }, again ? button(t('uiAgain'), { onclick: again }) : null, ways) : null);
 /** The place of what is being loaded: grey lines for the eye, words for a screen reader. */

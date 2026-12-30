@@ -1,7 +1,7 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateText, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
-import { announce, badge, barList, box, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, split, t, tabBar, task } from './ui.js';
+import { announce, badge, barList, box, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, split, t, tabBar, task, emptyBox } from './ui.js';
 import { declinedBadge, hasInvites, keepList, LIST_MAX, purposeBadge, readList, stepNames, waitingForMe } from './early.js';
 import { withTexts } from './language.js';
 import { loadPlan, planJob } from './plans.js';
@@ -304,8 +304,8 @@ export async function savedPage() {
   if (!company().isSupplier) return page(t('navSaved'), h('p', null, t('supplierOnly')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/feed?scope=saved`), loadReference()]);
   page(t('navSaved'), h('p', { class: 'muted' }, t('savedLead')),
-    items.length ? h('ul', { class: 'cards rows' }, items.map((r) => feedCard(r)))
-      : h('div', { class: 'panel' }, h('p', null, t('savedEmpty')), h('p', null, h('a', { href: '#/feed' }, t('homeFeed')))));
+    items.length ? h('ul', { class: 'cards slips' }, items.map((r) => feedCard(r)))
+      : emptyBox(t('savedEmpty'), h('a', { class: 'btn', href: '#/feed' }, t('homeFeed'))));
 }
 
 // ---------- Home ----------

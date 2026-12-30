@@ -11,7 +11,7 @@ export async function goodsPage() {
   const c = company();
   if (!c.isBuyer) return page(t('navGoods'), h('p', null, t('buyerOnly')));
   const [{ items, left }] = await Promise.all([api('GET', `${base()}/request-goods`), loadReference()]);
-  const buys = can('buy'), other = hasResearch(c) ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/research/list' }, t('bwCheckList')), h('a', { class: 'btn btn-secondary', href: '#/research/history' }, t('navHistory'))) : null;
+  const buys = can('buy'), other = hasResearch(c) ? h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/research/list' }, t('bwCheckList')), h('a', { class: 'btn btn-secondary', href: '#/research/history' }, t('rhTitle'))) : null;
   if (!items.length) return page(t('navGoods'), h('p', { class: 'muted' }, t('bwGoodsLead')), emptyBox(t('bwGoodsEmpty'), buys ? h('a', { class: 'btn', href: '#/new' }, t('topCreate')) : null), other);
   // Names that differ only in the way of writing may be the same goods: a person decides, nothing is joined.
   const same = new Map();

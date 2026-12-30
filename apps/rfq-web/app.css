@@ -1415,6 +1415,12 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
 .help-two { display: grid; gap: 0 16px; } .help-part h2 { margin: 18px 0 4px; font-size: var(--text-md); color: var(--muted); } .help-two .help-cards { display: block; } .help-two .help-cards > .card { padding: 11px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; } .help-two .help-cards > .card:last-child { border-bottom: 0; } .help-two .help-cards h3 { margin: 0 0 2px; font-size: var(--text-md); } .help-two .help-cards .hint { margin: 0; font-size: var(--text-sm); }
 @media (min-width: 1000px) { .help-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
 
+.panel.empty { display: grid; justify-items: center; gap: 12px; padding: 34px 20px; text-align: center; } .empty > .actions { margin: 0; justify-content: center; }
+@media (max-width: 767px) { .login-promo { display: none; } .with-side .foot { background: none; color: var(--muted); font-size: var(--text-xs); } .with-side .foot a { color: var(--ink-2); } .with-side .foot :focus-visible { outline-color: var(--brand); } }
+@media (max-width: 599px) { .box > table.stack > tbody { display: block; } .box-h { flex-wrap: wrap; } .slip { padding: 16px; } .slip-head { flex-wrap: wrap; } .slip-head > div { flex: 1 1 0; } .slip-head .badges { max-width: none; flex: 1 0 100%; justify-content: flex-start; } .slip-foot { flex-wrap: wrap; } .slip-foot .card-actions { flex: 1 1 auto; justify-content: flex-end; flex-wrap: nowrap; } }
+
+@media (max-width: 599px) { .box > table.panel.stack { padding: 0 16px 6px; } }
+
 /* Movement only answers an action, lasts a moment and is off for those who asked for less of it. */
 @media (prefers-reduced-motion: no-preference) {
   .btn, .chip, .nav a, .card, .dc-way, .kpi a, .step-dot, tbody td { transition: background-color var(--fast), border-color var(--fast), color var(--fast); }
