@@ -1,10 +1,12 @@
 // TAP-099: the corner of the cabinet - messages with the other side of an offer, and the assistant. Both stay open while the
 // person walks through the cabinet, so they read with their own quiet requests: a failure never moves the page.
 // The assistant is a set of rules in this file: what is typed goes nowhere, and no outside service is used.
-import { api, ask, base, can, company, dateTimeText, errorText, REPORT_CATEGORIES, state } from './app.js';
+import { api, ask, base, can, company, dateTimeText, errorText, state } from './app.js';
 import { announce, field, h, icon, select, t } from './ui.js';
 import { showTodo, side, TODO, URGENT } from './cabinet.js';
 import { opened } from './service.js';
+import { REPORT_CATEGORIES } from './shared.js';
+
 
 const box = () => document.getElementById('dock');
 const now = { key: '', route: '', view: null, offer: null, threads: null, failed: false, todo: null, wanted: null, listAt: 0, todoAt: 0 };

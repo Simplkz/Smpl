@@ -1,9 +1,10 @@
 // TAP-176: every offered line in one table - sorted, searched, filtered, with columns to choose and to widen, lines to mark and to unfold.
 // It shows only what the offers say. Three things are never mixed: whether the goods fit, where the price comes from, whether it still holds.
 import { dateText, dateTimeText, money, unitName } from './app.js';
-import { button, check, dataTable, emptyBox, fitMark, h, sourceView, t } from './ui.js';
+import { button, dataTable, emptyBox, fitMark, h, sourceView, t } from './ui.js';
 import { paymentText } from './deals.js';
 import { answerTo, pointState, specPoints } from './specs.js';
+
 
 export const FITS = { fits: 'ok', ask: 'ask', differs: 'no', asked: 'none', unknown: 'none', absent: 'none' };
 /**

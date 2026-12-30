@@ -1,11 +1,13 @@
 // TAP-121: what the company paid before for the same goods - the list, one goods, and its own table of purchases.
 // The figures come from the server (history.ts). A past price is never shown as a price of today.
-import { act, api, categoryName, can, company, dateText, fromMinor, go, loadReference, money, named, page, setFlash, ApiError, state, submitting, unitName } from './app.js';
+import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t } from './ui.js';
+import { closed, hasResearch, path, today } from './preparation.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
-import { closed, hasResearch, path, today } from './preparation.js';
+import { fromMinor } from './shared.js';
 import { MAX_FILE, readSheet, SheetError, writeSheet } from './sheet.js';
+
 
 const at = (rest = '') => path(`history${rest}`);
 const HERE = '#/research/history';

@@ -1,8 +1,10 @@
 // TAP-108: a supplier's answer from Excel or CSV. The lines go out as a file, the filled file comes back into the form.
 // The file stays in the browser and sends nothing: the supplier sees what was understood, moves it into the form and sends the offer.
-import { money, state, toMinor, unitName } from './app.js';
+import { money, state, unitName } from './app.js';
 import { announce, button, field, h, t } from './ui.js';
+import { toMinor } from './shared.js';
 import { askedText, MAX_FILE, readOffer, readSheet, SheetError, writeSheet } from './sheet.js';
+
 
 const AVAILABILITY = ['in_stock', 'to_order', 'unavailable'];
 const at = (block, name) => block.querySelector(`[name="${name}"]`);

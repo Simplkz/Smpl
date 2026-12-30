@@ -1,24 +1,12 @@
 // TAP-133, TAP-134, TAP-135: the supplier's side of a price request - prices typed on the page of a link before there is an account, one
 // request for a better price, and why an offer was not chosen. The server says nothing about the prices or the names of others.
-import { api, base, can, categoryName, cityName, dateText, dateTimeText, errorText, fromMinor, money, showItemErrors, state, submitting, toMinor, unitName, route, setFlash } from './app.js';
+import { api, base, can, categoryName, cityName, dateText, dateTimeText, errorText, money, route, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, noteBox, select, showErrors, t } from './ui.js';
+import { dropAnswer, kept, KEY } from './early.js';
+import { fromMinor, showItemErrors, toMinor } from './shared.js';
 
-// ---------- Prices typed before an account ----------
-// In this browser only and until the offers close: the letter that confirms an address opens another tab, so a tab alone would lose them.
-const KEY = 'klick-answer';
-function kept() {
-  try {
-    const x = JSON.parse(localStorage.getItem(KEY));
-    if (x && new Date(x.until) > new Date() && Array.isArray(x.items) && /^[A-Za-z0-9_-]{43}$/.test(x.token)) return x;
-    localStorage.removeItem(KEY);
-  } catch { /* nothing is kept */ }
-  return null;
-}
 const keep = (x) => { try { localStorage.setItem(KEY, JSON.stringify(x)); return true; } catch { return false; } };
-export const dropAnswer = () => { try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ } };
 export const hasAnswer = (token) => kept()?.token === token;
-/** The page to go on from after signing in, until the invitation is accepted. */
-export const keptInvite = () => { const x = kept(); return x && !x.requestId ? `#/request-invite/${x.token}` : null; };
 /** The invitation is accepted: the prices now belong to this request and this company. */
 export function bindAnswer(token, requestId) { const x = kept(); if (x?.token === token) keep({ ...x, requestId, companyId: state.companyId }); }
 /** For the form of an offer: only for the revision the prices were typed for. */

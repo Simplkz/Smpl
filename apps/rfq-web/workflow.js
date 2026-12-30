@@ -1,16 +1,15 @@
 // TAP-126, TAP-151, TAP-176: one purchase, six stages - the need, the market, the offers, the decision, the approval, the report. "Purchases" shows price requests,
 // preparations and lists of positions together, and each of them names its next step. Nothing is stored here: the step
 // is read from what the server already says about a request or a research.
-import { api, base, can, categoryName, company, dateText, go, listFilters, loadReference, page, seen } from './app.js';
+import { api, base, can, categoryName, company, dateText, go, loadReference, page, seen } from './app.js';
 import { badge, field, h, t } from './ui.js';
+import { heroPanel } from './agreements.js';
 import { dueBadge, steps } from './cabinet.js';
-import { versionHref, waitingForMe } from './approvals.js';
 import { loadDecisions } from './decision.js';
-import { heroPanel } from './legal.js';
+import { dropList, keepList, LIST_MAX, readList, stepNames, STEPS, versionHref, waitingForMe } from './early.js';
 import { hasResearch, path as researchPath, statusBadge } from './preparation.js';
+import { listFilters } from './shared.js';
 
-const STEPS = ['wfList', 'wfMarket', 'wfPrices', 'wfChoice', 'wfApprove', 'wfReport'];
-export const stepNames = () => STEPS.map((key) => t(key));
 
 /** Where a price request is: the step, whether it waits for the buyer, and what to do next. */
 export function requestStep(r, decision) {
@@ -85,15 +84,6 @@ export function requestsOf(links, id) {
   const own = links.filter((x) => x.of === id);
   return own.length ? h('p', { class: 'panel' }, `${t('wfTo')}: `, own.map((x, i) => [i ? ', ' : '', h('a', { href: `#/requests/${x.requestId}` }, x.publicNo), alive(x) ? '' : ` (${t('st_cancelled')})`])) : null;
 }
-
-// ---------- The list typed by hand (TAP-128) ----------
-// Kept in this tab only until it becomes the lines of a request: a guest signs up and finds it again. Nothing goes to the server.
-const LIST = 'klick-list';
-export const LIST_MAX = 4000;
-export function keepList(text) { try { const list = String(text ?? '').trim().slice(0, LIST_MAX); if (list) sessionStorage.setItem(LIST, list); else dropList(); } catch { /* private mode */ } }
-export function dropList() { try { sessionStorage.removeItem(LIST); } catch { /* nothing was kept */ } }
-const readList = () => { try { return sessionStorage.getItem(LIST) ?? ''; } catch { return ''; } };
-export function takeList() { const text = readList(); dropList(); return text; }
 export function listBox() {
   const area = h('textarea', { name: 'list', rows: 3, maxlength: LIST_MAX, spellcheck: 'false', placeholder: t('lbExample') }, readList());
   const form = h('form', { novalidate: true, class: 'panel list-box' }, field(t('lbLabel'), area, { hint: t('lbHint') }),

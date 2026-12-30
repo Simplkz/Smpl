@@ -1,10 +1,12 @@
 // TAP-118: documents of a research - added, read by the rules of the server, and checked by a person field by field. Nothing read
 // from a file is in the research before "Confirm". A doubtful value is marked and says why; every value shows its place.
-import { act, api, ApiError, can, company, dateText, errorText, fromMinor, go, loadReference, money, named, page, setFlash, showItemErrors, state, submitting, unitName } from './app.js';
+import { act, api, ApiError, can, company, dateText, errorText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, field, h, input, noteBox, required, select, t } from './ui.js';
 import { likeNeed } from './need.js';
-import { readMinor, readQty } from './prices.js';
 import { closed, hasResearch, path, today } from './preparation.js';
+import { readMinor, readQty } from './prices.js';
+import { fromMinor, showItemErrors } from './shared.js';
+
 
 const MAX_FILE = 4 * 1024 * 1024;
 const ACCEPT = '.pdf,.xlsx,.csv,.docx,.jpg,.jpeg,.png,.webp,.heic,.heif';

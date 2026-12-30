@@ -1,11 +1,12 @@
 // TAP-157: the page of the check of a list. The file is read in the browser and sent nowhere; nothing is saved on the server.
 import { can, company, loadReference, page, state, unitName } from './app.js';
-import { badge, button, field, h, input, metric, metrics, t } from './ui.js';
+import { badge, button, field, h, metric, metrics, t } from './ui.js';
 import { checkList, MAX_LIST, RULES } from './nomenclature.js';
-import { splitTable } from './prices.js';
 import { closed, hasResearch } from './preparation.js';
+import { splitTable } from './prices.js';
 import { MAX_POSITIONS, startList } from './research-groups.js';
 import { MAX_FILE, readSheet, SheetError, writeSheet } from './sheet.js';
+
 
 const SHOWN = 50;
 const comma = (value) => (state.lang === 'en' ? value : String(value).replace('.', ','));

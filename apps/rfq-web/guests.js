@@ -1,9 +1,11 @@
 // TAP-149: an answer to a request by its one-time link, without an account. The browser makes a key at the first sending: only with it the
 // link opens the answer again, to change it, to add a file or to take it back. The buyer sees such answers apart from the offers of companies.
-import { act, api, ApiError, base, can, dateText, dateTimeText, fromMinor, keepInvite, money, page, route, setFlash, showItemErrors, state, submitting, toMinor, unitName } from './app.js';
+import { act, api, ApiError, base, can, dateText, dateTimeText, keepInvite, money, page, route, setFlash, state, submitting, unitName } from './app.js';
 import { announce, badge, button, check, factList, field, h, input, noteBox, radios, select, showErrors, t } from './ui.js';
 import { linkFacts } from './answers.js';
 import { paymentText } from './deals.js';
+import { fromMinor, showItemErrors, toMinor } from './shared.js';
+
 
 const PUBLIC = '/v1/public/guest-answers';
 export const GUEST_FROM = 1000;

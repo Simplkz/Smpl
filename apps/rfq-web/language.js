@@ -1,14 +1,28 @@
 // TAP-160: the texts of one language. All three are written side by side in i18n.js; a visitor loads only the one in use.
 export const LANGS = ['ru', 'kk', 'en'];
 
-let texts = {};
+// TAP-186: the texts of the pages that come later are in a second file, more<language>.js; it comes with the first such page.
+let texts = {}, now = null, full = null;
 export const hasText = (key) => Object.hasOwn(texts, key);
-export const textOf = (key) => (hasText(key) ? texts[key] : key);
+export function textOf(key) {
+  if (hasText(key)) return texts[key];
+  if (full !== now) console.error(new Error(`The first texts lack "${key}"`)); // it belongs to the first file: see rfq-web.ts
+  return key;
+}
 /** Asks for a language; the page changes to it only when the texts are here. */
 export async function loadLanguage(lang) {
-  const { default: loaded } = await import(`./texts${lang}.js`);
-  return () => { texts = loaded; };
+  const files = [import(`./texts${lang}.js`), full ? import(`./more${lang}.js`) : null], [first, more] = await Promise.all(files);
+  return () => { texts = { ...first.default, ...more?.default }; now = lang; full = more ? lang : null; };
 }
+async function moreTexts() {
+  while (now === null) await new Promise((done) => setTimeout(done, 10)); // the first file is on its way
+  while (full !== now) {
+    const lang = now, { default: more } = await import(`./more${lang}.js`);
+    if (lang === now && full !== lang) { texts = { ...texts, ...more }; full = lang; }
+  }
+}
+/** A file of a later page together with the texts it needs. */
+export const withTexts = async (load) => (await Promise.all([load(), moreTexts()]))[0];
 
 /** Field names of API errors to label keys. */
 export const FIELD_LABELS = {

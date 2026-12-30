@@ -2,14 +2,12 @@
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
 import { announce, badge, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, t, tabBar } from './ui.js';
+import { declinedBadge, hasInvites, purposeBadge, stepNames, waitingForMe } from './early.js';
+import { withTexts } from './language.js';
 import { loadPlan, planJob } from './plans.js';
-import { opened } from './service.js';
 import { hasResearch, path as researchPath } from './preparation.js';
-import { waitingForMe } from './approvals.js';
-import { hasInvites, purposeBadge } from './invites.js';
-import { declinedBadge } from './deals.js';
-import { dockTodo, renderDock } from './dock.js';
-import { stepNames } from './workflow.js';
+import { opened } from './service.js';
+
 
 // ---------- The side of a company that both buys and supplies (TAP-099) ----------
 /** The open cabinet: a company on both sides has two, and the last one chosen is remembered. */
@@ -73,7 +71,13 @@ const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, link
 const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
 /** The menu of a wide screen folds to its pictures; the choice is remembered on this device (TAP-176). */
 /** Any section by its name: Ctrl+K, or this button. */
-export const openQuick = () => import('./palette.js').then((x) => x.openPalette());
+export const openQuick = () => withTexts(() => import('./palette.js')).then((x) => x.openPalette());
+/** Messages and the assistant (TAP-099): their file comes after the page, and only for a member of a company. */
+let dock = null;
+function withDock(own, use) {
+  if (own) dock ??= withTexts(() => import('./dock.js')).then((x) => { x.setupDock(); return x; });
+  dock?.then(use).catch(() => { dock = null; });
+}
 const quickButton = () => h('button', { type: 'button', class: 'top-quick', 'aria-haspopup': 'dialog', onclick: openQuick }, icon('search'), h('span', null, t('qjTitle')), h('kbd', null, 'Ctrl K'));
 function foldButton() {
   const button = h('button', { type: 'button', class: 'side-fold' }, icon('back'), h('span', null, t('sideFold')));
@@ -98,7 +102,7 @@ export function renderSide(route) {
   document.body.classList.toggle('market', /^\/public(\/|$)/.test(route));
   menu.hidden = !c;
   renderInside(own, route);
-  renderDock(own, route);
+  withDock(own, (d) => d.renderDock(own, route));
   nav.replaceChildren();
   renderTabs(c, route);
   setSideOpen(false);
@@ -169,7 +173,7 @@ async function showCounts(c) {
   const path = `${base()}/home`;
   const [data, asked] = await Promise.all([api('GET', path).catch(() => null), waitingForMe(c)]);
   if (!data || !state.me || company()?.id !== c.id) return;
-  dockTodo(data);
+  withDock(c, (d) => d.dockTodo(data));
   const waits = data.todo.filter((x) => TODO[x.kind]?.[0] === 'requests').length;
   for (const [href, n, key] of [['#/purchases', waits + asked, 'cntRequests'], ['#/feed', data.supplier?.matching ?? 0, 'cntFeed']]) {
     for (const link of document.querySelectorAll(`#nav a[href="${href}"], #tabbar a[href="${href}"]`)) {

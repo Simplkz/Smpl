@@ -16,6 +16,13 @@ const types: Record<string, string> = {
   'language.js': 'text/javascript; charset=utf-8', 'ui.js': 'text/javascript; charset=utf-8',
   'legal.js': 'text/javascript; charset=utf-8',
   'cabinet.js': 'text/javascript; charset=utf-8',
+  'early.js': 'text/javascript; charset=utf-8',
+  'shared.js': 'text/javascript; charset=utf-8',
+  'requests.js': 'text/javascript; charset=utf-8',
+  'offers.js': 'text/javascript; charset=utf-8',
+  'settings.js': 'text/javascript; charset=utf-8',
+  'moderation.js': 'text/javascript; charset=utf-8',
+  'agreements.js': 'text/javascript; charset=utf-8',
   'service.js': 'text/javascript; charset=utf-8',
   'paste.js': 'text/javascript; charset=utf-8',
   'plans.js': 'text/javascript; charset=utf-8',
@@ -54,11 +61,28 @@ const types: Record<string, string> = {
 };
 const files = new Map(Object.keys(types).map((name) => [name, readFileSync(join(root, name), 'utf8')]));
 // TAP-160: i18n.js keeps every text in three languages side by side; a visitor gets a file with one of them, a third of the size.
+// TAP-186: and of that language first only what the first page may show, texts<language>.js; the rest, more<language>.js, comes with the first
+// later page. What belongs to the first file is read from the code itself: the files app.js imports and every key named or begun in them.
 const languages = ['ru', 'kk', 'en'] as const;
+function firstTexts(keys: string[]): Set<string> {
+  const names = new Set(['app.js']);
+  let code = readFileSync(join(root, 'index.html'), 'utf8');
+  for (const name of names) {
+    const text = readFileSync(join(root, name), 'utf8');
+    code += text;
+    for (const [, next] of text.matchAll(/from '\.\/([a-z0-9-]+\.js)'/g)) names.add(next);
+  }
+  const words = new Set(code.match(/[A-Za-z]\w*/g)), begun = [...new Set([...code.matchAll(/`([a-z][A-Za-z]*_?)\$\{/g)].map((m) => m[1]))];
+  const ends = [...new Set([...code.matchAll(/`\$\{\w+\}(_?[A-Za-z]+)`/g)].map((m) => m[1]))];
+  return new Set(keys.filter((key) => words.has(key) || begun.some((start) => key.startsWith(start))
+    || ends.some((end) => key.endsWith(end) && words.has(key.slice(0, -end.length)))));
+}
 function textFiles(): Array<[string, string]> {
   const source = readFileSync(join(root, 'i18n.js'), 'utf8'), from = source.indexOf('export const T = {');
   const rows = Object.entries(runInNewContext(`(${source.slice(from + 'export const T = '.length).trimEnd().replace(/;$/, '')})`) as Record<string, string[]>);
-  return languages.map((lang, n) => [`texts${lang}.js`, `export default ${JSON.stringify(Object.fromEntries(rows.map(([key, row]) => [key, row[n] ?? row[0]])))};\n`]);
+  const first = firstTexts(rows.map(([key]) => key));
+  return languages.flatMap((lang, n) => [true, false].map((early): [string, string] => [`${early ? 'texts' : 'more'}${lang}.js`,
+    `export default ${JSON.stringify(Object.fromEntries(rows.filter(([key]) => first.has(key) === early).map(([key, row]) => [key, row[n] ?? row[0]])))};\n`]));
 }
 for (const [name, body] of textFiles()) { files.set(name, body); types[name] = types['app.js']; }
 /** The language the page will most likely open in: the one in the address, else the browser's own, as pickLang in app.js. A wrong guess costs one small file. */

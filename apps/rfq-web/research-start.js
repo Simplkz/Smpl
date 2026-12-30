@@ -1,15 +1,17 @@
 // TAP-118: the quick start of a research. One phrase, a file or an earlier research fills the fields; the person corrects them.
 // The phrase is read by rules in the browser (need.js); what it does not say is named as missing, never filled in.
-import { api, ApiError, can, cityName, company, go, loadReference, named, page, setFlash, showItemErrors, state, submitting } from './app.js';
+import { api, ApiError, can, cityName, company, go, loadReference, named, page, setFlash, state, submitting } from './app.js';
 import { button, field, h, input, noteBox, select, t } from './ui.js';
 import { categoryIndex } from './categories.js';
+import { takeList } from './early.js';
 import { needOfRow, parseNeed } from './need.js';
 import { readQty } from './paste.js';
-import { fileField, sendDocuments, trialFiles } from './research-docs.js';
 import { categorySelect, closed, contextOptions, hasResearch, path } from './preparation.js';
+import { fileField, sendDocuments, trialFiles } from './research-docs.js';
 import { rowsOfFile, startList } from './research-groups.js';
+import { showItemErrors } from './shared.js';
 import { categoryFinder } from './unfinished.js';
-import { takeList } from './workflow.js';
+
 
 const comma = (value) => (state.lang === 'en' ? value : String(value ?? '').replace('.', ','));
 const bare = ({ doc, ...x }) => x; // a place in a document stays with the research that holds the document

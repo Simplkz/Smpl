@@ -1,17 +1,11 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
-import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, keepInvite, loadReference, page, route, setFlash, state, submitting, go } from './app.js';
+import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, go, keepInvite, loadReference, page, route, setFlash, state, submitting } from './app.js';
 import { announce, badge, button, clearErrors, factList, field, h, input, noteBox, radios, required, searchField, select, showErrors, t } from './ui.js';
-import { bindAnswer, dropAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
+import { bindAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
+import { dropAnswer, hasInvites, isClosed, purposeNote } from './early.js';
 import { guestLook, guestPage } from './guests.js';
 
-/** The section exists only where the server has it and the role may see it. */
-export const hasInvites = (c) => Boolean(state.invites && c?.isBuyer && c.serviceRole !== 'sales');
-export const isClosed = (r) => r.visibility === 'invited';
-export const closedBadge = (r) => (isClosed(r) ? badge('', t('ivClosed')) : null);
-/** Only what differs from an ordinary purchase is worth a word. */
-export const purposeBadge = (r) => (r.purpose && r.purpose !== 'purchase' ? badge('warn', t(`ivPurpose_${r.purpose}`)) : null);
-export const purposeNote = (r) => (r.purpose && r.purpose !== 'purchase' ? noteBox('warn', t(`ivPurposeNote_${r.purpose}`)) : null);
 
 // ---------- The request form ----------
 /** Who sees the request and what for. After publication the purpose is fixed, and an open request does not become closed. */

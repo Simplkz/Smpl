@@ -281,6 +281,32 @@ try {
     }
   });
 
+  await check('TAP-186: a tab opened before an update of the site loads it again by itself, and only once', async () => {
+    let broken = 1, asked = 0;
+    const between = createServer(async (request, response) => {
+      if (/\/agreements\.js$/.test(request.url)) { asked += 1; if (broken-- > 0) return response.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' }).end("import { nameOfAnotherVersion } from './app.js';"); }
+      const answer = await fetch(apiUrl + request.url, { headers: { Accept: request.headers.accept ?? '*/*' } });
+      response.writeHead(answer.status, { 'Content-Type': answer.headers.get('content-type') ?? 'text/plain', 'Cache-Control': 'no-store' }).end(Buffer.from(await answer.arrayBuffer()));
+    });
+    await new Promise((done) => between.listen(0, '127.0.0.1', done));
+    try {
+      const at = `http://localhost:${between.address().port}/app/#`;
+      await send('Page.navigate', { url: at + '/public' });
+      await waitFor("document.querySelector('.feed-tiles, .feed-none')", 'the open requests');
+      await evaluate("location.hash = '#/privacy-request'");
+      await waitFor("document.querySelector('#main form textarea')", 'the page opens after the site has loaded again');
+      assert.ok(asked >= 2, `asked ${asked} times`);
+      broken = Infinity; asked = 0;
+      await send('Page.navigate', { url: 'about:blank' });
+      await send('Page.navigate', { url: at + '/public' });
+      await waitFor("document.querySelector('.feed-tiles, .feed-none')", 'the open requests again');
+      await evaluate("location.hash = '#/privacy-request'");
+      await waitFor("document.querySelector('#main button')?.textContent && !document.querySelector('#main form textarea') && location.hash === '#/privacy-request'", 'a file that never fits is explained');
+      await delay(700);
+      assert.ok(asked <= 3, `no endless loading: ${asked}`);
+    } finally { between.close(); between.closeAllConnections(); }
+  });
+
   console.log(`ui-browser: ${passed} checks passed`);
 } finally {
   await chrome?.close?.();
