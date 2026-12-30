@@ -398,12 +398,14 @@ export async function homePage() {
     h('p', { class: 'meta' }, h('span', null, `${t('requestNo')} ${r.publicNo}`), h('span', null, categoryName(r.categoryCode)), h('span', null, `${t('items')}: ${r.itemCount}`)));
   // TAP-176: the figures come first and only as the server counted them; a sum that nobody confirmed is not called a saving.
   const cell = (value, name, href, note) => metric(name, String(value), note, { href, plain: true });
+  // Nothing waiting is not news: such a figure appears together with its first case.
+  const some = (value, ...rest) => (value ? cell(value, ...rest) : null);
   const strip = (title, cells) => metricStrip(t(title), cells.filter(Boolean));
   const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length, late = mine.filter((r) => r.status === 'expired').length;
   const against = (x, key, other) => { if (!x?.n) return null; const d = BigInt(x.planMinor) - BigInt(x[other]); return cell(money(String(d < 0n ? -d : d)), t(`pf${key}${d < 0n ? 'Over' : 'Under'}`), '#/analytics', key === 'Expected' ? t('pfNotSaved') : null); };
   const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases'), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine'),
-    cell(mine.filter((r) => r.status === 'closed').length, t('bwFinished'), '#/purchases?status=done'), news?.unread ? cell(news.unread, t('bwNews'), '#/notifications') : null,
-    c.serviceRole === 'sales' ? null : cell(asked, t('kpApprove'), '#/research/approvals'), prepares ? cell(begun(ones) + begun(lists), t('kpResearch'), '#/purchases') : null, cell(late, t('kpLate'), '#/purchases?status=mine'), buyer.draft ? cell(buyer.draft, t('tl_draft'), '#/purchases?status=mine') : null,
+    some(mine.filter((r) => r.status === 'closed').length, t('bwFinished'), '#/purchases?status=done'), some(news?.unread, t('bwNews'), '#/notifications'),
+    c.serviceRole === 'sales' ? null : some(asked, t('kpApprove'), '#/research/approvals'), prepares ? some(begun(ones) + begun(lists), t('kpResearch'), '#/purchases') : null, some(late, t('kpLate'), '#/purchases?status=mine'), some(buyer.draft, t('tl_draft'), '#/purchases?status=mine'),
     figures ? cell(money(figures.agreedMinor), t('kpSpent'), '#/analytics', t('kpMonths')) : null, against(results?.confirmed, 'Confirmed', 'paidMinor'), against(results?.expected, 'Expected', 'decidedMinor')]) : null;
   const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), cell(supplier.saved, t('tl_saved'), '#/saved'),
     figures?.offers ? [cell(`${Math.round((figures.agreed / figures.offers) * 100)}%`, t('kpWin'), '#/analytics', t('kpWinOf', { n: figures.agreed, all: figures.offers })), cell(money(figures.agreedMinor), t('kpWon'), '#/analytics', t('kpMonths'))] : null].flat()) : null;

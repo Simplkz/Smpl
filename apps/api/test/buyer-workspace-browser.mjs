@@ -205,6 +205,7 @@ try {
   await check('nine sections of one purchase, each with an address; nothing is loaded twice', async () => {
     const names = ['overview', 'need', 'market', 'suppliers', 'offers', 'compare', 'decision', 'docs', 'history'];
     assert.deepEqual(await main("[...main.querySelectorAll('.request-parts a')].map((x) => x.getAttribute('href').split('part=')[1])"), names);
+    assert.equal(await main("(() => { const x = main.querySelector('.request-parts'); return x.scrollHeight <= x.clientHeight || getComputedStyle(x).overflowY === 'hidden'; })()"), true, 'the sections do not scroll up and down');
     for (const name of names) {
       await tab(name);
       assert.equal(await part(), name);
@@ -251,6 +252,7 @@ try {
     await look('registry-360-ru');
     await open('#/home', { width: 360 });
     await says('Ближайшие сроки');
+    assert.deepEqual(await main("[...main.querySelectorAll('.kpi b')].map((x) => x.textContent).slice(2).filter((x) => x === '0')"), [], 'a figure of nothing is not shown');
     await look('home-360-ru');
   });
 
