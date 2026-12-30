@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...name) => readFileSync(join(root, ...name), 'utf8').replace(/\r\n/g, '\n');
-const pages = Object.fromEntries(['index', 'guides'].map((name) => [name, read(`${name}.html`)]));
+const pages = Object.fromEntries(['index', 'pricing', 'guides'].map((name) => [name, read(`${name}.html`)]));
 const html = Object.values(pages).join('\n');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
@@ -22,7 +22,7 @@ const sandbox = { window: {} };
 vm.runInNewContext(i18nJs, sandbox);
 const texts = sandbox.window.TAP_I18N;
 
-for (const key of ['faq.acompare', 'price.card', 'guide.b11', 'guide.b20']) {
+for (const key of ['faq.acompare', 'price.lead', 'guide.b11', 'guide.b20']) {
   const fallback = new RegExp('data-i18n="' + key.replace('.', '\\.') + '">([^<]*)<').exec(html)?.[1];
   check(fallback === texts.ru[key], `Russian fallback differs from the translation for ${key}`);
 }
@@ -43,20 +43,17 @@ const cyrillicInEn = Object.keys(texts.en).filter((k) => /[Ѐ-ӿ]/.test(texts.en
 check(cyrillicInEn.length === 0, `English texts contain Cyrillic: ${cyrillicInEn.join(', ')}`);
 check(!/[–—]/.test(html + i18nJs), 'texts use a plain hyphen, not a dash (TAP-026)');
 check(!/App Store|Google Play|iPhone/.test(html + i18nJs), 'the landing must not promise a mobile app (TAP-026)');
-for (const [name, source] of Object.entries(pages)) check(/<nav id="site-nav"[\s\S]*?<a href="\/#sections" data-page data-i18n="nav\.catalog">[\s\S]*?<\/nav>/.test(source) && /id="sections"/.test(pages.index), `${name}.html: the header leads to the catalogue of the front page (TAP-094)`);
+// TAP-188: one header on every page, the five links of the approved prototype.
+for (const [name, source] of Object.entries(pages)) {
+  const nav = /<nav id="site-nav"[\s\S]*?<\/nav>/.exec(source)?.[0] ?? '';
+  check([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).join(' ') === '/app/#/requests /app/#/public /app/#/public /pricing /guides', `${name}.html: the header leads to buyers, suppliers, requests, pricing and guides`);
+}
 check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
 
-// 2. The page collects and keeps nothing (TAP-053)
-check(!/<(form|select)\b/i.test(html), 'the landing has no forms, people sign up in /app');
-// TAP-128: the one text area is the list of goods; it goes to /app after "#", like the words of the search.
-check([...html.matchAll(/<textarea\b[^>]*>/gi)].length === 1 && /<textarea id="list"(?![^>]*\bname=)/.test(pages.index) && /#\/requests\/new\?list=' \+ encodeURIComponent/.test(appJs) && /requests\/new\?list=/.test(site), 'the list must open /app after "#"');
-// The one field is the search (TAP-072): its words leave only in the address of /app after "#", which browsers do not send to a server.
-for (const [name, source] of Object.entries(pages)) {
-  check([...source.matchAll(/<input\b[^>]*>/gi)].map((m) => /type="search" id="find"/.test(m[0])).join() === (name === 'index' ? 'true' : ''), `${name}.html: only the search field of the front page`);
-}
-check(/assign\('\/app\/\?lang=' \+ lang \+ '#\/public'/.test(appJs) && /get\('find'\)/.test(site), 'the search must open /app with the words after "#"');
+// 2. The pages collect and keep nothing (TAP-053): no fields at all since TAP-188
+check(!/<(form|select|input|textarea)\b/i.test(html), 'the landing has no forms and no fields, people work in /app');
 check(!existsSync(join(root, 'live')) && !existsSync(join(root, 'build.mjs')), 'the pilot intake build is retired');
 check(!/\sstyle="/.test(html), "inline style attributes are blocked by the page CSP (style-src 'self')");
 for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
@@ -64,8 +61,11 @@ for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
     check(!pattern.test(source), `${name}: forbidden ${pattern}`);
   }
 }
-check([...(appJs + i18nJs).matchAll(/\bfetch\s*\(/g)].length === 1 && /fetch\('\/v1\/public\/legal', \{ credentials: 'omit' \}\)/.test(appJs),
-  'app.js: one request only, GET /v1/public/legal without cookies');
+// It reads only what is public: the operator of the footer and, for three cards on the front page, the list a guest sees (TAP-188).
+check([...(appJs + i18nJs).matchAll(/\bfetch\s*\(/g)].length === 2 && /fetch\('\/v1\/public\/legal', \{ credentials: 'omit' \}\)/.test(appJs)
+  && /\['\/v1\/public\/requests', '\/v1\/rfq\/categories', '\/v1\/cities'\]\.map\(function \(path\) \{\n\s*return fetch\(path\)\.then/.test(appJs) && [...appJs.matchAll(/'\/v1\//g)].length === 4,
+  'app.js: only GET requests for what is public');
+check(/r\.title \|\| named\(/.test(appJs) && !/innerHTML|insertAdjacentHTML/.test(appJs), 'app.js: the cards show what the server gives a guest, as text');
 check(/default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'/.test(html),
   'index.html: strict CSP expected');
 check(!/(src|href)="(https?:)?\/\//i.test(html), 'index.html: no external scripts, styles or links');
@@ -85,36 +85,35 @@ for (const [name, source] of Object.entries(pages)) {
 }
 check(!/consumer|розничн|b2c|wholesale|дистрибьют|оптов|көтерме/i.test(html + i18nJs + appJs), 'price requests only: no platform for distributors, no retail (TAP-074)');
 // TAP-107: two ways in, the second one only where the server has it; the example is called an example and its figures are right.
-check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && count('research') === 1 && [...pages.index.matchAll(/ data-research>/g)].length === 3 && /legal\.research === false/.test(appJs), 'two ways in: find a supplier and prepare a purchase');
+check([...pages.index.matchAll(/<article class="feature"/g)].length === 2 && /<article class="feature" data-research>/.test(pages.index) && /<section[^>]* data-research>/.test(pages.pricing) && /legal\.research === false/.test(appJs), 'two ways in: prepare a purchase and receive offers');
 {
-  // TAP-176: the example of a comparison is marked as invented and its sums add up.
-{
-  const desk = /<div class="desk" data-desk>([\s\S]*?)<p class="desk-note"/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
-  const rows = [...desk.matchAll(/<tr[^>]*><th scope="row">[\s\S]*?<\/tr>/g)].map((m) => m[0]), lines = rows.map((row) => [...row.matchAll(/([\d ]+) ₸/g)].map((m) => num(m[1])));
-  // TAP-179: as on the site itself, an equivalent the buyer has not accepted is left out of the count.
-  const counted = lines.filter((_, i) => !/desk\.ask/.test(rows[i])), totals = counted.map((x) => x[2]).sort((a, b) => a - b), said = num(/desk-sum">([^<]*)</.exec(desk)?.[1] ?? '');
-  check(/prep\.example/.test(desk) && lines.length === 3 && lines.every(([a, b, c]) => a + b === c) && counted.length === 2 && said === totals[0] && totals[1] - totals[0] === 12000 && rows.filter((x) => /is-best/.test(x)).length === 1 && num(/<b>([^<]*)/.exec(rows.find((x) => /is-best/.test(x)))[1]) === said, 'the comparison example must be marked and add up');
-  // TAP-185: the example counts itself again, so what it counts from is what it shows; without scripts its buttons are not there.
-  const facts = rows.map((row) => [Number(/data-sum="(\d+)"/.exec(row)?.[1]), Number(/data-days="(\d+)"/.exec(row)?.[1]), / data-other>/.test(row)]);
-  check(facts.every(([sum, days, other], i) => sum === lines[i][2] && new RegExp(`desk\\.days">[^<]*</span>${days}</td>`).test(rows[i]) && other === /desk\.ask/.test(rows[i])), 'the example counts from the figures it shows');
-  check(/class="desk-tools"[^>]* hidden>/.test(desk) && [...desk.matchAll(/<button type="button" data-(?:goal="(?:sum|days)"|take) aria-pressed/g)].length === 3, 'the example has two aims and the equivalent');
-  for (const lang of ['ru', 'kk', 'en']) check(['{n}', '{sum}', '{days}'].every((part) => texts[lang]['desk.next'].includes(part)), `${lang}: the next option names the supplier, the sum and the days`);
+  // TAP-188: the window of the product is marked as an example with invented data; the choice is the lowest sum, the difference is right, the button counts it again.
+  const desk = /<div class="hero-window" data-desk>([\s\S]*?)<\/section>/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
+  const rows = [...desk.matchAll(/<li class="mini-line( is-best)?" data-sum="(\d+)" data-days="(\d+)">([\s\S]*?)<\/li>/g)].map(([, best, sum, days, text]) => ({ best: Boolean(best), sum: Number(sum), days: Number(days), text }));
+  const sums = rows.map((r) => r.sum).sort((a, b) => a - b);
+  check(/desk\.example/.test(desk) && /выдуманы/.test(texts.ru['desk.about']) && /ойдан/.test(texts.kk['desk.about']) && /invented/.test(texts.en['desk.about']) && rows.length === 2
+    && rows.every((r) => num(/mini-sum">([^<]*)</.exec(r.text)[1]) === r.sum && new RegExp('desk\\.d' + r.days + '"').test(r.text)), 'the example must be marked, its lines show what it counts from');
+  check(rows.filter((r) => r.best).length === 1 && rows.find((r) => r.best).sum === sums[0] && num(/data-desk-sum>([^<]*)</.exec(desk)?.[1] ?? '') === sums[0], 'the example recommends the lowest total');
+  for (const lang of ['ru', 'kk', 'en']) for (const key of ['desk.why', 'desk.whyDays']) check(new RegExp(`(^|\\D)${String(sums[1] - sums[0]).replace(/(\d)(?=(\d{3})+$)/, '$1[ ,]')} ₸`).test(texts[lang][key]), `${lang}: ${key} names the difference`);
+  check(/<button type="button" class="btn" data-desk-turn hidden>/.test(desk), 'the button of the example works only with scripts');
 }
 for (const [name, source] of Object.entries(pages)) {
-  check(/<meta name="description"[^>]* content="[^"]{40,}"/.test(source) && /property="og:title"/.test(source) && /property="og:description"/.test(source) && new RegExp(`rel="canonical" href="${name === 'index' ? '/' : '/guides'}"`).test(source), `${name}.html: description, the card of a link and its own address (TAP-185)`);
+  check(/<meta name="description"[^>]* content="[^"]{40,}"/.test(source) && /property="og:title"/.test(source) && /property="og:description"/.test(source) && new RegExp(`rel="canonical" href="${name === 'index' ? '/' : '/' + name}"`).test(source), `${name}.html: description, the card of a link and its own address (TAP-185)`);
 }
-const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
-  const prices = (/sample-prices">([^<]*)</.exec(sample)?.[1] ?? '').split('·').map((x) => parseInt(x, 10));
-  const said = [...sample.matchAll(/<dd>([^<]*)<\/dd>/g)].map((m) => m[1]).join('|');
-  check(/prep\.example/.test(sample) && said === `${prices.length}|${Math.min(...prices)}-${Math.max(...prices)} ₸|${[...prices].sort((a, b) => a - b)[2]} ₸`, 'the example must be marked and add up');
+check([...pages.index.matchAll(/data-i18n="way\.t(\d)"/g)].map((m) => m[1]).join('') === '12345', 'the five steps of a purchase in their order');
+{
+  // Every guide has its card and its sheet; the sheet opens by its address, so links from /app go on working.
+  const cards = [...pages.guides.matchAll(/href="#(g\d)" data-guide/g)].map((m) => m[1]), sheets = [...pages.guides.matchAll(/<dialog id="(g\d)" class="drawer"/g)].map((m) => m[1]);
+  check(cards.length === 6 && cards.join() === sheets.join() && /#g/.test(site) && /hashchange', openSheet/.test(appJs), 'guides.html: a card and a sheet for every guide');
 }
-check([...pages.index.matchAll(/<li class="flow-step flow-at(\d)"><svg class="flow-pic"/g)].map((m) => m[1]).join('') === '12345', 'the banner shows the five steps in their order (TAP-093)');
 check(!/бета-тест|class="map|data-by=/i.test(html + i18nJs), 'no map, no beta line and no sorting example on the front page (TAP-093)');
-for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-img" viewBox="0 0 122 32"/.test(source) && /<rect width="32"[^>]*fill="#dff532"/.test(/<svg class="logo-img"[\s\S]*?<\/svg>/.exec(source)[0]), `${name}.html: the logo is the mark and the word (TAP-182)`);
-check(count('signup') >= 2 && count('requests') >= 1 && count('requests/new') >= 3 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
+for (const [name, source] of Object.entries(pages)) check(/<a class="logo"[^>]*aria-label="Klick">\s*<svg class="logo-mark" viewBox="0 0 31 31"[\s\S]*?<rect width="31"[^>]*fill="#dff532"[\s\S]*?<\/svg><span aria-hidden="true">klick<i>\.<\/i><\/span><\/a>/.test(source), `${name}.html: the logo is the mark, the word and the period (TAP-188)`);
+check(count('signup') >= 2 && count('requests') >= 1 && count('requests/new') >= 2 && count('login') >= 1 && count('public') >= 1 && count('privacy-request') >= 1, 'index.html: sign-up, sign-in, open requests and complaints must be linked');
 // TAP-080: every plan can be chosen and has its description; the choice opens the plan page of /app.
 for (const plan of ['free', 'month', 'year']) check(links.filter(([, p]) => p === `plan?period=${plan}`).length === 1, `plan ${plan}: one link to choose it`);
-check([...pages.index.matchAll(/data-i18n="price\.more"/g)].length === 3, 'each plan has its description');
+check([...pages.pricing.matchAll(/data-i18n="price\.more"/g)].length === 3, 'each plan has its description');
+// TAP-153: what a buyer might pay for the preparation is a guess, so no figure of it is on the site.
+check(!/29 ?900|49 ?900/.test(html + i18nJs), 'no price for the preparation of a purchase');
 check(/get\('lang'\)/.test(site), '/app must accept the language chosen on the landing');
 check(/data-hold hidden/.test(html) && /data-operator hidden/.test(html) && /data-docs hidden/.test(html), 'index.html: hold note and operator details are hidden until the server answers');
 
@@ -133,18 +132,15 @@ for (const [a, b, least] of [['ink', 'bg', 7], ['ink-2', 'bg', 4.5], ['ink-2', '
 }
 const usedColours = [...css.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((m) => m[1]);
 check(usedColours.every((name) => css.includes(`${name}:`)), `styles.css: undefined ${usedColours.filter((name) => !css.includes(`${name}:`)).join(', ')}`);
-check(Math.max(...[...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]))) <= 720, 'styles.css: 720 at most (TAP-182)');
+check(Math.max(...[...css.replace(/@font-face[^}]*\}/g, '').matchAll(/font-weight:\s*(\d+)/g)].map((m) => Number(m[1]))) <= 900, 'styles.css: the weights of Inter');
 // TAP-091: the landing and /app keep one palette.
 const appCss = readFileSync(join(root, '..', 'rfq-web', 'app.css'), 'utf8');
 const theirs = Object.fromEntries([...appCss.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].map((m) => [m[1], m[2]]));
 const shared = [...css.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|\d+px)/g)].filter((m) => theirs[m[1]]);
 check(shared.length > 20, `styles.css: ${shared.length} colours shared with /app`);
 for (const [, name, value] of shared) check(theirs[name] === value, `styles.css: ${name} is ${value}, /app has ${theirs[name]}`);
-// TAP-093: the one thing that moves is the banner with the way of a request, and only for people who did not ask for less motion.
-const motion = /\/\* flow: motion \*\/\n([\s\S]*?)\/\* flow: end \*\//.exec(css)?.[1] ?? '';
-check(/^@media \(prefers-reduced-motion: no-preference\) \{/.test(motion) && [...motion.matchAll(/^\s*([.#a-z][^{}@]*)\{/gm)].every((m) => m[1].split(',').every((x) => /^\.flow|^\.is-(moving|still|away) /.test(x.trim()))), 'styles.css: motion belongs to the banner only');
-check(/class="flow-stop" aria-pressed="false"/.test(pages.index) && /prefers-reduced-motion: reduce/.test(appJs), 'the banner needs a stop button and respect for less motion');
-const rules = css.replace(motion, '').replace(/\/\*[\s\S]*?\*\//g, '');
+// TAP-188: nothing moves on these pages.
+const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
 check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
 check(!/data-theme|tap-theme/.test(html + css + appJs), 'one light theme (TAP-040)');
 const fontFiles = [...rules.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
@@ -155,9 +151,9 @@ check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the In
 const caddy = read('..', '..', 'infra', 'klick', 'Caddyfile');
 const paths = /@landing path ([^\n]+)/.exec(caddy)?.[1].trim().split(/\s+/) ?? [];
 const needed = [...html.matchAll(/(?:src|href)="(\/[a-z0-9-]+\.(?:js|css|svg))"/g)].map((m) => m[1]).filter((x, i, list) => list.indexOf(x) === i);
-check(needed.length === 4 && JSON.stringify([...needed, '/', '/guides', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
-  `infra/klick/Caddyfile: @landing must list ${[...needed, '/', '/guides', '/fonts/*'].join(' ')}`);
-check(/rewrite \/guides \/guides\.html/.test(caddy) && !/\/(rfq|wholesale)\b/.test(caddy.replace(/\/v1\/\S+/g, '')), 'infra/klick/Caddyfile: only the front page and the guides are served');
+check(needed.length === 4 && JSON.stringify([...needed, '/', '/guides', '/pricing', '/fonts/*'].sort()) === JSON.stringify([...paths].sort()),
+  `infra/klick/Caddyfile: @landing must list ${[...needed, '/', '/guides', '/pricing', '/fonts/*'].join(' ')}`);
+check(/rewrite \/guides \/guides\.html/.test(caddy) && /rewrite \/pricing \/pricing\.html/.test(caddy) && !/\/(rfq|wholesale)\b/.test(caddy.replace(/\/v1\/\S+/g, '')), 'infra/klick/Caddyfile: only the front page, pricing and the guides are served');
 check(/handle @internal \{\s*respond 404\s*\}/.test(caddy), 'infra/klick/Caddyfile: /health must be closed in its own handle, a bare respond runs after the other handles');
 check(/\.\.\/\.\.\/apps\/landing:\/srv\/landing:ro/.test(read('..', '..', 'infra', 'klick', 'compose.yaml')), 'infra/klick/compose.yaml: the landing is not mounted');
 

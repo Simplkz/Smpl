@@ -55,7 +55,8 @@ await check('the front page: the landing without forms, strict CSP, links to /ap
   const guides = await get(origin + '/guides');
   expect(guides.status === 200 && guides.body.includes('<h1') && !/<form/i.test(guides.body), '/guides');
   expect((guides.headers['content-security-policy'] ?? '') === csp, '/guides: the same content-security-policy');
-  expect((await get(origin + '/guides')).status === 200, '/guides');
+  const pricing = await get(origin + '/pricing');
+  expect(pricing.status === 200 && pricing.body.includes('<h1') && (pricing.headers['content-security-policy'] ?? '') === csp, '/pricing');
   for (const path of ['/README.md', '/test/check.mjs', '/wholesale', '/wholesale.html']) expect((await get(origin + path)).status === 404, `${path} must stay closed`);
 });
 

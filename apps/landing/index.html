@@ -5,17 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-  <title data-i18n="meta.title">Klick - закупайте по данным, которые вы проверили</title>
-  <meta name="description" data-i18n-attr="content:meta.description" content="Klick - платформа для закупок компаний Казахстана: запросите цены у поставщиков, сравните полную стоимость и соответствие, подготовьте обоснование решения.">
+  <title data-i18n="meta.title">Klick - закупайте на основе проверенных данных</title>
+  <meta name="description" data-i18n-attr="content:meta.description" content="Klick помогает компаниям Казахстана подготовить требования, сравнить коммерческие предложения и принять обоснованное закупочное решение.">
   <link rel="canonical" href="/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Klick">
-  <meta property="og:title" data-i18n-attr="content:meta.title" content="Klick - закупайте по данным, которые вы проверили">
-  <meta property="og:description" data-i18n-attr="content:meta.description" content="Klick - платформа для закупок компаний Казахстана: запросите цены у поставщиков, сравните полную стоимость и соответствие, подготовьте обоснование решения.">
+  <meta property="og:title" data-i18n-attr="content:meta.title" content="Klick - закупайте на основе проверенных данных">
+  <meta property="og:description" data-i18n-attr="content:meta.description" content="Klick помогает компаниям Казахстана подготовить требования, сравнить коммерческие предложения и принять обоснованное закупочное решение.">
   <meta name="theme-color" content="#12302d">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -23,335 +24,132 @@
 
   <header class="site-header">
     <div class="wrap header-row">
-      <a class="logo" href="/" data-page aria-label="Klick">
-        <svg class="logo-img" viewBox="0 0 122 32" preserveAspectRatio="xMinYMid slice" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7.5" fill="#dff532"/><path fill="#12302d" d="M7.5 7.6A1.6 1.6 0 0 1 9.1 6h2.3A1.6 1.6 0 0 1 13 7.6v16.8a1.6 1.6 0 0 1-1.6 1.6H9.1a1.6 1.6 0 0 1-1.6-1.6ZM14 16l8-8.6 3.7 3.4L20.8 16l4.9 5.2-3.7 3.4Z"/><path fill="currentColor" d="M41 4h5.7v12.6L51.3 11h6.8l-6.6 7.5L58.6 27h-7l-4.9-6.2V27H41ZM61 4h5.7v23H61ZM69.8 11h5.7v16h-5.7ZM69.8 4h5.7v4.8h-5.7ZM92.8 13.7A8.4 8.4 0 1 0 92.8 24.3L88.8 21A3.2 3.2 0 1 1 88.8 17ZM96.6 4h5.7v12.6l4.6-5.6h6.8l-6.6 7.5 7.1 8.5h-7l-4.9-6.2V27h-5.7Z"/><circle fill="#dff532" cx="118.6" cy="24" r="3"/></svg>
-      </a>
-      <nav id="site-nav" class="site-nav" aria-label="Основное меню" data-i18n-attr="aria-label:nav.main">
-        <a href="/app/#/requests" data-app="requests" data-i18n="nav.buyer">Покупателю</a>
-        <a href="/app/#/public" data-app="public" data-i18n="nav.supplier">Поставщику</a>
-        <a href="/#sections" data-page data-i18n="nav.catalog">Каталог</a>
-        <a href="/#prices" data-page data-i18n="nav.prices">Тарифы</a>
+      <a class="logo" href="/" data-page aria-label="Klick"><svg class="logo-mark" viewBox="0 0 31 31" aria-hidden="true" focusable="false"><rect width="31" height="31" rx="7" fill="#dff532"/><rect x="8" y="6" width="5" height="19" rx="1.5" fill="#12302d"/><path transform="rotate(-45 18.5 13.5)" d="M14 8h10v4h-7v7h-4V9a1 1 0 0 1 1-1Z" fill="#12302d"/></svg><span aria-hidden="true">klick<i>.</i></span></a>
+      <nav id="site-nav" class="site-nav" data-i18n-attr="aria-label:nav.main" aria-label="Основное меню">
+        <a href="/app/#/requests" data-app="requests" data-i18n="nav.buyer">Покупателям</a>
+        <a href="/app/#/public" data-app="public" data-i18n="nav.supplier">Поставщикам</a>
+        <a href="/app/#/public" data-app="public" data-i18n="nav.market">Закупки</a>
+        <a href="/pricing" data-page data-i18n="nav.prices">Тарифы</a>
         <a href="/guides" data-page data-i18n="nav.guides">Гайды</a>
       </nav>
       <div class="header-tools">
-      <div class="lang-picker">
-        <button type="button" class="lang-toggle" aria-expanded="false" aria-controls="lang-list" aria-label="РУС, Язык: Русский">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg>
-          <span class="lang-current">РУС</span>
-          <svg class="icon lang-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <ul id="lang-list" class="lang-list" hidden data-i18n-attr="aria-label:nav.lang" aria-label="Язык">
-          <li><button type="button" class="lang-btn" data-lang="ru" lang="ru"><span class="lang-name">Русский</span><span class="lang-code">РУС</span></button></li>
-          <li><button type="button" class="lang-btn" data-lang="kk" lang="kk"><span class="lang-name">Қазақша</span><span class="lang-code">ҚАЗ</span></button></li>
-          <li><button type="button" class="lang-btn" data-lang="en" lang="en"><span class="lang-name">English</span><span class="lang-code">ENG</span></button></li>
-        </ul>
-      </div>
-      <a class="header-login" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
-      <a class="btn header-signup" href="/app/#/signup" data-app="signup" data-i18n="nav.signup">Регистрация</a>
-      <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="site-nav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only" data-i18n="nav.menu">Меню</span></button>
+        <div class="lang-picker">
+          <button type="button" class="lang-toggle" aria-expanded="false" aria-controls="lang-list" aria-label="РУС, Язык: Русский"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg><span class="lang-current">РУС</span><svg class="icon lang-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <ul id="lang-list" class="lang-list" hidden data-i18n-attr="aria-label:nav.lang" aria-label="Язык">
+            <li><button type="button" class="lang-btn" data-lang="ru" lang="ru"><span class="lang-name">Русский</span><span class="lang-code">РУС</span></button></li>
+            <li><button type="button" class="lang-btn" data-lang="kk" lang="kk"><span class="lang-name">Қазақша</span><span class="lang-code">ҚАЗ</span></button></li>
+            <li><button type="button" class="lang-btn" data-lang="en" lang="en"><span class="lang-name">English</span><span class="lang-code">ENG</span></button></li>
+          </ul>
+        </div>
+        <a class="btn btn-ghost" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
+        <a class="btn" href="/app/#/signup" data-app="signup" data-i18n="nav.signup">Начать</a>
+        <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="site-nav"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only" data-i18n="nav.menu">Меню</span></button>
       </div>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero" id="top" aria-labelledby="home-title">
-      <div class="wrap">
-        <p class="hold" role="status" data-hold hidden data-i18n="hold.text">Площадка ещё не открыта для регистрации и заявок: владелец не завершил подготовку к запуску.</p>
-        <div class="hero-grid">
+    <div class="wrap">
+      <p class="hold" role="status" data-hold hidden data-i18n="hold.text">Площадка ещё не открыта для регистрации и заявок: владелец не завершил подготовку к запуску.</p>
+      <section class="hero" aria-labelledby="home-title">
         <div class="hero-copy">
-          <p class="tag" data-i18n="hero.tag">Запросы цен и подготовка закупок</p>
-          <h1 id="home-title"><span data-i18n="hero.title">Закупайте по данным,</span> <span class="hero-mark" data-i18n="hero.title2">которые вы проверили</span></h1>
-          <p class="lead" data-i18n="hero.lead">Klick помогает компании описать, что нужно, получить цены от поставщиков и выбрать предложение по полной стоимости, сроку и требованиям.</p>
+          <p class="badge">RFQ · Procurement Intelligence</p>
+          <h1 id="home-title"><span data-i18n="hero.title">Закупайте на основе</span> <span class="under" data-i18n="hero.title2">проверенных данных.</span></h1>
+          <p class="lead" data-i18n="hero.lead">Подготовьте требования, сравните коммерческие предложения и примите обоснованное закупочное решение в одном рабочем пространстве.</p>
           <div class="cta-row">
-            <a class="btn btn-lg" href="/app/#/requests/new" data-app="requests/new" data-i18n="hero.cta">Начать закупку</a>
-            <a class="btn btn-secondary btn-lg" href="/app/#/public" data-app="public" data-i18n="hero.ctaFeed">Посмотреть открытые заявки</a>
+            <a class="btn btn-lg" href="/app/#/new" data-app="new"><span data-i18n="hero.cta">Начать закупку</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+            <a class="btn btn-secondary btn-lg" href="/app/#/public" data-app="public" data-i18n="hero.ctaFeed">Посмотреть заявки</a>
           </div>
-          <p class="hero-note" data-i18n="how.direct">Оплата, доставка и документы - напрямую между компаниями, вне платформы.</p>
+          <p class="hero-note" data-i18n="hero.note">Для закупщиков и поставщиков Казахстана. Оплата и договоры - между компаниями.</p>
         </div>
-        <!-- TAP-176: what the comparison looks like. The figures are invented, marked so, and add up (check.mjs). -->
-        <div class="desk" data-desk>
-          <div class="desk-main">
-            <p class="tag" data-i18n="prep.example">Пример, данные выдуманы</p>
-            <h3 id="desk-title" data-i18n="desk.title">Сравнение предложений</h3>
-            <div class="desk-tools" role="group" aria-labelledby="desk-try" hidden>
-              <p id="desk-try" data-i18n="desk.try">Попробуйте сами: что важнее?</p>
-              <button type="button" data-goal="sum" aria-pressed="true" data-i18n="desk.bySum">Ниже сумма</button>
-              <button type="button" data-goal="days" aria-pressed="false" data-i18n="desk.byDays">Быстрее поставка</button>
-              <button type="button" data-take aria-pressed="false" data-i18n="desk.take">Принять аналог</button>
+        <!-- The window of the product. The figures are invented, marked so, and add up (check.mjs); the button counts the choice again. -->
+        <div class="hero-window" data-desk>
+          <div class="hero-viewport">
+            <div class="hero-bar"><span class="hero-dots" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="desk.bar">Klick / рабочее пространство</span><span data-i18n="desk.example">Пример</span></div>
+            <div class="hero-head"><div><b data-i18n="desk.title">Автоматические выключатели</b><small data-i18n="desk.about">240 шт. · сравнение предложений · данные выдуманы</small></div><span class="badge badge-ok" data-i18n="desk.allowed">2 допущены</span></div>
+            <dl class="hero-figures"><div><dt data-i18n="desk.found">Найдено</dt><dd>8</dd></div><div><dt data-i18n="desk.match">Соответствуют</dt><dd>4</dd></div><div><dt data-i18n="desk.count">К расчёту</dt><dd>2</dd></div></dl>
+            <div class="hero-body">
+              <ul class="mini-table">
+                <li class="mini-line mini-head"><span data-i18n="desk.who">Поставщик</span><span data-i18n="desk.sum">Итого с доставкой</span></li>
+                <li class="mini-line is-best" data-sum="283200" data-days="5"><span><b data-i18n="desk.s1">Демо Электро</b><small data-i18n="desk.d5">5 дней</small></span><b class="mini-sum">283 200 ₸</b></li>
+                <li class="mini-line" data-sum="292800" data-days="3"><span><b data-i18n="desk.s2">Демо Энерго</b><small data-i18n="desk.d3">3 дня</small></span><b class="mini-sum">292 800 ₸</b></li>
+                <li class="mini-line"><span><b data-i18n="desk.s3">Демо Профи</b><small data-i18n="desk.check">Нужна проверка</small></span><span class="badge badge-warn" data-i18n="desk.ask">Уточнить</span></li>
+              </ul>
+              <div class="mini-decision" aria-live="polite"><small data-i18n="desk.rec">Рекомендация</small><strong data-desk-sum>283 200 ₸</strong><small data-i18n="desk.vat">С НДС и доставкой</small><small class="mini-why" data-desk-why>На 9 600 ₸ ниже ближайшего допустимого варианта</small></div>
             </div>
-            <table aria-labelledby="desk-title">
-              <thead><tr><th scope="col" data-i18n="desk.who">Поставщик</th><th scope="col" data-i18n="desk.goods">Товары</th><th scope="col" data-i18n="desk.way">Доставка</th><th scope="col" data-i18n="desk.sum">Итого</th><th scope="col" data-i18n="desk.days">Срок, дней</th><th scope="col" data-i18n="desk.fit">Соответствие</th></tr></thead>
-              <tbody>
-                <tr class="is-best" data-sum="540000" data-days="5"><th scope="row"><span data-i18n="desk.who">Поставщик</span> 1</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>540 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>0 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>540 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>5</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
-                <tr data-sum="552000" data-days="3"><th scope="row"><span data-i18n="desk.who">Поставщик</span> 2</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>512 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>40 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>552 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>3</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
-                <tr data-sum="523000" data-days="12" data-other><th scope="row"><span data-i18n="desk.who">Поставщик</span> 3</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>498 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>25 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>523 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>12</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-ask" data-i18n="desk.ask">Аналог, не в расчёте</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="desk-side" aria-live="polite">
-            <h3 data-i18n="desk.rec">Рекомендация</h3>
-            <p class="desk-sum">540 000 ₸</p>
-            <ul><li data-desk-why>Самая низкая сумма с доставкой среди тех, кто вошёл в расчёт</li><li data-desk-next>Следующий вариант: поставщик 2, 552 000 ₸, срок 3 дн.</li><li data-desk-risk>Поставщик 3 предлагает аналог: он войдёт в расчёт, если вы его примете</li></ul>
-            <p class="desk-note" data-i18n="desk.you">Klick считает, решение принимаете вы.</p>
+            <div class="hero-act"><button type="button" class="btn" data-desk-turn hidden>Показать самый быстрый вариант</button></div>
           </div>
         </div>
+      </section>
+
+      <ol class="process" data-i18n-attr="aria-label:way.label" aria-label="Путь закупки">
+        <li><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg><h3 data-i18n="way.t1">Потребность</h3><p data-i18n="way.p1">Товар, количество, требования.</p></li>
+        <li><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><h3 data-i18n="way.t2">Рынок</h3><p data-i18n="way.p2">Цены и проверяемые источники.</p></li>
+        <li><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><h3 data-i18n="way.t3">Предложения</h3><p data-i18n="way.p3">Получите релевантные КП.</p></li>
+        <li><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 5v14M4 12h16"/></svg><h3 data-i18n="way.t4">Решение</h3><p data-i18n="way.p4">Сравните полную стоимость.</p></li>
+        <li><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><h3 data-i18n="way.t5">Отчёт</h3><p data-i18n="way.p5">Обоснование и согласование.</p></li>
+      </ol>
+
+      <section class="block" aria-labelledby="routes-title">
+        <h2 class="headline" id="routes-title" data-i18n="routes.title">Два маршрута. Один процесс.</h2>
+        <p class="sub" data-i18n="routes.lead">Начните с потребности - Klick поможет организовать дальнейшие шаги.</p>
+        <div class="grid2">
+          <article class="feature" data-research><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><h3 data-i18n="entry.prepTitle">Подготовить закупку</h3><p data-i18n="entry.prep">Внесите требования, проверьте технические характеристики и исследуйте цены до публикации запроса.</p><a class="btn btn-dark" href="/app/#/research" data-app="research" data-i18n="entry.prepGo">Исследовать рынок</a></article>
+          <article class="feature"><svg class="icon p-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM4 7l8 6 8-6"/></svg><h3 data-i18n="entry.askTitle">Получить предложения</h3><p data-i18n="entry.ask">Создайте запрос для поставщиков, собирайте коммерческие предложения и сравнивайте условия.</p><a class="btn" href="/app/#/requests/new" data-app="requests/new" data-i18n="entry.askGo">Создать RFQ</a></article>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="block block-flow" aria-labelledby="how-title">
-      <div class="wrap">
-        <div class="section-head"><h2 id="how-title" data-i18n="how.title">Как это работает</h2></div>
-        <!-- The whole way of a request on one banner that never ends (TAP-093, TAP-115): a small robot runs from step to step and does the work.
-             styles.css moves it; app.js starts it, and the button stops it. Without motion it is a finished picture of the five steps. -->
-        <div class="flow">
-          <!-- sky --><div class="flow-sky" aria-hidden="true"><svg viewBox="0 0 1200 120" preserveAspectRatio="xMidYMin slice" focusable="false"><path transform="translate(90 18) scale(1.1)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(400 50) scale(0.8)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(700 8) scale(1.2)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(1010 44) scale(0.9)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(1290 18) scale(1.1)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(1600 50) scale(0.8)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(1900 8) scale(1.2)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/><path transform="translate(2210 44) scale(0.9)" d="M14 34a13 13 0 0 1 2-26 20 20 0 0 1 37-2 15 15 0 0 1 21 14 9 9 0 0 1-3 14Z" fill="#ffffff"/></svg></div><!-- /sky -->
-          <ol class="flow-line" data-i18n-attr="aria-label:flow.label" aria-label="Как заявка проходит путь до контактов">
-            <li class="flow-step flow-at1"><svg class="flow-pic" viewBox="0 0 240 190" aria-hidden="true" focusable="false"><path d="M126 140l-9 46M210 140l9 46" fill="none" stroke="#0d0f0e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="108" y="20" width="120" height="126" rx="12" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><g class="flow-fx flow-grow flow-w15"><rect x="122" y="36" width="62" height="11" rx="5.5" fill="#0d0f0e"/></g><g class="flow-fx flow-grow flow-w19"><rect x="122" y="60" width="13" height="13" rx="4" fill="#dff532" stroke="#0d0f0e" stroke-width="2"/><rect x="143" y="62.5" width="60" height="8" rx="4" fill="#d9dcd6"/></g><g class="flow-fx flow-grow flow-w22"><rect x="122" y="80" width="13" height="13" rx="4" fill="#dff532" stroke="#0d0f0e" stroke-width="2"/><rect x="143" y="82.5" width="44" height="8" rx="4" fill="#d9dcd6"/></g><g class="flow-fx flow-grow flow-w25"><rect x="122" y="100" width="13" height="13" rx="4" fill="#dff532" stroke="#0d0f0e" stroke-width="2"/><rect x="143" y="102.5" width="68" height="8" rx="4" fill="#d9dcd6"/></g><g class="flow-fx flow-press flow-w30"><rect x="122" y="120" width="92" height="18" rx="7" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/><path d="M159 129h18m-5-4.500 5 4.500-5 4.500" fill="none" stroke="#0d0f0e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div><b class="flow-name"><span class="flow-num" aria-hidden="true">1</span><span data-i18n="flow.s1">Заявка</span></b><span class="flow-text" data-i18n="flow.s1t">Покупатель пишет, что нужно компании</span></div></li>
-            <li class="flow-step flow-at2"><svg class="flow-pic" viewBox="0 0 240 190" aria-hidden="true" focusable="false"><rect x="154" y="96" width="44" height="42" rx="12" fill="#0d0f0e"/><rect x="146" y="58" width="60" height="44" rx="17" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M146 70c0-17 12-25 30-25s30 8 30 25Z" fill="#dff532" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><path d="M136 70h42v6h-42Z" fill="#0d0f0e"/><g class="flow-read"><circle cx="163" cy="86" r="7.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/><circle cx="185" cy="86" r="7.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/><circle cx="163" cy="87" r="2.6" fill="#0d0f0e"/><circle cx="185" cy="87" r="2.6" fill="#0d0f0e"/></g><path d="M170.500 86h7" fill="none" stroke="#0d0f0e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="114" y="134" width="116" height="52" rx="9" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="126" y="150" width="40" height="7" rx="3.5" fill="#d9dcd6"/><rect x="126" y="164" width="58" height="7" rx="3.5" fill="#d9dcd6"/><g class="flow-fx flow-drop flow-w13"><path d="M114 133l9-15h46l-9 15Z" fill="#ffffff" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><path d="M129 124h26M126 128.500h18" fill="none" stroke="#7d837f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="flow-fx flow-stamp flow-w25"><path d="M126 119v-7c0-4 5-5 5-11 0-3-3-5-3-9a8 8 0 0 1 16 0c0 4-3 6-3 9 0 6 5 7 5 11v7Z" fill="#dff532" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/></g><g class="flow-fx flow-pop flow-w30"><circle cx="210" cy="38" r="20" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/><path d="M201 39l6 7 12-14" fill="none" stroke="#0d0f0e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g></svg><div><b class="flow-name"><span class="flow-num" aria-hidden="true">2</span><span data-i18n="flow.s2">Проверка</span></b><span class="flow-text" data-i18n="flow.s2t">Модератор смотрит заявку до публикации</span></div></li>
-            <li class="flow-step flow-at3"><svg class="flow-pic" viewBox="0 0 240 190" aria-hidden="true" focusable="false"><g class="flow-shout"><path d="M112 84q8 12 0 24" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M122 77q13 19 0 38" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M132 70q18 26 0 52" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g class="flow-fx flow-fly flow-w19"><g class="flow-hover"><path d="M194 20v-9" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g class="flow-spin"><ellipse cx="194" cy="10" rx="17" ry="3" fill="#0d0f0e"/></g><rect x="160" y="20" width="68" height="36" rx="10" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="168" y="28" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="178" y="42.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">A</text><rect x="195" y="30" width="25" height="6" rx="3" fill="#0d0f0e"/><rect x="195" y="41" width="18" height="6" rx="3" fill="#d9dcd6"/></g></g><g class="flow-fx flow-fly flow-w23"><g class="flow-hover"><path d="M200 82v-9" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g class="flow-spin"><ellipse cx="200" cy="72" rx="17" ry="3" fill="#0d0f0e"/></g><rect x="166" y="82" width="68" height="36" rx="10" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="174" y="90" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="184" y="104.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">B</text><rect x="201" y="92" width="25" height="6" rx="3" fill="#0d0f0e"/><rect x="201" y="103" width="18" height="6" rx="3" fill="#d9dcd6"/></g></g><g class="flow-fx flow-fly flow-w27"><g class="flow-hover"><path d="M168 142v-9" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><g class="flow-spin"><ellipse cx="168" cy="132" rx="17" ry="3" fill="#0d0f0e"/></g><rect x="134" y="142" width="68" height="36" rx="10" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="142" y="150" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="152" y="164.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">C</text><rect x="169" y="152" width="25" height="6" rx="3" fill="#0d0f0e"/><rect x="169" y="163" width="18" height="6" rx="3" fill="#d9dcd6"/></g></g></svg><div><b class="flow-name"><span class="flow-num" aria-hidden="true">3</span><span data-i18n="flow.s3">Предложения</span></b><span class="flow-text" data-i18n="flow.s3t">Поставщики присылают цены и сроки</span></div></li>
-            <li class="flow-step flow-at4"><svg class="flow-pic" viewBox="0 0 240 190" aria-hidden="true" focusable="false"><path d="M118 152v34M220 152v34" fill="none" stroke="#0d0f0e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="100" y="146" width="138" height="9" rx="4.5" fill="#0d0f0e"/><rect x="106" y="54" width="38" height="92" rx="9" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="115" y="63" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="125" y="77.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">A</text><g class="flow-fx flow-grow flow-w15"><rect x="114" y="92" width="22" height="7" rx="3.5" fill="#0d0f0e"/><rect x="114" y="106" width="16" height="7" rx="3.5" fill="#d9dcd6"/><rect x="114" y="120" width="14" height="7" rx="3.5" fill="#d9dcd6"/></g><rect x="194" y="54" width="38" height="92" rx="9" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="203" y="63" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="213" y="77.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">C</text><g class="flow-fx flow-grow flow-w23"><rect x="202" y="92" width="18" height="7" rx="3.5" fill="#0d0f0e"/><rect x="202" y="106" width="22" height="7" rx="3.5" fill="#d9dcd6"/><rect x="202" y="120" width="14" height="7" rx="3.5" fill="#d9dcd6"/></g><g class="flow-fx flow-rise flow-w29"><rect x="150" y="54" width="38" height="92" rx="9" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><g class="flow-fx flow-fade flow-w29"><rect x="150" y="54" width="38" height="92" rx="9" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/></g><rect x="159" y="63" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="169" y="77.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">B</text><g class="flow-fx flow-grow flow-w19"><rect x="158" y="92" width="14" height="7" rx="3.5" fill="#0d0f0e"/><rect x="158" y="106" width="22" height="7" rx="3.5" fill="#0d0f0e"/><rect x="158" y="120" width="18" height="7" rx="3.5" fill="#0d0f0e"/></g></g><g class="flow-fx flow-pop flow-w32"><path d="M169 4l5.300 10.700 11.800 1.700-8.500 8.300 2 11.700-10.600-5.500-10.600 5.500 2-11.700-8.500-8.300 11.800-1.700Z" fill="#dff532" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/></g></svg><div><b class="flow-name"><span class="flow-num" aria-hidden="true">4</span><span data-i18n="flow.s4">Сравнение</span></b><span class="flow-text" data-i18n="flow.s4t">Все условия стоят рядом</span></div></li>
-            <li class="flow-step flow-at5"><svg class="flow-pic" viewBox="0 0 240 190" aria-hidden="true" focusable="false"><g class="flow-fx flow-up flow-w13"><path d="M124 160v24M140 160v24" fill="none" stroke="#0d0f0e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M112 166v-26a20 20 0 0 1 40 0v26Z" fill="#0d0f0e" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><path d="M132 124v14" fill="none" stroke="#dff532" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="132" cy="104" r="17" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M115 101c1-15 32-19 34 0-9 1-14-3-17-8-4 6-10 8-17 8Z" fill="#0d0f0e"/><circle cx="127" cy="106" r="2" fill="#0d0f0e"/><circle cx="138" cy="106" r="2" fill="#0d0f0e"/><path d="M129 113q4 3 8 0" fill="none" stroke="#0d0f0e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="flow-fx flow-up flow-w16"><path d="M200 160v24M216 160v24" fill="none" stroke="#0d0f0e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M188 166v-26a20 20 0 0 1 40 0v26Z" fill="#dff532" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><circle cx="208" cy="104" r="17" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M191 100c0-20 34-20 34 0Z" fill="#dff532" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><path d="M187 100h20" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="202" cy="107" r="2" fill="#0d0f0e"/><circle cx="213" cy="107" r="2" fill="#0d0f0e"/><path d="M203 114q4 3 8 0" fill="none" stroke="#0d0f0e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g><g class="flow-fx flow-clasp flow-w22"><path d="M148 142l20-6 22 6" fill="none" stroke="#0d0f0e" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="169" cy="136" r="9" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/></g><g class="flow-fx flow-pop flow-w26"><rect x="136" y="34" width="68" height="40" rx="12" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M162 73l8 11 8-11" fill="#ffffff" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><rect x="162" y="70" width="16" height="5" rx="0" fill="#ffffff"/><path d="M148 46c1 9 7 15 16 16M148 46l5-1 2 6-3 3M164 62l1-5-6-2-3 3" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="172" y="46" width="22" height="6" rx="3" fill="#0d0f0e"/><rect x="172" y="57" width="16" height="6" rx="3" fill="#d9dcd6"/></g><g class="flow-fx flow-burst flow-w28"><g transform="rotate(0 116 40)"><rect x="112" y="36" width="9" height="7" rx="2" fill="#dff532" stroke="#0d0f0e" stroke-width="2"/></g></g><g class="flow-fx flow-burst flow-w29"><circle cx="128" cy="14" r="4" fill="#ffffff" stroke="#0d0f0e" stroke-width="2"/></g><g class="flow-fx flow-burst flow-w30"><g transform="rotate(48 206 24)"><rect x="202" y="20" width="9" height="7" rx="2" fill="#dff532" stroke="#0d0f0e" stroke-width="2"/></g></g><g class="flow-fx flow-burst flow-w28"><circle cx="226" cy="44" r="4" fill="#ffffff" stroke="#0d0f0e" stroke-width="2"/></g><g class="flow-fx flow-burst flow-w29"><g transform="rotate(96 104 72)"><rect x="100" y="68" width="9" height="7" rx="2" fill="#ffffff" stroke="#0d0f0e" stroke-width="2"/></g></g><g class="flow-fx flow-burst flow-w30"><circle cx="232" cy="78" r="4" fill="#dff532" stroke="#0d0f0e" stroke-width="2"/></g><g class="flow-fx flow-burst flow-w28"><g transform="rotate(144 150 6)"><rect x="146" y="2" width="9" height="7" rx="2" fill="#0d0f0e"/></g></g><g class="flow-fx flow-burst flow-w29"><circle cx="182" cy="10" r="4" fill="#0d0f0e"/></g><g class="flow-fx flow-burst flow-w30"><g transform="rotate(192 108 18)"><rect x="104" y="14" width="9" height="7" rx="2" fill="#0d0f0e"/></g></g></svg><div><b class="flow-name"><span class="flow-num" aria-hidden="true">5</span><span data-i18n="flow.s5">Контакты</span></b><span class="flow-text" data-i18n="flow.s5t">Открываются, когда согласны обе стороны</span></div></li>
-          </ol>
-          <div class="flow-bot" aria-hidden="true"><svg viewBox="0 0 240 190" focusable="false"><g class="bot-shade"><ellipse cx="50" cy="186" rx="30" ry="3.500" fill="#cfd8a6"/></g><g class="bot-run"><g class="bot-dust bot-dust1"><circle cx="20" cy="180" r="6" fill="#ffffff" stroke="#0d0f0e" stroke-width="2"/></g><g class="bot-dust bot-dust2"><circle cx="12" cy="178" r="5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2"/></g><g class="bot-dust bot-dust3"><circle cx="6" cy="176" r="4" fill="#ffffff" stroke="#0d0f0e" stroke-width="2"/></g><g class="bot-thigh is-back"><path d="M50 150v17" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-shin is-back"><path d="M50 167v13" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="45" y="178" width="18" height="9" rx="4.5" fill="#0d0f0e"/></g></g><g class="bot-bob"><g class="bot-lean"><g class="bot-free"><g class="bot-pump is-back"><path d="M34 119v14l13 2" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="135" r="5.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/></g></g><rect x="28" y="108" width="45" height="44" rx="15" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/><path d="M44 119v21M56 125l-11 8 12 7.500" fill="none" stroke="#0d0f0e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-aerial"><path d="M50 58V46" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="41" r="5.5" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/></g><rect x="13" y="72" width="9" height="17" rx="4" fill="#0d0f0e"/><rect x="78" y="72" width="9" height="17" rx="4" fill="#0d0f0e"/><rect x="43" y="99" width="14" height="12" rx="3" fill="#0d0f0e"/><rect x="19" y="57" width="62" height="45" rx="18" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="29" y="66" width="47" height="27" rx="12" fill="#0d0f0e"/><g class="bot-eyes"><ellipse cx="45" cy="78" rx="4" ry="5.500" fill="#dff532"/><ellipse cx="62" cy="78" rx="4" ry="5.500" fill="#dff532"/></g><path d="M49 87q4.500 3.500 9 0" fill="none" stroke="#dff532" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-free"><g class="bot-pump is-front"><path d="M62 119v14l13 2" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="78" cy="135" r="5.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/></g></g><g class="bot-lift"><path d="M30 121Q2 100 17 56" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M71 121Q99 100 84 56" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="52" r="5.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/><circle cx="83" cy="52" r="5.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/></g><g class="bot-sheet"><rect x="26" y="4" width="48" height="46" rx="7" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="34" y="13" width="24" height="6" rx="3" fill="#0d0f0e"/><rect x="34" y="25" width="32" height="5" rx="2.5" fill="#d9dcd6"/><rect x="34" y="35" width="24" height="5" rx="2.5" fill="#d9dcd6"/></g><g class="bot-mails"><rect x="30" y="34" width="46" height="18" rx="4" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M32 36l21 10 21-10" fill="none" stroke="#0d0f0e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="22" y="18" width="46" height="18" rx="4" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M24 20l21 10 21-10" fill="none" stroke="#0d0f0e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="32" y="2" width="46" height="18" rx="4" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><path d="M34 4l21 10 21-10" fill="none" stroke="#0d0f0e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></g><g class="bot-winner"><rect x="24" y="6" width="52" height="44" rx="9" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/><rect x="32" y="14" width="20" height="20" rx="6" fill="#0d0f0e"/><text x="42" y="28.6" font-size="13" font-weight="500" fill="#dff532" text-anchor="middle">B</text><rect x="57" y="16" width="13" height="6" rx="3" fill="#0d0f0e"/><rect x="57" y="27" width="9" height="6" rx="3" fill="#0d0f0e"/><rect x="32" y="39" width="36" height="5" rx="2.5" fill="#0d0f0e"/></g></g></g><g class="bot-thigh is-front"><path d="M50 150v17" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-shin is-front"><path d="M50 167v13" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="45" y="178" width="18" height="9" rx="4.5" fill="#0d0f0e"/></g></g></g><g class="bot-stand"><g class="bot-hop"><g class="bot-left"><path d="M32 121l-13 21" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="17" cy="146" r="6" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/></g><path d="M42 150v30M59 150v30" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><rect x="37" y="177" width="18" height="9" rx="4.5" fill="#0d0f0e"/><rect x="54" y="177" width="18" height="9" rx="4.5" fill="#0d0f0e"/><rect x="28" y="108" width="45" height="44" rx="15" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/><path d="M44 119v21M56 125l-11 8 12 7.500" fill="none" stroke="#0d0f0e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-aerial"><path d="M50 58V46" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="41" r="5.5" fill="#dff532" stroke="#0d0f0e" stroke-width="3"/></g><rect x="13" y="72" width="9" height="17" rx="4" fill="#0d0f0e"/><rect x="78" y="72" width="9" height="17" rx="4" fill="#0d0f0e"/><rect x="43" y="99" width="14" height="12" rx="3" fill="#0d0f0e"/><rect x="19" y="57" width="62" height="45" rx="18" fill="#ffffff" stroke="#0d0f0e" stroke-width="3"/><rect x="29" y="66" width="47" height="27" rx="12" fill="#0d0f0e"/><g class="bot-eyes"><ellipse cx="45" cy="78" rx="4" ry="5.500" fill="#dff532"/><ellipse cx="62" cy="78" rx="4" ry="5.500" fill="#dff532"/></g><path d="M49 87q4.500 3.500 9 0" fill="none" stroke="#dff532" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-arm"><path d="M69 120h22" fill="none" stroke="#0d0f0e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><g class="bot-pencil"><g transform="rotate(-38 98 120)"><rect x="95" y="115" width="30" height="9" rx="2" fill="#dff532" stroke="#0d0f0e" stroke-width="2.5"/><path d="M125 115l11 4.500-11 4.500Z" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5" stroke-linejoin="round"/></g></g><g class="bot-horn"><path d="M92 112l28-14v44l-28-14Z" fill="#dff532" stroke="#0d0f0e" stroke-width="3" stroke-linejoin="round"/><rect x="84" y="111" width="10" height="18" rx="4" fill="#0d0f0e"/><path d="M98 130l3 11h7l-2-7" fill="none" stroke="#0d0f0e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g><g class="bot-lens"><path d="M98 120l13 0" fill="none" stroke="#0d0f0e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="126" cy="120" r="15" fill="none" stroke="#0d0f0e" stroke-width="5"/><circle cx="126" cy="120" r="12" fill="#dff532" fill-opacity=".45"/></g><circle cx="95" cy="120" r="6.5" fill="#ffffff" stroke="#0d0f0e" stroke-width="2.5"/></g></g></g></svg></div>
-          <button type="button" class="flow-stop" aria-pressed="false" hidden data-i18n-attr="aria-label:flow.stop" aria-label="Остановить анимацию"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="is-pause" d="M9 6v12M15 6v12"/><path class="is-play" d="m9 6 9 6-9 6Z"/></svg></button>
-        </div>
-      </div>
-    </section>
+      <!-- Three open requests as the site itself gives them to a guest; without them the section is not there. -->
+      <section class="block" aria-labelledby="now-title" data-now hidden>
+        <div class="section-row"><div><h2 class="headline" id="now-title" data-i18n="now.title">Актуальные запросы</h2><p data-i18n="now.lead">Открытые заявки компаний. Покупатель и контакты скрыты.</p></div><a class="btn btn-secondary" href="/app/#/public" data-app="public"><span data-i18n="now.all">Все заявки</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+        <div class="grid3" data-now-list></div>
+      </section>
 
-    <section class="block" aria-labelledby="routes-title">
-      <div class="wrap">
-        <div class="section-head"><h2 id="routes-title" data-i18n="routes.title">Два маршрута. Один процесс.</h2><p data-i18n="routes.lead">Начните со списка товаров или с подготовки: дальше закупка идёт одним путём.</p></div>
-        <!-- Two ways in (TAP-107). The second one is hidden where the server says that it is switched off. -->
-        <div class="entries">
-          <article class="entry entry-find">
-            <h2 data-i18n="entry.findTitle">Найти поставщика</h2>
-            <p data-i18n="entry.find">Вставьте список товаров с количеством. Поставщики пришлют цены, а вы сравните условия.</p>
-            <!-- The list leaves this page only in the address of /app after "#" (TAP-128): browsers do not send that part to a server. -->
-            <label class="list-label" for="list" data-i18n="entry.listLabel">Что нужно купить?</label>
-            <textarea id="list" class="list-area" rows="4" maxlength="4000" spellcheck="false" autocomplete="off" data-i18n-attr="placeholder:entry.listExample" placeholder="Кабель ВВГнг-LS 3×2,5 500 м"></textarea>
-            <a class="btn btn-lg list-go" href="/app/#/requests/new" data-app="requests/new" data-i18n="entry.listGo">Разобрать список</a>
-          </article>
-          <article class="entry" data-research>
-            <h2 data-i18n="entry.prepTitle">Подготовить закупку</h2>
-            <p data-i18n="entry.prep">Соберите требования и цены до покупки. Поставщикам ничего не отправляется.</p>
-            <ul class="entry-gets">
-              <li data-i18n="entry.get1">Требования к товару и бюджет</li>
-              <li data-i18n="entry.get2">Цены из разных источников в одном расчёте</li>
-              <li data-i18n="entry.get3">Отчёт для руководителя в PDF, Word и Excel</li>
-            </ul>
-            <a class="btn btn-secondary btn-lg" href="/app/#/research" data-app="research" data-i18n="entry.prepGo">Начать подготовку</a>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" id="prepare" aria-labelledby="prep-title" data-research>
-      <div class="wrap">
-        <div class="section-head"><h2 id="prep-title" data-i18n="prep.title">Подготовка закупки</h2><p data-i18n="prep.lead">Когда покупать рано, а понять цены и описать требования уже нужно.</p></div>
-        <div class="prep">
-          <ol class="prep-steps">
-            <li><h3 data-i18n="prep.s1t">Опишите требования</h3><p data-i18n="prep.s1">Товар, количество, срок и характеристики: какие обязательны, какие желательны. Из них получится проект спецификации.</p></li>
-            <li><h3 data-i18n="prep.s2t">Соберите и проверьте цены</h3><p data-i18n="prep.s2">Вручную, из Excel, Word, PDF или с фото предложения: Klick прочитает текст, вы проверите. Цены в интернете сам не ищет.</p></li>
-            <li><h3 data-i18n="prep.s3t">Сравните товары и условия</h3><p data-i18n="prep.s3">Видно, что совпало с требованиями, что отличается и чего поставщик не указал. Рядом НДС, доставка, оплата и гарантия.</p></li>
-            <li><h3 data-i18n="prep.s4t">Получите обоснование</h3><p data-i18n="prep.s4">Диапазон и медиана сопоставимых цен, чего не хватает и почему выбран этот вариант. Отчёт в PDF, Word и Excel.</p></li>
-          </ol>
-          <div class="sample">
-            <p class="tag" data-i18n="prep.example">Пример, данные выдуманы</p>
-            <h3 data-i18n="prep.item">Кабель, цена за метр</h3>
-            <p class="sample-prices">430 ₸ · 440 ₸ · 455 ₸ · 470 ₸ · 490 ₸</p>
-            <dl>
-              <div><dt data-i18n="prep.n">Сопоставимых цен</dt><dd>5</dd></div>
-              <div><dt data-i18n="prep.range">Диапазон</dt><dd>430-490 ₸</dd></div>
-              <div><dt data-i18n="prep.median">Медиана</dt><dd>455 ₸</dd></div>
-            </dl>
-          </div>
-        </div>
-        <p class="aside" data-i18n="prep.note">Когда подготовка согласована, её можно перенести в заявку. Решение о публикации принимаете вы.</p>
-      </div>
-    </section>
-
-    <section class="block" id="why" aria-labelledby="why-title">
-      <div class="wrap">
-        <div class="section-head"><h2 id="why-title" data-i18n="why.title">Не тендер и не маркетплейс</h2><p data-i18n="why.lead">Klick нужен, чтобы выбрать обоснованно и показать, почему выбор именно такой.</p></div>
-        <ul class="why">
-          <li><h3 data-i18n="why.t1">Без торгов на понижение</h3><p data-i18n="why.p1">Каждый поставщик отвечает своими условиями и не видит чужих цен.</p></li>
-          <li><h3 data-i18n="why.t2">Считается полная стоимость</h3><p data-i18n="why.p2">Товары, НДС и доставка вместе, а рядом срок и соответствие требованиям.</p></li>
-          <li><h3 data-i18n="why.t3">Работа начинается до заявки</h3><p data-i18n="why.p3">Требования, цены и бюджет можно собрать заранее, ничего не публикуя.</p></li>
-          <li><h3 data-i18n="why.t4">Решение остаётся за вами</h3><p data-i18n="why.p4">Klick показывает расчёт и риски. Выбор предложения не обязывает заключать сделку.</p></li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="block" id="buy" aria-labelledby="paths-title">
-      <div class="wrap">
-        <div class="section-head"><h2 id="paths-title" data-i18n="paths.title">С какой стороны вы сегодня?</h2><p data-i18n="paths.lead">Одна компания может и покупать, и продавать.</p></div>
-        <div class="sides">
-          <article class="side side-buy">
-            <h3 data-i18n="paths.buyerTitle">Мне нужно купить</h3>
-            <ol class="side-steps">
-              <li><span data-i18n="paths.b1">Зарегистрируйтесь и добавьте компанию</span></li>
-              <li><span data-i18n="paths.b2">Вставьте список товаров или начните с подготовки</span></li>
-              <li><span data-i18n="paths.b3">Сравните предложения и договоритесь с поставщиком напрямую</span></li>
-            </ol>
-            <p class="side-note" data-i18n="paths.bNote">Бесплатно, заявок сколько угодно.</p>
-            <a class="btn btn-lg" href="/app/#/requests/new" data-app="requests/new" data-i18n="home.create">Создать заявку</a>
-          </article>
-          <article class="side side-sell">
-            <span id="sell" class="jump"></span>
-            <h3 data-i18n="paths.supplierTitle">Я хочу продавать</h3>
-            <ol class="side-steps">
-              <li><span data-i18n="paths.b1">Зарегистрируйтесь и добавьте компанию</span></li>
-              <li><span data-i18n="paths.s2">Отметьте разделы, в которых продаёте</span></li>
-              <li><span data-i18n="paths.s3">Найдите подходящую заявку и ответьте ценой</span></li>
-            </ol>
-            <p class="side-note" data-i18n="paths.sNote">Пять новых заявок в месяц бесплатно. Каталог загружать не нужно.</p>
-            <a class="btn btn-secondary btn-lg" href="/app/#/public" data-app="public" data-i18n="hero.ctaFeed">Посмотреть открытые заявки</a>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" id="prices" aria-labelledby="price-title">
-      <div class="wrap">
-        <div class="section-head"><h2 id="price-title" data-i18n="price.title">Сколько стоит</h2><p data-i18n="price.lead">Покупателям - бесплатно. Комиссии со сделок нет. Тариф нужен поставщику, который отвечает часто.</p></div>
-        <div class="prices">
-          <article class="price"><h3 data-i18n="price.free">Бесплатный</h3><p class="sum" data-i18n="price.freeSum">0 ₸</p><ul><li data-i18n="price.free1">Ответы на 5 новых заявок в месяц</li><li data-i18n="price.free2">Видны все открытые заявки</li></ul><a class="btn btn-secondary" href="/app/#/plan?period=free" data-app="plan?period=free"><span data-i18n="price.choose">Выбрать</span> <span class="sr-only" data-i18n="price.free">Бесплатный</span></a><details><summary><span data-i18n="price.more">Подробнее</span> <span class="sr-only" data-i18n="price.free">Бесплатный</span></summary><p data-i18n="price.freeFor">Подойдёт, если вы отвечаете на заявки изредка или хотите попробовать Klick.</p><ul><li data-i18n="price.freeC">Новые ответы появляются первого числа каждого месяца.</li><li data-i18n="price.freeD">Срок не ограничен, платить не нужно.</li></ul></details></article>
-          <article class="price"><h3 data-i18n="price.month">Месяц</h3><p class="sum" data-i18n="price.monthSum">9 900 ₸ в месяц</p><ul><li data-i18n="price.month1">Первый месяц бесплатно</li><li data-i18n="price.any">Ответы без ограничений</li></ul><a class="btn btn-secondary" href="/app/#/plan?period=month" data-app="plan?period=month"><span data-i18n="price.choose">Выбрать</span> <span class="sr-only" data-i18n="price.month">Месяц</span></a><details><summary><span data-i18n="price.more">Подробнее</span> <span class="sr-only" data-i18n="price.month">Месяц</span></summary><p data-i18n="price.monthFor">Подойдёт, если вы отвечаете больше чем на 5 заявок в месяц и не хотите платить сразу за год.</p><ul><li data-i18n="price.monthPay">После бесплатного срока - 9 900 ₸ за каждый месяц, переводом на счёт.</li><li data-i18n="price.once">Бесплатный срок даётся компании один раз.</li><li data-i18n="price.keep">Если не платить, вернётся бесплатный тариф. Отправленные предложения останутся.</li></ul></details></article>
-          <article class="price price-year"><h3 data-i18n="price.year">Год</h3><p class="sum" data-i18n="price.yearSum">99 000 ₸ в год</p><ul><li data-i18n="price.year1">Первые 3 месяца бесплатно</li><li data-i18n="price.any">Ответы без ограничений</li></ul><a class="btn btn-primary" href="/app/#/plan?period=year" data-app="plan?period=year"><span data-i18n="price.choose">Выбрать</span> <span class="sr-only" data-i18n="price.year">Год</span></a><details><summary><span data-i18n="price.more">Подробнее</span> <span class="sr-only" data-i18n="price.year">Год</span></summary><p data-i18n="price.yearFor">Подойдёт, если вы отвечаете на заявки постоянно.</p><ul><li data-i18n="price.yearPay">После бесплатного срока - 99 000 ₸ сразу за 12 месяцев, переводом на счёт.</li><li data-i18n="price.yearLess">На 19 800 ₸ дешевле, чем 12 месяцев по месячному тарифу.</li><li data-i18n="price.once">Бесплатный срок даётся компании один раз.</li><li data-i18n="price.keep">Если не платить, вернётся бесплатный тариф. Отправленные предложения останутся.</li></ul></details></article>
-        </div>
-        <p class="aside" data-i18n="price.card">Банковская карта не нужна. Если не платить, вернётся бесплатный тариф.</p>
-      </div>
-    </section>
-
-    <section class="block" id="sections" aria-labelledby="cat-title">
-      <div class="wrap index">
-        <div>
-          <h2 id="cat-title" data-i18n="cat.title">Каталог категорий</h2>
-          <p data-i18n="cat.lead">Запрашивайте цены на товары и услуги для бизнеса: от кабеля и спецодежды до ремонта, перевозок и уборки.</p>
-          <!-- A search of open requests: the words go to /app in the address after "#", so no server sees them. -->
-          <div class="header-find" role="search" aria-label="Найти закупку" data-i18n-attr="aria-label:find.label">
-            <input type="search" id="find" maxlength="100" autocomplete="off" aria-label="Найти закупку" placeholder="Например, кабель" data-i18n-attr="aria-label:find.label;placeholder:find.hint">
-            <button type="button" class="btn btn-primary find-go"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span class="wide-text" data-i18n="find.go">Найти</span></button>
-          </div>
-          <p class="note" data-i18n="home.note">Открытые заявки можно посмотреть без регистрации: название покупателя и контакты в них скрыты.</p>
-        </div>
-        <ul class="index-list">
-          <li><a href="/app/#/public?category=electrical" data-app="public?category=electrical"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z"/></svg><span data-i18n="cat.electrical">Электротехника и освещение</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a href="/app/#/public?category=fasteners" data-app="public?category=fasteners"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10M9 3v4l-3 4h12l-3-4V3M12 11v10"/></svg><span data-i18n="cat.fasteners">Крепёж и метизы</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a href="/app/#/public?category=metal" data-app="public?category=metal"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg><span data-i18n="cat.metal">Металлопрокат</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a href="/app/#/public?category=auto" data-app="public?category=auto"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3V6Zm11 4h4l3 3v3h-7v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg><span data-i18n="cat.auto">Автозапчасти и спецтехника</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a href="/app/#/public?category=safety" data-app="public?category=safety"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></svg><span data-i18n="cat.safety">Спецодежда и СИЗ</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a href="/app/#/public?category=it" data-app="public?category=it"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3V4Zm6 16h6m-3-4v4"/></svg><span data-i18n="cat.it">Компьютеры, оргтехника, связь</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a href="/app/#/public?category=office" data-app="public?category=office"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M5 8h14a2 2 0 0 1 2 2v6h-4v4H7v-4H3v-6a2 2 0 0 1 2-2Zm2 8h10"/></svg><span data-i18n="cat.office">Канцтовары и бумага</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-          <li><a class="index-all" href="/app/#/public" data-app="public"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"/></svg><span data-i18n="cat.all">Все разделы</span><svg class="icon go-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="block" id="faq" aria-labelledby="faq-title">
-      <div class="wrap">
-        <div class="section-head"><h2 id="faq-title" data-i18n="faq.title">Вопросы и ответы</h2><p data-i18n="faq.lead">Коротко о том, как устроена площадка.</p></div>
-        <div class="faq">
-          <details><summary data-i18n="faq.qfree">Сколько это стоит?</summary><p data-i18n="faq.afree">Покупателям - нисколько. Поставщик отвечает на 5 новых заявок в месяц бесплатно, без ограничений - 9 900 ₸ в месяц или 99 000 ₸ в год. Комиссии со сделок нет.</p></details>
-          <details><summary data-i18n="faq.qstart">Что нужно для регистрации?</summary><p data-i18n="faq.astart">ФИО, email и пароль, затем название и город компании. Правила и согласие показаны целиком до регистрации. Чтобы опубликовать заявку или отправить предложение, понадобятся казахстанский номер и второй фактор входа.</p></details>
-          <details><summary data-i18n="faq.qwho">Кто может участвовать?</summary><p data-i18n="faq.awho">ИП и юридические лица из любого города Казахстана: те, кому нужны товары и услуги для работы, и те, кто их продаёт. Компанию регистрирует представитель с полномочиями.</p></details>
-          <details><summary data-i18n="faq.qrequest">Как работает заявка?</summary><p data-i18n="faq.arequest">Покупатель описывает позиции, количество, срок и условия доставки и указывает, до какого времени принимает предложения. Заявку видят поставщики подходящих категорий; название и контакты покупателя скрыты.</p></details>
-          <details><summary data-i18n="faq.qoffer">Как поставщик отвечает на заявку?</summary><p data-i18n="faq.aoffer">В форме предложения: цена по каждой позиции, НДС, доставка, срок поставки и срок действия. Можно предложить не все позиции или аналог - покупатель это увидит. Чужие предложения поставщику не видны.</p></details>
-          <details><summary data-i18n="faq.qcompare">Как сравниваются предложения?</summary><p data-i18n="faq.acompare">Сравните итоговую сумму с НДС и доставкой, сроки и наличие. Для частичных предложений сравните совпадающие позиции и количества.</p></details>
-        <details><summary data-i18n="faq.qdecide">Как Klick помогает выбрать предложение?</summary><p data-i18n="faq.adecide">Считает все сочетания поставщиков с доставкой и показывает варианты: самый выгодный, всё у одного, самый быстрый, с лучшей оплатой. Видно, почему и чем рискуете. Выбираете вы, платный тариф поставщика на расчёт не влияет.</p></details>
-        <details data-research><summary data-i18n="faq.qphoto">Можно загрузить фото или скан предложения?</summary><p data-i18n="faq.aphoto">Да, в «Подготовке закупки». Текст распознаётся в вашем браузере, картинка не уходит во внешние сервисы. Распознавание ошибается, поэтому в расчёт попадёт только то, что вы сверили и подтвердили.</p></details>
-          <details><summary data-i18n="faq.qcontacts">Когда открываются контакты?</summary><p data-i18n="faq.acontacts">Только когда покупатель выбрал поставщика и обе стороны согласились открыть контакты. До этого телефоны и почта скрыты, а писать их в тексте заявки или предложения нельзя.</p></details>
-          <details><summary data-i18n="faq.qdeal">Площадка участвует в оплате и доставке?</summary><p data-i18n="faq.adeal">Нет. Договор, счёт, оплата, доставка и документы - напрямую между компаниями. Площадка помогает найти поставщика и сравнить условия.</p></details>
-          <details><summary data-i18n="faq.qcategories">Что можно запрашивать?</summary><p data-i18n="faq.acategories">Товары и услуги из открытых разделов каталога: от стройматериалов и спецодежды до ремонта и перевозок. Запрещённые и ещё не проверенные категории закрыты: продукты питания, лекарства, оружие, табак и другие.</p></details>
-        </div>
-      </div>
-    </section>
-
-    <section class="block" aria-labelledby="guides-title">
-      <div class="wrap">
-        <div class="section-row"><div><h2 id="guides-title" data-i18n="guides.title">Гайды для покупателей и поставщиков</h2><p data-i18n="guides.lead">Короткие практические советы по закупкам и ответам на заявки.</p></div><a class="link-arrow" href="/guides" data-page><span data-i18n="guides.all">Все гайды</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
-        <ul class="value-grid guide-cards">
-          <li>
-            <p class="tag" data-i18n="nav.buyer">Покупателю</p>
-            <h3><a href="/guides#g0" data-page data-i18n="guide.t0">Как составить заявку, на которую ответят</a></h3>
-            <p data-i18n="guide.p0">Что указать в позициях, сроках и доставке, чтобы предложения можно было сравнить.</p>
-            <span class="more" aria-hidden="true"><span data-i18n="guides.read">Читать</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
-          </li>
-          <li>
-            <p class="tag" data-i18n="nav.buyer">Покупателю</p>
-            <h3><a href="/guides#g1" data-page data-i18n="guide.t1">Как сравнивать предложения</a></h3>
-            <p data-i18n="guide.p1">Почему самая низкая цена в строке - не всегда самое выгодное предложение.</p>
-            <span class="more" aria-hidden="true"><span data-i18n="guides.read">Читать</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
-          </li>
-          <li>
-            <p class="tag tag-warn" data-i18n="nav.supplier">Поставщику</p>
-            <h3><a href="/guides#g2" data-page data-i18n="guide.t2">Как поставщику отвечать на заявки</a></h3>
-            <p data-i18n="guide.p2">Что заполнить в предложении, чтобы его сравнили честно и не отложили.</p>
-            <span class="more" aria-hidden="true"><span data-i18n="guides.read">Читать</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="start" id="start" aria-labelledby="start-title">
-      <div class="wrap">
-        <div class="start-panel">
-          <div class="start-copy">
-            <h2 id="start-title" data-i18n="start.title">Начните с регистрации</h2>
-            <div class="cta-row">
-              <a class="btn btn-lg" href="/app/#/signup" data-app="signup" data-i18n="start.signup">Зарегистрироваться</a>
-              <a class="btn btn-line btn-lg" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="help-section" id="help" aria-labelledby="help-title">
-      <div class="wrap">
-        <h2 id="help-title" data-i18n="help.title">Вопросы и жалобы</h2>
-        <p><span data-i18n="help.text">Обращение о ваших персональных данных можно отправить и без аккаунта.</span> <a href="/app/#/privacy-request" data-app="privacy-request" data-i18n="help.link">Отправить обращение</a></p>
-      </div>
-    </section>
+      <section class="last" aria-labelledby="last-title">
+        <h2 id="last-title" data-i18n="last.title">От поиска - к проверяемому решению.</h2>
+        <p data-i18n="last.lead">Одна компания может и покупать, и продавать: оба кабинета открываются из одного аккаунта.</p>
+        <div class="cta-row"><a class="btn" href="/app/#/requests" data-app="requests" data-i18n="last.buyer">Кабинет покупателя</a><a class="btn btn-secondary" href="/app/#/feed" data-app="feed" data-i18n="last.supplier">Кабинет поставщика</a></div>
+      </section>
+    </div>
   </main>
 
   <!-- The same bottom bar as in /app on a phone (TAP-078). -->
-  <nav class="tabbar" aria-label="Основные разделы" data-i18n-attr="aria-label:nav.tabs">
+  <nav class="tabbar" data-i18n-attr="aria-label:nav.tabs" aria-label="Основные разделы">
     <a href="/" data-page aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span data-i18n="nav.home">Главная</span></a>
     <a href="/app/#/public" data-app="public"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm9 16-4.35-4.35"/></svg><span data-i18n="nav.market">Закупки</span></a>
-    <a href="/#prices" data-page><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h8l8.5 8.5-8 8L4 12V4Zm4 4h.01"/></svg><span data-i18n="nav.prices">Тарифы</span></a>
+    <a href="/pricing" data-page><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h8l8.5 8.5-8 8L4 12V4Zm4 4h.01"/></svg><span data-i18n="nav.prices">Тарифы</span></a>
     <a href="/app/#/login" data-app="login"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0"/></svg><span data-i18n="nav.login">Войти</span></a>
   </nav>
   <footer class="site-footer">
     <div class="wrap">
       <div class="footer-cols">
+        <div class="footer-brand"><a class="logo is-light" href="/" data-page aria-label="Klick"><svg class="logo-mark" viewBox="0 0 31 31" aria-hidden="true" focusable="false"><rect width="31" height="31" rx="7" fill="#dff532"/><rect x="8" y="6" width="5" height="19" rx="1.5" fill="#12302d"/><path transform="rotate(-45 18.5 13.5)" d="M14 8h10v4h-7v7h-4V9a1 1 0 0 1 1-1Z" fill="#12302d"/></svg><span aria-hidden="true">klick<i>.</i></span></a><p data-i18n="foot.about">Подготовка, анализ и оптимизация корпоративных закупок Казахстана.</p></div>
         <div><h2 data-i18n="foot.buyers">Покупателям</h2><ul>
-          <li><a href="/app/#/requests/new" data-app="requests/new" data-i18n="home.create">Создать заявку</a></li>
-          <li><a href="/guides#g0" data-page data-i18n="guide.t0">Как составить заявку, на которую ответят</a></li>
-          <li><a href="/guides#g1" data-page data-i18n="guide.t1">Как сравнивать предложения</a></li>
+          <li><a href="/app/#/new" data-app="new" data-i18n="foot.new">Новая закупка</a></li>
+          <li data-research><a href="/app/#/research" data-app="research" data-i18n="foot.research">Исследование рынка</a></li>
+          <li><a href="/guides#g1" data-page data-i18n="foot.compare">Сравнение предложений</a></li>
         </ul></div>
         <div><h2 data-i18n="foot.suppliers">Поставщикам</h2><ul>
-          <li><a href="/app/#/public" data-app="public" data-i18n="home.find">Найти закупки</a></li>
-          <li><a href="/guides#g2" data-page data-i18n="guide.t2">Как поставщику отвечать на заявки</a></li>
+          <li><a href="/app/#/public" data-app="public" data-i18n="foot.feed">Открытые заявки</a></li>
+          <li><a href="/app/#/feed" data-app="feed" data-i18n="foot.cabinet">Кабинет поставщика</a></li>
+          <li><a href="/guides#g2" data-page data-i18n="foot.answer">Как ответить на RFQ</a></li>
         </ul></div>
-        <div><h2 data-i18n="foot.platform">Площадка</h2><ul>
-          <li><a href="/#sections" data-page data-i18n="cat.title">Каталог категорий</a></li>
-          <li><a href="/#faq" data-page data-i18n="faq.title">Вопросы и ответы</a></li>
-          <li><a href="/app/#/help" data-app="help" data-i18n="foot.help">Помощь</a></li>
-          <li><a href="/guides" data-page data-i18n="nav.guides">Гайды</a></li>
+        <div><h2 data-i18n="foot.platform">Платформа</h2><ul>
+          <li><a href="/pricing" data-page data-i18n="nav.prices">Тарифы</a></li>
+          <li><a href="/guides" data-page data-i18n="foot.guides">Гайды и FAQ</a></li>
+          <li><a href="/app/#/help" data-app="help" data-i18n="foot.help">Поддержка</a></li>
+          <li><a href="/app/#/privacy-request" data-app="privacy-request" data-i18n="foot.data">Персональные данные</a></li>
         </ul></div>
       </div>
       <div class="footer-legal">
-      <p data-i18n="footer.free">Klick - сервис запросов цен для ИП и юридических лиц.</p>
-      <p class="footer-terms" data-i18n="footer.terms">Платформа не продаёт товары, не принимает платежи за товары и не оформляет договоры между участниками. Комиссии со сделок нет. Покупатели работают бесплатно, у поставщиков есть бесплатный и платные тарифы. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию. Выбор предложения открывает возможность переговоров и не обязывает заключать сделку.</p>
-      <p>© 2026, Simpl Labs. <span data-i18n="footer.contact">По вопросам работы сайта пишите:</span> <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p>
-      <p data-operator hidden></p>
-      <nav class="footer-docs" data-docs hidden aria-label="Документы" data-i18n-attr="aria-label:docs.label">
-        <a href="/app/#/docs/rules" data-app="docs/rules" data-i18n="docs.rules">Правила площадки</a>
-        <a href="/app/#/docs/privacy" data-app="docs/privacy" data-i18n="docs.privacy">Политика обработки и защиты персональных данных</a>
-        <a href="/app/#/docs/restricted" data-app="docs/restricted" data-i18n="docs.restricted">Запрещённые категории</a>
-      </nav>
+        <p class="footer-terms" data-i18n="footer.terms">Платформа не продаёт товары, не принимает платежи за товары и не оформляет договоры между участниками. Комиссии со сделок нет. Покупатели работают бесплатно, у поставщиков есть бесплатный и платные тарифы. Цены и условия предварительные; окончательные условия стороны согласуют самостоятельно. Не размещайте личные контакты, запрещённые товары или чужую конфиденциальную информацию. Выбор предложения открывает возможность переговоров и не обязывает заключать сделку.</p>
+        <p>© 2026, Simpl Labs. <span data-i18n="footer.contact">По вопросам работы сайта пишите:</span> <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p>
+        <p data-operator hidden></p>
+        <nav class="footer-docs" data-docs hidden data-i18n-attr="aria-label:docs.label" aria-label="Документы">
+          <a href="/app/#/docs/rules" data-app="docs/rules" data-i18n="docs.rules">Правила площадки</a>
+          <a href="/app/#/docs/privacy" data-app="docs/privacy" data-i18n="docs.privacy">Политика обработки и защиты персональных данных</a>
+          <a href="/app/#/docs/restricted" data-app="docs/restricted" data-i18n="docs.restricted">Запрещённые категории</a>
+        </nav>
       </div>
     </div>
   </footer>

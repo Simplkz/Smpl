@@ -1,8 +1,6 @@
-// Klick landing (TAP-053): the front page. It collects nothing: no forms, no cookies, no browser storage;
-// the words of the search box go to /app in the address after "#".
+// Klick landing (TAP-053, TAP-188): the front page, pricing and guides. It collects nothing: no forms, no cookies, no browser storage.
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
-// The front page and the guides (TAP-074).
-// The only request is one GET for the public operator details of the footer.
+// It only reads what is public: the operator details of the footer and, on the front page, three open requests.
 (function () {
   'use strict';
 
@@ -56,7 +54,9 @@
     if (lang === 'ru') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     drawDesk();
+    drawNow();
     applyLegal();
+    document.querySelectorAll('.site-nav a[data-page]').forEach(function (a) { if (a.pathname === window.location.pathname) a.setAttribute('aria-current', 'page'); });
   }
 
   // Operator details and links to the legal texts exist only while a legal release is published;
@@ -98,82 +98,72 @@
     btn.addEventListener('click', function () { applyLang(btn.getAttribute('data-lang')); setLangOpen(false, true); });
   });
 
-  // The banner with the way of a request (TAP-093): the first step stands again at the end, so on a phone the row goes on
-  // without a jump. It rests while it is out of sight, stops by its button
-  // and never starts for people who asked their device for less motion.
-  var flow = document.querySelector('.flow');
-  if (flow && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    var stop = flow.querySelector('.flow-stop');
-    var again = flow.querySelector('.flow-step').cloneNode(true);
-    again.classList.add('flow-again');
-    again.setAttribute('aria-hidden', 'true');
-    flow.querySelector('.flow-line').appendChild(again);
-    // On a phone the robot runs on from the last step to the first one, so the last one stands before the first, too.
-    var before = flow.querySelector('.flow-at5').cloneNode(true);
-    before.classList.add('flow-again');
-    before.setAttribute('aria-hidden', 'true');
-    flow.querySelector('.flow-line').insertBefore(before, flow.querySelector('.flow-step'));
-    flow.classList.add('is-moving');
-    new IntersectionObserver(function (entries) { flow.classList.toggle('is-away', !entries[entries.length - 1].isIntersecting); }).observe(flow);
-    stop.hidden = false;
-    stop.addEventListener('click', function () {
-      var still = stop.getAttribute('aria-pressed') !== 'true';
-      stop.setAttribute('aria-pressed', String(still));
-      flow.classList.toggle('is-still', still);
-    });
-  }
-
-  // The example of a comparison (TAP-185): the visitor says what matters and the choice is counted again from the three invented offers.
-  // Without scripts the finished picture stands there and the buttons stay hidden.
+  // The example of a comparison: the button shows the other answer to "what matters more", counted from the two offers in the list.
+  // Without scripts the finished picture stands there and the button stays hidden.
   var desk = document.querySelector('[data-desk]');
   var goal = 'sum';
-  var taken = false;
   function money(value) { return String(value).replace(/\B(?=(\d{3})+$)/g, ' ') + ' ₸'; }
   function drawDesk() {
     if (!desk) return;
-    var rows = Array.prototype.slice.call(desk.querySelectorAll('tbody tr'));
-    var of = function (row, name) { return Number(row.getAttribute('data-' + name)); };
-    var other = goal === 'sum' ? 'days' : 'sum';
-    var counted = rows.filter(function (row) { return taken || !row.hasAttribute('data-other'); })
-      .sort(function (a, b) { return of(a, goal) - of(b, goal) || of(a, other) - of(b, other); });
-    rows.forEach(function (row) { row.classList.toggle('is-best', row === counted[0]); });
-    desk.querySelector('.desk-sum').textContent = money(of(counted[0], 'sum'));
+    var rows = Array.prototype.slice.call(desk.querySelectorAll('[data-sum]'));
+    var best = rows.slice().sort(function (a, b) { return a.getAttribute('data-' + goal) - b.getAttribute('data-' + goal); })[0];
+    rows.forEach(function (row) { row.classList.toggle('is-best', row === best); });
+    desk.querySelector('[data-desk-sum]').textContent = money(best.getAttribute('data-sum'));
     desk.querySelector('[data-desk-why]').textContent = goal === 'sum' ? t('desk.why') : t('desk.whyDays');
-    desk.querySelector('[data-desk-next]').textContent = t('desk.next').replace('{n}', rows.indexOf(counted[1]) + 1).replace('{sum}', money(of(counted[1], 'sum'))).replace('{days}', of(counted[1], 'days'));
-    desk.querySelector('[data-desk-risk]').textContent = taken ? t('desk.riskOn') : t('desk.risk');
-    desk.querySelector('.desk-ask').textContent = taken ? t('desk.askOn') : t('desk.ask');
-    desk.querySelectorAll('[data-goal]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-goal') === goal)); });
-    desk.querySelector('[data-take]').setAttribute('aria-pressed', String(taken));
+    desk.querySelector('[data-desk-turn]').textContent = goal === 'sum' ? t('desk.byDays') : t('desk.bySum');
   }
   if (desk) {
-    desk.querySelector('.desk-tools').hidden = false;
-    desk.addEventListener('click', function (event) {
-      var pressed = event.target.closest('button');
-      if (!pressed) return;
-      if (pressed.hasAttribute('data-take')) taken = !taken; else goal = pressed.getAttribute('data-goal');
-      drawDesk();
-    });
+    desk.querySelector('[data-desk-turn]').hidden = false;
+    desk.querySelector('[data-desk-turn]').addEventListener('click', function () { goal = goal === 'sum' ? 'days' : 'sum'; drawDesk(); });
   }
 
-  // The search box keeps nothing: /app finds the request or the category by these words.
-  var find = document.getElementById('find');
-  function search() {
-    var words = find.value.trim();
-    window.location.assign('/app/?lang=' + lang + '#/public' + (words ? '?find=' + encodeURIComponent(words) : ''));
+  // Three open requests (TAP-188): the same public list a guest sees in /app. A title is shown only if the server gives one.
+  var now = document.querySelector('[data-now]');
+  var found = null;
+  function node(tag, cls, text) { var x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; }
+  function named(list, code) { var x = list.filter(function (y) { return y.code === code; })[0]; return x ? x.name[lang] || x.name.ru : ''; }
+  function drawNow() {
+    if (!now || !found) return;
+    var box = now.querySelector('[data-now-list]');
+    box.replaceChildren.apply(box, found.items.map(function (r) {
+      var card = node('article', 'feature'), top = node('div', 'now-top'), go = node('a', 'btn btn-secondary btn-sm', t('now.go'));
+      var day = new Date(r.offersDueAt).toLocaleDateString(lang === 'kk' ? 'kk-KZ' : lang === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Almaty' });
+      top.append(node('span', 'badge badge-ok', t('now.open')), node('small', '', lang === 'kk' ? day + ' ' + t('now.until') : t('now.until') + ' ' + day));
+      go.href = '/app/?lang=' + lang + '#/public/' + r.publicNo;
+      go.append(node('span', 'sr-only', ': ' + r.publicNo));
+      card.append(top, node('h3', '', r.title || named(found.categories, r.categoryCode)), node('p', '', [named(found.cities, r.cityCode), t('now.items') + ': ' + r.itemCount, r.publicNo].filter(Boolean).join(' · ')), go);
+      return card;
+    }));
+    now.hidden = false;
   }
-  // Only the front page has it, above the catalogue.
-  if (find) {
-    document.querySelector('.find-go').addEventListener('click', search);
-    // The list of goods (TAP-128): with words in it the link takes them along, an empty one opens the empty form.
-    var list = document.getElementById('list');
-    document.querySelector('.list-go').addEventListener('click', function (event) {
-      var text = list.value.trim();
-      if (!text) return;
-      event.preventDefault();
-      window.location.assign('/app/?lang=' + lang + '#/requests/new?list=' + encodeURIComponent(text));
+  if (now) {
+    Promise.all(['/v1/public/requests', '/v1/rfq/categories', '/v1/cities'].map(function (path) {
+      return fetch(path).then(function (response) { if (!response.ok) throw new Error(path); return response.json(); });
+    })).then(function (got) {
+      var list = function (x) { return Array.isArray(x) ? x : x.items; };
+      if (!list(got[0]).length) return;
+      found = { items: list(got[0]).slice(0, 3), categories: list(got[1]), cities: list(got[2]) };
+      drawNow();
+    }).catch(function () { /* the page works without them */ });
+  }
+
+  // The guides: a sheet over the page; the address names the open one, so a link from /app or a letter opens it.
+  var sheets = Array.prototype.slice.call(document.querySelectorAll('.drawer'));
+  function openSheet() {
+    sheets.forEach(function (x) { if (x.open && '#' + x.id !== window.location.hash) x.close(); });
+    var next = sheets.filter(function (x) { return '#' + x.id === window.location.hash; })[0];
+    if (next && !next.open) { next.showModal(); next.scrollTop = 0; }
+  }
+  sheets.forEach(function (x) {
+    x.addEventListener('close', function () { if (window.location.hash === '#' + x.id) window.history.replaceState(null, '', window.location.pathname + window.location.search); });
+    x.addEventListener('click', function (event) {
+      if (event.target === x || event.target.closest('[data-close]')) { event.preventDefault(); x.close(); }
     });
-    find.addEventListener('keydown', function (event) { if (event.key === 'Enter') search(); });
-  }
+  });
+  if (sheets.length) { window.addEventListener('hashchange', openSheet); openSheet(); }
+  // Addresses of the earlier front page.
+  if (now && window.location.hash === '#prices') window.location.replace('/pricing' + window.location.search);
+  if (now && window.location.hash === '#faq') window.location.replace('/guides' + window.location.search + '#faq');
 
   // On a narrow screen the links of the header open under a button; Escape or a link closes them.
   var menu = document.querySelector('.menu-toggle');
