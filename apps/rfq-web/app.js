@@ -938,7 +938,7 @@ function helpPage() {
     h('div', { class: 'help-two' }, h('div', { class: 'panel' }, h('h2', null, t('hpTopics')),
       part('hpBuyers', guide(0), guide(1), row('#/new', t('hpStart'), t('hpStartWhy'))),
       part('hpSuppliers', guide(2), row('#/public', t('publicTitle'), t('hpFeedWhy')), row(site('pricing?'), t('hpPrices'), t('hpPricesHint'))),
-      part('hpCommon', row(site('guides?#faq'), t('hpFaq'), t('hpFaqHint')), row('#/install', t('hpInstall'), t('hpInstallHint')), row('#/docs', t('hpRules'), t('dxLead')))),
+      part('hpCommon', row(site('guides?#faq'), t('hpFaq'), t('hpFaqHint')), installed() ? null : row('#/install', t('hpInstall'), t('hpInstallHint')), row('#/docs', t('hpRules'), t('dxLead')))),
     h('div', null, h('section', { class: 'panel' }, h('h2', null, t('hpWrite')), h('p', null, t('hpWriteText'), ' ', h('a', { href: 'mailto:simplkz@yahoo.com' }, 'simplkz@yahoo.com')), h('p', { class: 'hint' }, t('hpWriteHint'))),
       h('section', { class: 'panel' }, h('h2', null, t('hpData')), h('p', null, t('hpDataText')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/privacy-request' }, t('hpDataGo')))))));
 }
@@ -1379,7 +1379,7 @@ function applyLang() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t);
   for (const node of document.querySelectorAll('[data-label]')) node.setAttribute('aria-label', t(node.dataset.label));
-  for (const a of document.querySelectorAll('.logo, .top-links a[href^="/"], .foot a[href^="/"]')) {
+  for (const a of document.querySelectorAll('a.logo, .top-links a[href^="/"], .foot a[href^="/"]')) {
     const [path, part] = a.getAttribute('href').split('#');
     a.setAttribute('href', path.split('?')[0] + (state.lang === 'ru' ? '' : `?lang=${state.lang}`) + (part ? `#${part}` : ''));
   }

@@ -45,6 +45,8 @@
   --w-strong: 600;
   --w-head: 650;
   --w-title: 700;
+  --w-logo: 850;
+  --cols: 4;
   /* Space on a grid of 4, the finger, corners, shadows, movement, the shell */
   --s-1: 4px;
   --s-2: 8px;
@@ -1327,7 +1329,7 @@ main .sheet > .panel { margin: 0; border: 0; border-bottom: 1px solid var(--line
 @media (max-width: 767px) { .drawer { width: 100%; height: auto; max-height: 88vh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--r-24) var(--r-24) 0 0; } }
 
 /* ---------- TAP-188: the screens of the approved prototype ---------- */
-.logo { gap: 9px; min-height: 44px; font-size: var(--logo); font-weight: 850; letter-spacing: -.06em; line-height: 1; } .logo i { color: var(--brand); font-style: normal; font-weight: 900; } .logo-mark { flex: none; width: 31px; height: 31px; }
+.logo { gap: 9px; min-height: 44px; font-size: var(--logo); font-weight: var(--w-logo); letter-spacing: -.06em; line-height: 1; } .logo i { color: var(--brand); font-style: normal; } .logo-mark { flex: none; width: 31px; height: 31px; }
 .logo.is-light, .foot .logo { color: var(--on-dark); } .logo.is-light i, .foot .logo i { color: var(--fill); }
 .btn-ghost { border-color: transparent; background: transparent; color: var(--ink); } .btn-ghost:hover { border-color: transparent; background: var(--surface-3); color: var(--ink); }
 .btn-sm { min-height: var(--tap); padding: 7px 12px; font-size: var(--text-sm); } .btn-wide { width: 100%; justify-content: center; }

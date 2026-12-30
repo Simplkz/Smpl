@@ -117,10 +117,10 @@ try {
     assert.deepEqual(installabilityErrors.map((x) => x.errorId).filter((x) => x !== 'in-incognito'), []);
   });
 
-  await check('one line in the account menu leads to the steps; the button is there when the browser has its own window', async () => {
-    await evaluate("document.getElementById('acc-toggle').click()");
-    assert.equal(await evaluate(`document.querySelector('#acc-panel a[href="#/install"]').textContent`), 'Klick на телефоне');
-    await evaluate(`document.querySelector('#acc-panel a[href="#/install"]').click()`);
+  await check('one line of the help page leads to the steps; the button is there when the browser has its own window', async () => {
+    await open('/app/#/help');
+    await waitFor(`document.querySelector('#main a[href="#/install"]')`, 'the line');
+    await evaluate(`document.querySelector('#main a[href="#/install"]').click()`);
     await waitFor("document.querySelectorAll('ol.install-steps').length === 2", 'the steps');
     await evaluate(`(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); window.asked = 0; e.prompt = async () => { window.asked += 1; }; e.userChoice = Promise.resolve({ outcome: 'dismissed' }); dispatchEvent(e); window.stopped = e.defaultPrevented; })()`);
     await waitFor("document.getElementById('install-now')", 'the button');
@@ -149,6 +149,9 @@ try {
     await open('/app/#/install');
     await waitFor("document.body.innerText.includes('уже установлен')", 'the note');
     assert.equal(await evaluate(`document.querySelectorAll('#acc-panel a[href="#/install"], ol.install-steps').length`), 0);
+    await open('/app/#/help');
+    await waitFor("document.querySelector('#main a[href=\"#/docs\"]')", 'the help');
+    assert.equal(await evaluate(`document.querySelectorAll('a[href="#/install"]').length`), 0);
     await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   });
 

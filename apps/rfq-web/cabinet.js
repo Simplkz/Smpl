@@ -380,9 +380,9 @@ export async function homePage() {
   const cell = (value, name, href, note) => metric(name, String(value), note, { href, plain: true });
   const strip = (title, cells) => metricStrip(t(title), cells.filter(Boolean));
   const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases', t('hmNeedYou', { n: jobs.length + asked })), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine', t('hmInOpen')),
-    c.serviceRole === 'sales' ? cell(buyer.draft, t('tl_draft'), '#/purchases?status=mine') : cell(asked, t('kpApprove'), '#/research/approvals', t('hmByYou')),
+    c.serviceRole === 'sales' ? (buyer.draft ? cell(buyer.draft, t('tl_draft'), '#/purchases?status=mine') : null) : !asked ? null : cell(asked, t('kpApprove'), '#/research/approvals', t('hmByYou')),
     figures ? cell(money(figures.agreedMinor), t('kpSpent'), '#/analytics', t('kpMonths')) : null]) : null;
-  const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), cell(supplier.saved, t('tl_saved'), '#/saved'),
+  const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), supplier.saved ? cell(supplier.saved, t('tl_saved'), '#/saved') : null,
     figures?.offers ? cell(`${figures.agreed} / ${figures.offers}`, t('hmChosen'), '#/analytics', t('kpMonths')) : null]) : null;
   // TAP-187: the days that are near, out of the requests themselves; a new company gets a way to begin instead of zeros.
   const until = Date.now() + 14 * 86400_000, days = mine.flatMap((r) => [r.status === 'open' ? ['offersDueAt', r.offersDueAt] : null, ['open', 'expired', 'pending_moderation'].includes(r.status) ? ['neededBy', `${r.neededBy}T23:59:59+05:00`] : null].filter(Boolean).map(([key, at]) => ({ r, key, at: new Date(at) })))
