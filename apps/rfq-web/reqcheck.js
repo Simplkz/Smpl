@@ -4,7 +4,7 @@ import { spelling } from './nomenclature.js';
 import { specPoints } from './specs.js';
 
 const plain = (text) => String(text ?? '').toLowerCase().replaceAll('ё', 'е').replace(/[\s\u00a0]+/g, ' ').trim();
-const VAGUE = /(?<!\p{L})(и т\.? ?д|и т\.? ?п|примерно|приблизительно|около|подешевле|хорош\p{L}*|качественн\p{L}*|нормальн\p{L}*|обычн\p{L}*|различн\p{L}*|люб(?:ой|ая|ое|ые)|жақсы|сапалы|шамамен|кез келген|т\.? ?б\.|good|approximately|etc|any|cheap)(?!\p{L})/u;
+const VAGUE = /(?<!\p{L})(и т\.? ?д|и т\.? ?п|примерно|приблизительно|около|подешевле|хорош\p{L}*|качественн\p{L}*|нормальн\p{L}*|обычн\p{L}*|различн\p{L}*|люб(?:ой|ая|ое|ые)|жақсы|сапалы|шамамен|кез келген|т\.? ?б\.|good|approximately|etc|any|cheap)(?![\p{L}-])/u;
 const OR_EQUAL = /(?<!\p{L})(или (аналог|эквивалент)|немесе (балама|аналог)|or (equivalent|similar))/u;
 const LOW = '(?:не менее|не ниже|минимум|от|кемінде|at least|from)', HIGH = '(?:не более|не выше|максимум|до|at most|up to)', NUMBER = '(\\d+(?:[.,]\\d+)?)';
 const number = (text) => Number(String(text).replace(',', '.'));
