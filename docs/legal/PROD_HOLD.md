@@ -20,6 +20,7 @@
 | `OPERATOR_LEGAL_NAME`, `OPERATOR_ID`, `OPERATOR_ADDRESS` | Данные ИП по регистрационным документам | OPEN |
 | `SUPPORT_EMAIL`, `PRIVACY_EMAIL`, `OPERATOR_PHONE` | Рабочие адреса и номер, которые читают | OPEN |
 | `SERVICE_URL` | Утверждённый домен с HTTPS | OPEN, домен не куплен |
+| Открытие для поисковых систем | Полный адрес в `canonical`, картинка ссылки, `sitemap.xml` и `robots.txt` для главной и гайдов; снять `noindex` только с них, `/app` остаётся закрытым | OPEN, ждёт домена и разрешения на запуск |
 | `PRIMARY_PROVIDER`, `PRIMARY_DC` | Юридическое лицо хостинга, город и место базы в РК | OPEN, сервер не куплен |
 | `MAIL_PROVIDER`, `MAIL_LOCATION` | Поставщик почты и место хранения в РК | OPEN |
 | `SMS_PROVIDER`, `SMS_LOCATION` | Поставщик SMS в РК | OPEN; после договора нужен адаптер (см. раздел 3) |

@@ -89,11 +89,19 @@ check([...pages.index.matchAll(/<article class="entry[^"]*"/g)].length === 2 && 
 {
   // TAP-176: the example of a comparison is marked as invented and its sums add up.
 {
-  const desk = /<div class="desk">([\s\S]*?)<p class="desk-note"/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
+  const desk = /<div class="desk" data-desk>([\s\S]*?)<p class="desk-note"/.exec(pages.index)?.[1] ?? '', num = (x) => Number(x.replace(/\D/g, ''));
   const rows = [...desk.matchAll(/<tr[^>]*><th scope="row">[\s\S]*?<\/tr>/g)].map((m) => m[0]), lines = rows.map((row) => [...row.matchAll(/([\d ]+) ₸/g)].map((m) => num(m[1])));
   // TAP-179: as on the site itself, an equivalent the buyer has not accepted is left out of the count.
   const counted = lines.filter((_, i) => !/desk\.ask/.test(rows[i])), totals = counted.map((x) => x[2]).sort((a, b) => a - b), said = num(/desk-sum">([^<]*)</.exec(desk)?.[1] ?? '');
   check(/prep\.example/.test(desk) && lines.length === 3 && lines.every(([a, b, c]) => a + b === c) && counted.length === 2 && said === totals[0] && totals[1] - totals[0] === 12000 && rows.filter((x) => /is-best/.test(x)).length === 1 && num(/<b>([^<]*)/.exec(rows.find((x) => /is-best/.test(x)))[1]) === said, 'the comparison example must be marked and add up');
+  // TAP-185: the example counts itself again, so what it counts from is what it shows; without scripts its buttons are not there.
+  const facts = rows.map((row) => [Number(/data-sum="(\d+)"/.exec(row)?.[1]), Number(/data-days="(\d+)"/.exec(row)?.[1]), / data-other>/.test(row)]);
+  check(facts.every(([sum, days, other], i) => sum === lines[i][2] && new RegExp(`desk\\.days">[^<]*</span>${days}</td>`).test(rows[i]) && other === /desk\.ask/.test(rows[i])), 'the example counts from the figures it shows');
+  check(/class="desk-tools"[^>]* hidden>/.test(desk) && [...desk.matchAll(/<button type="button" data-(?:goal="(?:sum|days)"|take) aria-pressed/g)].length === 3, 'the example has two aims and the equivalent');
+  for (const lang of ['ru', 'kk', 'en']) check(['{n}', '{sum}', '{days}'].every((part) => texts[lang]['desk.next'].includes(part)), `${lang}: the next option names the supplier, the sum and the days`);
+}
+for (const [name, source] of Object.entries(pages)) {
+  check(/<meta name="description"[^>]* content="[^"]{40,}"/.test(source) && /property="og:title"/.test(source) && /property="og:description"/.test(source) && new RegExp(`rel="canonical" href="${name === 'index' ? '/' : '/guides'}"`).test(source), `${name}.html: description, the card of a link and its own address (TAP-185)`);
 }
 const sample = /<div class="sample">([\s\S]*?)<\/dl>/.exec(pages.index)?.[1] ?? '';
   const prices = (/sample-prices">([^<]*)</.exec(sample)?.[1] ?? '').split('·').map((x) => parseInt(x, 10));

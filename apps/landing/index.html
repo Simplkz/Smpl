@@ -6,10 +6,16 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title data-i18n="meta.title">Klick - закупайте по данным, которые вы проверили</title>
-  <meta name="description" data-i18n-attr="content:meta.description" content="">
+  <meta name="description" data-i18n-attr="content:meta.description" content="Klick - платформа для закупок компаний Казахстана: запросите цены у поставщиков, сравните полную стоимость и соответствие, подготовьте обоснование решения.">
+  <link rel="canonical" href="/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Klick">
+  <meta property="og:title" data-i18n-attr="content:meta.title" content="Klick - закупайте по данным, которые вы проверили">
+  <meta property="og:description" data-i18n-attr="content:meta.description" content="Klick - платформа для закупок компаний Казахстана: запросите цены у поставщиков, сравните полную стоимость и соответствие, подготовьте обоснование решения.">
   <meta name="theme-color" content="#12302d">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -55,7 +61,7 @@
         <div class="hero-copy">
           <p class="tag" data-i18n="hero.tag">Запросы цен и подготовка закупок</p>
           <h1 id="home-title"><span data-i18n="hero.title">Закупайте по данным,</span> <span class="hero-mark" data-i18n="hero.title2">которые вы проверили</span></h1>
-          <p class="lead" data-i18n="hero.lead">Соберите цены, проверьте требования, сравните условия.</p>
+          <p class="lead" data-i18n="hero.lead">Klick помогает компании описать, что нужно, получить цены от поставщиков и выбрать предложение по полной стоимости, сроку и требованиям.</p>
           <div class="cta-row">
             <a class="btn btn-lg" href="/app/#/requests/new" data-app="requests/new" data-i18n="hero.cta">Начать закупку</a>
             <a class="btn btn-secondary btn-lg" href="/app/#/public" data-app="public" data-i18n="hero.ctaFeed">Посмотреть открытые заявки</a>
@@ -63,23 +69,29 @@
           <p class="hero-note" data-i18n="how.direct">Оплата, доставка и документы - напрямую между компаниями, вне платформы.</p>
         </div>
         <!-- TAP-176: what the comparison looks like. The figures are invented, marked so, and add up (check.mjs). -->
-        <div class="desk">
+        <div class="desk" data-desk>
           <div class="desk-main">
             <p class="tag" data-i18n="prep.example">Пример, данные выдуманы</p>
             <h3 id="desk-title" data-i18n="desk.title">Сравнение предложений</h3>
+            <div class="desk-tools" role="group" aria-labelledby="desk-try" hidden>
+              <p id="desk-try" data-i18n="desk.try">Попробуйте сами: что важнее?</p>
+              <button type="button" data-goal="sum" aria-pressed="true" data-i18n="desk.bySum">Ниже сумма</button>
+              <button type="button" data-goal="days" aria-pressed="false" data-i18n="desk.byDays">Быстрее поставка</button>
+              <button type="button" data-take aria-pressed="false" data-i18n="desk.take">Принять аналог</button>
+            </div>
             <table aria-labelledby="desk-title">
               <thead><tr><th scope="col" data-i18n="desk.who">Поставщик</th><th scope="col" data-i18n="desk.goods">Товары</th><th scope="col" data-i18n="desk.way">Доставка</th><th scope="col" data-i18n="desk.sum">Итого</th><th scope="col" data-i18n="desk.days">Срок, дней</th><th scope="col" data-i18n="desk.fit">Соответствие</th></tr></thead>
               <tbody>
-                <tr class="is-best"><th scope="row"><span data-i18n="desk.who">Поставщик</span> 1</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>540 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>0 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>540 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>5</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
-                <tr><th scope="row"><span data-i18n="desk.who">Поставщик</span> 2</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>512 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>40 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>552 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>3</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
-                <tr><th scope="row"><span data-i18n="desk.who">Поставщик</span> 3</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>498 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>25 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>523 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>12</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-ask" data-i18n="desk.ask">Аналог, не в расчёте</span></td></tr>
+                <tr class="is-best" data-sum="540000" data-days="5"><th scope="row"><span data-i18n="desk.who">Поставщик</span> 1</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>540 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>0 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>540 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>5</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
+                <tr data-sum="552000" data-days="3"><th scope="row"><span data-i18n="desk.who">Поставщик</span> 2</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>512 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>40 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>552 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>3</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-fit2" data-i18n="desk.fit2">Как в заявке</span></td></tr>
+                <tr data-sum="523000" data-days="12" data-other><th scope="row"><span data-i18n="desk.who">Поставщик</span> 3</th><td><span class="desk-label" data-i18n="desk.goods">Товары</span>498 000 ₸</td><td><span class="desk-label" data-i18n="desk.way">Доставка</span>25 000 ₸</td><td><span class="desk-label" data-i18n="desk.sum">Итого</span><b>523 000 ₸</b></td><td><span class="desk-label" data-i18n="desk.days">Срок, дней</span>12</td><td><span class="desk-label" data-i18n="desk.fit">Соответствие</span><span class="desk-ask" data-i18n="desk.ask">Аналог, не в расчёте</span></td></tr>
               </tbody>
             </table>
           </div>
-          <div class="desk-side">
+          <div class="desk-side" aria-live="polite">
             <h3 data-i18n="desk.rec">Рекомендация</h3>
             <p class="desk-sum">540 000 ₸</p>
-            <ul><li data-i18n="desk.why">Самая низкая сумма с доставкой среди товаров как в заявке</li><li data-i18n="desk.next">Следующий вариант дороже на 12 000 ₸, но на 2 дня быстрее</li><li data-i18n="desk.risk">Поставщик 3 дешевле, но предлагает аналог: он войдёт в расчёт, если вы его примете</li></ul>
+            <ul><li data-desk-why>Самая низкая сумма с доставкой среди тех, кто вошёл в расчёт</li><li data-desk-next>Следующий вариант: поставщик 2, 552 000 ₸, срок 3 дн.</li><li data-desk-risk>Поставщик 3 предлагает аналог: он войдёт в расчёт, если вы его примете</li></ul>
             <p class="desk-note" data-i18n="desk.you">Klick считает, решение принимаете вы.</p>
           </div>
         </div>
@@ -131,18 +143,18 @@
             <a class="btn btn-secondary btn-lg" href="/app/#/research" data-app="research" data-i18n="entry.prepGo">Начать подготовку</a>
           </article>
         </div>
-        <p class="entry-sell"><span data-i18n="entry.sellAsk">Вы поставщик?</span> <a href="/app/#/public" data-app="public" data-i18n="entry.sell">Найти новых клиентов</a></p>
       </div>
     </section>
 
     <section class="block" id="prepare" aria-labelledby="prep-title" data-research>
       <div class="wrap">
-        <div class="section-head"><h2 id="prep-title" data-i18n="prep.title">Подготовка закупки</h2><p data-i18n="prep.lead">Когда покупать рано, а понять рынок и описать требования уже нужно.</p></div>
+        <div class="section-head"><h2 id="prep-title" data-i18n="prep.title">Подготовка закупки</h2><p data-i18n="prep.lead">Когда покупать рано, а понять цены и описать требования уже нужно.</p></div>
         <div class="prep">
           <ol class="prep-steps">
-            <li><h3 data-i18n="prep.s1t">Опишите потребность</h3><p data-i18n="prep.s1">Товар, количество, срок и характеристики. Для кабеля, автоматов и инструмента есть готовые списки.</p></li>
-            <li><h3 data-i18n="prep.s2t">Внесите найденные цены</h3><p data-i18n="prep.s2">Вручную, из Excel, Word, PDF или с фото предложения: Klick прочитает текст, вы проверите. Цены в интернете сам не ищет.</p></li>
-            <li><h3 data-i18n="prep.s3t">Получите расчёт и проект</h3><p data-i18n="prep.s3">Диапазон и медиану по сопоставимым ценам, чего не хватает и проект спецификации. Отчёт в PDF, Word и Excel.</p></li>
+            <li><h3 data-i18n="prep.s1t">Опишите требования</h3><p data-i18n="prep.s1">Товар, количество, срок и характеристики: какие обязательны, какие желательны. Из них получится проект спецификации.</p></li>
+            <li><h3 data-i18n="prep.s2t">Соберите и проверьте цены</h3><p data-i18n="prep.s2">Вручную, из Excel, Word, PDF или с фото предложения: Klick прочитает текст, вы проверите. Цены в интернете сам не ищет.</p></li>
+            <li><h3 data-i18n="prep.s3t">Сравните товары и условия</h3><p data-i18n="prep.s3">Видно, что совпало с требованиями, что отличается и чего поставщик не указал. Рядом НДС, доставка, оплата и гарантия.</p></li>
+            <li><h3 data-i18n="prep.s4t">Получите обоснование</h3><p data-i18n="prep.s4">Диапазон и медиана сопоставимых цен, чего не хватает и почему выбран этот вариант. Отчёт в PDF, Word и Excel.</p></li>
           </ol>
           <div class="sample">
             <p class="tag" data-i18n="prep.example">Пример, данные выдуманы</p>
@@ -159,27 +171,41 @@
       </div>
     </section>
 
+    <section class="block" id="why" aria-labelledby="why-title">
+      <div class="wrap">
+        <div class="section-head"><h2 id="why-title" data-i18n="why.title">Не тендер и не маркетплейс</h2><p data-i18n="why.lead">Klick нужен, чтобы выбрать обоснованно и показать, почему выбор именно такой.</p></div>
+        <ul class="why">
+          <li><h3 data-i18n="why.t1">Без торгов на понижение</h3><p data-i18n="why.p1">Каждый поставщик отвечает своими условиями и не видит чужих цен.</p></li>
+          <li><h3 data-i18n="why.t2">Считается полная стоимость</h3><p data-i18n="why.p2">Товары, НДС и доставка вместе, а рядом срок и соответствие требованиям.</p></li>
+          <li><h3 data-i18n="why.t3">Работа начинается до заявки</h3><p data-i18n="why.p3">Требования, цены и бюджет можно собрать заранее, ничего не публикуя.</p></li>
+          <li><h3 data-i18n="why.t4">Решение остаётся за вами</h3><p data-i18n="why.p4">Klick показывает расчёт и риски. Выбор предложения не обязывает заключать сделку.</p></li>
+        </ul>
+      </div>
+    </section>
+
     <section class="block" id="buy" aria-labelledby="paths-title">
       <div class="wrap">
         <div class="section-head"><h2 id="paths-title" data-i18n="paths.title">С какой стороны вы сегодня?</h2><p data-i18n="paths.lead">Одна компания может и покупать, и продавать.</p></div>
         <div class="sides">
           <article class="side side-buy">
             <h3 data-i18n="paths.buyerTitle">Мне нужно купить</h3>
-            <ul>
-              <li data-i18n="paths.b1">Покупателям бесплатно, заявок сколько угодно</li>
-              <li data-i18n="paths.b2">Товары и услуги для бизнеса, кроме запрещённых категорий</li>
-              <li data-i18n="paths.b3">О покупке и оплате договариваетесь напрямую с поставщиком</li>
-            </ul>
+            <ol class="side-steps">
+              <li><span data-i18n="paths.b1">Зарегистрируйтесь и добавьте компанию</span></li>
+              <li><span data-i18n="paths.b2">Вставьте список товаров или начните с подготовки</span></li>
+              <li><span data-i18n="paths.b3">Сравните предложения и договоритесь с поставщиком напрямую</span></li>
+            </ol>
+            <p class="side-note" data-i18n="paths.bNote">Бесплатно, заявок сколько угодно.</p>
             <a class="btn btn-lg" href="/app/#/requests/new" data-app="requests/new" data-i18n="home.create">Создать заявку</a>
           </article>
           <article class="side side-sell">
             <span id="sell" class="jump"></span>
             <h3 data-i18n="paths.supplierTitle">Я хочу продавать</h3>
-            <ul>
-              <li data-i18n="paths.s1">Конкретные запросы компаний, без каталога</li>
-              <li data-i18n="paths.s2">Ваши цены не видят другие поставщики</li>
-              <li data-i18n="paths.s3">Отвечаете только на то, что подходит</li>
-            </ul>
+            <ol class="side-steps">
+              <li><span data-i18n="paths.b1">Зарегистрируйтесь и добавьте компанию</span></li>
+              <li><span data-i18n="paths.s2">Отметьте разделы, в которых продаёте</span></li>
+              <li><span data-i18n="paths.s3">Найдите подходящую заявку и ответьте ценой</span></li>
+            </ol>
+            <p class="side-note" data-i18n="paths.sNote">Пять новых заявок в месяц бесплатно. Каталог загружать не нужно.</p>
             <a class="btn btn-secondary btn-lg" href="/app/#/public" data-app="public" data-i18n="hero.ctaFeed">Посмотреть открытые заявки</a>
           </article>
         </div>
@@ -228,6 +254,7 @@
         <div class="section-head"><h2 id="faq-title" data-i18n="faq.title">Вопросы и ответы</h2><p data-i18n="faq.lead">Коротко о том, как устроена площадка.</p></div>
         <div class="faq">
           <details><summary data-i18n="faq.qfree">Сколько это стоит?</summary><p data-i18n="faq.afree">Покупателям - нисколько. Поставщик отвечает на 5 новых заявок в месяц бесплатно, без ограничений - 9 900 ₸ в месяц или 99 000 ₸ в год. Комиссии со сделок нет.</p></details>
+          <details><summary data-i18n="faq.qstart">Что нужно для регистрации?</summary><p data-i18n="faq.astart">ФИО, email и пароль, затем название и город компании. Правила и согласие показаны целиком до регистрации. Чтобы опубликовать заявку или отправить предложение, понадобятся казахстанский номер и второй фактор входа.</p></details>
           <details><summary data-i18n="faq.qwho">Кто может участвовать?</summary><p data-i18n="faq.awho">ИП и юридические лица из любого города Казахстана: те, кому нужны товары и услуги для работы, и те, кто их продаёт. Компанию регистрирует представитель с полномочиями.</p></details>
           <details><summary data-i18n="faq.qrequest">Как работает заявка?</summary><p data-i18n="faq.arequest">Покупатель описывает позиции, количество, срок и условия доставки и указывает, до какого времени принимает предложения. Заявку видят поставщики подходящих категорий; название и контакты покупателя скрыты.</p></details>
           <details><summary data-i18n="faq.qoffer">Как поставщик отвечает на заявку?</summary><p data-i18n="faq.aoffer">В форме предложения: цена по каждой позиции, НДС, доставка, срок поставки и срок действия. Можно предложить не все позиции или аналог - покупатель это увидит. Чужие предложения поставщику не видны.</p></details>
@@ -272,17 +299,11 @@
         <div class="start-panel">
           <div class="start-copy">
             <h2 id="start-title" data-i18n="start.title">Начните с регистрации</h2>
-            <p data-i18n="start.lead">Одна компания может и покупать, и продавать.</p>
             <div class="cta-row">
               <a class="btn btn-lg" href="/app/#/signup" data-app="signup" data-i18n="start.signup">Зарегистрироваться</a>
               <a class="btn btn-line btn-lg" href="/app/#/login" data-app="login" data-i18n="nav.login">Войти</a>
             </div>
           </div>
-          <ol class="start-steps">
-            <li><h3 data-i18n="start.s1t">Создайте аккаунт</h3><p data-i18n="start.s1">Нужны ФИО, email и пароль. Правила и согласие показаны целиком до регистрации.</p></li>
-            <li><h3 data-i18n="start.s2t">Добавьте компанию</h3><p data-i18n="start.s2">ИП или юридическое лицо. Регистрирует представитель с полномочиями.</p></li>
-            <li><h3 data-i18n="start.s3t">Подтвердите номер</h3><p data-i18n="start.s3">Казахстанский номер и второй фактор входа нужны, чтобы опубликовать заявку или отправить предложение.</p></li>
-          </ol>
         </div>
       </div>
     </section>
@@ -317,6 +338,7 @@
         <div><h2 data-i18n="foot.platform">Площадка</h2><ul>
           <li><a href="/#sections" data-page data-i18n="cat.title">Каталог категорий</a></li>
           <li><a href="/#faq" data-page data-i18n="faq.title">Вопросы и ответы</a></li>
+          <li><a href="/app/#/help" data-app="help" data-i18n="foot.help">Помощь</a></li>
           <li><a href="/guides" data-page data-i18n="nav.guides">Гайды</a></li>
         </ul></div>
       </div>

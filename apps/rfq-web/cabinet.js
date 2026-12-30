@@ -1,7 +1,7 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
 import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
-import { announce, badge, breadcrumbs, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, t, tabBar } from './ui.js';
+import { announce, badge, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, t, tabBar } from './ui.js';
 import { loadPlan, planJob } from './plans.js';
 import { opened } from './service.js';
 import { hasResearch, path as researchPath } from './preparation.js';
@@ -352,12 +352,16 @@ export async function homePage() {
     supplier && !buyer && [setup.offer, 'fs_offer', '#/feed', can('sell')],
   ].filter(Boolean);
   const done = first.filter(([ok]) => ok).length;
-  const start = done < first.length ? h('section', { class: 'panel', 'aria-labelledby': 'start-h' },
+  // The next step has one button; whoever needs no hints puts the list away for this company in this browser.
+  const off = `klick-steps-off-${c.id}`, next = first.find(([ok, , , allowed]) => !ok && allowed);
+  const start = done < first.length && safeGet(off) !== '1' ? h('section', { class: 'panel start-steps', 'aria-labelledby': 'start-h' },
     h('h2', { id: 'start-h' }, t('startTitle')), h('p', { class: 'muted' }, t('startCount', { n: done, all: first.length })),
     h('ul', { class: 'first-steps' }, first.map(([ok, key, href, allowed]) => h('li', { class: ok ? 'is-done' : null },
       h('span', { class: 'step-dot', 'aria-hidden': 'true' }, ok ? icon('check') : null),
       h('span', null, !ok && allowed ? h('a', { href }, t(key)) : t(key), h('span', { class: 'sr-only' }, ` (${t(ok ? 'stepDone' : 'stepTodo')})`),
         h('span', { class: 'hint' }, t(`${key}_why`)))))),
+    h('div', { class: 'actions' }, next ? h('a', { class: 'btn', href: next[2] }, t('startNext'), h('span', { class: 'sr-only' }, `: ${t(next[1])}`)) : null,
+      button(t('startHide'), { class: 'btn btn-quiet', onclick: () => { safeSet(off, '1'); start.remove(); document.querySelector('#main h1').focus(); } })),
     setup.verification === 'draft' && c.role === 'owner' ? h('p', { class: 'hint' }, t('startVerify'), ' ', h('a', { href: '#/company' }, t('verifyTitle'))) : null) : null;
 
   // The buyer changed a request after our answer: until it is updated the offer cannot be chosen.

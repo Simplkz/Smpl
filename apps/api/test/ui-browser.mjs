@@ -3,6 +3,7 @@
 // with different roles. Synthetic data only; local database only. Starts the built API itself. UI_SHOTS=<folder> also saves pictures.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -191,6 +192,93 @@ try {
     assert.equal((await menu()).length, 7);
     await tidy('the menu on a phone');
     await shot('menu-360');
+  });
+
+  // TAP-185: the way of a new person.
+  await check('a guest answers an open request: sign-in, the company in the same frame, then the request itself', async () => {
+    const buyer = await person('need'), need = await company(buyer, true, false);
+    await owner.query('BEGIN');
+    await owner.query('SET LOCAL session_replication_role = replica');
+    await owner.query("UPDATE companies SET verification_status = 'approved', submitted_at = now(), decided_at = now() WHERE id = $1", [need]);
+    await owner.query('COMMIT');
+    const ask = async (method, path, body) => {
+      const response = await fetch(`${apiUrl}/v1/companies/${need}/${path}`, { method, headers: { Origin: origin, Cookie: `smpl_session=${buyer.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const text = await response.text();
+      assert.ok(response.ok, text);
+      return text ? JSON.parse(text) : null;
+    };
+    await ask('PUT', 'contact', { personName: 'Тестовый менеджер', phone: '+7 700 000 00 01', email: 'manager@example.test' });
+    const made = await ask('POST', 'requests', { title: 'Кабель для проверки', categoryCode: 'cables', neededBy: new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10), offersDueAt: new Date(Date.now() + 5 * 86400_000).toISOString(),
+      items: [{ name: 'Кабель ВВГнг 3x1,5', qty: '100', unit: 'm' }] });
+    await ask('POST', `requests/${made.id}/publish`, {});
+    const no = (await (await fetch(`${apiUrl}/v1/public/requests`)).json()).items.find((r) => r.id === made.id).publicNo;
+    for (const width of [360, 1440]) {
+      await size(width);
+      await enter(null, `#/public/${no}`);
+      await waitFor("document.querySelector('.pr-answer .btn')", 'the request');
+      assert.equal(await evaluate("document.querySelector('.pr-answer .btn').getAttribute('href')"), `#/feed/${made.id}`);
+      assert.equal(await evaluate("document.querySelector('.pr-answer .btn').getBoundingClientRect().bottom < innerHeight"), true, 'the answer is on the first screen');
+      await tidy(`an open request at ${width}`);
+      await shot(`request-${width}`);
+    }
+    await evaluate("document.querySelector('.pr-answer .btn').click(); true");
+    await waitFor("location.hash === '#/login'", 'the sign-in');
+    // A person without a company: the page asked for waits until the company is there.
+    const fresh = await person('fresh');
+    await enter(fresh, `#/feed/${made.id}`);
+    await waitFor("location.hash === '#/company/new' && document.body.classList.contains('is-login')", 'the company');
+    assert.deepEqual(await evaluate("['isBuyer', 'isSupplier'].map((x) => document.querySelector('#main input[name=' + x + ']').checked)"), [false, true], 'whoever came to answer is a supplier');
+    assert.ok(await evaluate("Boolean(document.querySelector('.is-login .acc-toggle')?.getClientRects().length)"), 'the person can leave');
+    for (const width of [360, 1440]) { await size(width); await tidy(`the company of a new person at ${width}`); await shot(`company-${width}`); }
+    await evaluate("(() => { const f = document.querySelector('#main form'); f.legalName.value = 'Пример поставщика'; for (const n of ['authority', 'rules']) f.elements[n].checked = true; f.requestSubmit(); return true; })()");
+    await waitFor(`location.hash === '#/feed/${made.id}'`, 'the request that was asked for');
+    // The first steps lead on and can be put away.
+    await open('/app/?lang=ru#/home');
+    await waitFor("document.querySelector('.start-steps .btn')", 'the first steps');
+    await tidy('the first steps');
+    await shot('steps-1440');
+    await evaluate("[...document.querySelectorAll('.start-steps button')].at(-1).click(); true");
+    assert.equal(await evaluate("Boolean(document.querySelector('.start-steps'))"), false);
+    await open('/app/?lang=ru#/home');
+    await waitFor("document.querySelector('#main #todo-h')", 'the page again');
+    assert.equal(await evaluate("Boolean(document.querySelector('.start-steps'))"), false, 'they stay away');
+  });
+
+  await check('the front page: its example counts again for every aim; help and an empty search lead further', async () => {
+    const files = join(import.meta.dirname, '..', '..', 'landing'), types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' };
+    const front = createServer((q, r) => {
+      const path = new URL(q.url, 'http://x').pathname, name = path === '/' ? 'index.html' : path === '/guides' ? 'guides.html' : path.slice(1);
+      if (!/^(fonts\/)?[a-z0-9-]+\.(html|css|js|svg|woff2)$/.test(name)) return r.writeHead(404).end();
+      r.writeHead(200, { 'Content-Type': types[name.split('.').pop()] }).end(readFileSync(join(files, name)));
+    });
+    await new Promise((ready) => front.listen(0, '127.0.0.1', ready));
+    try {
+      for (const [width, code] of [[360, 'kk'], [768, 'en'], [1440, 'ru']]) {
+        await size(width);
+        await send('Page.navigate', { url: `http://127.0.0.1:${front.address().port}/?lang=${code}` });
+        await waitFor(`document.documentElement.lang === '${code}' && document.querySelector('.desk-tools')?.hidden === false`, 'the example');
+        const now = () => evaluate("[document.querySelector('.desk-sum').textContent, document.querySelector('.is-best').getAttribute('data-days')].join()");
+        const press = (what) => evaluate(`document.querySelector('.desk-tools [${what}]').click(); true`);
+        const seen = [await now()];
+        for (const what of ['data-goal=days', 'data-goal=sum', 'data-take']) { await press(what); seen.push(await now()); }
+        assert.deepEqual(seen, ['540 000 ₸,5', '552 000 ₸,3', '540 000 ₸,5', '523 000 ₸,12'], code);
+        await tidy(`the front page at ${width}`);
+      }
+    } finally { front.close(); front.closeAllConnections(); }
+    await size(1440);
+    await enter(null, '#/public?city=zzz');
+    await waitFor("document.querySelector('.feed-none a.btn')", 'an empty list says what to do');
+    await enter(null, '#/help');
+    assert.ok(await evaluate("document.querySelectorAll('.help-cards').length >= 3"));
+    await tidy('help');
+    await enter(null, '#/reset');
+    await tidy('the new password');
+    for (const at of ['login', 'signup', 'reset']) {
+      await size(768);
+      await enter(null, '#/' + at);
+      await tidy(`${at} on a tablet`);
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.login-promo')).backgroundColor"), 'rgb(18, 48, 45)', 'one look from a tablet on');
+    }
   });
 
   console.log(`ui-browser: ${passed} checks passed`);

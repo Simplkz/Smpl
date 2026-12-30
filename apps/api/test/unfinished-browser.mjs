@@ -67,7 +67,7 @@ try {
   const form = (extra = {}) => ({ title: 'Кабель для объекта', categoryCode: 'cables', neededBy: new Date(Date.now() + 14 * day).toISOString().slice(0, 10), offersDueAt: new Date(Date.now() + 3 * day).toISOString(),
     items: [{ name: 'Кабель ВВГнг 3x1,5', qty: '100', unit: 'm' }], ...extra });
 
-  const { categoryIndex, hintCategories, knownCodes, searchCategories } = await import(pathToFileURL(join(import.meta.dirname, '../../rfq-web/categories.js')).href);
+  const { categoryIndex, hintCategories, knownCodes, placeAndGoods, searchCategories } = await import(pathToFileURL(join(import.meta.dirname, '../../rfq-web/categories.js')).href);
   const count = async () => (await owner.query('SELECT count(*)::int AS n FROM purchase_requests WHERE buyer_company_id = $1', [ids.buyer])).rows[0].n;
 
   await check('every category has its words; the search takes endings and three languages, a hint takes whole words', async () => {
@@ -78,6 +78,11 @@ try {
     for (const [text, code] of [['каб', 'cables'], ['кабеля', 'cables'], ['қолғап', 'gloves'], ['gloves', 'gloves'], ['МФУ', 'printers'], ['ремонт станка', 'svc_machine_repair']]) assert.equal(codes(searchCategories(index, text))[0], code, text);
     for (const [text, code] of [['Кабель ВВГнг 3x1,5', 'cables'], ['Кресло офисное', 'chairs'], ['Қағаз А4', 'paper'], ['Болт М12x60', 'bolts'], ['Аренда генератора', 'svc_rent_generators']]) assert.equal(codes(hintCategories(index, text))[0], code, text);
     for (const text of ['абракадабра', '']) assert.deepEqual(searchCategories(index, text), [], text);
+    // TAP-185: a guest does not see titles, so the words of the search name a section and a city; what was not understood is said.
+    const cities = [['aktobe', 'Актобе', 'Ақтөбе', 'Aktobe'], ['oskemen', 'Усть-Каменогорск', 'Өскемен', 'Oskemen']].map(([code, ru, kk, en]) => ({ code, name: { ru, kk, en } }));
+    for (const [text, city, category, lost] of [['кабеля Актобе', 'aktobe', 'cables', ''], ['Ақтөбе', 'aktobe', '', ''], ['насос Усть-Каменогорск', 'oskemen', 'pumps', ''], ['электротехника', '', 'electrical', ''], ['абракадабра', '', '', 'абракадабра'], ['по', '', '', 'по'], ['', '', '', '']]) {
+      assert.deepEqual(placeAndGoods({ categories: rows, cities }, text), { city, category, lost }, text);
+    }
     for (const text of ['абракадабра', '', '16', 'для']) assert.deepEqual(hintCategories(index, text), [], text);
   });
 

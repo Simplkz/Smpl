@@ -4,6 +4,7 @@
 import { FIELD_LABELS, hasText, LANGS, loadLanguage } from './language.js';
 import { announce, append, badge, button, check, clearErrors, emptyBox, factList, failedBox, field, foldFilter, h, icon, input, metrics, nextId, noteBox, radios, required, safeGet, safeSet, searchField, select, showErrors, t, tabBar, unfold } from './ui.js';
 import { parseItems } from './paste.js';
+import { placeAndGoods } from './categories.js';
 import { loadPlan, loadPlans, pickedPlan, planName, planNotice, planPage, planQueuePage, planSpent } from './plans.js';
 import { connection, connectionBody, connectionErrors, connectPage, inCabinet, journalLine, opened, serviceError } from './service.js';
 import { hasResearch } from './preparation.js';
@@ -61,7 +62,7 @@ function setFlash(text, kind = 'ok') { flash = { text, kind }; }
 function page(title, ...content) {
   const heading = h('h1', { tabindex: '-1' }, title);
   const root = main();
-  document.body.classList.remove('is-login', 'is-starting');
+  document.body.classList.remove('is-login', 'has-acc', 'is-starting');
   waiting(false);
   root.replaceChildren();
   if (flash) {
@@ -639,11 +640,12 @@ function renderLangPicker() {
 // The request search in the header (TAP-039, before in the account menu, TAP-037): words go to the public feed,
 // which looks for them in titles and line names. The field shows the words of the feed that is open.
 function findHash(words) {
-  // Guests do not see titles (TAP-051), so words cannot search them: a number opens its request, a word its category.
+  // Guests do not see titles (TAP-051), so words cannot search them: a number opens its request, words their section and city.
   if (strict() && words) {
     const number = /^om-\d{4}-\d{6}$/i.exec(words);
-    const found = (state.ref?.categories ?? []).find((c) => named(c.name).toLocaleLowerCase().includes(words.toLocaleLowerCase()));
-    return number ? `#/public/${words.toUpperCase()}` : found ? `#/public?category=${found.code}` : '#/public';
+    if (number || !state.ref) return number ? `#/public/${words.toUpperCase()}` : '#/public';
+    const next = new URLSearchParams(Object.entries(placeAndGoods(state.ref, words)).filter(([, value]) => value));
+    return `#/public${next.size ? `?${next}` : ''}`;
   }
   return words ? `#/public?q=${encodeURIComponent(words)}` : '#/public';
 }
@@ -825,6 +827,7 @@ const routes = [
   [/^\/docs\/([a-z_]+)(?:\/([a-z0-9.-]{1,40}))?$/, (m) => docPage(m[1], m[2]), { open: true }],
   [/^\/public\/(OM-\d{4}-\d{6})$/, (m) => publicRequestPage(m[1]), { open: true }],
 ];
+const ENTRY = ['/login', '/signup', '/reset', '/company/new'];
 let afterLogin = null; // the page a guest asked for; it opens after the sign-in
 async function route() {
   turn += 1;
@@ -842,7 +845,7 @@ async function route() {
   const path = hash.startsWith('/') ? hash.split('?')[0] : '/';
   closeCatalog();
   renderNav(path);
-  if (path !== '/login') afterLogin = null;
+  if (!ENTRY.includes(path)) afterLogin = null;
   if (path === '/') return go(home());
   if (!document.body.classList.contains('is-starting')) waiting(true);
   const mine = turn;
@@ -856,7 +859,7 @@ async function route() {
     }
     if (!options.open) {
       if (!options.guest && !state.me) { afterLogin = `#${hash}`; return go('#/login'); }
-      if (!options.guest && !options.noCompany && !options.anyUser && !company()) return go('#/company/new');
+      if (!options.guest && !options.noCompany && !options.anyUser && !company()) { afterLogin = `#${hash}`; return go('#/company/new'); }
     }
     try {
       // The cabinet does not open while the requests are not connected, or where the person has no role.
@@ -882,9 +885,15 @@ function showCurrentTab() {
 /** Help (Klick 3.2): what really exists - the guides, the answers, one address for letters and the form about personal data. */
 function helpPage() {
   const site = (part) => `/${part.replace('?', state.lang === 'ru' ? '' : `?lang=${state.lang}`)}`;
-  const row = (href, key) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href }, t(key))), h('p', { class: 'hint' }, t(`${key}Hint`)));
+  const row = (href, text, why) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href }, text)), why ? h('p', { class: 'hint' }, why) : null);
+  const guide = (n) => row(site(`guides?#g${n}`), t(`hpG${n}`), t(`hpG${n}Why`));
+  const part = (key, ...rows) => h('section', { 'aria-labelledby': key }, h('h2', { id: key }, t(key)), h('ul', { class: 'cards help-cards' }, rows));
+  const rules = (state.texts ?? []).filter((x) => ['rules', 'privacy', 'restricted', 'reviews'].includes(x.kind));
   page(t('hpTitle'), h('p', { class: 'muted' }, t('hpLead')),
-    h('ul', { class: 'cards' }, row(site('guides?'), 'hpGuides'), row(site('?#faq'), 'hpFaq'), row(site('?#prices'), 'hpPrices'), row('#/install', 'hpInstall')),
+    part('hpBuyers', guide(0), guide(1), row('#/new', t('hpStart'), t('hpStartWhy'))),
+    part('hpSuppliers', guide(2), row('#/public', t('publicTitle'), t('hpFeedWhy')), row(site('?#prices'), t('hpPrices'), t('hpPricesHint'))),
+    part('hpCommon', row(site('?#faq'), t('hpFaq'), t('hpFaqHint')), row('#/install', t('hpInstall'), t('hpInstallHint'))),
+    rules.length ? part('hpRules', ...rules.map((x) => row(`#/docs/${x.kind}`, x.kind === 'restricted' ? t('lgRestricted') : x.title))) : null,
     h('section', { class: 'panel' }, h('h2', null, t('hpWrite')), h('p', null, t('hpWriteText'), ' ', h('a', { href: 'mailto:simplkz@yahoo.com' }, 'simplkz@yahoo.com')), h('p', { class: 'hint' }, t('hpWriteHint'))),
     h('section', { class: 'panel' }, h('h2', null, t('hpData')), h('p', null, t('hpDataText')), h('div', { class: 'actions' }, h('a', { class: 'btn btn-secondary', href: '#/privacy-request' }, t('hpDataGo')))));
 }
@@ -1203,15 +1212,15 @@ async function signupPage() {
   entryPage(t('signupTitle'), signupSteps(0), h('p', { class: 'muted' }, t('signupLead')), trialNote(), pendingPlan ? noteBox('', t('planLater', { plan: planName(pendingPlan) })) : null, h('div', { class: 'panel login-card' }, form), h('p', { class: 'login-ready' }, `${t('haveAccount')} `, h('a', { href: '#/login' }, t('loginSubmit'))));
 }
 async function confirmPage(token) {
-  page(t('confirmTitle'), h('p', null, t('loading')));
+  entryPage(t('confirmTitle'), h('p', { role: 'status' }, t('loading')));
   try {
     await api('POST', '/v1/auth/confirm-email', { token });
   } catch {
-    return page(t('confirmTitle'), noteBox('warn', t('errLink')), h('p', null, h('a', { href: '#/login' }, t('loginSubmit'))));
+    return entryPage(t('confirmTitle'), noteBox('warn', t('errLink')), h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('loginSubmit'))));
   }
   history.replaceState(null, '', '#/');
   await loadSession();
-  go(home());
+  go(company() ? afterLogin ?? home() : '#/company/new');
 }
 function resetPage() {
   const form = h('form', { novalidate: true },
@@ -1223,11 +1232,11 @@ function resetPage() {
     if (errors.length) return showErrors(form, errors);
     submitting(form, async () => {
       const result = await api('POST', '/v1/auth/password-reset', { email: form.email.value.trim(), locale: state.lang });
-      if (trial) return page(t('resetTitle'), trialLink(result?.testResetPath, 'trialReset', 'trialPassword', 'trialNobody'));
-      page(t('resetTitle'), noteBox({ kind: 'ok', role: 'status' }, t('resetSent')), testLinkNode(result?.testResetPath));
+      if (trial) return entryPage(t('resetTitle'), trialLink(result?.testResetPath, 'trialReset', 'trialPassword', 'trialNobody'));
+      entryPage(t('resetTitle'), noteBox({ kind: 'ok', role: 'status' }, t('resetSent')), h('p', { class: 'hint' }, t('signupSpam')), testLinkNode(result?.testResetPath));
     });
   });
-  page(t('resetTitle'), h('div', { class: 'panel' }, form));
+  entryPage(t('resetTitle'), h('p', { class: 'muted' }, t('resetLead')), h('div', { class: 'panel login-card' }, form), h('p', { class: 'login-ready' }, h('a', { href: '#/login' }, t('backToLogin'))));
 }
 function resetConfirmPage(token) {
   renderNav('/reset');
@@ -1249,18 +1258,18 @@ function resetConfirmPage(token) {
       go(afterLogin ?? home());
     });
   });
-  page(t('resetTitle'), h('div', { class: 'panel' }, form));
+  entryPage(t('resetTitle'), h('div', { class: 'panel login-card' }, form));
 }
 
 // ---------- Company ----------
 async function companyNewPage() {
-  const ref = await loadReference();
+  const ref = await loadReference(), next = afterLogin, answers = Boolean(next?.startsWith('#/feed'));
   const form = h('form', { novalidate: true },
     field(t('legalName'), input('legalName', 'text', '', { autocomplete: 'organization', required: true, maxlength: 200 }), { hint: t('legalNameHint') }),
     radios(t('businessType'), 'businessType', [['TOO', t('btTOO')], ['IP', t('btIP')]], 'TOO'),
     field(t('commercialName'), input('commercialName', 'text', '', { maxlength: 200 }), { optional: true }),
     cityPicker('cityCode', ref.cities[0]?.code, { hint: t('cityHint') }),
-    connection({ isBuyer: true, isSupplier: Boolean(pendingPlan || pendingInvite) }),
+    connection({ isBuyer: !answers, isSupplier: Boolean(pendingPlan || pendingInvite || answers) }),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('createCompany'))));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -1275,10 +1284,13 @@ async function companyNewPage() {
       state.companyId = created.id;
       safeSet('klick-company', created.id);
       setFlash(t('companyCreated'));
-      go(pendingPlan || pendingInvite ? home() : '#/home');
+      go(pendingPlan || pendingInvite ? home() : next && (!answers || body.isSupplier) ? next : '#/home');
     });
   });
-  page(t('companyNewTitle'), signupSteps(2), h('p', null, t('companyNewLead')), trialNote(), form);
+  const content = [signupSteps(2), h('p', { class: 'muted' }, t('companyNewLead')), trialNote()];
+  if (company()) return page(t('companyNewTitle'), ...content, form);
+  entryPage(t('companyNewTitle'), ...content, h('div', { class: 'panel login-card' }, form));
+  document.body.classList.add('has-acc'); // the person has signed in and can leave
 }
 
 /** Another city of the company: requests made before stay where they were. */
@@ -2848,7 +2860,7 @@ async function publicFeedPage() {
   const figures = h('ul', { class: 'tiles feed-tiles' });
   const sections = tabBar(t('pfSections'), []);
   const count = h('p', { class: 'muted', role: 'status' });
-  const list = h('ul', { class: 'cards slips' });
+  const list = h('ul', { class: 'cards slips' }), nothing = h('div', { class: 'feed-none' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   const draw = () => {
     const inCategory = (r) => !category || r.categoryCode === category || groupOf(r.categoryCode) === category;
@@ -2867,6 +2879,7 @@ async function publicFeedPage() {
     if (sort === 'due') shown.sort((a, b) => new Date(a.offersDueAt) - new Date(b.offersDueAt));
     list.replaceChildren(...shown.map(publicCard));
     count.textContent = shown.length ? t('publicFound', { n: shown.length }) : t('publicEmpty');
+    nothing.replaceChildren(...(shown.length ? [] : [emptyBox(t(items.length ? 'pfNothing' : 'pfNone'), items.length ? h('a', { class: 'btn', href: '#/public' }, t('pfShowAll')) : h('a', { class: 'btn', href: '#/requests/new' }, t('pfAsk')))]));
     more.hidden = last < 100;
   };
   more.addEventListener('click', async () => {
@@ -2886,7 +2899,9 @@ async function publicFeedPage() {
     ? h('section', { class: 'feed-invite', 'aria-labelledby': 'feed-invite-h' }, h('div', null, h('h2', { id: 'feed-invite-h' }, t('pfGuestTitle')), h('p', null, t('pfGuest'))),
       h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/signup' }, t('toSignup')), h('a', { class: 'btn btn-secondary', href: '#/login' }, t('loginSubmit'))))
     : c?.isSupplier ? h('p', null, h('a', { href: '#/feed' }, t('pfMine'))) : null;
-  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), !state.me && state.legal?.hold ? noteBox('warn', t('lgHold')) : null, invite, figures, sections, filter, count, list, h('div', { class: 'actions' }, more),
+  const lost = (params.get('lost') ?? '').slice(0, 60);
+  page(t('publicTitle'), h('p', { class: 'feed-lead' }, t('publicLead')), !state.me && state.legal?.hold ? noteBox('warn', t('lgHold')) : null, lost ? noteBox({ kind: 'warn', role: 'status' }, t('pfLost', { words: lost })) : null,
+    figures, sections, filter, count, list, nothing, h('div', { class: 'actions' }, more), invite,
     strict() ? h('p', { class: 'hint' }, t('lgFeedNote'), ' ', t('lgFeedMore')) : null);
 }
 async function publicRequestPage(publicNo) {
@@ -2897,32 +2912,29 @@ async function publicRequestPage(publicNo) {
     if (!(error instanceof ApiError && error.status === 404)) throw error;
     return page(t('notFoundTitle'), h('p', null, t('publicNotFound')), h('p', null, h('a', { href: '#/public' }, t('toPublic'))));
   }
-  const c = company();
-  const answer = h('section', { class: 'panel', 'aria-labelledby': 'answer-h' }, h('h2', { id: 'answer-h' }, t('answerTitle')));
-  if (!state.me) {
-    answer.append(h('p', null, t('answerGuest')), h('div', { class: 'actions' },
-      h('a', { class: 'btn', href: '#/signup' }, t('toSignup')), h('a', { class: 'btn btn-secondary', href: '#/login' }, t('loginSubmit'))));
-  } else if (c?.isSupplier) {
-    answer.append(h('div', { class: 'actions' }, h('a', { class: 'btn', href: `#/feed/${r.id}` }, t('answerSupplier'))));
-  } else {
-    answer.append(h('p', null, t('answerNotSupplier')), h('p', null, h('a', { href: '#/company' }, t('navCompany'))));
-  }
+  const c = company(), hidden = (r.items ?? []).some((i) => i.name === undefined);
+  const row = (name, value) => [h('dt', null, name), h('dd', null, value)];
+  const answer = h('section', { class: 'panel pr-answer', 'aria-labelledby': 'answer-h' }, h('h2', { id: 'answer-h' }, t('answerTitle')),
+    h('p', { class: 'pr-due' }, h('span', null, t('offersDueAt')), h('b', null, dateTimeText(r.offersDueAt)), dueBadge(r.offersDueAt)));
+  // The answer leads to the request itself: a guest signs in or signs up first and comes back to it.
+  const go = (key) => h('a', { class: 'btn', href: `#/feed/${r.id}` }, t(key));
+  if (!state.me) append(answer, [h('div', { class: 'actions' }, go('answerGo'), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('toSignup'))), h('p', { class: 'hint' }, t('answerGuest'))]);
+  else if (c?.isSupplier) append(answer, [h('div', { class: 'actions' }, go('answerSupplier'))]);
+  else append(answer, [h('p', null, t('answerNotSupplier')), h('p', null, h('a', { href: '#/company' }, t('navCompany')))]);
+  answer.append(h('p', { class: 'hint' }, t('answerPrivate')));
   page(r.title ?? categoryName(r.categoryCode),
-    h('p', null, h('a', { href: '#/public' }, t('toPublic'))),
-    h('p', { class: 'badges' }, dueBadge(r.offersDueAt)),
-    noteBox('', t('lgFeedNote')),
-    h('div', { class: 'panel' }, factList(
-      h('dt', null, t('requestNo')), h('dd', null, r.publicNo),
-      h('dt', null, t('category')), h('dd', null, categoryName(r.categoryCode)),
-      h('dt', null, t('city')), h('dd', null, cityName(r.cityCode)),
-      h('dt', null, t('neededBy')), h('dd', null, dateText(r.neededBy)),
-      h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(r.offersDueAt)),
-      r.deliveryMode ? [h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny'))] : null,
-      r.vatRequired === undefined ? null : [h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no'))],
-      h('dt', null, t('publishedAt')), h('dd', null, dateTimeText(r.publishedAt)))),
-    h('h2', null, t('secItems')),
-    itemsTable(r.items ?? []),
-    answer);
+    h('p', { class: 'meta' }, h('a', { href: '#/public' }, t('toPublic')), h('span', null, r.publicNo), r.title ? h('span', null, categoryName(r.categoryCode)) : null),
+    h('p', { class: 'badges' }, badge('ok', t('st_open')), FEED_VIEWS.new(r) ? badge('brand', t('pfFresh')) : null),
+    h('div', { class: 'pr' },
+      h('div', { class: 'pr-main' },
+        h('section', { 'aria-labelledby': 'items-h' }, h('h2', { id: 'items-h' }, `${t('secItems')} (${(r.items ?? []).length})`), itemsTable(r.items ?? [])),
+        h('section', { 'aria-labelledby': 'terms-h' }, h('h2', { id: 'terms-h' }, t('pfTerms')), h('div', { class: 'panel' }, factList(
+          row(t('city'), cityName(r.cityCode)), row(t('neededBy'), dateText(r.neededBy)), row(t('offersDueAt'), dateTimeText(r.offersDueAt)),
+          r.deliveryMode ? row(t('deliveryMode'), t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup', any: 'dmAny' }[r.deliveryMode] ?? 'dmAny')) : null,
+          r.vatRequired === undefined ? null : row(t('vatRequired'), r.vatRequired ? t('yes') : t('no')),
+          row(t('publishedAt'), dateTimeText(r.publishedAt))), hidden ? h('p', { class: 'hint' }, t('pfHidden')) : null)),
+        h('p', { class: 'hint' }, t('lgFeedNote'))),
+      answer));
 }
 
 // ---------- Moderation ----------
@@ -3842,7 +3854,7 @@ function applyLang() {
     const [path, part] = a.getAttribute('href').split('#');
     a.setAttribute('href', path.split('?')[0] + (state.lang === 'ru' ? '' : `?lang=${state.lang}`) + (part ? `#${part}` : ''));
   }
-  document.getElementById('top-find-q').placeholder = t('catalogSearchHint');
+  document.getElementById('top-find-q').placeholder = t(strict() ? 'findHint' : 'catalogSearchHint');
   loadTexts();
 }
 async function start() {
@@ -3871,6 +3883,7 @@ window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) set
     const me = api('GET', '/v1/auth/me'), companies = inside ? api('GET', '/v1/companies') : null;
     for (const early of [me, companies, loadReference()]) early?.catch(() => {}); // read below, after the legal settings
     await loadLegal();
+    document.getElementById('top-find-q').placeholder = t(strict() ? 'findHint' : 'catalogSearchHint');
     renderFooter();
     await loadSession(me, inside, companies);
   } catch (error) {
