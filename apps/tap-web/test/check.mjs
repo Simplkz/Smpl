@@ -15,7 +15,7 @@ import { notices, pushLine } from '../lib/notifications.ts';
 import { priceRange, researchModels, researchPrices, researchSpec } from '../lib/research.ts';
 import { approvals, guidePrice, listBudget, listItems, offerLines, pastFigures, pastGoods } from '../lib/preparation.ts';
 import { decide } from '../lib/decision.ts';
-import { flowBot, flowPics, flowSky, flowStop } from '../lib/flow.ts';
+import { build as buildFront } from '../scripts/front.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -170,14 +170,12 @@ for (const row of researchSpec) {
   assert.equal(row.answers.length, researchModels.length);
   for (const answer of row.answers) assert.equal(answer.state === 'unknown', !answer.value, `${row.name.en}: no value without an answer`);
 }
-// The banner and the two entries are the site's own: the same drawing, the same rules.
+// The front page and the plans are the site's own (TAP-188): the same words, the same rules.
 {
-  const site = (file) => readFileSync(join(root, '..', 'landing', file), 'utf8').replaceAll('\r\n', '\n');
-  const front = site('index.html'), rules = site('styles.css');
-  assert.equal(flowPics.length, 5);
-  for (const drawing of [...flowPics, flowSky, flowBot, flowStop]) assert.ok(front.includes(drawing), 'lib/flow.ts differs from apps/landing/index.html');
-  const copy = readFileSync(join(root, 'app', 'site.css'), 'utf8').replaceAll('\r\n', '\n');
-  assert.equal(copy.slice(copy.indexOf('/* Two ways in')).trim(), rules.slice(rules.indexOf('/* Two ways in'), rules.indexOf('/* flow: end */') + 15).trim(), 'app/site.css differs from apps/landing/styles.css');
+  const made = buildFront(), own = (...path) => readFileSync(join(root, ...path), 'utf8').replaceAll('\r\n', '\n');
+  assert.equal(own('lib', 'front.ts'), made.ts, 'lib/front.ts differs from apps/landing: run scripts/front.mjs');
+  assert.equal(own('app', 'site.css'), made.css, 'app/site.css differs from apps/landing: run scripts/front.mjs');
+  assert.doesNotMatch(made.ts, /data-i18n|\/app\/|https?:|<script|<form|<input/, 'the front page of the mock-ups keeps to the mock-ups');
 }
 
 // 4. Visibility in the fixture: the demo supplier sees only its own offers; contacts are fictional.
@@ -303,10 +301,15 @@ if (existsSync(out)) {
     assert.ok(!/<nav[^>]*class="nav[\s\S]*?href="\/${lang}\/"[^>]*>[^<]/.test(home.split('</nav>')[0]), `${lang}/: no Home link in the menu`);
     assert.ok(home.includes(dictionaries[lang].regionOnly), `${lang}/: the footer says where the service works`);
     assert.match(readFileSync(join(out, lang, 'buyer', 'requests', 'r101', 'index.html'), 'utf8'), /aria-current="step"[\s\S]*href="#offers"[\s\S]*id="offers"/, `${lang}: the way of a request leads to the offers`);
-    // The site of today (TAP-116): two ways in, the banner, a finished picture without scripts, the research and the terms.
-    assert.equal((home.match(/class="entry[ "]/g) ?? []).length, 2, `${lang}/: two ways in`);
-    assert.equal((home.match(/class="flow-pic"/g) ?? []).length, 5, `${lang}/: five steps of the banner`);
-    assert.ok(!home.includes('is-moving') && !home.includes('flow-stop'), `${lang}/: the banner starts only in the browser`);
+    // The site of today (TAP-188): the product window, five steps, two ways in, three requests without titles, the plans.
+    const front = home.slice(home.indexOf('class="front"'), home.indexOf('</main>'));
+    assert.equal((front.match(/<ol class="process"[\s\S]*?<\/ol>/)?.[0].match(/<li>/g) ?? []).length, 5, `${lang}/: five steps`);
+    assert.equal((front.match(/<div class="grid2">[\s\S]*?<\/div>/)?.[0].match(/class="feature"/g) ?? []).length, 2, `${lang}/: two ways in`);
+    assert.equal((front.match(/data-now-list>[\s\S]*?<\/section>/)?.[0].match(/class="feature"/g) ?? []).length, 3, `${lang}/: three requests`);
+    for (const request of requests) assert.ok(!front.includes(request.title[lang]), `${lang}/: request ${request.id} title is not public`);
+    assert.match(front, /data-desk-turn hidden/, `${lang}/: the button of the window waits for scripts`);
+    const plans = readFileSync(join(out, lang, 'pricing', 'index.html'), 'utf8');
+    assert.equal((plans.match(/<article class="price[ "]/g) ?? []).length, 3, `${lang}/pricing: three plans`);
     const research = readFileSync(join(out, lang, 'buyer', 'research', 'index.html'), 'utf8');
     for (const key of ['rsMedian', 'eq_unconfirmed', 'eq_unknown', 'rsEqNotice']) assert.ok(research.includes(dictionaries[lang][key].replaceAll('"', '&quot;')), `${lang}/buyer/research: ${key}`);
     // The purchase preparation (TAP-125): a list, approvals and the history, each in the menu and on a page of its own.
@@ -358,11 +361,13 @@ if (existsSync(out)) {
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${relative(out, path)}: third-party resource`);
     if (!LANGS.includes(lang)) continue; // Next.js default 404 page
     assert.match(html, new RegExp(`<html lang="${lang}"`), `${relative(out, path)}: lang`);
-    // Account menu (TAP-037): a closed toggle and a hidden panel with links to the page in all three languages.
-    assert.match(html, /class="acc-toggle[^"]*" aria-expanded="false"/, `${relative(out, path)}: account menu toggle`);
-    assert.match(html, /class="acc-panel" role="region"[^>]* hidden=""/, `${relative(out, path)}: account menu hidden`);
-    // "Create a request" in the header only for a signed-in company: in the mock-up, only on cabinet pages.
     const inCabinet = /[\\/](buyer|supplier)[\\/]/.test(relative(out, path));
+    // Account menu (TAP-037): a closed toggle and a hidden panel in a cabinet; a guest has two plain links instead (TAP-188).
+    if (inCabinet) {
+      assert.match(html, /class="acc-toggle[^"]*" aria-expanded="false"/, `${relative(out, path)}: account menu toggle`);
+      assert.match(html, /class="acc-panel" role="region"[^>]* hidden=""/, `${relative(out, path)}: account menu hidden`);
+    } else assert.ok(html.includes('class="acc acc-guest"') && !html.includes('acc-panel'), `${relative(out, path)}: the links of a guest`);
+    // "Create a request" in the header only for a signed-in company: in the mock-up, only on cabinet pages.
     // A guest's "Create a request" goes through sign-in, which then opens the form.
     if (!inCabinet) assert.doesNotMatch(html, /href="\/(ru|kk|en)\/buyer\/new\/"/, `${relative(out, path)}: "Create a request" goes through sign-in for a guest`);
     assert.equal(html.includes('header-cta'), inCabinet,`${relative(out, path)}: header "Create a request" ${inCabinet ? 'in a cabinet' : 'hidden from guests'}`);
@@ -477,19 +482,19 @@ assert.doesNotMatch(css.replace(/@font-face\s*\{[^}]*\}/g, ''), /font-weight:\s*
     assert.ok(!home.includes('tap-theme') && !home.includes('data-theme'), `${lang}: no theme script`);
     assert.match(home, /<meta name="color-scheme" content="light"\/?>/, `${lang}: light colour scheme only`);
     const header = home.slice(home.indexOf('<header'), home.indexOf('</header>'));
-    const picker = header.slice(header.indexOf('class="lang-picker"'), header.indexOf('class="acc"'));
-    assert.ok(header.indexOf('class="lang-picker"') > 0 && header.indexOf('class="lang-picker"') < header.indexOf('class="acc"'), `${lang}: language before the account menu`);
+    const picker = header.slice(header.indexOf('class="lang-picker"'), header.indexOf('class="acc '));
+    assert.ok(header.indexOf('class="lang-picker"') > 0 && header.indexOf('class="lang-picker"') < header.indexOf('class="acc '), `${lang}: language before the account menu`);
     for (const code of ['ru', 'kk', 'en']) assert.match(picker, new RegExp(`href="/${code}/" hrefLang="${code}"`, 'i'), `${lang}: language link ${code}`);
     assert.match(picker, new RegExp(`href="/${lang}/"[^>]*aria-current="true"`, 'i'), `${lang}: current language marked`);
-    const menu = home.slice(home.indexOf('class="acc-panel"'), home.indexOf('</header>'));
+    const menu = home.slice(home.indexOf('class="acc '), home.indexOf('</header>'));
     assert.equal((menu.match(/aria-pressed=|hrefLang=/gi) ?? []).length, 0, `${lang}: no theme or language in the account menu`);
-    assert.match(menu, new RegExp(`href="/${lang}/login/"`), `${lang}: sign-in in the account menu`);
-    assert.match(menu, /#no-account"/, `${lang}: sign-up in the account menu`);
+    assert.match(menu, new RegExp(`href="/${lang}/login/"`), `${lang}: sign-in in the header`);
+    assert.match(menu, /#no-account"/, `${lang}: sign-up in the header`);
     for (const role of ['buyer', 'supplier']) {
       const settings = readFileSync(join(out, lang, role, 'settings', 'index.html'), 'utf8');
       assert.equal((settings.match(/type="radio"/g) ?? []).length, 0, `${lang}/${role}/settings: no theme choice`);
     }
-    assert.match(home, /<a class="logo" href="[^"]*" aria-label="Klick"><svg class="logo-img"/, `${lang}: Klick logo`);
+    assert.match(home, /<a class="logo" href="[^"]*" aria-label="Klick"><svg class="logo-img"[\s\S]{0,420}klick<i>\.<\/i>/, `${lang}: Klick logo`);
     assert.ok(!/offerme/i.test(home), `${lang}: no old name`);
     assert.ok(!home.includes('TAP B2B'), `${lang}: no old product name`);
     // The public catalogue lists every section and only counts of open requests, never their titles.

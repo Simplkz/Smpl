@@ -1,9 +1,10 @@
-// The Klick logo (TAP-182): the mark with a K and the word, the same drawing as in apps/rfq-web/index.html and apps/landing.
-// The app icons (public/icons) carry the mark alone.
+// The Klick logo (TAP-188): a lime tile with a K, the word and a period; the same drawing as in apps/rfq-web/index.html and apps/landing.
+// The app icons (public/icons) carry the tile alone.
 export function Logo({ href }: { href: string }) {
   return (
     <a className="logo" href={href} aria-label="Klick">
-      <svg className="logo-img" viewBox="0 0 122 32" preserveAspectRatio="xMinYMid slice" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7.5" fill="#dff532"/><path fill="#12302d" d="M7.5 7.6A1.6 1.6 0 0 1 9.1 6h2.3A1.6 1.6 0 0 1 13 7.6v16.8a1.6 1.6 0 0 1-1.6 1.6H9.1a1.6 1.6 0 0 1-1.6-1.6ZM14 16l8-8.6 3.7 3.4L20.8 16l4.9 5.2-3.7 3.4Z"/><path fill="currentColor" d="M41 4h5.7v12.6L51.3 11h6.8l-6.6 7.5L58.6 27h-7l-4.9-6.2V27H41ZM61 4h5.7v23H61ZM69.8 11h5.7v16h-5.7ZM69.8 4h5.7v4.8h-5.7ZM92.8 13.7A8.4 8.4 0 1 0 92.8 24.3L88.8 21A3.2 3.2 0 1 1 88.8 17ZM96.6 4h5.7v12.6l4.6-5.6h6.8l-6.6 7.5 7.1 8.5h-7l-4.9-6.2V27h-5.7Z"/><circle fill="#dff532" cx="118.6" cy="24" r="3"/></svg>
+      <svg className="logo-img" viewBox="0 0 31 31" aria-hidden="true" focusable="false"><rect width="31" height="31" rx="7" fill="#dff532"/><rect x="8" y="6" width="5" height="19" rx="1.5" fill="#12302d"/><path transform="rotate(-45 18.5 13.5)" d="M14 8h10v4h-7v7h-4V9a1 1 0 0 1 1-1Z" fill="#12302d"/></svg>
+      <span className="logo-word" aria-hidden="true">klick<i>.</i></span>
     </a>
   );
 }

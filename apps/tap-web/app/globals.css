@@ -1051,3 +1051,19 @@ body:has(.cabinet-side) :is(.header-search, .header-row > .nav, .menu-toggle, .f
 /* The line for a supplier under the two entries: only the mock-ups have it since TAP-185. */
 .entry-sell { margin: 18px 0 0; text-align: center; color: var(--ink-2); }
 .entry-sell a { display: inline-block; padding: 10px 4px; color: var(--ink); font-weight: 500; }
+
+/* TAP-188: the outside pages after the approved prototype. The front page and the plans have their own sheet (site.css). */
+.logo { gap: 9px; color: var(--ink); font-size: 1.875rem; font-weight: 720; letter-spacing: -.06em; line-height: 1; } .logo:hover { color: var(--ink); }
+.logo-img { width: 31px; height: 31px; } .logo i { color: var(--brand); font-style: normal; } .site-footer .logo, .side-panel .logo { color: var(--on-dark); font-size: 1.6rem; } .site-footer .logo i, .side-panel .logo i { color: var(--fill); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.acc-guest { display: flex; align-items: center; gap: 6px; } .btn-ghost { border-color: transparent; background: none; }
+body:has(.front) main > .front, body:has(.auth) main { padding: 0; }
+body:not(:has(.cabinet-side)) .wrap { width: min(1232px, 100% - 32px); }
+body:has(.auth) main.wrap { width: 100%; }
+.auth { display: grid; gap: 0; margin: 0; max-width: none; min-height: calc(100vh - 110px); } .auth-aside { display: none; }
+.auth-card { width: min(440px, 100% - 32px); margin: 28px auto; padding: 0; border: 0; background: none; box-shadow: none; align-self: center; } .auth-card h1 { font-size: 2rem; font-weight: 680; letter-spacing: -.033em; }
+.auth-none { margin: 18px 0 0; color: var(--muted); font-size: .9rem; } .auth-none b { color: var(--ink); font-weight: 600; }
+.auth-big { margin: 0 0 14px; color: var(--on-dark); font-size: clamp(2rem, 3.4vw, 3.1rem); font-weight: 700; line-height: 1.1; letter-spacing: -.045em; } .auth-big span { color: var(--fill); }
+@media (max-width: 500px) { .logo { gap: 6px; font-size: 1.56rem; } .acc-guest .btn-ghost { display: none; } }
+@media (min-width: 900px) { .auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .auth-aside { display: grid; align-content: center; padding: 48px max(40px, calc(50vw - 616px)); padding-right: 60px; border-radius: 0; } .auth-aside > p { max-width: 460px; } }
+.front .hero-copy { text-align: left; max-width: none; margin: 0; } .front .badge::before { content: none; }

@@ -9,17 +9,16 @@ import { Icon } from '@/components/Icons.tsx';
 // On narrow screens the links fold into a panel behind a menu button; from 1180 px they sit in the header.
 // Sign-in lives in the account menu (components/AccountMenu.tsx), the language beside it (LangSwitch, TAP-040).
 export function Nav({ lang, labels }: {
-  lang: Lang; labels: { buyer: string; supplier: string; prices: string; guides: string; open: string; close: string };
+  lang: Lang; labels: { buyer: string; supplier: string; market: string; prices: string; guides: string; open: string; close: string };
 }) {
   const path = usePathname() ?? '';
   const section = path.split('/')[2] ?? '';
   const id = useId();
   const [open, setOpen] = useState(false);
   // No Home link: the logo leads home (TAP-026). The catalogue sits under the logo (components/HeaderSearch.tsx, TAP-039).
-  const items = [['buyer', labels.buyer], ['supplier', labels.supplier], ['prices', labels.prices], ['guides', labels.guides]] as const;
+  const items = [['buyer', labels.buyer], ['supplier', labels.supplier], ['catalog', labels.market], ['pricing', labels.prices], ['guides', labels.guides]] as const;
 
-  // The plans are a part of the home page, not a page of their own.
-  const target = (key: string) => (key === 'prices' ? href(lang) + '#prices' : href(lang, key === 'guides' ? key : `${key}/home`));
+  const target = (key: string) => href(lang, key === 'buyer' || key === 'supplier' ? `${key}/home` : key);
 
   useEffect(() => {
     if (!open) return;
@@ -53,7 +52,7 @@ export function Nav({ lang, labels }: {
 export function GuestTabs({ lang, labels }: { lang: Lang; labels: { name: string; home: string; catalog: string; prices: string; login: string } }) {
   const section = (usePathname() ?? '').split('/')[2] ?? '';
   if (section === 'buyer' || section === 'supplier') return null;
-  const items = [['', href(lang), 'home', labels.home], ['catalog', href(lang, 'catalog'), 'grid', labels.catalog], ['prices', href(lang) + '#prices', 'percent', labels.prices], ['login', href(lang, 'login'), 'user', labels.login]] as const;
+  const items = [['', href(lang), 'home', labels.home], ['catalog', href(lang, 'catalog'), 'grid', labels.catalog], ['pricing', href(lang, 'pricing'), 'percent', labels.prices], ['login', href(lang, 'login'), 'user', labels.login]] as const;
   return (
     <nav className="tabbar" aria-label={labels.name}>
       {items.map(([key, to, icon, label]) => <a key={key} href={to} aria-current={section === key ? 'page' : undefined}><Icon name={icon} /><span>{label}</span></a>)}
