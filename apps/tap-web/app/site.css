@@ -8,8 +8,6 @@
 .entry h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); letter-spacing: -.025em; }
 .entry p { margin: 0 0 22px; color: var(--ink-2); }
 .entry .btn { width: 100%; margin-top: auto; }
-.entry-sell { margin: 18px 0 0; text-align: center; color: var(--ink-2); }
-.entry-sell a { display: inline-block; padding: 10px 4px; color: var(--ink); font-weight: 500; }
 @media (min-width: 700px) { .entries:not(:has([hidden])) { grid-template-columns: 1fr 1fr; } }
 /* Preparing a purchase: the steps beside an example that says it is one */
 .prep { display: grid; gap: 20px; }
