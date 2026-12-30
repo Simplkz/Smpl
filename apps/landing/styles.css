@@ -128,8 +128,6 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .entry h2 { font-size: clamp(1.4rem, 3vw, 1.8rem); letter-spacing: -.025em; }
 .entry p { margin: 0 0 22px; color: var(--ink-2); }
 .entry .btn { width: 100%; margin-top: auto; }
-.entry-sell { margin: 18px 0 0; text-align: center; color: var(--ink-2); }
-.entry-sell a { display: inline-block; padding: 10px 4px; color: var(--ink); font-weight: 500; }
 @media (min-width: 700px) { .entries:not(:has([hidden])) { grid-template-columns: 1fr 1fr; } }
 /* Preparing a purchase: the steps beside an example that says it is one */
 .prep { display: grid; gap: 20px; }
@@ -320,9 +318,6 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .jump { position: absolute; top: -26px; left: 0; }
 .side-buy { background: var(--brand-soft); border-color: var(--brand-soft-2); }
 .side h3 { font-size: clamp(1.5rem, 3.4vw, 2.1rem); line-height: 1.1; letter-spacing: -.03em; }
-.side ul { list-style: none; width: 100%; margin: 6px 0 26px; padding: 0; }
-.side li { padding: 12px 0; border-top: 1px solid var(--line); }
-.side-buy li { border-color: var(--brand-soft-2); }
 .side .btn { margin-top: auto; }
 
 .index { display: grid; gap: 28px 64px; }
@@ -403,9 +398,6 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 .btn-ink:hover { background: var(--dark-2); border-color: var(--dark-2); color: #ffffff; }
 .btn-line { background: transparent; border-color: #ffffff; color: #ffffff; }
 .btn-line:hover { background: #ffffff; border-color: #ffffff; color: var(--ink); }
-.start-steps { list-style: none; margin: 0; padding: 26px 0 0; display: grid; gap: 18px; border-top: 2px dotted var(--on-dark-muted); }
-.start-steps h3 { margin: 0 0 2px; }
-.start-steps p { margin: 0; }
 .help-section { padding: 40px 0 56px; }
 .help-section h2 { font-size: 1.4rem; }
 .help-section p { color: var(--ink-2); margin-bottom: 0; }
@@ -437,7 +429,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .faq { grid-template-columns: 1fr 1fr; align-items: start; }
   .start-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 48px; }
   .start-copy { padding: 0 48px 0 0; }
-  .start-steps { padding: 0 0 0 48px; border-top: 0; border-left: 2px dotted var(--on-dark-muted); }
+ 
 }
 @media (min-width: 980px) { .index { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); } }
 
@@ -447,7 +439,6 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
   .price { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
 }
 @media (min-width: 760px) {
-  .side ul { margin-bottom: 28px; }
 }
 @media (max-width: 767px) {
   .cta-row .btn, .side .btn { width: 100%; }
@@ -487,7 +478,7 @@ a:hover { color: var(--brand-hover); text-decoration-thickness: 2px; }
 /* ---------- Klick 3.2 (TAP-182) ---------- */
 h1, .hero h1 { font-weight: 720; } h2 { font-weight: 680; letter-spacing: -.035em; } h3 { font-weight: 650; }
 b, strong { font-weight: 650; }
-.btn, .site-nav a, .header-login, .faq summary, .link-arrow, .more, .price summary, .list-label, .entry-sell a { font-weight: 600; }
+.btn, .site-nav a, .header-login, .faq summary, .link-arrow, .more, .price summary, .list-label { font-weight: 600; }
 .btn { border-radius: 9px; }
 .btn-secondary { border-color: var(--line); } .btn-secondary:hover { border-color: var(--control); }
 .wrap { width: min(1232px, 100% - 40px); }
@@ -528,21 +519,49 @@ b, strong { font-weight: 650; }
 .entries { max-width: none; margin: 0; }
 .entry { background: var(--surface); } .entry-find { background: var(--surface); border-color: var(--line); }
 .entry .btn { width: auto; min-width: 210px; padding-inline: 24px; } .entry h2 { font-size: 1.5rem; }
-.entry-sell { text-align: left; }
 .entry .btn-secondary { background: var(--dark); border-color: var(--dark); color: var(--on-dark); } .entry .btn-secondary:hover { background: var(--dark-2); border-color: var(--dark-2); }
 .price .sum { font-size: 1.9rem; font-weight: 700; letter-spacing: -.045em; }
 .price-year { background: var(--brand); border-color: var(--brand); color: var(--on-dark-muted); } .price-year :is(h3, summary) { color: var(--on-dark); } .price-year .sum { color: var(--fill); } .price-year li { border-color: rgb(255 255 255 / .18); }
 .price-year .btn { background: var(--fill); border-color: var(--fill); color: var(--on-fill); } .price-year .btn:hover { background: var(--fill-hover); border-color: var(--fill-hover); } .price-year :focus-visible { outline-color: var(--fill); }
 .side-buy { background: var(--brand-soft); }
 /* The last call and the footer */
-.start-panel { background: var(--brand); } .start-panel :focus-visible { outline-color: var(--fill); } .start-steps { border-color: rgb(255 255 255 / .22); border-style: solid; border-width: 1px 0 0; }
+.start-panel { background: var(--brand); } .start-panel :focus-visible { outline-color: var(--fill); }
 .site-footer { border: 0; background: var(--brand); color: var(--on-dark-muted); } .site-footer a, .footer-cols h2 { color: var(--on-dark); } .footer-cols { border-color: rgb(255 255 255 / .18); } .footer-cols a { color: var(--on-dark-muted); } .footer-cols a:hover { color: var(--on-dark); }
 .site-footer :focus-visible { outline-color: var(--fill); }
-@media (min-width: 760px) { .start-steps { border-width: 0 0 0 1px; } .header-row { min-height: 76px; } }
+@media (min-width: 760px) { .header-row { min-height: 76px; } }
 @media (min-width: 1000px) {
   .hero { padding: 66px 0 50px; } .hero-grid { grid-template-columns: minmax(0, .96fr) minmax(0, 1.1fr); gap: 54px; align-items: center; }
   .desk { padding: 16px; } .desk-main { padding: 20px 22px 8px; } .desk-side { padding: 20px 22px; }
 }
 @media (max-width: 767px) { .wrap { width: calc(100% - 32px); } .entry { padding: 20px; } .entry .btn { width: 100%; } .logo-img { width: 106px; height: 28px; } }
 @media (max-width: 1099px) { .header-tools { margin-left: auto; } }
-@media (min-width: 760px) { .block { padding: 52px 0; } }
+@media (min-width: 760px) { .block { padding: 42px 0; } }
+/* ---------- Klick 3.2, the public pages (TAP-185) ---------- */
+/* The example answers to the visitor */
+.desk-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+/* The place of the buttons is kept before the script shows them, so nothing jumps. */
+.desk-tools[hidden] { display: flex !important; visibility: hidden; }
+.desk-tools p { flex: 1 0 100%; margin: 0; color: var(--muted); font-size: .84rem; }
+.desk-tools button { min-height: 40px; padding: 6px 12px; border: 1px solid var(--control); border-radius: 9px; background: var(--surface); color: var(--ink); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.desk-tools button:hover { background: var(--surface-3); }
+.desk-tools button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--on-dark); }
+.desk tbody tr.is-best { margin: 0 -10px; padding-inline: 10px; border-radius: 9px; background: var(--brand-soft); }
+.desk .is-best .desk-fit2 { background: var(--surface); }
+.desk-side { min-height: 13.5em; }
+/* Four differences: lines, not cards */
+.why { list-style: none; display: grid; gap: 0 40px; margin: 0; padding: 0; }
+.why li { padding: 20px 0; border-top: 1px solid var(--line); }
+.why h3 { margin: 0 0 6px; font-size: 1.15rem; } .why p { margin: 0; color: var(--ink-2); }
+/* The way of a buyer and of a supplier */
+.side-steps { list-style: none; counter-reset: side; width: 100%; margin: 14px 0 16px; padding: 0; }
+.side-steps li { counter-increment: side; display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.side-buy .side-steps li { border-color: var(--brand-soft-2); }
+.side-steps li::before { content: counter(side); flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--brand); color: var(--on-dark); font-weight: 600; }
+.side-note { margin: 0 0 22px; color: var(--ink-2); }
+.start-panel .start-copy { padding: 0; }
+@media (min-width: 760px) {
+  .why { grid-template-columns: 1fr 1fr; }
+  .start-panel { grid-template-columns: 1fr; padding: 40px 48px; }
+  .start-copy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; } .start-copy > * { margin: 0; }
+}
+@media (min-width: 1100px) { .why { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 28px; } }

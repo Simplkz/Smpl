@@ -91,3 +91,20 @@ export function baseWord(word) {
   const found = plainWords.filter((x) => word.startsWith(root(x)) && word.length <= x.length + 3).sort((a, b) => root(b).length - root(a).length)[0];
   return found && !/(?:ый|ий|ой|ая|ые|ие|ное|кое|ых|их)$/.test(found) && !/(?:ых|их)$/.test(word) ? found : null;
 }
+
+/**
+ * TAP-185: what a guest types into the search of open requests: "кабель Актобе". Guests do not see titles, so the words name a section and a city.
+ * Returns the codes that were found and the words that were not understood; nothing is guessed silently.
+ */
+export function placeAndGoods({ categories, cities }, text) {
+  let typed = words(text).filter((x) => !COMMON.has(x) && (x.length > 2 || /\d/.test(x)));
+  const city = cities.map((x) => [x, words(Object.values(x.name).join(' ')), Object.values(x.name).map(words)])
+    .filter(([, , names]) => names.some((name) => name.length && name.every((part) => typed.some((y) => like(y, part))))).sort((a, b) => b[1].length - a[1].length)[0];
+  if (city) typed = typed.filter((x) => !city[1].some((part) => like(x, part)));
+  const rest = typed.join(' ');
+  if (!rest) return { city: city?.[0].code ?? '', category: '', lost: city ? '' : String(text ?? '').trim() };
+  const index = categoryIndex(categories), whole = categories.filter((x) => !x.parentCode).find((x) => Object.values(x.name).some((name) => typed.every((y) => words(name).some((z) => z.startsWith(y) || like(y, z)))));
+  const leaf = categories.find((x) => x.parentCode && Object.values(x.name).some((name) => name.toLowerCase().includes(rest)));
+  const found = leaf ?? whole ?? searchCategories(index, rest, 1)[0]?.leaf ?? hintCategories(index, rest, 1)[0]?.leaf;
+  return { city: city?.[0].code ?? '', category: found?.code ?? '', lost: found ? '' : rest };
+}

@@ -4,14 +4,14 @@
 
 | № | Группа | Экран | Адрес | Где в коде | Данные | Кому | Что изменено | Состояние |
 |---|---|---|---|---|---|---|---|---|
-| 1 | A | home | `/` | landing | - | гость | новый первый экран, баннер, два маршрута | готов |
-| 2 | A | public | `#/public` | `publicFeedPage` | `GET /v1/public/requests` | гость | оболочка, показатели, вкладки | готов |
-| 3 | A | public-detail | `#/public/OM-…` | `publicRequestPage` | `GET /v1/public/requests/:no` | гость | оболочка | готов |
+| 1 | A | home | `/` | landing | - | гость | живой пример сравнения, баннер, два маршрута, отличия от тендера | готов |
+| 2 | A | public | `#/public` | `publicFeedPage` | `GET /v1/public/requests` | гость | показатели, вкладки, поиск раздела и города, пустой список | готов |
+| 3 | A | public-detail | `#/public/OM-…` | `publicRequestPage` | `GET /v1/public/requests/:no` | гость | ответ рядом с заявкой | готов |
 | 4 | A | pricing | `/#prices` | landing | - | гость | карточки; тарифы Intelligence не показаны | частично: цены Intelligence не утверждены |
 | 5 | A | guides | `/guides` | landing | - | гость | заголовки, карточки | готов |
 | 6 | A | login | `#/login` | `loginPage` | `POST /v1/auth/sessions` | гость | тёмная половина и форма | готов |
 | 7 | A | signup | `#/signup` | `signupPage` | `POST /v1/auth/register` | гость | та же панель, шаги | готов |
-| 8 | A | onboarding | `#/company/new` и «Первые шаги» на `#/home` | `companyNewPage`, `homePage` | `POST /v1/companies` | участник | шаги | готов |
+| 8 | A | onboarding | `#/company/new` и «Первые шаги» на `#/home` | `companyNewPage`, `homePage` | `POST /v1/companies` | участник | общий вид со входом, возврат к нужной заявке | готов |
 | 9 | B | buyer | `#/home` | `homePage` | `GET …/home`, `…/analytics` | покупатель | карточки показателей | готов |
 | 10 | B | purchases | `#/purchases` | `purchasesPage` | `GET …/requests`, `…/research`, `…/research/links` | покупатель | один лист: поиск, столбцы, этап | готов |
 | 11 | B | new | `#/new`, `#/requests/new` | `newPurchasePage`, `requestFormPage` | `POST …/requests` | закупки | оболочка, поля | готов |
@@ -38,7 +38,7 @@
 | 32 | D | guest | `#/request-invite/:token` | `requestInvitePage`, `guests.js` | `POST /v1/public/guest-answers/look`, `…/send` | по одноразовой ссылке | общие стили | ограничен: выключен до ответа юриста |
 | 33 | E | notifications | `#/notifications` | `notificationsPage` | `GET /v1/rfq/notifications` | участник | оболочка | готов |
 | 34 | E | legal | `#/docs/:name` | `docPage` | `GET /v1/public/legal` | гость | оболочка, тексты не менялись | готов |
-| 35 | E | help | `#/help` | `helpPage` | - | гость | новая страница: гайды, ответы, адрес почты | частично: формы обращений в поддержку нет |
+| 35 | E | help | `#/help` | `helpPage` | - | гость | покупателю, поставщику, общие вопросы, правила | частично: формы обращений в поддержку нет |
 
 ## Страницы сайта, которых нет в макете
 

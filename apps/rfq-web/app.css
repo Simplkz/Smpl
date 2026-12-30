@@ -590,6 +590,21 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 .feed-invite > div:first-child { flex: 1 1 340px; }
 .feed-invite h2 { margin: 0 0 4px; font-size: var(--text-xl); } .feed-invite p, .feed-invite .actions { margin: 0; }
 .feed-tiles .tile[aria-current="true"] { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); color: var(--brand-hover); }
+.feed-none:empty { display: none; }
+/* One open request (TAP-185): what is needed, and beside it the answer that stays in sight. */
+.pr { display: grid; gap: var(--s-5); }
+.pr-main { min-width: 0; } .pr-main h2 { margin-top: 0; }
+.pr-answer h2 { margin: 0 0 12px; }
+.pr-due { display: grid; justify-items: start; gap: 6px; margin: 0 0 16px; } .pr-due > span:first-child { color: var(--muted); font-size: var(--text-sm); } .pr-due b { font-size: var(--text-lg); font-weight: var(--w-head); }
+.pr-answer .actions { display: grid; margin: 0 0 14px; } .pr-answer .btn { justify-content: center; }
+.pr-answer .hint:last-child { margin-bottom: 0; }
+@media (min-width: 1000px) { .pr { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; } .pr-answer { position: sticky; top: calc(var(--head) + var(--s-5)); } }
+@media (max-width: 999px) { .pr-answer { order: -1; } }
+.start-steps .actions { margin: 16px 0 0; } .start-steps .actions + .hint { margin: 14px 0 0; }
+.is-login .top-bell { display: none; }
+.pr-main > section + section { margin-top: var(--s-5); } .pr-main dl + .hint { margin: 14px 0 0; }
+@media (min-width: 768px) { .help-cards { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); } }
+.help-cards + .panel, section:has(> .help-cards) + .panel { margin-top: var(--s-6); }
 .slips { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: var(--s-4); }
 .slip { display: flex; flex-direction: column; }
 .slip-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
@@ -733,7 +748,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   .is-login .top .top-tools { margin-left: auto; }
   .is-login .top .logo { position: fixed; left: 52px; top: 28px; }
   .is-login .top .logo:focus-visible { outline-color: var(--ink); }
-  .is-login .top-links, .is-login .top-create, .is-login .acc, .is-login .top .top-search { display: none; }
+  .is-login .top-links, .is-login .top-create, .is-login:not(.has-acc) .acc, .is-login .top .top-search { display: none; }
   .is-login .shell { max-width: none; margin: 0; padding: 0; flex: 1; display: flex; }
   .is-login .shell > main { flex: 1; padding: 0; display: flex; }
   .login-side { flex: 1; margin-left: 50%; padding: 88px 28px 20px; display: grid; align-items: center; }
@@ -797,7 +812,7 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 @media (min-width: 768px) and (max-height: 613px) { .login-promo, .is-login .top .logo { position: absolute; } }
 
 /* Until the first page is known only the logo stands here: the header of another page must not flash by (TAP-098). */
-.is-starting .top-links, .is-starting .top-tools, .is-starting .top-search, .is-starting .foot { display: none; }
+.is-starting .top-links, .is-starting .top-tools, .is-starting .top-search, .is-starting .foot, .is-starting .cookie-note { display: none; }
 
 /* TAP-099: messages and the assistant in the corner of the cabinet */
 .dock { position: fixed; right: 20px; bottom: 20px; z-index: 36; }
@@ -1338,8 +1353,9 @@ body:not(.market) .top-search { display: none; }
 @media (min-width: 768px) and (max-width: 999px) { body.with-side { background: var(--surface-3); } }
 @media print { .side, .top-inside { display: none; } body.with-side { padding-left: 0; background: none; } }
 
-/* The sign-in: a dark green half with what the site does, the form on white (TAP-182). */
-@media (min-width: 1000px) {
+/* The sign-in: a dark green half with what the site does, the form on white (TAP-182; from a tablet on since TAP-185). */
+@media (min-width: 768px) {
+  .login-side { grid-template-columns: minmax(0, 1fr); }
   .is-login .top .logo { left: 40px; top: 28px; color: var(--on-dark); } .is-login .top .logo:focus-visible { outline-color: var(--fill); }
   .login-promo { left: 0; top: 0; width: 50%; height: 100vh; border-radius: 0; background: var(--brand); color: var(--on-dark-muted); }
   .login-promo :is(.login-words h2) { color: var(--on-dark); } .login-words p { color: var(--on-dark-muted); }
@@ -1349,6 +1365,7 @@ body:not(.market) .top-search { display: none; }
   .login-dots span { border-color: var(--on-dark-muted); } .login-dots .is-on { border-color: var(--fill); background: var(--fill); }
   .login-card { padding: 0; border: 0; background: none; box-shadow: none; }
 }
+@media (min-width: 768px) and (max-width: 999px) { .login-side { padding-inline: 20px; } .login-side .steps li { font-size: var(--text-xs); } .login-side .steps li:not(:has(> a)) { gap: var(--s-1); padding-inline: 4px; } }
 /* One sheet: the tabs, the search and the rows of a list. */
 .sheet { margin-bottom: 18px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); }
 main .sheet > .panel { margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }

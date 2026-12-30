@@ -55,6 +55,7 @@
     var url = new URL(window.location.href);
     if (lang === 'ru') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    drawDesk();
     applyLegal();
   }
 
@@ -119,6 +120,38 @@
       var still = stop.getAttribute('aria-pressed') !== 'true';
       stop.setAttribute('aria-pressed', String(still));
       flow.classList.toggle('is-still', still);
+    });
+  }
+
+  // The example of a comparison (TAP-185): the visitor says what matters and the choice is counted again from the three invented offers.
+  // Without scripts the finished picture stands there and the buttons stay hidden.
+  var desk = document.querySelector('[data-desk]');
+  var goal = 'sum';
+  var taken = false;
+  function money(value) { return String(value).replace(/\B(?=(\d{3})+$)/g, ' ') + ' ₸'; }
+  function drawDesk() {
+    if (!desk) return;
+    var rows = Array.prototype.slice.call(desk.querySelectorAll('tbody tr'));
+    var of = function (row, name) { return Number(row.getAttribute('data-' + name)); };
+    var other = goal === 'sum' ? 'days' : 'sum';
+    var counted = rows.filter(function (row) { return taken || !row.hasAttribute('data-other'); })
+      .sort(function (a, b) { return of(a, goal) - of(b, goal) || of(a, other) - of(b, other); });
+    rows.forEach(function (row) { row.classList.toggle('is-best', row === counted[0]); });
+    desk.querySelector('.desk-sum').textContent = money(of(counted[0], 'sum'));
+    desk.querySelector('[data-desk-why]').textContent = goal === 'sum' ? t('desk.why') : t('desk.whyDays');
+    desk.querySelector('[data-desk-next]').textContent = t('desk.next').replace('{n}', rows.indexOf(counted[1]) + 1).replace('{sum}', money(of(counted[1], 'sum'))).replace('{days}', of(counted[1], 'days'));
+    desk.querySelector('[data-desk-risk]').textContent = taken ? t('desk.riskOn') : t('desk.risk');
+    desk.querySelector('.desk-ask').textContent = taken ? t('desk.askOn') : t('desk.ask');
+    desk.querySelectorAll('[data-goal]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-goal') === goal)); });
+    desk.querySelector('[data-take]').setAttribute('aria-pressed', String(taken));
+  }
+  if (desk) {
+    desk.querySelector('.desk-tools').hidden = false;
+    desk.addEventListener('click', function (event) {
+      var pressed = event.target.closest('button');
+      if (!pressed) return;
+      if (pressed.hasAttribute('data-take')) taken = !taken; else goal = pressed.getAttribute('data-goal');
+      drawDesk();
     });
   }
 

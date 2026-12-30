@@ -900,7 +900,9 @@ try {
     assert.equal(await evaluate("document.body.classList.contains('is-login')"), true);
     await open('#/signup');
     assert.equal(await evaluate("Boolean(document.querySelector('.is-login .login-promo')) && document.querySelector('.login-side form').password.type"), 'password', 'sign-up stands beside the same panel');
-    await open('#/reset');
+    await open('#/reset'); // TAP-185: the whole way in looks the same
+    assert.equal(await evaluate("document.body.classList.contains('is-login') && Boolean(document.querySelector('.login-side form').email)"), true);
+    await open('#/public');
     assert.equal(await evaluate("document.body.classList.contains('is-login') || Boolean(document.querySelector('.login-promo'))"), false);
   });
 
