@@ -206,6 +206,20 @@ const metric = (name, value, why, { href, plain, ...attrs } = {}) => {
   return h('li', { class: plain ? null : 'tile', ...attrs }, href ? h('a', { href }, inside) : plain ? h('div', null, inside) : inside);
 };
 const metrics = (...cards) => h('ul', { class: 'tiles figures' }, cards);
+/** Parts of the approved prototype (TAP-188): a sheet with its own head, two columns, a line that asks for an action, bars by size. */
+const box = (title, { right, sub, id = nextId(), kind = '', level = 'h2', ...attrs } = {}, ...content) => h('section', { class: ['box', kind].filter(Boolean).join(' '), 'aria-labelledby': id, ...attrs },
+  h('div', { class: 'box-h' }, h('div', null, h(level, { id }, title), sub ? h('p', { class: 'hint' }, sub) : null), right), content);
+const split = (left, right) => h('div', { class: 'split' }, h('div', { class: 'split-main' }, left), h('div', { class: 'split-side' }, right));
+const task = (sign, title, text, action, attrs = {}) => h('li', { class: 'task', ...attrs }, h('span', { class: 'task-icon', 'aria-hidden': 'true' }, icon(sign)), h('div', null, h('h3', null, title), text ? h('p', null, text) : null), action);
+/** rows: [name, value in words, size]. The bar repeats the value for the eye. */
+function barList(rows) {
+  const top = Math.max(...rows.map((r) => r[2]), 1);
+  return h('ul', { class: 'bars' }, rows.map(([name, value, size]) => {
+    const line = h('i', { 'aria-hidden': 'true' }, h('b'));
+    line.firstChild.style.width = `${Math.max(size ? 2 : 0, Math.round((size / top) * 100))}%`;
+    return h('li', null, h('span', null, name), h('strong', null, value), line);
+  }));
+}
 const metricStrip = (label, cards) => h('section', { 'aria-label': label }, h('ul', { class: 'kpi' }, cards));
 
 // ---------- Tabs, Breadcrumbs, FilterBar ----------
@@ -351,6 +365,6 @@ export function dataTable(columns, rows, { filters = [], filterName, more, expor
 }
 
 export {
-  announce, append, badge, breadcrumbs, button, check, clearErrors, decisionPanel, emptyBox, factList, failedBox, field, fitMark, foldFilter, h, icon, input, metric, metrics, metricStrip, modal, nextId, noteBox, opener, radios, required,
-  safeGet, safeSet, searchField, select, showErrors, skeleton, sourceView, t, tabBar, tip,
+  announce, append, badge, barList, box, breadcrumbs, button, check, clearErrors, decisionPanel, emptyBox, factList, failedBox, field, fitMark, foldFilter, h, icon, input, metric, metrics, metricStrip, modal, nextId, noteBox, opener, radios, required,
+  safeGet, safeSet, searchField, select, showErrors, skeleton, split, task, sourceView, t, tabBar, tip,
 };

@@ -36,14 +36,13 @@
   <a class="skip" href="#main" data-t="skip">Перейти к содержимому</a>
   <header class="top">
     <div class="wrap top-row">
-      <a class="logo" href="/" aria-label="Klick">
-        <svg class="logo-img" viewBox="0 0 122 32" preserveAspectRatio="xMinYMid slice" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="7.5" fill="#dff532"/><path fill="#12302d" d="M7.5 7.6A1.6 1.6 0 0 1 9.1 6h2.3A1.6 1.6 0 0 1 13 7.6v16.8a1.6 1.6 0 0 1-1.6 1.6H9.1a1.6 1.6 0 0 1-1.6-1.6ZM14 16l8-8.6 3.7 3.4L20.8 16l4.9 5.2-3.7 3.4Z"/><path fill="currentColor" d="M41 4h5.7v12.6L51.3 11h6.8l-6.6 7.5L58.6 27h-7l-4.9-6.2V27H41ZM61 4h5.7v23H61ZM69.8 11h5.7v16h-5.7ZM69.8 4h5.7v4.8h-5.7ZM92.8 13.7A8.4 8.4 0 1 0 92.8 24.3L88.8 21A3.2 3.2 0 1 1 88.8 17ZM96.6 4h5.7v12.6l4.6-5.6h6.8l-6.6 7.5 7.1 8.5h-7l-4.9-6.2V27h-5.7Z"/><circle fill="#dff532" cx="118.6" cy="24" r="3"/></svg>
-      </a>
+      <a class="logo" href="/" aria-label="Klick"><svg class="logo-mark" viewBox="0 0 31 31" aria-hidden="true" focusable="false"><rect width="31" height="31" rx="7" fill="#dff532"/><rect x="8" y="6" width="5" height="19" rx="1.5" fill="#12302d"/><path transform="rotate(-45 18.5 13.5)" d="M14 8h10v4h-7v7h-4V9a1 1 0 0 1 1-1Z" fill="#12302d"/></svg><span class="logo-word" aria-hidden="true">klick<i>.</i></span></a>
       <!-- The pages of the site in front of /app; app.js adds the language to the address. -->
-      <nav class="top-links" data-label="mainNav">
-        <a href="#/purchases" data-t="topBuyer">Покупателю</a>
-        <a href="#/public" data-t="topSupplier">Поставщику</a>
-        <a href="/#prices" data-t="topPrices">Тарифы</a>
+      <nav id="top-links" class="top-links" data-label="mainNav">
+        <a href="#/purchases" data-t="topBuyer">Покупателям</a>
+        <a href="#/public" data-t="topSupplier">Поставщикам</a>
+        <a href="#/public" data-t="topMarket">Закупки</a>
+        <a href="/pricing" data-t="topPrices">Тарифы</a>
         <a href="/guides" data-t="topGuides">Гайды</a>
       </nav>
       <!-- Where the member is inside the cabinet (Klick 3.2): drawn by cabinet.js. -->
@@ -54,6 +53,7 @@
         <!-- The language (TAP-040) and the account menu (TAP-037): built by app.js. -->
         <div class="lang-picker" id="lang-picker"></div>
         <div class="acc" id="account"></div>
+        <button type="button" id="top-menu" class="top-menu" aria-expanded="false" aria-controls="top-links"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="sr-only" data-t="navMenu">Меню</span></button>
       </div>
     </div>
     <!-- Second row (TAP-039): the catalogue under the logo, the request search beside it. -->
@@ -93,7 +93,16 @@
   <div id="status" class="sr-only" role="status" aria-live="polite"></div>
   <div id="cookie-note" class="cookie-note" hidden></div>
   <footer class="foot">
-    <div class="wrap"><p data-t="footerFree">Площадка бесплатна: без комиссий и платных подписок.</p><p id="foot-contact">© 2026, Simpl Labs. <span data-t="footContact">По вопросам работы сайта пишите:</span> <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p><p id="foot-operator" hidden></p><nav class="foot-docs foot-pages" data-label="topGuides"><a href="#/purchases" data-t="topBuyer">Покупателю</a><a href="#/public" data-t="topSupplier">Поставщику</a><a href="/#prices" data-t="topPrices">Тарифы</a><a href="/guides" data-t="topGuides">Гайды</a></nav><nav id="foot-docs" class="foot-docs" hidden></nav></div>
+    <div class="wrap">
+      <!-- The footer of the site for a guest; inside the cabinet only the lines below it stand (TAP-188). -->
+      <div class="foot-cols">
+        <div><a class="logo" href="/" aria-label="Klick"><svg class="logo-mark" viewBox="0 0 31 31" aria-hidden="true" focusable="false"><rect width="31" height="31" rx="7" fill="#dff532"/><rect x="8" y="6" width="5" height="19" rx="1.5" fill="#12302d"/><path transform="rotate(-45 18.5 13.5)" d="M14 8h10v4h-7v7h-4V9a1 1 0 0 1 1-1Z" fill="#12302d"/></svg><span class="logo-word" aria-hidden="true">klick<i>.</i></span></a><p data-t="footAbout">Подготовка, анализ и оптимизация корпоративных закупок Казахстана.</p></div>
+        <nav data-label="topBuyer"><h2 data-t="topBuyer">Покупателям</h2><a href="#/new" data-t="topCreate">Новая закупка</a><a href="#/purchases" data-t="barBuyer">Кабинет покупателя</a><a href="/guides#g1" data-t="footCompare">Сравнение предложений</a></nav>
+        <nav data-label="topSupplier"><h2 data-t="topSupplier">Поставщикам</h2><a href="#/public" data-t="navPublic">Открытые заявки</a><a href="#/feed" data-t="barSupplier">Кабинет поставщика</a><a href="/guides#g2" data-t="footAnswer">Как ответить на RFQ</a></nav>
+        <nav data-label="footPlatform"><h2 data-t="footPlatform">Платформа</h2><a href="/pricing" data-t="topPrices">Тарифы</a><a href="/guides" data-t="footGuides">Гайды и FAQ</a><a href="#/help" data-t="footHelp">Поддержка</a><a href="#/privacy-request" data-t="footData">Персональные данные</a></nav>
+      </div>
+      <div class="foot-legal"><p data-t="footerFree">Без комиссии со сделок. Покупателям - бесплатно.</p><p id="foot-contact">© 2026, Simpl Labs. <span data-t="footContact">По вопросам работы сайта пишите:</span> <a href="mailto:simplkz@yahoo.com">simplkz@yahoo.com</a></p><p id="foot-operator" hidden></p><nav id="foot-docs" class="foot-docs" hidden></nav></div>
+    </div>
   </footer>
   <noscript><p class="wrap">Для работы площадки включите JavaScript. / Алаң жұмыс істеуі үшін JavaScript-ті қосыңыз.</p></noscript>
 </body>
