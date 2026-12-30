@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'apps/tap-web/**'
+      - 'apps/landing/**'
       - '.github/workflows/tap-web.yml'
   push:
     branches: [main]
     paths:
       - 'apps/tap-web/**'
+      - 'apps/landing/**'
 
 permissions:
   contents: read
