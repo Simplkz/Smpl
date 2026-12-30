@@ -6,6 +6,7 @@ import { isClosed } from './early.js';
 import { section, size, submit } from './legal.js';
 import { planName } from './plans.js';
 import { ratingText } from './shared.js';
+import { fileList } from './requirements.js';
 
 // ---------- Moderation ----------
 export async function moderationPage() {
@@ -38,7 +39,9 @@ export async function moderationPage() {
       h('h2', { id: `mod-${r.id}` }, r.title),
       h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, r.company), h('span', null, categoryName(r.categoryCode)), h('span', null, cityName(r.cityCode))),
       r.description ? h('p', null, r.description) : null,
+      r.supplierNeeds ? h('p', null, h('strong', null, `${t('bwNeeds')}: `), r.supplierNeeds) : null,
       itemsTable((r.items ?? []).map((x) => ({ ...x, qty: String(x.qty).replace(/\.?0+$/, '') }))),
+      r.files?.length ? [h('h3', null, t('gaFiles')), fileList(r.files, `/v1/moderation/requests/${r.id}/files`), h('p', { class: 'hint' }, t('bwFilesModerator'))] : null,
       h('div', { class: 'actions' }, button(t('approve'), { onclick: (event) => act(event.target, async () => {
         await api('POST', `/v1/moderation/requests/${r.id}/decision`, { decision: 'approve' });
         setFlash(t('approved'));

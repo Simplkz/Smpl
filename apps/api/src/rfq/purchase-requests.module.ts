@@ -43,7 +43,8 @@ function readForm(input: unknown) {
   }
   // Only known fields reach the database; it checks every value.
   const allowed = ['title', 'categoryCode', 'description', 'neededBy', 'offersDueAt', 'budgetMinor', 'budgetVisible',
-    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility', 'purpose', 'cityCode'];
+    'paymentTerms', 'vatRequired', 'deliveryMode', 'partialAllowed', 'items', 'visibility', 'purpose', 'cityCode',
+    'warrantyMonths', 'documents', 'supplierNeeds', 'criteria'];
   const unknown = Object.keys(input).filter((key) => !allowed.includes(key));
   if (unknown.length) throw new BadRequestException({ message: 'Unknown field', field: unknown[0], statusCode: 400 });
   return JSON.stringify(input);
@@ -64,14 +65,21 @@ export class PurchaseRequestsService {
            ORDER BY created_at DESC, id DESC LIMIT 200)
          SELECT p.id, p.public_no AS "publicNo", p.title, p.category_code AS "categoryCode", p.status,
            p.needed_by::text AS "neededBy", p.offers_due_at AS "offersDueAt", p.current_revision AS revision,
-           p.visibility, p.purpose, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
+           p.visibility, p.purpose, p.responsible, (SELECT count(*)::int FROM request_items i WHERE i.request_id = p.id AND i.revision_no = p.current_revision) AS "itemCount",
            coalesce(c.offers, 0) AS "offerCount", p.created_at AS "createdAt", p.updated_at AS "updatedAt"
          FROM p LEFT JOIN public.rfq_offer_counts(ARRAY(SELECT id FROM p)) c ON c.request_id = p.id
          ORDER BY p.created_at DESC, p.id DESC`,
         [companyId, status ?? null],
       );
-      return { items: rows };
+      return { items: await this.named(client, rows) };
     });
+  }
+
+  /** Who is responsible, by the name the company knows; whoever may no longer buy is nobody here. */
+  private async named<T extends { responsible: unknown }>(client: PoolClient, rows: T[]) {
+    if (!rows.some((x) => x.responsible)) return rows;
+    const { rows: [{ people }] } = await client.query<{ people: Array<{ id: string; name: string; me: boolean }> }>('SELECT public.request_people() AS people');
+    return rows.map((x) => ({ ...x, responsible: people.find((p) => p.id === x.responsible) ?? null }));
   }
 
   get(userId: string, companyId: string, id: string) {
@@ -466,13 +474,14 @@ export class PurchaseRequestsService {
 
   private async read(client: PoolClient, companyId: string, id: string) {
     const { rows: [request] } = await client.query(
-      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status, p.visibility, p.purpose,
+      `SELECT p.id, p.public_no AS "publicNo", p.category_code AS "categoryCode", p.city_code AS "cityCode", p.status, p.visibility, p.purpose, p.responsible,
          p.current_revision AS revision, p.moderation_reason AS "moderationReason", p.close_reason AS "closeReason",
          p.created_at AS "createdAt", p.updated_at AS "updatedAt", p.published_at AS "publishedAt", p.closed_at AS "closedAt",
          r.title, r.description, r.needed_by::text AS "neededBy", r.offers_due_at AS "offersDueAt",
          r.budget_minor::text AS "budgetMinor", r.budget_visible AS "budgetVisible", r.payment_terms AS "paymentTerms",
          r.vat_required AS "vatRequired", r.delivery_mode AS "deliveryMode", r.partial_allowed AS "partialAllowed",
-         r.submitted_at AS "submittedAt"
+         r.warranty_months AS "warrantyMonths", r.documents, r.supplier_needs AS "supplierNeeds", r.criteria,
+         r.submitted_at AS "submittedAt", public.request_files_own(p.id) AS files
        FROM purchase_requests p
        JOIN request_revisions r ON r.request_id = p.id AND r.revision_no = p.current_revision
        WHERE p.id = $1 AND p.buyer_company_id = $2`,
@@ -491,7 +500,8 @@ export class PurchaseRequestsService {
        FROM request_events WHERE request_id = $1 ORDER BY id`,
       [id],
     );
-    return { ...request, items: items.map((item) => ({ ...item, qty: item.qty.includes('.') ? item.qty.replace(/\.?0+$/, '') : item.qty })), history };
+    const [known] = await this.named(client, [request]);
+    return { ...known, items: items.map((item) => ({ ...item, qty: item.qty.includes('.') ? item.qty.replace(/\.?0+$/, '') : item.qty })), history };
   }
 
   // M5 (ADR-0003): every company action first checks membership and the role (migration 064); the database functions

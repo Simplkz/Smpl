@@ -13,6 +13,7 @@ import { strict } from './legal.js';
 import { offerFilePanel } from './offerfile.js';
 import { loadPlan, planNotice, planSpent } from './plans.js';
 import { aktobeLocal, aktobeToday, contactText, fromMinor, listFilters, loadReviews, reportForm, reviewsPanel, showItemErrors, toMinor } from './shared.js';
+import { requestFiles, requirementFacts } from './requirements.js';
 
 // ---------- Supplier ----------
 export async function feedPage(scope) {
@@ -66,6 +67,9 @@ export async function feedItemPage(id, draft = null) {
     root.append(h('p', { class: 'badges' }, dueBadge(r.offersDueAt)), h('div', { class: 'request-top' },
       can('sell') ? [jump(offer ? 'toUpdate' : 'toAnswer', 'offer-form-h', !offer || offer.outdated), jump('toQuestion', 'questions-h')] : '', saveButton({ ...r, id }) ?? ''));
   }
+  // Not only the lines: the buyer may have changed what the offer was answering to.
+  const moved = offer?.outdated ? r?.changesSinceOffer?.terms ?? [] : [], NAMES = { neededBy: 'neededBy', offersDueAt: 'offersDueAt', deliveryMode: 'deliveryMode', paymentTerms: 'paymentTerms', vatRequired: 'vatRequired', description: 'requestDescription', warrantyMonths: 'bwWarranty', documents: 'bwDocs', supplierNeeds: 'bwNeeds', criteria: 'bwCriteria' };
+  if (moved.length) root.append(noteBox({ kind: 'warn', 'data-terms-changed': '' }, t('bwTermsChanged', { names: moved.map((x) => t(NAMES[x])).join(', ') })));
   if (r) append(root, [purposeNote(r), r.declined ? declinePanel(id, r, offer) : null]);
   if (offer) {
     const [ask, why] = await feedback.catch(() => []);
@@ -112,9 +116,10 @@ export async function feedItemPage(id, draft = null) {
       h('dt', null, t('paymentTerms')), h('dd', null, t({ prepay: 'ptPrepay', postpay: 'ptPostpay', on_delivery: 'ptOnDelivery', any: 'ptAny' }[r.paymentTerms] ?? 'ptAny')),
       h('dt', null, t('vatRequired')), h('dd', null, r.vatRequired ? t('yes') : t('no')),
       r.budgetMinor ? [h('dt', null, t('budget')), h('dd', null, money(r.budgetMinor))] : null,
-      r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null)),
+      r.description ? [h('dt', null, t('requestDescription')), h('dd', null, r.description)] : null, requirementFacts(r))),
     h('h2', null, t('secItems')),
     itemsTable(r.items ?? []));
+  append(root, [requestFiles({ ...r, id })]);
   const plan = offer ? null : await planned, before = await own;
   if (left(heading)) return;
   append(root, [planNotice(plan), planSpent(plan) ? null : can('sell') ? offerForm(id, r, offer, contact, draft, before) : h('p', { class: 'hint' }, t('roleCannot')), r.declined ? null : declinePanel(id, r, offer)]);

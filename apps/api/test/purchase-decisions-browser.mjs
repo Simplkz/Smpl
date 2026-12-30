@@ -290,7 +290,7 @@ try {
     const answer = (prices) => ask(first, ids.first, 'PUT', `feed/${other}/offer`, { deliveryMode: 'delivery', deliveryCostMinor: '0', leadDays: 2, vatIncluded: true, validUntil: new Date(Date.now() + 10 * day).toISOString(), requestRevision: 1, items: prices.map((p, i) => ({ lineNo: i + 1, availability: 'in_stock', unitPriceMinor: p })) });
     await answer(['50000', '20000']);
     await signIn(buyer);
-    await open(`#/requests/${other}`, { width: 360 });
+    await open(`#/requests/${other}?part=offers`, { width: 360 });
     await evaluate("document.querySelector('#main .sa-ask').open = true, true");
     await look('ask-360-ru');
     await press('Отправить просьбу');
@@ -301,7 +301,7 @@ try {
     await look('asked-360-ru');
     await answer(['45000', '20000']);
     await signIn(buyer);
-    await open(`#/requests/${other}`);
+    await open(`#/requests/${other}?part=offers`);
     await says('Поставщик обновил предложение после вашей просьбы');
     await ask(buyer, ids.buyer, 'POST', `requests/${id}/close`, { reason: 'supplier_selected' });
     await signIn(second);

@@ -555,7 +555,7 @@ try {
     assert.ok(mine.length && mine.every((x) => x.next), 'only what waits for the buyer');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav [aria-current=\"page\"]')].map((a) => a.getAttribute('href'))"), ['#/purchases']);
     // TAP-137: the menu holds the sections only; the addresses of the earlier menu lead here and are not left in the history.
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav > ul a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/analytics', '#/company']);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#nav > ul a')].map((a) => a.getAttribute('href'))"), ['#/home', '#/purchases', '#/goods', '#/analytics', '#/company']);
     for (const old of ['#/requests?q=двойной', '#/research']) {
       await open(old);
       await waitFor("location.hash.startsWith('#/purchases') && document.querySelector('#main h1')?.textContent === 'Закупки'", old);
@@ -698,7 +698,7 @@ try {
     // The buyer changes the published request; the category stays and the budget is not lost.
     await signIn(buyer);
     await open(`#/requests/${own.id}`);
-    assert.ok(await evaluate("Boolean(document.getElementById('offers-h').compareDocumentPosition(document.querySelector('#main dl.facts dt')) & 4)"), 'the offers come first');
+    assert.ok(await evaluate("document.getElementById('offers-h').closest('[hidden]') === null && document.querySelector('#main [data-part=need]').hidden"), 'the offers are what the page opens with');
     await open(`#/requests/${own.id}/edit`);
     assert.equal(await evaluate("document.querySelector('[name=categoryCode]').disabled"), true);
     await evaluate(`(() => {

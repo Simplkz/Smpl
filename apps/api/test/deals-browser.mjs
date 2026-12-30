@@ -188,11 +188,14 @@ try {
 
   await check('the buyer compares the terms, sees what differs from the wish and why others refused, without names', async () => {
     await signIn(buyer);
-    await open(`#/requests/${id}`);
+    await open(`#/requests/${id}?part=suppliers`);
     await says('Отказались ответить: 1');
     await says('Не успеваем к сроку: 1');
+    await open(`#/requests/${id}`);
     await says('Аванс 30%');
+    await open(`#/requests/${id}?part=offers`);
     await says('Вы просили: Отсрочка');
+    await open(`#/requests/${id}`);
     assert.equal(await evaluate("document.getElementById('main').innerText.includes('Кабель без товара')"), false);
     await look('compare-1280-ru');
     await signIn(second);
@@ -203,7 +206,7 @@ try {
     await signIn(buyer);
     await open(`#/requests/${id}`);
     await waitFor("document.querySelectorAll('#main table[aria-label] tbody tr').length >= 2", 'two offers side by side');
-    assert.equal(await evaluate("document.getElementById('main').innerText.includes('Отказались ответить')"), false, 'the offer took the refusal back');
+    assert.equal(await evaluate("document.getElementById('main').textContent.includes('Отказались ответить')"), false, 'the offer took the refusal back');
     const rest = "[...document.querySelectorAll('#main [data-completeness] tbody tr')].map((x) => [...x.children].map((y) => y.innerText.trim()))";
     assert.deepEqual(await evaluate(rest), [['Поставщик 1', 'Кабель в бухте', 'Не принимаем', 'Сертификат или декларация соответствия, Паспорт изделия'], ['Поставщик 2', 'Не указано', 'Не указано', 'Не указано']]);
     assert.ok(await evaluate("document.getElementById('main').innerText.includes('Документы Klick не проверял')"));
