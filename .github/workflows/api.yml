@@ -210,6 +210,10 @@ jobs:
         run: npm run test:guests-browser
       - name: Offer terms, refusals and the outcome from both sides TAP-106, rights and the rollback of 099 (synthetic data; the test starts its own API)
         run: npm run test:deals
+      - name: Buyer workspace TAP-187, files, rights and the rollback of 124 (synthetic data; the test starts its own API)
+        run: npm run test:buyer-workspace
+      - name: Buyer workspace TAP-187 in a browser, twelve scenarios (synthetic data; the test starts its own API)
+        run: npm run test:buyer-workspace-browser
       - name: Offer terms TAP-106 in a browser (synthetic data; the test starts its own API)
         run: npm run test:deals-browser
       - name: The best way to buy TAP-130, control figures and a search over every assignment (no database)

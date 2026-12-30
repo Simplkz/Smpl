@@ -1375,6 +1375,29 @@ main .sheet > .panel { margin: 0; border: 0; border-bottom: 1px solid var(--line
 .sheet > .cards.rows { margin: 0; border-width: 1px 0 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: none; }
 .sheet > .cards.rows:empty { display: none; }
 .wf-main > .badges { margin-bottom: 0; }
+/* TAP-187: the buyer's workspace */
+.goods-find { padding-bottom: 6px; }
+@media (min-width: 768px) {
+  [data-requirements] fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 var(--s-4); } [data-requirements] fieldset > :is(legend, .hint) { grid-column: 1 / -1; }
+  [data-requirements] > .field:has([name="warrantyMonths"]) { max-width: 320px; }
+  .sheet > .panel[role="search"]:has(> .grid2 > :nth-child(4)) > .field { flex: 1 1 100%; }
+}
+.tile > a { display: grid; gap: var(--s-1); height: 100%; align-content: space-between; color: inherit; text-decoration: none; } .tile > a:hover b { text-decoration: underline; }
+.request-parts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.request-parts > .btn { flex: none; }
+.stage[hidden] { display: none; }
+.request-mode { margin: 0 0 16px; } .request-mode .views { margin-bottom: 6px; } .request-mode .hint { margin: 0; }
+.request-check ul { margin: 8px 0 0; padding-left: 20px; } .request-check li { margin: 6px 0; overflow-wrap: anywhere; }
+.request-check .is-stop { color: var(--err); font-weight: var(--w-strong); }
+.files li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--tap); overflow-wrap: anywhere; }
+.quick-ways { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 20px; padding: 0; list-style: none; }
+.quick-ways .btn { gap: 8px; }
+.begin ol { margin: 0 0 16px; padding-left: 22px; } .begin li { margin: 6px 0; }
+.wf-group > h2 { margin: 0; padding: 14px 20px 8px; font-size: var(--text-md); }
+.wf-group > .cards.rows { margin: 0; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+.goods-card { display: grid; gap: var(--s-3); } .goods-card .actions { margin: 0; align-items: center; }
+@media (min-width: 1000px) { .goods-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
+@media (max-width: 599px) { .quick-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .quick-ways .btn { width: 100%; min-width: 0; overflow-wrap: anywhere; } }
 .wf-head { display: none; }
 @media (min-width: 1240px) {
   .wf-head, .wf-card { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 180px 168px; gap: 0 var(--s-5); align-items: center; }

@@ -63,6 +63,7 @@
     "test:decisions-browser": "node test/purchase-decisions-browser.mjs",
     "test:answers": "node test/supplier-answers.mjs",
     "test:buyer-workspace": "node test/buyer-workspace.mjs",
+    "test:buyer-workspace-browser": "node test/buyer-workspace-browser.mjs",
     "test:deals": "node test/deals.mjs",
     "test:deals-browser": "node test/deals-browser.mjs",
     "test:invites": "node test/invites.mjs",

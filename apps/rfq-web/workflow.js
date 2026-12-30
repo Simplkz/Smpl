@@ -51,7 +51,7 @@ export const purchaseTrack = (step, ways) => h('div', { class: 'panel track' }, 
 /** Where the stages of a price request are. The market was studied only when the request came from a preparation: nothing else is called done. */
 export function stageWays(id, { answered, decided, from } = {}) {
   const at = `#/requests/${id}`;
-  return { open: { 0: `${at}?stage=need`, ...(from ? { 1: versionHref(from) } : {}), 2: at, ...(answered ? { 3: `${at}/decision` } : {}), ...(decided ? { 4: `${at}/report`, 5: `${at}/report` } : {}) }, skipped: from ? [] : [1] };
+  return { open: { 0: `${at}?part=need`, ...(from ? { 1: versionHref(from) } : {}), 2: `${at}?part=${answered ? 'compare' : 'offers'}`, ...(answered ? { 3: `${at}/decision` } : {}), ...(decided ? { 4: `${at}/report`, 5: `${at}/report` } : {}) }, skipped: from ? [] : [1] };
 }
 export const linkOf = (links, id) => links.find((x) => x.requestId === id);
 
@@ -61,9 +61,9 @@ function stepBar(step) {
   return h('div', { class: 'wf-steps' }, h('span', { class: 'wf-bar', 'aria-hidden': 'true' }, STEPS.map((_, i) => h('i', { class: i < step ? 'is-done' : i === step ? 'is-now' : null }))),
     h('span', null, step >= STEPS.length ? t('wfAllDone') : t('wfStep', { n: now + 1, all: STEPS.length, name: t(STEPS[now]) })));
 }
-function card({ title, kind, badges, facts, at }) {
+function card({ title, kind, badges, facts, at }, heading = 'h2') {
   return h('li', { class: 'card wf-card' },
-    h('div', { class: 'wf-main' }, h('h2', null, h('a', { class: 'stretch', href: at.href }, title)),
+    h('div', { class: 'wf-main' }, h(typeof heading === 'string' ? heading : 'h2', null, h('a', { class: 'stretch', href: at.href }, title)),
       h('ul', { class: 'badges' }, h('li', null, badge('', t(kind))), badges.filter(Boolean).map((x) => h('li', null, x))),
       h('p', { class: 'meta' }, facts.filter(Boolean).map((x) => h('span', null, x)))),
     h('div', { class: 'wf-side' }, at.over ? null : stepBar(at.step),
@@ -111,8 +111,9 @@ export async function purchasesPage() {
   const went = new Set(links.filter(alive).map((x) => x.of)), from = new Set(links.map((x) => x.requestId));
   const all = [
     ...requests.items.map((r) => ({ ...r, at: requestStep(r, decisions.get(r.id)), date: r.updatedAt ?? r.publishedAt ?? r.createdAt, kind: 'wfRequest',
-      badges: [r.offerCount ? badge('brand', t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null, from.has(r.id) ? badge('ok', t('wfPrepared')) : null],
-      facts: [`${t('requestNo')} ${r.publicNo}`, categoryName(r.categoryCode), `${t('items')}: ${r.itemCount}`] })),
+      // The exact state, as the server has it; "open" is said by the days left.
+      badges: [r.status === 'open' ? null : badge(['draft', 'pending_moderation'].includes(r.status) ? 'warn' : '', t(`st_${r.status}`)), r.offerCount ? badge('brand', t('offersCount', { n: r.offerCount })) : null, r.status === 'open' ? dueBadge(r.offersDueAt) : null, from.has(r.id) ? badge('ok', t('wfPrepared')) : null],
+      facts: [`${t('requestNo')} ${r.publicNo}`, categoryName(r.categoryCode), `${t('items')}: ${r.itemCount}`, r.status === 'open' ? `${t('dueShort')}: ${dateText(r.offersDueAt)}` : null, r.responsible ? `${t('bwResponsible')}: ${r.responsible.name}` : null] })),
     ...researches.items.filter((x) => !x.group && !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x), date: x.updatedAt, kind: 'wfPrepare', publicNo: '',
       badges: [x.version ? statusBadge(x.versionStatus) : null], facts: [categoryName(x.categoryCode), t('rsPricesN', { n: x.prices }), dateText(x.updatedAt)] })),
     ...groups.items.filter((x) => !went.has(x.id)).map((x) => ({ ...x, at: researchStep(x, true), date: x.updatedAt, kind: 'wfPrepareList', publicNo: '',
@@ -123,7 +124,17 @@ export async function purchasesPage() {
   const root = page(t('navPurchases'), ahead, buys ? null : h('p', { class: 'hint' }, t('roleCannot')), all.length ? h('p', { class: 'muted' }, t('wfLead')) : null);
   if (!all.length) return root.append(h('section', { class: 'panel' }, h('h2', null, t('wfEmptyTitle')), h('p', null, t('wfEmpty'))), buys ? listBox() : '', buys ? heroPanel() : '');
   const over = (x) => Boolean(x.at.over || x.at.step >= STEPS.length);
-  const list = listFilters('/purchases', all, { found: 'wfFound', groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('tabDone'), over]] });
+  const people = new Map(all.filter((x) => x.responsible).map((x) => [x.responsible.id, x.responsible])), states = [...new Set(requests.items.map((r) => r.status))];
+  const stage = (x) => (x.at.over ? 'over' : x.at.step >= STEPS.length ? 'done' : String(x.at.step)), stageText = (key) => (key === 'over' ? t('bwStopped') : key === 'done' ? t('wfAllDone') : `${Number(key) + 1}. ${t(STEPS[key])}`);
+  const WAYS = { stage: [stage, stageText], person: [(x) => x.responsible?.id ?? '', (key) => people.get(key)?.name ?? t('bwNobody')], category: [(x) => x.categoryCode ?? '', (key) => (key ? categoryName(key) : t('bwNoCategory'))] };
+  const list = listFilters('/purchases', all, { found: 'wfFound', groups: [['mine', t('wfTabMine'), (x) => Boolean(x.at.mine)], ['wait', t('wfTabWait'), (x) => !x.at.mine && !over(x)], ['done', t('bwArchive'), over]], more: [
+    states.length > 1 && ['state', t('bwStatus'), states.map((s) => [s, t(`st_${s}`)]), (x, value) => x.kind === 'wfRequest' && x.status === value],
+    people.size && ['person', t('bwResponsible'), [...[...people.values()].map((p) => [p.id, p.me ? `${p.name} (${t('bwMe')})` : p.name]), ['none', t('bwNobody')]], (x, value) => (value === 'none' ? !x.responsible : x.responsible?.id === value)],
+    all.length > 3 && ['by', t('bwGroup'), [['stage', t('bwGroupStage')], ...(people.size ? [['person', t('bwGroupPerson')]] : []), ['category', t('bwGroupCategory')]], null, t('bwGroupNone')]].filter(Boolean) });
   const heads = h('div', { class: 'wf-head', 'aria-hidden': 'true' }, ['wfColName', 'wfColState', 'wfColStep', ''].map((key) => h('span', null, key ? t(key) : '')));
-  root.append(h('div', { class: 'sheet' }, ...list.nodes, list.items.length ? heads : '', h('ul', { class: 'cards rows' }, list.items.map(card))));
+  const way = WAYS[new URLSearchParams(location.hash.split('?')[1] ?? '').get('by')], bags = new Map();
+  if (way) for (const x of list.items) bags.set(way[0](x), [...(bags.get(way[0](x)) ?? []), x]);
+  const groupsOf = way ? [...bags].sort(([p], [q]) => p.localeCompare(q)) : null;
+  if (groupsOf && list.items.length) return root.append(h('div', { class: 'sheet' }, ...list.nodes, heads, groupsOf.map(([key, rows]) => h('section', { class: 'wf-group' }, h('h2', null, `${way[1](key)} (${rows.length})`), h('ul', { class: 'cards rows' }, rows.map((x) => card(x, 'h3')))))));
+  root.append(h('div', { class: 'sheet' }, ...list.nodes, list.items.length ? heads : '', h('ul', { class: 'cards rows' }, list.items.map((x) => card(x)))));
 }

@@ -4,6 +4,7 @@ import { api, base, can, categoryName, cityName, dateText, dateTimeText, errorTe
 import { badge, button, check, factList, field, h, input, noteBox, select, showErrors, t } from './ui.js';
 import { dropAnswer, kept, KEY } from './early.js';
 import { fromMinor, showItemErrors, toMinor } from './shared.js';
+import { requirementFacts } from './requirements.js';
 
 const keep = (x) => { try { localStorage.setItem(KEY, JSON.stringify(x)); return true; } catch { return false; } };
 export const hasAnswer = (token) => kept()?.token === token;
@@ -25,7 +26,7 @@ export function linkFacts(x) {
     h('dt', null, t('offersDueAt')), h('dd', null, dateTimeText(x.offersDueAt)),
     x.items ? [h('dt', null, t('deliveryMode')), h('dd', null, t({ to_buyer: 'dmToBuyer', pickup: 'dmPickup' }[x.deliveryMode] ?? 'dmAny')),
       h('dt', null, t('paymentTerms')), h('dd', null, t({ prepay: 'ptPrepay', postpay: 'ptPostpay', on_delivery: 'ptOnDelivery' }[x.paymentTerms] ?? 'ptAny')),
-      h('dt', null, t('vatRequired')), h('dd', null, t(x.vatRequired ? 'yes' : 'no')), x.description ? [h('dt', null, t('requestDescription')), h('dd', null, x.description)] : null] : null);
+      h('dt', null, t('vatRequired')), h('dd', null, t(x.vatRequired ? 'yes' : 'no')), x.description ? [h('dt', null, t('requestDescription')), h('dd', null, x.description)] : null, requirementFacts(x)] : null);
 }
 export const linkLines = (x) => (x.items ? h('ul', { class: 'panel sa-list' }, x.items.map((i) => h('li', null, h('span', null, `${i.lineNo}. ${described(i)}`, i.specs ? h('span', { class: 'hint' }, i.specs) : null), h('strong', null, `${i.qty} ${unitName(i.unit)}`)))) : null);
 /** Prices before an account: nothing is sent, nothing is promised. `next` leads to the sign-in or the sign-up. */

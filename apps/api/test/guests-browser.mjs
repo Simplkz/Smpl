@@ -106,7 +106,7 @@ try {
 
   await check('the buyer adds a question from the page of the request', async () => {
     await buyerIn();
-    await open(`#/requests/${id}`);
+    await open(`#/requests/${id}?part=offers`);
     await press('Добавить вопросы поставщику');
     await evaluate("(() => { const f = document.querySelector('[data-ask] form'); f.qLabel.value = 'Есть сертификат соответствия?'; f.qMust.checked = true; f.requestSubmit(); return true; })()");
     await says('Вопросы сохранены.');
@@ -140,7 +140,7 @@ try {
   });
   await check('the buyer sees an incomplete offer, what is missing, the contacts and the file; the decision says why it is not counted', async () => {
     await buyerIn();
-    await open(`#/requests/${id}`);
+    await open(`#/requests/${id}?part=offers`);
     await says('Неполное КП');
     const card = await evaluate("document.querySelector('[data-guest-answer]').innerText");
     for (const word of ['ТЕСТ Поставщик по ссылке', '+7 700 000 00 09', 'Не провер', 'цены на часть позиций, доставка, НДС', 'Кабель другой марки', 'Не заполнено', 'КП.pdf']) assert.ok(card.includes(word), `${word}: ${card}`);
@@ -197,7 +197,7 @@ try {
     await open(hash, { width: 360 });
     await says('Приглашение не найдено');
     await buyerIn();
-    await open(`#/requests/${id}`, { width: 360 });
+    await open(`#/requests/${id}?part=offers`, { width: 360 });
     await says('Поставщик отозвал ответ');
     await look('guest-buyer-360-ru');
   });

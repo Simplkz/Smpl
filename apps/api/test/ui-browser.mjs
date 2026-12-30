@@ -152,7 +152,7 @@ try {
     await enter(null, '#/public');
     assert.deepEqual([await layout(), await evaluate("document.getElementById('side').hidden")], ['public', true]);
     await enter(boss, '#/home');
-    assert.deepEqual([await layout(), await menu()], ['buyer', ['home', 'purchases', 'suppliers', 'research/history', 'research/list', 'analytics', 'company']]);
+    assert.deepEqual([await layout(), await menu()], ['buyer', ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company']]);
     await evaluate("document.querySelector('.side-switch').click(); true");
     await waitFor("document.body.dataset.layout === 'supplier'", 'the other cabinet');
     assert.deepEqual(await menu(), ['home', 'feed', 'offers', 'saved', 'analytics', 'company']);
@@ -172,10 +172,10 @@ try {
         seen[role].push(await menu(), await evaluate("document.getElementById('top-create').hidden ? null : document.getElementById('top-create').getAttribute('href')"));
       }
     }
-    const buyer = ['home', 'purchases', 'suppliers', 'research/history', 'research/list', 'analytics', 'company'], supplier = ['home', 'feed', 'offers', 'saved', 'analytics', 'company'];
+    const buyer = ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company'], supplier = ['home', 'feed', 'offers', 'saved', 'analytics', 'company'];
     assert.deepEqual(seen.procurement, ['buyer', buyer, '#/new', supplier, '#/public']);
     // A salesman starts in the cabinet of the supplier; the preparations and the list of suppliers are closed for this role on the server too.
-    assert.deepEqual(seen.sales, ['supplier', ['home', 'purchases', 'analytics', 'company'], null, supplier, '#/public']);
+    assert.deepEqual(seen.sales, ['supplier', ['home', 'purchases', 'goods', 'analytics', 'company'], null, supplier, '#/public']);
     assert.deepEqual(seen.viewer, ['buyer', buyer, null, supplier, '#/public']);
     const asked = await fetch(`${apiUrl}/v1/companies/${id}/research`, { headers: { Cookie: `smpl_session=${staff.sales.token}` } });
     assert.equal(asked.status, 403, 'the server refuses it by itself');

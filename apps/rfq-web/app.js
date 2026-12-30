@@ -733,6 +733,7 @@ const lateFiles = {
   search: () => import('./search.js'),
   'research-groups': () => import('./research-groups.js'),
   goodscheck: () => import('./goodscheck.js'),
+  goods: () => import('./goods.js'),
   'research-history': () => import('./research-history.js'),
 };
 const bring = (file) => withTexts(() => { askWith(file); return lateFiles[file](); });
@@ -751,22 +752,23 @@ function newer(error) {
 }
 /** Files a late file reads itself: asked for together with it, not one after another. The test compares the list with the imports. */
 const WITH = {
-  requests: ['ask', 'analogs', 'paste', 'unfinished', 'shared', 'invites', 'agreements', 'answers', 'guests', 'workflow', 'deals', 'decision', 'compare', 'dock', 'specs', 'categories'],
-  offers: ['invites', 'shared', 'answers', 'agreements', 'deals', 'dock', 'analogs', 'offerfile', 'guests', 'specs', 'sheet', 'prices', 'paste'],
-  settings: ['agreements', 'dock', 'shared', 'deals'],
-  moderation: ['shared', 'deals', 'agreements'],
+  requests: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories'],
+  offers: ['agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'dock', 'invites', 'guests', 'offerfile', 'sheet', 'paste', 'prices'],
+  settings: ['agreements', 'deals', 'shared', 'dock'],
+  moderation: ['deals', 'shared', 'agreements', 'requirements'],
   agreements: ['deals', 'shared'],
-  invites: ['guests', 'answers', 'shared', 'deals', 'agreements'],
-  workflow: ['decision', 'agreements', 'shared', 'guests', 'deals', 'answers'],
-  decision: ['guests', 'deals', 'shared', 'workflow', 'agreements', 'answers'],
+  invites: ['answers', 'shared', 'agreements', 'deals', 'requirements', 'guests'],
+  workflow: ['agreements', 'deals', 'shared', 'decision', 'guests', 'answers', 'requirements'],
+  decision: ['agreements', 'deals', 'shared', 'guests', 'answers', 'requirements', 'workflow'],
   approvals: ['shared', 'agreements', 'deals'],
-  research: ['research-docs', 'shared', 'prices', 'analogs', 'unfinished', 'describe', 'workflow', 'speccheck', 'statistics', 'approvals', 'requests', 'need', 'agreements', 'specs', 'categories', 'ask', 'decision', 'paste', 'invites', 'answers', 'guests', 'deals', 'compare', 'dock'],
-  'research-docs': ['shared', 'need', 'prices', 'agreements', 'paste', 'categories', 'deals'],
-  'research-start': ['categories', 'unfinished', 'need', 'research-groups', 'research-docs', 'paste', 'shared', 'sheet', 'workflow', 'approvals', 'requests', 'prices', 'agreements', 'decision', 'ask', 'analogs', 'invites', 'answers', 'guests', 'deals', 'compare', 'dock', 'specs'],
-  search: ['categories', 'need', 'paste', 'shared', 'requests', 'statistics', 'agreements', 'ask', 'analogs', 'unfinished', 'invites', 'answers', 'guests', 'workflow', 'deals', 'decision', 'compare', 'dock', 'specs'],
-  'research-groups': ['sheet', 'paste', 'categories', 'need', 'shared', 'workflow', 'research-docs', 'approvals', 'requests', 'prices', 'agreements', 'decision', 'ask', 'analogs', 'unfinished', 'invites', 'answers', 'guests', 'deals', 'compare', 'dock', 'specs'],
-  goodscheck: ['sheet', 'nomenclature', 'research-groups', 'prices', 'paste', 'categories', 'need', 'shared', 'workflow', 'research-docs', 'approvals', 'requests', 'agreements', 'decision', 'ask', 'analogs', 'unfinished', 'invites', 'answers', 'guests', 'deals', 'compare', 'dock', 'specs'],
-  'research-history': ['shared', 'sheet', 'purchases', 'prices', 'agreements', 'paste', 'deals'],
+  research: ['analogs', 'specs', 'approvals', 'shared', 'agreements', 'deals', 'describe', 'ask', 'prices', 'requests', 'answers', 'requirements', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'paste', 'reqcheck', 'nomenclature', 'unfinished', 'categories', 'research-docs', 'need', 'speccheck', 'statistics'],
+  'research-docs': ['need', 'categories', 'paste', 'prices', 'shared', 'agreements', 'deals'],
+  'research-start': ['categories', 'need', 'paste', 'research-docs', 'prices', 'shared', 'agreements', 'deals', 'research-groups', 'approvals', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'sheet'],
+  search: ['categories', 'need', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'statistics'],
+  'research-groups': ['approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'paste', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'research-docs', 'prices', 'sheet'],
+  goods: ['nomenclature', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'categories'],
+  goodscheck: ['nomenclature', 'paste', 'prices', 'research-groups', 'approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'research-docs', 'sheet'],
+  'research-history': ['prices', 'purchases', 'paste', 'shared', 'agreements', 'deals', 'sheet'],
 };
 const asked = new Set();
 function askWith(file) {
@@ -782,7 +784,7 @@ function fetchLate() {
   const c = company();
   if (fetched || !c || !opened(c) || navigator.connection?.saveData) return;
   fetched = true;
-  const mine = ['settings', ...(c.isSupplier ? ['offers'] : []), ...(c.isBuyer ? ['workflow', 'requests', 'decision', 'approvals', 'invites'] : []),
+  const mine = ['settings', ...(c.isSupplier ? ['offers'] : []), ...(c.isBuyer ? ['workflow', 'requests', 'decision', 'approvals', 'invites', 'goods'] : []),
     ...(hasResearch(c) ? ['analytics', 'research', 'research-docs', 'research-start', 'search', 'research-groups', 'goodscheck', 'research-history'] : [])];
   setTimeout(() => { for (const file of mine) bring(file).catch(() => { fetched = false; }); }, 1000);
 }
@@ -803,6 +805,7 @@ const routes = [
   [/^\/research\/history\/summary$/, late('research-history', 'historySummaryPage')],
   [/^\/research\/history\/add$/, late('research-history', 'historyLoadPage')],
   [/^\/research\/history\/([0-9a-f]{32})$/, late('research-history', 'historyGoodsPage')],
+  [/^\/goods$/, late('goods', 'goodsPage')],
   [/^\/research\/list$/, late('goodscheck', 'nomenclaturePage')],
   [/^\/research\/groups\/new$/, late('research-groups', 'groupFormPage')],
   [/^\/research\/groups\/([0-9a-f-]{36})$/, late('research-groups', 'groupPage')],

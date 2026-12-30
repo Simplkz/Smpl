@@ -187,6 +187,27 @@ await check('TAP-104: prices from a table: headings in any order, no guesses, un
   assert.deepEqual([readDate('1.2.2026'), readDate('2026-13-01'), readMinor('12,345'), readMinor('0,5'), readQty('0,125'), readQty('-1')], ['2026-02-01', null, null, '50', '0.125', null]);
 });
 
+await check('TAP-187: the check before sending points at what is written, by plain rules, and stays silent about good lines', async () => {
+  const { clash, remarks } = await import(pathToFileURL(join(root, 'reqcheck.js')).href);
+  const soon = (days) => new Date(Date.now() + days * 86400_000).toISOString();
+  const r = (items, extra = {}) => ({ neededBy: soon(14).slice(0, 10), offersDueAt: soon(3), deliveryMode: 'to_buyer', items: items.map((i) => ({ qty: '5', unit: 'pcs', analogsAllowed: true, ...i })), ...extra });
+  const keys = (body, how) => remarks(body, how).map((i) => i.key);
+  assert.deepEqual(keys(r([{ name: 'Кабель ВВГнг 3x2,5', unit: 'm', specs: 'Материал жилы: медь' }])), [], 'nothing to say about a good line');
+  for (const [name, unit] of [['Кабельный канал 40x25', 'pcs'], ['Кабель-канал 40x25', 'pcs'], ['Трубка термоусадочная 10 мм', 'pcs'], ['Проводник заземления М8', 'pcs'], ['Бетономешалка 160 л', 'pcs'], ['Пескоструйный аппарат 20 л', 'pcs']]) assert.deepEqual(keys(r([{ name, unit }])), [], name);
+  assert.deepEqual(keys(r([{ name: 'Кабель ВВГнг 3x2,5', unit: 'kg' }])), ['bwUnit']);
+  assert.deepEqual(keys(r([{ name: 'Стол' }])), ['bwBare']);
+  assert.deepEqual(keys(r([{ name: 'Стол качественный 120 см' }])), ['bwVague']);
+  assert.deepEqual(keys(r([{ name: 'Обычно-3000 насос' }])), [], 'a name is not a vague word');
+  assert.deepEqual(keys(r([{ name: 'Насос 3 кВт или аналог', analogsAllowed: false }])), ['bwAnalogs']);
+  assert.deepEqual(keys(r([{ name: 'Насос 3 кВт', brand: 'Марка А', analogsAllowed: false }])), ['bwOneBrand']);
+  assert.deepEqual(keys(r([{ name: 'Насос 3 кВт' }, { name: 'насос  3 квт' }])), ['bwRepeat']);
+  assert.equal(clash('Длина: не менее 50 м\nДлина: не более 10 м'), 'Длина: не более 10 м');
+  assert.equal(clash('Цвет: белый\nЦвет: чёрный'), 'Цвет: чёрный');
+  assert.equal(clash('Длина: не менее 10 м\nШирина: не более 5 м\nДлина: не более 50 м'), null);
+  assert.deepEqual(remarks(r([{ name: 'Насос 3 кВт' }], { neededBy: soon(1).slice(0, 10) })).map((i) => [i.level, i.key]), [['stop', 'bwLate']], 'a contradiction comes first and holds');
+  assert.deepEqual(keys(r([{ name: 'Насос 3 кВт' }], { warrantyMonths: 84, supplierNeeds: 'Опыт от 10 лет', deliveryMode: 'any' }), { detailed: true }), ['bwDelivery', 'bwLongWarranty', 'bwYears', 'bwNoCriteria']);
+});
+
 await check('TAP-076: a list from Excel is read, and what is unclear is left to the buyer', async () => {
   const { parseItems, readQty, splitCells } = await import(pathToFileURL(join(root, 'paste.js')).href);
   const units = [['pcs', 0, 'шт', 'дана'], ['m', 2, 'м', 'м'], ['kg', 3, 'кг', 'кг'], ['pack', 0, 'уп', 'қаптама'], ['job', 0, 'услуга', 'қызмет'], ['hour', 1, 'ч', 'сағ'], ['m2', 2, 'м²', 'м²'], ['t', 3, 'т', 'т'], ['m3', 3, 'м³', 'м³'], ['l', 3, 'л', 'л']]

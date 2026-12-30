@@ -1,10 +1,11 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
-import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, go, keepInvite, loadReference, page, route, setFlash, state, submitting } from './app.js';
-import { announce, badge, button, clearErrors, factList, field, h, input, noteBox, radios, required, searchField, select, showErrors, t } from './ui.js';
+import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, go, keepInvite, loadReference, page, route, setFlash, soon, state, submitting } from './app.js';
+import { announce, badge, button, check, clearErrors, factList, field, h, icon, input, noteBox, radios, required, searchField, select, showErrors, t } from './ui.js';
 import { bindAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
 import { dropAnswer, hasInvites, isClosed, purposeNote } from './early.js';
 import { guestLook, guestPage } from './guests.js';
+import { ratingText } from './shared.js';
 
 
 // ---------- The request form ----------
@@ -91,31 +92,45 @@ export async function audiencePanel(r, guests, asked) {
 }
 
 // ---------- My suppliers ----------
+/** The star of the own company: suppliers do not see it, and it changes neither the comparison nor who may answer. */
+function starButton(s) {
+  const words = h('span', null), star = h('button', { type: 'button', class: 'btn btn-quiet save-btn' }, icon('star'), words, h('span', { class: 'sr-only' }, `: ${s.name}`));
+  const draw = () => { words.textContent = t(s.favourite ? 'bwStarred' : 'bwStar'); star.setAttribute('aria-pressed', String(s.favourite)); };
+  draw();
+  star.addEventListener('click', () => act(star, async () => { await api('PUT', `${base()}/suppliers/${s.id}/favourite`, { favourite: !s.favourite }); s.favourite = !s.favourite; draw(); announce(words.textContent); }, { stay: true }).then(() => { star.disabled = false; }));
+  return star;
+}
+const AREAS = { city: 'areaCity', region: 'areaRegion', country: 'areaCountry' };
 export async function suppliersPage() {
   if (!hasInvites(company())) return page(t('navSuppliers'), h('p', { class: 'panel' }, t(state.invites ? 'roleCannot' : 'errNotFound')));
   const [{ items }] = await Promise.all([api('GET', `${base()}/suppliers`), loadReference()]);
   const drawn = (found) => (found.length ? h('ul', { class: 'cards' }, found.map((s) => h('li', { class: 'card' }, h('h2', null, h('a', { class: 'stretch', href: `#/suppliers/${s.id}` }, s.name)),
-      h('p', { class: 'badges' }, badge(s.cooperation === 'active' ? 'ok' : s.cooperation === 'paused' ? 'warn' : '', t(`spWork_${s.cooperation}`)), s.kind ? badge('', t(`spKind_${s.kind}`)) : null),
+      h('p', { class: 'badges' }, badge(s.cooperation === 'active' ? 'ok' : s.cooperation === 'paused' ? 'warn' : '', t(`spWork_${s.cooperation}`)), s.kind ? badge('', t(`spKind_${s.kind}`)) : null, s.favourite ? badge('brand', t('bwStarred')) : null, s.rating?.count ? badge('', ratingText(s.rating)) : null),
       h('p', { class: 'meta' }, h('span', null, t('ivSince', { date: dateText(s.addedAt) })), h('span', null, t('ivTimes', { n: s.invitations })), h('span', null, t('spAnswers', { n: s.answers })),
-        s.cityCode ? h('span', null, cityName(s.cityCode)) : null,
+        s.cityCode ? h('span', null, cityName(s.cityCode)) : null, s.serviceArea ? h('span', null, `${t('spArea')}: ${t(AREAS[s.serviceArea])}`) : null,
         h('span', null, s.checkedOn ? t('spCheckedOn', { date: dateText(s.checkedOn) }) : t('spNoChecks')))))) : h('p', { class: 'panel' }, t(items.length ? 'spNoneFound' : 'ivSuppliersEmpty')));
-  const shown = h('div', null, drawn(items));
+  items.sort((a, b) => b.favourite - a.favourite);
+  const shown = h('div', null, drawn(items)), codes = [...new Set(items.flatMap((s) => s.categories))].map((c) => [c, categoryName(c)]).sort((a, b) => a[1].localeCompare(b[1]));
   // A short list is seen at a glance: the search comes when it helps. It works on the page and asks the server nothing.
   const find = items.length > 5 ? h('form', { class: 'panel sp-find', role: 'search', novalidate: true }, searchField(t('spFind'), 'q', '', { placeholder: t('spFindHint') }),
     field(t('spWork'), select('cooperation', [['', t('spAny')], ...['new', 'active', 'paused'].map((x) => [x, t(`spWork_${x}`)])], '')),
+    codes.length > 1 ? field(t('category'), select('category', [['', t('allCategories')], ...codes], '')) : null,
+    items.some((s) => s.serviceArea) ? field(t('spArea'), select('area', [['', t('spAny')], ...Object.entries(AREAS).map(([k, v]) => [k, t(v)])], '')) : null,
+    items.some((s) => s.favourite) ? check(t('bwOnlyStarred'), h('input', { name: 'starred' })) : null,
     field(t('spKind'), select('supplierKind', [['', t('spAny')], ...['maker', 'dealer', 'reseller'].map((x) => [x, t(`spKind_${x}`)])], ''))) : null;
   const filter = () => {
     const words = find.q.value.trim().toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
     const found = items.filter((s) => {
       const text = [s.name, s.cityCode ? cityName(s.cityCode) : '', ...s.categories.map(categoryName)].join(' ').toLocaleLowerCase('ru');
-      return words.every((w) => text.includes(w)) && (!find.cooperation.value || s.cooperation === find.cooperation.value) && (!find.supplierKind.value || s.kind === find.supplierKind.value);
+      return words.every((w) => text.includes(w)) && (!find.cooperation.value || s.cooperation === find.cooperation.value) && (!find.supplierKind.value || s.kind === find.supplierKind.value)
+        && (!find.elements.category?.value || s.categories.includes(find.elements.category.value)) && (!find.elements.area?.value || s.serviceArea === find.elements.area.value) && (!find.elements.starred?.checked || s.favourite);
     });
     shown.replaceChildren(drawn(found));
     announce(t('spFound', { n: found.length }));
   };
   find?.addEventListener('submit', (event) => event.preventDefault());
   find?.q.addEventListener('input', filter);
-  for (const list of [find?.cooperation, find?.supplierKind]) list?.addEventListener('change', filter);
+  find?.addEventListener('change', filter);
   page(t('navSuppliers'), h('p', { class: 'muted' }, t('ivSuppliersLead')), find, shown,
     h('section', { class: 'panel iv-part', 'aria-labelledby': 'how-h' }, h('h2', { id: 'how-h' }, t('ivHow')), h('ol', null, h('li', null, t('ivHow1')), h('li', null, t('ivHow2')), h('li', null, t('ivHow3'))),
       can('buy') ? h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/requests/new' }, t('newRequest'))) : null));
@@ -187,7 +202,16 @@ export async function supplierPage(id) {
       h('p', { class: 'meta' }, h('span', null, r.publicNo), h('span', null, dateText(r.at)), r.minutes === null ? null : h('span', null, answeredIn(r.minutes)))))) : null,
     n.requests > s.history.length ? h('p', { class: 'hint' }, t('spLast', { n: s.history.length })) : null);
 
-  page(s.name,
+  // Only open requests take invitations; the server checks it again.
+  const asking = h('div', null);
+  if (works) soon(api('GET', `${base()}/requests?status=open`)).then(({ items }) => {
+    const known = new Set(s.history.map((r) => r.requestId)), free = items.filter((r) => !known.has(r.id));
+    if (!free.length) return asking.replaceChildren(h('p', { class: 'hint' }, t('bwInviteNone')));
+    const which = select('request', free.map((r) => [r.id, `${r.publicNo} - ${r.title}`]), free[0].id), send = button(t('bwInvite'), {});
+    send.addEventListener('click', () => act(send, async () => { await api('PUT', `${base()}/requests/${which.value}/invitations/${id}`, {}); setFlash(t('bwInvited')); }));
+    asking.replaceChildren(h('section', { class: 'panel sp-block', 'aria-labelledby': 'ask-h' }, h('h2', { id: 'ask-h' }, t('bwInviteTitle')), field(t('bwInviteWhich'), which, { hint: t('bwInviteHint') }), h('div', { class: 'actions' }, send)));
+  }).catch(() => {});
+  page(s.name, h('p', { class: 'badges' }, s.rating?.count ? badge('', ratingText(s.rating)) : badge('', t('bwNoRating'))), works ? h('div', { class: 'actions' }, starButton(s)) : null, asking,
     block('spKlick', t('spKlickFrom'), factList([t('spInKlick'), dateText(s.klick.since)], [t('spDocs'), s.klick.verified ? `${t('verified')}, ${dateText(s.klick.verifiedAt)}` : t('notVerified')], [t('spContacts'), t('spContactsLater')]), h('p', { class: 'hint' }, t('lgVerifiedNote'))),
     profile, history, own, checks,
     works ? h('div', { class: 'actions' }, button(t('ivRemove'), { class: 'btn btn-secondary', onclick: (event) => {

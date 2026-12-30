@@ -128,7 +128,7 @@ try {
     await says('Её видят только приглашённые вами компании');
     await evaluate("document.querySelector('.track [data-step=\"0\"]').click(), true"); // TAP-176: the terms are the stage "Потребность"
     await says('Оценка бюджета');
-    await evaluate("document.querySelector('.track [data-step=\"2\"]').click(), true");
+    await evaluate("document.querySelector('.request-parts a[href$=\"part=suppliers\"]').click(), true");
     const { rows: [r] } = await owner.query('SELECT visibility, purpose, status FROM purchase_requests WHERE id = $1', [id]);
     assert.deepEqual(r, { visibility: 'invited', purpose: 'budget', status: 'open' });
   });
@@ -146,7 +146,7 @@ try {
     await says('Ждёт ответа');
     assert.equal(await evaluate("document.querySelectorAll('#main .error-text, #main .error-summary').length"), 0, 'the old error is gone');
     await look('link-360-ru');
-    await open(`#/requests/${id}`, { width: 360 });
+    await open(`#/requests/${id}?part=suppliers`, { width: 360 });
     await says('Кабельная база');
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=requestLink]'))"), false);
   });
@@ -287,7 +287,7 @@ try {
   });
 
   await check('three languages, a phone of 360 px and no WCAG 2.1 A/AA violation', async () => {
-    for (const [who, at, lang, width, name] of [[buyer, `#/requests/${id}`, 'kk', 360, 'buyer-360-kk'], [buyer, `#/requests/${second}`, 'en', 768, 'open-768-en'], [buyer, '#/suppliers', 'kk', 360, 'suppliers-360-kk'], [buyer, card, 'kk', 360, 'card-360-kk'], [buyer, card, 'en', 1280, 'card-1280-en'], [buyer, card, 'ru', 1280, 'card-1280-ru'], [buyer, '#/requests', 'en', 1280, 'list-1280-en'],
+    for (const [who, at, lang, width, name] of [[buyer, `#/requests/${id}?part=suppliers`, 'kk', 360, 'buyer-360-kk'], [buyer, `#/requests/${second}?part=suppliers`, 'en', 768, 'open-768-en'], [buyer, '#/suppliers', 'kk', 360, 'suppliers-360-kk'], [buyer, card, 'kk', 360, 'card-360-kk'], [buyer, card, 'en', 1280, 'card-1280-en'], [buyer, card, 'ru', 1280, 'card-1280-ru'], [buyer, '#/requests', 'en', 1280, 'list-1280-en'],
       [buyer, '#/requests/new', 'kk', 360, 'form-360-kk'], [supplier, '#/feed/invited', 'kk', 360, 'invited-360-kk'], [supplier, '#/feed/invited', 'en', 1280, 'invited-1280-en'], [supplier, `#/feed/${id}`, 'kk', 360, 'request-360-kk']]) {
       await signIn(who);
       await open(at, { lang, width });

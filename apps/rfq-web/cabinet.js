@@ -1,6 +1,6 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
-import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
+import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateText, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
 import { announce, badge, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, t, tabBar } from './ui.js';
 import { declinedBadge, hasInvites, purposeBadge, stepNames, waitingForMe } from './early.js';
 import { withTexts } from './language.js';
@@ -50,7 +50,7 @@ function sections(c) {
   return [
     { link: ['#/home', 'navHome', 'home'], of: /^\/home$/ },
     c.isBuyer && hasResearch(c) && { link: ['#/research/history', 'navHistory', 'clock'], of: /^\/research\/history(\/|$)/ },
-    c.isBuyer && hasResearch(c) && { link: ['#/research/list', 'navGoods', 'layers'], of: /^\/research\/list$/ },
+    c.isBuyer && { link: ['#/goods', 'navGoods', 'layers'], of: /^\/(goods|research\/list)$/ },
     { link: ['#/analytics', 'navAnalytics', 'chart'], of: /^\/analytics$/ },
     c.isBuyer && { link: ['#/purchases', 'navPurchases', 'list'], of: /^\/(new|purchases|requests|research)(\/|$)/ },
     c.isBuyer && hasInvites(c) && { link: ['#/suppliers', 'navSellers', 'users'], of: /^\/suppliers(\/|$)/ },
@@ -93,7 +93,7 @@ export function renderSide(route) {
   const toggle = document.getElementById('nav-toggle');
   const own = state.me ? company() : null;
   // A page of the other cabinet opens that cabinet.
-  const of = /^\/(new|purchases|requests|research|suppliers)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
+  const of = /^\/(new|purchases|requests|research|suppliers|goods)(\/|$)/.test(route) ? 'buyer' : /^\/(feed|saved|offers|plan)(\/|$)/.test(route) ? 'supplier' : null;
   if (of && own?.isBuyer && own.isSupplier && side(own) !== of) takeSide(of);
   const c = own && asSide(own);
   document.body.dataset.layout = layoutOf(own);
@@ -340,9 +340,9 @@ export async function homePage() {
   const buying = c.isBuyer && (!both || view === 'buyer'), selling = c.isSupplier && (!both || view === 'supplier');
   const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
   const prepares = buying && hasResearch(c), part = (path) => (path ? api('GET', path).catch(() => null) : null);
-  const [data, inbox, plan, mine, feed, sent, asked, , figures, results, ones, lists] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
+  const [data, inbox, plan, mine, feed, sent, asked, , figures, results, ones, lists, news] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
     loadPlan(), buying ? get('requests') : [], selling ? get('feed?scope=matching') : [], selling && can('sell') ? get('offers') : [], buying ? waitingForMe(c) : 0, loadReference(),
-    part(`${base()}/analytics?side=${buying ? 'buyer' : 'supplier'}&months=6`), part(buying && `${base()}/plan-results?months=6`), part(prepares && researchPath()), part(prepares && researchPath('groups'))]);
+    part(`${base()}/analytics?side=${buying ? 'buyer' : 'supplier'}&months=6`), part(buying && `${base()}/plan-results?months=6`), part(prepares && researchPath()), part(prepares && researchPath('groups')), part(buying && '/v1/rfq/notifications')]);
   const buyer = both && view !== 'buyer' ? null : data.buyer, supplier = both && view !== 'supplier' ? null : data.supplier, { setup } = data;
   const here = (x) => !both || (TODO[x.kind][0] === 'requests') === (view === 'buyer');
   const there = data.todo.filter((x) => !here(x)).length;
@@ -402,15 +402,24 @@ export async function homePage() {
   const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length, late = mine.filter((r) => r.status === 'expired').length;
   const against = (x, key, other) => { if (!x?.n) return null; const d = BigInt(x.planMinor) - BigInt(x[other]); return cell(money(String(d < 0n ? -d : d)), t(`pf${key}${d < 0n ? 'Over' : 'Under'}`), '#/analytics', key === 'Expected' ? t('pfNotSaved') : null); };
   const buys = buyer && mine.length ? strip('groupBuy', [cell(buyer.open, t('tl_open'), '#/purchases'), cell(buyer.offers, t('tl_offers'), '#/purchases?status=mine'),
+    cell(mine.filter((r) => r.status === 'closed').length, t('bwFinished'), '#/purchases?status=done'), news?.unread ? cell(news.unread, t('bwNews'), '#/notifications') : null,
     c.serviceRole === 'sales' ? null : cell(asked, t('kpApprove'), '#/research/approvals'), prepares ? cell(begun(ones) + begun(lists), t('kpResearch'), '#/purchases') : null, cell(late, t('kpLate'), '#/purchases?status=mine'), buyer.draft ? cell(buyer.draft, t('tl_draft'), '#/purchases?status=mine') : null,
     figures ? cell(money(figures.agreedMinor), t('kpSpent'), '#/analytics', t('kpMonths')) : null, against(results?.confirmed, 'Confirmed', 'paidMinor'), against(results?.expected, 'Expected', 'decidedMinor')]) : null;
   const sells = supplier ? strip('groupSell', [cell(supplier.matching, t('tl_matching'), '#/feed'), cell(supplier.offers, t('tl_sent'), '#/offers'), cell(supplier.saved, t('tl_saved'), '#/saved'),
     figures?.offers ? [cell(`${Math.round((figures.agreed / figures.offers) * 100)}%`, t('kpWin'), '#/analytics', t('kpWinOf', { n: figures.agreed, all: figures.offers })), cell(money(figures.agreedMinor), t('kpWon'), '#/analytics', t('kpMonths'))] : null].flat()) : null;
+  // TAP-187: the days that are near, out of the requests themselves; a new company gets a way to begin instead of zeros.
+  const until = Date.now() + 14 * 86400_000, days = mine.flatMap((r) => [r.status === 'open' ? ['offersDueAt', r.offersDueAt] : null, ['open', 'expired', 'pending_moderation'].includes(r.status) ? ['neededBy', `${r.neededBy}T23:59:59+05:00`] : null].filter(Boolean).map(([key, at]) => ({ r, key, at: new Date(at) })))
+    .filter((x) => x.at > Date.now() && x.at < until).sort((a, b) => a.at - b.at).slice(0, 5);
+  const near = more('near-h', 'bwNear', days.map(({ r, key, at }) => h('li', { class: 'card' }, h('h3', null, h('a', { class: 'stretch', href: `#/requests/${r.id}` }, r.title)), h('p', { class: 'badges' }, dueBadge(at)), h('p', { class: 'meta' }, h('span', null, `${t(key)}: ${key === 'neededBy' ? dateText(r.neededBy) : dateTimeText(at)}`)))), '#/purchases?sort=due', 'bwNearAll');
+  const way = (href, sign, key) => h('li', null, h('a', { class: 'btn btn-secondary', href }, icon(sign), t(key)));
+  const ways = buyer && can('buy') ? h('nav', { 'aria-label': t('bwWays') }, h('ul', { class: 'quick-ways' }, prepares ? way('#/research/search', 'search', 'bwMarketWay') : null, way('#/goods', 'layers', 'bwFromGoodsWay'), hasInvites(c) ? way('#/suppliers', 'users', 'navSellers') : null)) : null;
+  const empty = buyer && !mine.length && !begun(ones) && !begun(lists) && can('buy') ? h('section', { class: 'panel begin', 'aria-labelledby': 'begin-h' }, h('h2', { id: 'begin-h' }, t('bwBegin')),
+    h('ol', null, ['bwBegin1', 'bwBegin2', 'bwBegin3'].map((key) => h('li', null, t(key))))) : null;
   page(t('navHome'),
     h('div', { class: 'actions only-phone' }, // a wider screen has the same action in the header
       buyer && can('buy') ? h('a', { class: 'btn', href: '#/new' }, icon('plus'), t('topCreate')) : null,
       supplier ? h('a', { class: buyer && can('buy') ? 'btn btn-secondary' : 'btn', href: '#/feed' }, icon('search'), t('homeFeed')) : null),
-    buys, sells, start, todo,
+    buys, sells, ways, empty, start, empty && !list.length ? null : todo, near,
     more('fresh-h', 'freshTitle', fresh.map((r) => feedCard(r, null, 'h3')), '#/feed', 'freshAll'),
     more('going-h', 'goingTitle', going.map(goingCard), '#/purchases', 'goingAll'));
 }
