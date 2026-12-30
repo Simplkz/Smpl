@@ -1,14 +1,26 @@
 // Headless Chrome or Edge over the DevTools protocol for the browser suites, without an extra driver.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // In CI the reason of a failed browser suite is also written as an annotation: it is read without opening the log. The data of the suites is synthetic.
 if (process.env.GITHUB_ACTIONS) process.on('uncaughtExceptionMonitor', (error) => console.log('::error::' + String(error?.stack ?? error).slice(0, 3000).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A')));
+
+// axe-core for a page. A pressed button changes its colour in up to 0.2 s: halfway the contrast is neither the old nor the new one,
+// so a check waits until the transitions are over.
+export const axeSource = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8') + `;
+(() => {
+  const run = axe.run;
+  axe.run = async (...what) => {
+    await Promise.allSettled(document.getAnimations().filter((x) => Number.isFinite(x.effect?.getComputedTiming().endTime)).map((x) => x.finished));
+    return run(...what);
+  };
+})()`;
 
 function chromePath() {
   const candidates = [process.env.CHROME_PATH, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',

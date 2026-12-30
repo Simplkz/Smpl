@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { strToU8, zipSync } from 'fflate';
 import pg from 'pg';
-import { launchChrome } from './chrome.mjs';
+import { axeSource, launchChrome } from './chrome.mjs';
 
 const require = createRequire(import.meta.url);
 const { askPrices, nearest, newestFile, readTable } = require('../dist/research/official-prices.js');
@@ -18,7 +18,7 @@ const ownerUrl = process.env.MIGRATION_DATABASE_URL, appUrl = process.env.DATABA
 assert.ok(ownerUrl && appUrl, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
 for (const url of [ownerUrl, appUrl]) assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
 const port = Number(process.env.SMPL_STATISTICS_TEST_PORT ?? 3087), origin = `http://localhost:${port}`, apiUrl = `http://127.0.0.1:${port}`, shots = process.env.RESEARCH_SHOTS;
-const runId = randomUUID().slice(0, 8), axeSource = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const runId = randomUUID().slice(0, 8);
 let passed = 0;
 async function check(name, body) { await body(); passed += 1; console.log('PASS ' + name); }
 
