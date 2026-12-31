@@ -17,7 +17,7 @@ import { type Line, readDescription } from './describe';
 import { askPrices, nearest, officialPricesOn, PRICE_PAGE, PRICE_SOURCE, type StatTable } from './official-prices';
 import { askRates, officialRatesOn, RATE_SOURCE } from './official-rates';
 import { pricesCsv, type ResearchDocument } from './report';
-import { checkDocuments, flag, MAX_LINES, object, one, pick, readResearch, readSaved, refuse, type Saved, text } from './research-body';
+import { checkDocuments, flag, MAX_LINES, object, one, pick, readResearch, readSaved, refuse, text } from './research-body';
 import { SearchController } from './search.controller';
 import { sources } from './sources';
 import { templates } from './specification';

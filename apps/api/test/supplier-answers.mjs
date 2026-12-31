@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { undo126 } from './undo.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -180,6 +181,7 @@ try {
     await owner.query('BEGIN');
     try {
       const before = await count();
+      await undo126(owner);
       await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // the later one goes first and takes its notices away
       await owner.query(read('../migrations/rollback/109_supplier_answers.down.sql'));
       assert.deepEqual([await count(), (await owner.query("SELECT to_regclass('better_asks') IS NULL AS gone")).rows[0].gone], [before, true]);

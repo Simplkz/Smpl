@@ -307,6 +307,7 @@ try {
   console.log(`ui-browser: ${passed} checks passed`);
 } finally {
   await chrome?.close?.();
+  await owner.query('UPDATE research_settings SET enabled = false; UPDATE invite_settings SET enabled = false').catch(() => {}); // the next suite may share the database
   await stopApi();
   await owner.end();
 }

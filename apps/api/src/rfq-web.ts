@@ -127,7 +127,7 @@ export const webFile = (name: string) => files.get(name) as string;
 const versioned = (html: string) => (devReload ? html : html.replace(/"\/app\/([a-z0-9]+\.(?:js|css))"/g, (whole, name: string) => (files.has(name) ? `"/app/v/${webVersion}/${name}"` : whole)));
 const opened = versioned(page);
 // A visitor with a session cookie: the page asks for the session, the companies and the rights together, not one after another.
-const openedInside = opened.replace('<body ', '<body data-in ')
+const openedInside = opened.replace('class="is-starting"', 'data-in class="is-starting with-side"')
   .replace('  <script type="module"', (tag) => (trial ? tag : '  <link rel="preload" as="fetch" href="/v1/companies" crossorigin>\n' + tag));
 
 export const rfqWebPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "

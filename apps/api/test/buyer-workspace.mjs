@@ -237,6 +237,7 @@ try {
   });
   console.log(`Buyer workspace checks passed: ${passed}.`);
 } finally {
+  await owner.query('UPDATE invite_settings SET enabled = false').catch(() => {}); // the next suite may share the database
   api.kill();
   await app.end();
   await owner.end();

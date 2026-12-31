@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { undo126 } from './undo.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -360,6 +361,7 @@ try {
     const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
     await owner.query('BEGIN');
     try {
+      await undo126(owner);
       await owner.query(read('../migrations/rollback/118_supplier_answers_time.down.sql'));
       await owner.query(read('../migrations/rollback/117_supplier_cards.down.sql')); // it stands on the list of 098
       await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // it stands on the links of 098

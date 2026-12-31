@@ -1,7 +1,7 @@
 // TAP-105: closed requests - who sees a request, the buyer's own suppliers, one-time links and the supplier's agreement.
 // Klick sends the link to nobody: the buyer copies it. Its secret part stands after #, so it reaches no server log.
 import { act, api, ApiError, base, can, categoryName, cityName, company, companyName, dateText, dateTimeText, go, keepInvite, loadReference, page, route, setFlash, soon, state, submitting } from './app.js';
-import { announce, badge, button, check, clearErrors, factList, field, h, icon, input, noteBox, radios, required, searchField, select, showErrors, t, box, metric, metricStrip, rowList, split, task } from './ui.js';
+import { announce, badge, button, check, clearErrors, factList, field, h, icon, input, noteBox, radios, required, searchField, select, showErrors, t, metric, metricStrip, rowList, split } from './ui.js';
 import { bindAnswer, hasAnswer, linkFacts, linkLines, linkPrices } from './answers.js';
 import { dropAnswer, hasInvites, isClosed, purposeNote } from './early.js';
 import { guestLook, guestPage } from './guests.js';

@@ -26,7 +26,7 @@ export const withTexts = async (load) => (await Promise.all([load(), moreTexts()
 
 /** Field names of API errors to label keys. */
 export const FIELD_LABELS = {
-  supplierNeeds: 'bwNeeds', criteria: 'bwCriteria', person: 'bwResponsible', cooperation: 'spWork', supplierKind: 'spKind', supplierNote: 'spNote', register: 'spRegister', registerUrl: 'spUrl', result: 'spResult', checkedOn: 'rsCheckedOn',
+  supplierNeeds: 'bwNeeds', criteria: 'bwCriteria', responsible: 'bwResponsible', cooperation: 'spWork', supplierKind: 'spKind', supplierNote: 'spNote', register: 'spRegister', registerUrl: 'spUrl', result: 'spResult', checkedOn: 'rsCheckedOn',
   warrantyMonths: 'tmWarranty', kit: 'tmKit', returnDays: 'tmReturn', documents: 'tmDocuments', prepayPercent: 'tmPercent', paymentDays: 'tmDays', note: 'ivNote', visibility: 'ivWho', purpose: 'ivPurpose',
   email: 'email', password: 'password', legalName: 'legalName', businessType: 'businessType', commercialName: 'commercialName',
   cityCode: 'city', authority: 'svAuthorityLabel', rules: 'svRulesLabel', isBuyer: 'roles', isSupplier: 'roles', personName: 'personName', phone: 'phone', categories: 'categories',

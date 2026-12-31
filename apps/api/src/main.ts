@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
+import { calm, requestsPerMinute } from './calm';
 import { migrationFiles } from './migration-files';
 import { OcrFilesController } from './ocr-files';
 import { RfqWebController } from './rfq-web';
@@ -146,6 +147,8 @@ export async function createApp(first?: (app: NestExpressApplication) => void) {
     app.disable('x-powered-by');
     if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
     app.useGlobalFilters(new BusyFilter(app.getHttpAdapter()));
+    const perMinute = requestsPerMinute();
+    if (perMinute) app.use(calm(perMinute));
     first?.(app);
     if (legacyPaidRoutesEnabled()) {
       Logger.warn('Legacy marketplace and paid routes are enabled for regression tests only', 'Bootstrap');

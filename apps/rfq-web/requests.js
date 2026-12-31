@@ -1,6 +1,6 @@
 // TAP-186: the pages of a buyer's request - the form, the request, the offers side by side, the choice. Loaded when opened.
 import { act, api, ApiError, base, can, categoryName, cityName, cityPicker, company, companyName, dateText, dateTimeText, errorText, go, itemsTable, lastStatus, loadReference, money, named, page, route, setFlash, soon, state, submitting, unitName } from './app.js';
-import { announce, append, badge, button, check, emptyBox, factList, field, h, input, metric, metrics, modal, noteBox, required, safeGet, safeSet, select, showErrors, t, tabBar, box, icon } from './ui.js';
+import { announce, append, badge, button, check, emptyBox, factList, field, h, input, metric, metrics, modal, noteBox, required, safeGet, safeSet, select, showErrors, t, tabBar, box } from './ui.js';
 import { loadContact, questionsPanel, talksControl, talksPanel } from './agreements.js';
 import { analogSection, pointsText, priorityFields } from './analogs.js';
 import { betterControl, loadBetter } from './answers.js';
@@ -394,7 +394,7 @@ export async function requestPage(id) {
   // TAP-174: the panels below need only the number of the request, so for a request already seen they ask in the same breath.
   const at = `${base()}/requests/${id}`, before = Boolean(expected) && expected !== 'draft', ahead = (allowed, path) => (allowed ? soon(api('GET', path)) : undefined);
   const board = ahead(state.invites && expected === 'open', `${at}/invitations`), talks0 = ahead(before && strict(), `${at}/disclosures`), questions0 = ahead(before, `${at}/questions`)?.catch(() => ({ items: [] })), reviews0 = expected && strict() ? loadReviews(id) : null;
-  const [ref, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
+  const [, r, links] = await Promise.all([loadReference(), api('GET', `${base()}/requests/${id}`), loadLinks()]);
   lastStatus.set(id, r.status);
   const deciding = r.status === 'open' || r.status === 'expired';
   const asked = r.status === expected ? early : parts(r.status), buys = can('buy'), live = r.status !== 'draft';

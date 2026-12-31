@@ -1,7 +1,7 @@
 // TAP-055: the cabinet - the side menu, the home page ("what to do today"), saved requests, the steps of sign-up and of
 // a request. app.js and this file import each other: nothing at the top level may call app.js.
-import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateText, dateTimeText, errorText, go, loadReference, money, page, route as redraw, signOut, state } from './app.js';
-import { announce, badge, barList, box, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, split, t, tabBar, task, emptyBox } from './ui.js';
+import { api, base, can, categoryName, cityName, company, companyLetter, companySwitch, dateText, dateTimeText, errorText, go, loadReference, money, page, route as redraw, state } from './app.js';
+import { announce, badge, barList, box, breadcrumbs, button, h, icon, metric, metricStrip, noteBox, safeGet, safeSet, split, t, tabBar, task } from './ui.js';
 import { hasInvites, keepList, LIST_MAX, readList, stepNames, waitingForMe } from './early.js';
 import { withTexts } from './language.js';
 import { loadPlan, planJob } from './plans.js';
@@ -302,9 +302,9 @@ export async function homePage() {
   const buying = c.isBuyer && (!both || view === 'buyer'), selling = c.isSupplier && (!both || view === 'supplier');
   const get = (path) => api('GET', `${base()}/${path}`).then((x) => x.items).catch(() => []);
   const prepares = buying && hasResearch(c), part = (path) => (path ? api('GET', path).catch(() => null) : null);
-  const [data, inbox, plan, mine, feed, sent, asked, , figures, results, ones, lists, news, own] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
+  const [data, inbox, plan, mine, feed, sent, asked, , figures, ones, lists, own] = await Promise.all([api('GET', `${base()}/home`), state.person ? api('GET', '/v1/auth/disclosures').then((x) => x.items.length).catch(() => 0) : 0,
     loadPlan(), buying ? get('requests') : [], selling ? get('feed?scope=matching') : [], selling && can('sell') ? get('offers') : [], buying ? waitingForMe(c) : 0, loadReference(),
-    part(`${base()}/analytics?side=${buying ? 'buyer' : 'supplier'}&months=6`), part(buying && `${base()}/plan-results?months=6`), part(prepares && researchPath()), part(prepares && researchPath('groups')), part(buying && '/v1/rfq/notifications'), part(selling && `${base()}/supplier-counts`)]);
+    part(`${base()}/analytics?side=${buying ? 'buyer' : 'supplier'}&months=6`), part(prepares && researchPath()), part(prepares && researchPath('groups')), part(selling && `${base()}/supplier-counts`)]);
   const buyer = both && view !== 'buyer' ? null : data.buyer, supplier = both && view !== 'supplier' ? null : data.supplier, { setup } = data;
   const here = (x) => !both || (TODO[x.kind][0] === 'requests') === (view === 'buyer');
   const there = data.todo.filter((x) => !here(x)).length;
@@ -368,7 +368,7 @@ export async function homePage() {
   const near = days.length ? box(t('bwNear'), { id: 'near-h' }, h('ul', { class: 'near' }, days.map(({ r, key, at }) => h('li', null, h('a', { href: `#/requests/${r.id}` }, r.title), h('span', { class: 'hint' }, `${t(key)}: ${key === 'neededBy' ? dateText(r.neededBy) : dateTimeText(at)}`))))) : null;
   const way = (href, sign, key) => h('li', null, h('a', { class: 'btn btn-secondary', href }, icon(sign), t(key)));
   const ways = buyer && can('buy') && !mine.length ? h('nav', { 'aria-label': t('bwWays') }, h('ul', { class: 'quick-ways' }, prepares ? way('#/research/search', 'search', 'bwMarketWay') : null, way('#/goods', 'layers', 'bwFromGoodsWay'), hasInvites(c) ? way('#/suppliers', 'users', 'navSellers') : null)) : null;
-  const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length, late = mine.filter((r) => r.status === 'expired').length;
+  const begun = (x) => (x?.items ?? []).filter((y) => !y.group && !y.archived && !y.version).length;
   const empty = buyer && !mine.length && !begun(ones) && !begun(lists) && can('buy') ? h('section', { class: 'panel begin', 'aria-labelledby': 'begin-h' }, h('h2', { id: 'begin-h' }, t('bwBegin')),
     h('ol', null, ['bwBegin1', 'bwBegin2', 'bwBegin3'].map((key) => h('li', null, t(key))))) : null;
   // The new purchase begins here (TAP-188): what is typed waits in this tab, nothing is sent.

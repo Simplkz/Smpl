@@ -134,7 +134,7 @@ class Pdf {
   private readonly fonts = new Map<Value, Font>();
   private readonly until = Date.now() + MAX_MS;
 
-  constructor(private readonly b: Buffer) {
+  constructor(b: Buffer) {
     const text = b.toString('latin1');
     if (!text.slice(0, 1024).includes('%PDF-')) throw new DocumentError('broken');
     const find = /(\d{1,8})[ \t\r\n]+\d{1,5}[ \t\r\n]+obj\b/g;
