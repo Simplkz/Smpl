@@ -754,7 +754,7 @@ export async function riskPanel() {
 export async function planPage() {
   const picked = pickedPlan();
   if (picked && !company().isSupplier) return page(t('navPlan'), h('p', null, t('planLead')), h('div', { class: 'panel' }, h('p', null, t('planSellers')), h('p', null, h('a', { href: '#/company' }, t('navCompany')))));
-  const p = await api('GET', `${base()}/plan`);
+  const p = await api('GET', `${base()}/plan?from=page`);
   if (!p.enabled) return go('#/home');
   const manages = can('members') && can('sell');
   const fresh = !p.period; // the free period has not started yet

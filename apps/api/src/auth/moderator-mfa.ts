@@ -83,8 +83,9 @@ export async function moderatorSessionActive(client: PoolClient, token: string) 
 }
 
 async function privilegedRoles(client: PoolClient) {
-  const { rows: [roles] } = await client.query<{ moderator: boolean; auditor: boolean }>(
+  const { rows: [roles] } = await client.query<{ moderator: boolean; auditor: boolean; founder: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM platform_moderators) AS moderator,
+            EXISTS (SELECT 1 FROM platform_moderators WHERE founder) AS founder,
             EXISTS (SELECT 1 FROM platform_auditors) AS auditor`,
   );
   return roles;
@@ -96,11 +97,11 @@ export class ModeratorMfa {
 
   status(auth: AuthSession) {
     return this.database.withCompanyContext(auth.userId, '', async (client) => {
-      const { moderator, auditor } = await privilegedRoles(client);
+      const { moderator, auditor, founder } = await privilegedRoles(client);
       if (!moderator && !auditor) return { canModerate: false };
       await setPrivilegedSession(client, auth.token);
       const { rows: [{ verified }] } = await client.query<{ verified: boolean }>('SELECT public.privileged_mfa_active() AS verified');
-      const access = { canModerate: moderator && verified, ...(auditor ? { canAudit: verified } : {}) };
+      const access = { canModerate: moderator && verified, ...(auditor ? { canAudit: verified } : {}), ...(founder ? { founder: verified } : {}) };
       if (verified) return { ...access, mfa: 'verified' };
       const { rows: [factor] } = await client.query<Factor>(
         `SELECT last_step, setup_session_hash, enrollment_hash, enrollment_until > now() AS enrollment_open

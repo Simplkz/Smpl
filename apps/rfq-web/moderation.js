@@ -1,6 +1,6 @@
 // TAP-186: the pages of a moderator. Loaded when opened.
 import { act, api, ApiError, categoryName, cityName, companyName, dateText, dateTimeText, errorText, go, itemsTable, loadAccess, loadReference, money, page, renderNav, route, setFlash, state, submitting } from './app.js';
-import { announce, badge, button, check, emptyBox, factList, field, h, input, noteBox, radios, safeGet, showErrors, t, tabBar } from './ui.js';
+import { announce, badge, button, check, emptyBox, factList, field, h, input, noteBox, radios, showErrors, t, tabBar } from './ui.js';
 import { termFacts } from './deals.js';
 import { isClosed } from './early.js';
 import { section, size, submit } from './legal.js';
@@ -119,13 +119,13 @@ export async function appealQueuePage() {
   }
 }
 // Moderator pages need a session with a confirmed second factor; without it the API answers 403.
-function modTabs(current) {
+export function modTabs(current) {
   return tabBar(t('modTabs'),
     [['requests', '#/moderation', 'modTabRequests'], ['matching', '#/moderation/matching', 'modTabMatching'], ['reviews', '#/moderation/reviews', 'modTabReviews'], ['companies', '#/moderation/companies', 'modTabCompanies'], ['reports', '#/moderation/reports', 'modTabReports'], ['risk', '#/moderation/risk', 'modTabRisk'],
-      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['review-appeals', '#/moderation/review-appeals', 'lgModReviewAppeals'], ['privacy', '#/moderation/privacy', 'lgModPrivacy'], ['plans', '#/moderation/plans', 'modTabPlans'], ['metrics', '#/moderation/metrics', 'modTabMetrics']]
+      ['appeals', '#/moderation/appeals', 'modTabAppeals'], ['review-appeals', '#/moderation/review-appeals', 'lgModReviewAppeals'], ['privacy', '#/moderation/privacy', 'lgModPrivacy'], ['plans', '#/moderation/plans', 'modTabPlans'], ['metrics', '#/moderation/metrics', 'modTabMetrics'], ...(state.access?.founder ? [['founder', '#/moderation/founder', 'fdTab']] : [])]
       .map(([key, href, label]) => ({ href, text: t(label), current: key === current ? 'page' : null })));
 }
-async function moderatorOnly(load, title) {
+export async function moderatorOnly(load, title) {
   try {
     return await load();
   } catch (error) {
@@ -384,7 +384,7 @@ export async function metricsPage() {
       ['mClosedNoSelection', num(m.outcomes?.closedWithoutSelection)]]),
     group(t('metricsCompanies'), [['mBuyers', num(m.companies?.buyers)], ['mSuppliers', num(m.companies?.suppliers)], ['mActiveSuppliers', num(m.companies?.suppliersActive30Days)],
       ['mBlocked', num(m.companies?.blocked)], ['mOpenReports', num(m.reports?.open)]]));
-  const pilot = await safeGet('/v1/moderation/pilot');
+  const pilot = await api('GET', '/v1/moderation/pilot').catch(() => null);
   if (pilot) {
     const took = (x) => (x.hours === null ? t('plFew', { n: x.n }) : t('plHours', { hours: num(x.hours), n: x.n }));
     root.append(pilot.companies ? group(t('plTitle'), [['plCompanies', num(pilot.companies)], ['plActive', num(pilot.active30Days)], ['plBack', num(pilot.cameBack)],

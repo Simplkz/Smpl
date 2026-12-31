@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
@@ -36,8 +36,11 @@ class PlanController {
 
   @Get()
   @Header('Cache-Control', 'no-store, private')
-  state(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
-    return this.run(request, company, 'plan_state()', []);
+  async state(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Query('from') from: unknown) {
+    const state = await this.run(request, company, 'plan_state()', []);
+    // TAP-192: the page of the plan was opened, and not the cabinet that reads the plan for its own header.
+    if (from === 'page') await this.run(request, company, "product_mark('plan_seen')", []);
+    return state;
   }
 
   @Put()

@@ -735,6 +735,7 @@ const lateFiles = {
   mygoods: () => import('./mygoods.js'),
   settings: () => import('./settings.js'),
   moderation: () => import('./moderation.js'),
+  founder: () => import('./founder.js'),
   agreements: () => import('./agreements.js'),
   invites: () => import('./invites.js'),
   workflow: () => import('./workflow.js'),
@@ -786,6 +787,7 @@ const WITH = {
   goodscheck: ['nomenclature', 'paste', 'prices', 'research-groups', 'approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'research-docs', 'sheet', 'evidence', 'copilot'],
   'research-history': ['prices', 'purchases', 'paste', 'shared', 'agreements', 'deals', 'sheet'],
   analytics: ['shared', 'agreements', 'deals'],
+  founder: ['moderation', 'shared', 'deals', 'requirements', 'agreements'],
 };
 const asked = new Set();
 function askWith(file) {
@@ -855,6 +857,7 @@ const routes = [
   [/^\/moderation\/companies$/, late('moderation', 'companyQueuePage'), { anyUser: true }],
   [/^\/moderation\/matching$/, late('moderation', 'matchingPage'), { anyUser: true }],
   [/^\/moderation\/reports$/, late('moderation', 'reportQueuePage'), { anyUser: true }],
+  [/^\/moderation\/founder$/, late('founder', 'founderPage'), { anyUser: true }],
   [/^\/moderation\/metrics$/, late('moderation', 'metricsPage'), { anyUser: true }],
   [/^\/reports$/, late('settings', 'companyReportsPage')],
   [/^\/reviews$/, late('settings', 'companyReviewsPage')],
@@ -1048,7 +1051,10 @@ const trialLink = (path, text, button_, missing) => (path
   ? [noteBox({ kind: 'ok', role: 'status' }, t(text)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: path.slice(path.indexOf('#')) }, t(button_)))]
   : [noteBox({ kind: 'warn', role: 'status' }, t(missing)), h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/login' }, t('navLogin')), h('a', { class: 'btn btn-secondary', href: '#/signup' }, t('navSignup')))]);
 const signupSteps = (at) => steps(t('suSteps'), [t('suAccount'), t('suEmail'), t('suCompany')], at);
+let begun = false;
 async function signupPage() {
+  // TAP-192: one number for the day, once for an opened tab. The page does not wait for it.
+  if (!begun) { begun = true; api('POST', '/v1/public/steps', { step: 'signup_started' }).catch(() => {}); }
   const fresh = loadLegal();
   if (!strict()) await fresh;
   const fullName = strict() ? input('fullName', 'text', '', { autocomplete: 'name', required: true, maxlength: 200 }) : null;

@@ -243,6 +243,8 @@ export async function refresh(ownerUrl) {
     // The factor is sealed with DEMO_KEY, which may have been changed.
     const { rows: [chief] } = await owner.query('SELECT id FROM users WHERE email = $1', [demoEmail('moderator')]);
     if (chief) await owner.query('UPDATE moderator_factors SET secret = $2 WHERE user_id = $1', [chief.id, demoFactor(chief.id)]);
+  // TAP-192: the invented moderator is the founder of the stand too.
+  if (chief) await owner.query('UPDATE platform_moderators SET founder = true WHERE user_id = $1 AND NOT founder', [chief.id]);
     await keepFresh(owner, demoEmail);
     await showEarlier(owner, demoEmail('plant'), demoEmail('supplier'));
     await showResearch(owner, demoEmail('buyer'));
@@ -310,7 +312,7 @@ export async function seed(ownerUrl, appUrl, reset = '', port = 3071) {
 
     // The moderator: a password and a second factor, like a real one.
     const chief = await person('moderator', 'Модераторов Тест Тестович');
-    await owner.query('INSERT INTO platform_moderators (user_id) VALUES ($1)', [chief.id]);
+    await owner.query('INSERT INTO platform_moderators (user_id, founder) VALUES ($1, true)', [chief.id]);
     await owner.query('INSERT INTO moderator_factors (user_id, secret, enrollment_until, last_step) VALUES ($1, $2, now(), 0)', [chief.id, demoFactor(chief.id)]);
     const token = randomBytes(32).toString('base64url'), hash = createHash('sha256').update(token).digest();
     await owner.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '20 minutes')", [hash, chief.id]);

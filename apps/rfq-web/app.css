@@ -1463,6 +1463,11 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
 [data-goods] > .grid2, [data-quality] .facts + p, .offer-check > .hint { margin-top: 12px; }
 .goods-edit { margin-top: 10px; } .goods-edit > form { margin-top: 14px; }
 
+/* TAP-192: the founder's page. */
+.fd-facts .facts { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.fd-list { display: grid; gap: 12px; list-style: none; margin: 16px 0 0; padding: 0; }
+.fd-list > li { border-top: 1px solid var(--line); padding-top: 12px; }
+
 /* Movement only answers an action, lasts a moment and is off for those who asked for less of it. */
 @media (prefers-reduced-motion: no-preference) {
   .btn, .chip, .nav a, .card, .dc-way, .kpi a, .step-dot, tbody td { transition: background-color var(--fast), border-color var(--fast), color var(--fast); }
