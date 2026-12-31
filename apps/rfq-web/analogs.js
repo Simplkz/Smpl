@@ -1,7 +1,7 @@
 // TAP-110: an equivalent against what the buyer asked for. The supplier answers point by point, the buyer sees the answers side
 // by side. The site neither checks the goods nor names the best: what is not answered is shown as not stated.
 import { dateText, money, state } from './app.js';
-import { badge, button, check, field, h, input, select, t } from './ui.js';
+import { badge, button, field, h, input, select, t } from './ui.js';
 import { answerTo, markPoint, pointState, specPoints, tally } from './specs.js';
 
 const BADGE = { meets: 'ok', differs: 'warn', check: 'warn', unknown: '' };

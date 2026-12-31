@@ -81,6 +81,7 @@ services:
       PRODUCTION_LEGAL_APPROVAL: ${KLICK_LEGAL_APPROVAL:-}
       # One proxy in front (the gateway): the visitor address comes from its X-Forwarded-For.
       TRUST_PROXY: '1'
+      REQUESTS_PER_MINUTE: ${KLICK_REQUESTS_PER_MINUTE:-}
       # Official exchange rates: one question a day to nationalbank.kz, a date and nothing else (TAP-146). off = the buyer enters a rate by hand.
       OFFICIAL_RATES: ${KLICK_OFFICIAL_RATES:-on}
       OFFICIAL_PRICES: ${KLICK_OFFICIAL_PRICES:-on}

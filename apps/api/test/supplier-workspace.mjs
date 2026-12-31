@@ -318,5 +318,6 @@ try {
   console.error(Buffer.concat(output).toString().slice(-3000));
   process.exitCode = 1;
 } finally {
+  await owner.query('UPDATE guest_settings SET enabled = false; UPDATE invite_settings SET enabled = false; UPDATE deal_settings SET enabled = false').catch(() => {}); // the next suite may share the database
   api.kill(); await owner.end(); await app.end();
 }

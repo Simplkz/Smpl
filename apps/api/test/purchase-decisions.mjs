@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { unzipSync } from 'fflate';
 import pg from 'pg';
+import { redo126, undo126 } from './undo.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
 const appUrl = process.env.DATABASE_URL;
@@ -379,6 +380,7 @@ try {
     try {
       const before = await count(), there = await own();
       await owner.query('DELETE FROM purchase_decisions');
+      await undo126(owner);
       await owner.query(read('../migrations/rollback/125_purchase_intelligence.down.sql'));
       await owner.query(read('../migrations/rollback/116_decision_balance.down.sql'));
       await owner.query(read('../migrations/rollback/115_guest_answers.down.sql')); // the later one goes first and takes its notices away
@@ -390,6 +392,7 @@ try {
       await owner.query(read('../migrations/115_guest_answers.sql'));
       await owner.query(read('../migrations/116_decision_balance.sql'));
       await owner.query(read('../migrations/125_purchase_intelligence.sql'));
+      await redo126(owner);
       assert.deepEqual(await own(), there);
     } finally { await owner.query('ROLLBACK'); }
   });

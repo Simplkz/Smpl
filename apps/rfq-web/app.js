@@ -81,10 +81,6 @@ function waiting(on) {
   const show = (yes) => { document.getElementById('waiting').hidden = !yes; if (yes) main().setAttribute('aria-busy', 'true'); else main().removeAttribute('aria-busy'); };
   if (on) waitTimer = setTimeout(show, 150, true); else show(false);
 }
-function head(title, action) {
-  const heading = h('h1', { tabindex: '-1' }, title);
-  return { node: h('div', { class: 'head' }, heading, action), heading };
-}
 
 // ---------- API ----------
 class ApiError extends Error {
@@ -1425,6 +1421,7 @@ window.addEventListener('hashchange', () => { accOpen = false; if (langOpen) set
     renderFooter();
     await loadSession(me, inside, companies);
   } catch (error) {
+    document.body.classList.remove('with-side');
     page(t('errServer'), h('p', null, errorText(error)));
     return;
   }

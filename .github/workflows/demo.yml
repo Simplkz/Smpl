@@ -26,7 +26,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -64,3 +64,5 @@ jobs:
         run: node demo/build.mjs | tee "$RUNNER_TEMP/second.log" && grep -q 'The data is kept' "$RUNNER_TEMP/second.log"
       - name: The built site from outside, with and without the key
         run: node demo/check.mjs
+      - name: Every screen in a browser - whole, no dead buttons or links, Kazakh without Russian (TAP-191)
+        run: node demo/screens.mjs

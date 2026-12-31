@@ -1247,6 +1247,7 @@ body:not(.market) .top-search { display: none; }
   .top-quick kbd { margin-left: auto; padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--r-4); background: var(--surface-3); font: inherit; font-size: var(--text-xs); white-space: nowrap; }
   .side { position: fixed; left: 0; top: 0; bottom: 0; z-index: 37; width: var(--side); padding: 72px 0 0; background: var(--brand); }
   .side .nav-toggle { display: none; }
+  .is-starting.with-side .side { display: block; } /* its place is taken before it is drawn: the page does not jump aside (TAP-191) */
   .nav { display: flex; flex-direction: column; height: 100%; margin: 0; padding: 0 14px 14px; overflow-y: auto; border-radius: 0; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .25) transparent; }
   .nav > * { flex: none; }
   .nav li > a, .nav li > button { min-height: 38px; }

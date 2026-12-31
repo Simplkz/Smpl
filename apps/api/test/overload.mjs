@@ -3,10 +3,32 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createRequire } from 'node:module';
 import pg from 'pg';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL, port = Number(process.env.SMPL_OVERLOAD_TEST_PORT ?? 3058), origin = `http://127.0.0.1:${port}`;
 for (const url of [ownerUrl, process.env.DATABASE_URL]) assert.ok(url && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname), 'Expected a local test database');
+// TAP-191: so many questions a minute from one visitor. Counted without a server, by a clock of the test.
+{
+  const { calm, requestsPerMinute } = createRequire(import.meta.url)('../dist/calm.js');
+  let time = 1_000_000;
+  const gate = calm(5, () => time);
+  const ask = (ip, session, path = '/v1/units') => { let status = 200, wait; gate({ path, ip, headers: { cookie: session ? `smpl_session=${session.repeat(43)}` : undefined } }, { setHeader: (_, v) => { wait = v; }, status: (code) => { status = code; return { json() {} }; } }, () => {}); return [status, wait]; };
+  for (let i = 0; i < 5; i += 1) assert.equal(ask('1.1.1.1', 'a')[0], 200);
+  time += 20_000;
+  assert.deepEqual(ask('1.1.1.1', 'a'), [429, '40'], 'the sixth waits for the end of the minute');
+  assert.equal(ask('1.1.1.1', 'b')[0], 200, 'a colleague from the same address goes on');
+  assert.equal(ask('1.1.1.1', 'a', '/app/app.js')[0], 200, 'the pages themselves are not counted');
+  for (let i = 0; i < 10; i += 1) assert.equal(ask('2.2.2.2')[0], 200);
+  assert.equal(ask('2.2.2.2')[0], 429);
+  for (let i = 0; i < 50; i += 1) ask('3.3.3.3', String.fromCharCode(65 + (i % 26)));
+  assert.equal(ask('3.3.3.3', 'z')[0], 429, 'invented sessions do not help');
+  time += 60_000;
+  assert.equal(ask('2.2.2.2')[0], 200);
+  assert.deepEqual([requestsPerMinute(undefined, true), requestsPerMinute(undefined, false), requestsPerMinute('30', false), requestsPerMinute('0', true)], [600, 0, 30, 0]);
+  assert.throws(() => requestsPerMinute('many', true));
+  console.log('calm: one visitor is held back, colleagues are not');
+}
 const owner = new pg.Client({ connectionString: ownerUrl });
 await owner.connect();
 const api = spawn(process.execPath, ['dist/main.js'], { stdio: 'ignore', env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ORIGIN: origin,

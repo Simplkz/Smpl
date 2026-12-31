@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import { undo126 } from './undo.mjs';
 
 const ownerUrl = process.env.MIGRATION_DATABASE_URL, appUrl = process.env.DATABASE_URL;
 assert.ok(ownerUrl && appUrl, 'MIGRATION_DATABASE_URL and DATABASE_URL are required');
@@ -218,6 +219,7 @@ try {
   await check('the rollback of 115 takes the answers by links away and leaves requests, links and decisions; it can be put back', async () => {
     const count = async () => (await owner.query('SELECT (SELECT count(*) FROM purchase_requests)::int AS r, (SELECT count(*) FROM request_links)::int AS l, (SELECT count(*) FROM purchase_decisions)::int AS d')).rows[0], before = await count();
     await owner.query('BEGIN');
+    await undo126(owner);
     await owner.query(readFileSync(new URL('../migrations/rollback/115_guest_answers.down.sql', import.meta.url), 'utf8'));
     assert.equal((await owner.query("SELECT to_regclass('link_answers') AS x")).rows[0].x, null);
     assert.deepEqual(await count(), before);

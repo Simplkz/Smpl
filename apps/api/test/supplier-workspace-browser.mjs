@@ -245,6 +245,7 @@ try {
   process.exitCode = 1;
 } finally {
   await chrome?.close?.();
+  await owner.query('UPDATE guest_settings SET enabled = false; UPDATE invite_settings SET enabled = false; UPDATE deal_settings SET enabled = false').catch(() => {}); // the next suite may share the database
   api.kill();
   await owner.end();
 }
