@@ -63,6 +63,16 @@ function send(body, done = t('fdSavedNow')) {
   return api('POST', '/v1/founder/journal', body).then(() => { setFlash(done); route(); });
 }
 
+/** Three signs by what the company did, not by what it said: worked in the last two weeks, got a result, came back. */
+export function health(x, now = Date.now()) {
+  const days = (at) => (now - Date.parse(at)) / 86400_000;
+  const signs = { fdSignRecent: Boolean(x.lastAt) && days(x.lastAt) <= 14, fdSignResult: Number(x.useful) > 0 || Number(x.answers) > 0, fdSignBack: Number(x.tasks) > 1 || Number(x.answers) > 1 };
+  const missing = Object.keys(signs).filter((key) => !signs[key]), n = 3 - missing.length;
+  const state_ = x.stage === 'stopped' ? 'Stopped' : !x.lastAt && days(x.joinedAt) <= 14 ? 'New' : !signs.fdSignRecent ? 'Call' : n === 3 ? 'Steady' : 'Going';
+  return { state: state_, n, missing };
+}
+const HEALTH = { Stopped: 'neutral', New: 'neutral', Call: 'warn', Going: 'neutral', Steady: 'ok' };
+
 function clientsPanel(r) {
   const find = h('form', { novalidate: true, role: 'search' }, field(t('fdFind'), input('q', 'search', '', { maxlength: 100, autocomplete: 'off' })), h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn btn-secondary' }, t('fdFindGo'))));
   const found = h('div', { 'aria-live': 'polite' });
@@ -79,11 +89,12 @@ function clientsPanel(r) {
       })) : h('p', null, t('fdNotFound')));
     });
   });
-  return h('section', { class: 'panel', 'aria-labelledby': 'fd-clients' }, h('h2', { id: 'fd-clients' }, t('fdClients')),
-    r.clients.length ? h('table', { class: 'stack' }, head('fdCompany', 'fdStageCol', 'fdTasks', 'fdAnswers', 'fdLast'), h('tbody', null, r.clients.map((x) => {
+  return h('section', { class: 'panel', 'aria-labelledby': 'fd-clients' }, h('h2', { id: 'fd-clients' }, t('fdClients')), r.clients.length ? h('p', { class: 'hint' }, t('fdHealthHint', { n: r.clients.filter((x) => health(x).state === 'Call').length })) : null,
+    r.clients.length ? h('table', { class: 'stack' }, head('fdCompany', 'fdHealth', 'fdStageCol', 'fdTasks', 'fdAnswers', 'fdLast'), h('tbody', null, r.clients.map((x) => {
       const leave = button(t('fdLeave'), { class: 'link-btn', 'aria-label': `${t('fdLeave')}: ${x.name}` });
       leave.addEventListener('click', () => { if (confirm(`${t('fdLeave')}: ${x.name}?`)) act(leave, () => send({ kind: 'leave', companyId: x.id })); });
-      return h('tr', null, cell('fdCompany', x.name, h('br'), leave), cell('fdStageCol', x.stage ? t(`fdS_${x.stage}`) : '-', x.reason ? `: ${t(`fdR_${x.reason}`)}` : null), cell('fdTasks', x.buyer ? `${x.useful} / ${x.tasks}` : '-'), cell('fdAnswers', x.supplier ? String(x.answers) : '-'), cell('fdLast', x.lastAt ? dateText(x.lastAt) : '-'));
+      const now = health(x);
+      return h('tr', { 'data-health': now.state }, cell('fdCompany', x.name, h('br'), leave), cell('fdHealth', badge(HEALTH[now.state], t(`fdH${now.state}`)), now.state === 'Stopped' || !now.missing.length ? null : h('div', { class: 'hint' }, `${t('fdNoYet')} ${now.missing.map((key) => t(key)).join(', ')}`)), cell('fdStageCol', x.stage ? t(`fdS_${x.stage}`) : '-', x.reason ? `: ${t(`fdR_${x.reason}`)}` : null), cell('fdTasks', x.buyer ? `${x.useful} / ${x.tasks}` : '-'), cell('fdAnswers', x.supplier ? String(x.answers) : '-'), cell('fdLast', x.lastAt ? dateText(x.lastAt) : '-'));
     }))) : h('p', null, t('fdNoClients')), find, found);
 }
 

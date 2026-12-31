@@ -1470,6 +1470,11 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
 .fd-list { display: grid; gap: 12px; list-style: none; margin: 16px 0 0; padding: 0; }
 .fd-list > li { border-top: 1px solid var(--line); padding-top: 12px; }
 
+.bn fieldset { margin-bottom: 16px; }
+.bn { align-items: start; }
+@media (min-width: 600px) { .bn form .duo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; } }
+.bn .panel .facts { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+
 /* Movement only answers an action, lasts a moment and is off for those who asked for less of it. */
 @media (prefers-reduced-motion: no-preference) {
   .btn, .chip, .nav a, .card, .dc-way, .kpi a, .step-dot, tbody td { transition: background-color var(--fast), border-color var(--fast), color var(--fast); }
