@@ -1464,6 +1464,8 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
 .goods-edit { margin-top: 10px; } .goods-edit > form { margin-top: 14px; }
 
 /* TAP-192: the founder's page. */
+/* Two figures side by side: the numbers stand on one line however long the notes are. */
+.figures:has(> li:nth-child(2):last-child) .tile { align-content: start; }
 .fd-facts .facts { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 .fd-list { display: grid; gap: 12px; list-style: none; margin: 16px 0 0; padding: 0; }
 .fd-list > li { border-top: 1px solid var(--line); padding-top: 12px; }
