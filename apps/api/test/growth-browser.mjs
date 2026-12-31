@@ -101,6 +101,7 @@ try {
     await waitFor(`document.querySelector('#fd-clients').parentElement.querySelector('table')?.innerText.includes(${JSON.stringify(name)})`, 'the company in the table');
     assert.equal(await fact('Компании-покупатели'), '1');
     await says('мало данных');
+    assert.equal(await evaluate("document.querySelector('[data-health]').dataset.health"), 'New', 'just added, nothing done yet');
   });
 
   await check('entries: a stage with a reason, time, a price, a cost; contacts are refused beside the field', async () => {
@@ -147,6 +148,40 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#fd-money'))"), false);
     await signIn(chief); await open('#/moderation/metrics');
     assert.equal(await evaluate("Boolean(document.querySelector('a[href=\"#/moderation/founder\"]'))"), true);
+  });
+
+  await check('how a customer goes is said by actions: new, to be called, under way, regular, left', async () => {
+    const at = (days) => new Date(Date.UTC(2027, 5, 30) - days * 86400_000).toISOString();
+    const said = await evaluate(`import('/app/founder.js').then(({ health }) => ${JSON.stringify([
+      { joinedAt: at(3), tasks: 0, useful: 0, answers: 0, lastAt: null }, { joinedAt: at(20), tasks: 0, useful: 0, answers: 0, lastAt: null }, { joinedAt: at(40), tasks: 1, useful: 0, answers: 0, lastAt: at(2) },
+      { joinedAt: at(40), tasks: 3, useful: 2, answers: 0, lastAt: at(2) }, { joinedAt: at(40), tasks: 3, useful: 2, answers: 0, lastAt: at(15) }, { joinedAt: at(40), tasks: 0, useful: 0, answers: 2, lastAt: at(1) },
+      { joinedAt: at(40), tasks: 3, useful: 2, answers: 0, lastAt: at(1), stage: 'stopped' }])}.map((x) => { const r = health(x, ${Date.UTC(2027, 5, 30)}); return [r.state, r.n]; }))`);
+    assert.deepEqual(said, [['New', 0], ['Call', 0], ['Going', 1], ['Steady', 3], ['Call', 2], ['Steady', 3], ['Stopped', 3]]);
+  });
+
+  await check('the calculator: expected and measured apart, nothing made up, a loss stays a loss', async () => {
+    const full = { count: 10, hour: 3000, nowPrep: 120, newPrep: 60, nowCollect: 180, newCollect: 60, nowCompare: 60, newCompare: 60 };
+    const count = (v) => evaluate(`import('/app/benefit.js').then(({ benefit }) => JSON.stringify(benefit(${JSON.stringify(v)}), (k, x) => (x === Infinity ? 'never' : x)))`).then(JSON.parse);
+    const free = await count(full); // 180 minutes × 10 = 30 hours × 3 000
+    assert.deepEqual([free.expected.hours, free.expected.worth, free.expected.net, free.expected.ratio, free.expected.payback, free.expected.enough], [30, 90000, 90000, null, null, null]);
+    assert.deepEqual(free.actual.missing, ['done', 'was', 'became']);
+    const paid = (await count({ ...full, plan: 30000, other: 5000, setup: 100000, staff: 2, train: 3 })).expected;
+    assert.deepEqual([paid.net, paid.once, paid.year, paid.half, paid.enough], [55000, 118000, 542000, 10000, 4]);
+    assert.ok(Math.abs(paid.ratio - 542000 / 538000) < 1e-9 && Math.abs(paid.payback - 118000 / 55000) < 1e-9);
+    const worse = (await count({ ...full, newPrep: 400, plan: 1000, setup: 5000 })).expected;
+    assert.ok(worse.net < 0 && worse.half <= worse.net && worse.payback === 'never' && worse.enough === 'never', 'more time than before is a loss, and half of a loss is not better');
+    assert.equal((await count({ hour: 3000, done: 4, was: 300, became: 100 })).actual.few, true);
+    const real = (await count({ hour: 3000, done: 6, was: 300, became: 100, confirmed: 40000, spent: 30000 })).actual;
+    assert.deepEqual([real.hours, real.worth, real.net], [20, 60000, 70000]);
+    await send('Network.clearBrowserCookies'); await open('#/benefit');
+    assert.equal(await evaluate("[...document.querySelectorAll('.bn input')].every((x) => x.value === '')"), true, 'no figure of ours');
+    await says('Чтобы посчитать, заполните');
+    const type = (values) => evaluate(`(() => { for (const [k, v] of Object.entries(${JSON.stringify(values)})) { const x = document.querySelector('.bn [name=' + k + ']'); x.value = v; x.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()`);
+    await type(full); await says('90 000');
+    assert.equal(await evaluate("document.querySelector('[data-actual] dl') === null"), true, 'an expectation is not a result');
+    await type({ count: 'десять' }); assert.equal(await evaluate("document.querySelector('.bn [name=count]').getAttribute('aria-invalid') + (document.querySelector('[data-expected] dl') === null)"), 'truetrue');
+    for (const [lang, width] of [['ru', 360], ['kk', 390], ['en', 768], ['ru', 1280]]) { await open('#/benefit', { lang, width }); await type({ ...full, plan: 30000, setup: 100000, done: 6, was: 300, became: 100 }); await look(`benefit-${lang}-${width}`); }
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#main *')].filter((x) => !x.children.length && /^bn[A-Z_]/.test(x.textContent.trim())).map((x) => x.textContent)"), []);
   });
 
   await check('no violation of WCAG A and AA and nothing wider than the screen', async () => assert.deepEqual(problems, []));
