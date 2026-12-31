@@ -38,6 +38,7 @@ import { BuyerWorkspaceModule } from './rfq/buyer-workspace.module';
 import { InvitesModule } from './rfq/invites.module';
 import { DealsModule } from './rfq/deals.module';
 import { DecisionsModule } from './rfq/decisions.module';
+import { GrowthModule } from './growth/growth.module';
 import { AnswersModule } from './rfq/answers.module';
 import { ResearchModule } from './research/research.module';
 import { MessagesModule } from './rfq/messages.module';
@@ -114,7 +115,7 @@ class HealthController {
 
 @Module({
   imports: [
-    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, PlansModule, MessagesModule, ResearchModule, InvitesModule, GuestsModule, BuyerWorkspaceModule, SupplierWorkspaceModule, DealsModule, DecisionsModule, AnswersModule, RfqPublicModule, RfqNotificationsModule, LegalModule,
+    DatabaseModule, AuthModule, CompaniesModule, VerificationModule, AuditModule, RfqReferenceModule, PurchaseRequestsModule, PlansModule, MessagesModule, ResearchModule, InvitesModule, GuestsModule, BuyerWorkspaceModule, SupplierWorkspaceModule, DealsModule, DecisionsModule, GrowthModule, AnswersModule, RfqPublicModule, RfqNotificationsModule, LegalModule,
     // C8: the old marketplace (catalog, storefronts, cart, orders, invoices, waybills, favorites, order
     // notifications) is frozen. Its routes exist only for the legacy regression tests (smoke, load).
     ...(legacyPaidRoutesEnabled() ? [ProductsModule, StorefrontsModule, CartModule, SellerOrdersModule, InvoicesModule,
@@ -146,7 +147,7 @@ export async function createApp(first?: (app: NestExpressApplication) => void) {
     // D5: do not announce the framework in every answer.
     app.disable('x-powered-by');
     if (proxyHops !== undefined) app.set('trust proxy', proxyHops);
-    app.useGlobalFilters(new BusyFilter(app.getHttpAdapter()));
+    app.useGlobalFilters(new BusyFilter(app.getHttpAdapter(), app.get(Database)));
     const perMinute = requestsPerMinute();
     if (perMinute) app.use(calm(perMinute));
     first?.(app);

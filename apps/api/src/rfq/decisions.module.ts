@@ -222,6 +222,7 @@ class DecisionsController {
     return this.run(request, company, async (client) => {
       const { table, found, count } = await this.count(client, id, rules), history = found.options.cheapest ? await past(client) : null;
       const { id: _id, revision: _revision, ...about } = table.request;
+      if (before) await client.query("SELECT public.product_mark('tried')");
       const ratings = await one<Array<{ supplierNo: number; supplierRating: { count: number } | null }>>(client, 'rfq_buyer_offers($1)', [id]);
       return { request: { id, ...about }, ...found, ...(before ? { change: explain(count(before), found, kind) } : {}), lines: table.lines.map((l) => ({ lineNo: l.lineNo, name: l.name, qty: l.qty, unit: l.unit })),
         sources: snapshot(table).offers.map((o) => ({ supplierNo: o.supplierNo, version: o.version, submittedAt: o.submittedAt, validUntil: o.validUntil, documents: o.documents, files: table.offers.find((y) => y.supplierNo === o.supplierNo)?.files ?? null, warrantyMonths: o.warrantyMonths, rating: ratings.find((r) => r.supplierNo === o.supplierNo)?.supplierRating ?? null })),
@@ -313,6 +314,7 @@ class DecisionsController {
     return this.run(request, company, async (client) => {
       const saved = await one<Saved | null>(client, 'decision_read($1, $2)', [id, no]);
       if (!saved) throw new NotFoundException('Decision not found');
+      await client.query("SELECT public.product_mark('report')");
       const units = await client.query<{ units: Record<string, { ru: string; kk: string }> }>("SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) AS units FROM rfq_units");
       return { language, createdAt: saved.createdAt, report: decisionReport(saved, units.rows[0].units, language, process.env.DEMO_MODE === 'on', await needOf(client, id, saved.revision)) };
     });
@@ -327,6 +329,7 @@ class DecisionsController {
     const made = await this.run(request, company, async (client) => {
       const saved = await one<Saved | null>(client, 'decision_read($1, $2)', [id, no]);
       if (!saved) throw new NotFoundException('Decision not found');
+      await client.query("SELECT public.product_mark('report')");
       const need = await needOf(client, id, saved.revision), { rows: [{ units }] } = await client.query<{ units: Record<string, { ru: string; kk: string }> }>("SELECT jsonb_object_agg(code, jsonb_build_object('ru', name_ru, 'kk', name_kk)) AS units FROM rfq_units");
       const links = await ifOpen(client, () => one<Array<{ requestId: string; place: 'research' | 'group'; of: string; no: number }>>(client, 'purchase_link_list()', [])), from = links?.find((x) => x.requestId === id);
       let prepared: Prepared | null = null;

@@ -137,7 +137,7 @@
     now.hidden = false;
   }
   if (now) {
-    Promise.all(['/v1/public/requests', '/v1/rfq/categories', '/v1/cities'].map(function (path) {
+    Promise.all(['/v1/public/requests?from=home', '/v1/rfq/categories', '/v1/cities'].map(function (path) {
       return fetch(path).then(function (response) { if (!response.ok) throw new Error(path); return response.json(); });
     })).then(function (got) {
       var list = function (x) { return Array.isArray(x) ? x : x.items; };

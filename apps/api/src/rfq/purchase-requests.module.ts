@@ -384,6 +384,7 @@ export class PurchaseRequestsService {
   comparison(userId: string, companyId: string, request: string) {
     return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ comparison }] } = await client.query('SELECT public.rfq_buyer_comparison($1) AS comparison', [request]);
+      if (comparison?.offers?.length > 1) await client.query("SELECT public.product_mark('compared')");
       return comparison;
     });
   }
@@ -398,6 +399,7 @@ export class PurchaseRequestsService {
   feedItem(userId: string, companyId: string, id: string) {
     return this.buyer(userId, companyId, 'read', async (client) => {
       const { rows: [{ item }] } = await client.query('SELECT public.rfq_supplier_request($1) AS item', [id]);
+      if (item) await client.query('SELECT public.product_look($1)', [id]);
       return item;
     });
   }

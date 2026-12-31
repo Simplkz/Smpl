@@ -39,7 +39,9 @@ export class PublicRequestsController {
 
   @Get()
   @Header('Cache-Control', cache)
-  async feed(@Query('category') category: unknown, @Query('city') city: unknown, @Query('before') before: unknown, @Query('q') q: unknown) {
+  async feed(@Query('category') category: unknown, @Query('city') city: unknown, @Query('before') before: unknown, @Query('q') q: unknown, @Query('from') from: unknown) {
+    // TAP-192: the front page asks for its three requests with a mark; that is a visit, counted for the day and tied to nobody.
+    if (from === 'home') this.database.pool.query("SELECT public.product_count('home')").catch(() => undefined);
     const { rows: [{ items }] } = await this.database.pool.query(
       'SELECT public.rfq_public_feed($1, $2, $3::timestamptz, $4) AS items',
       [readCode(category, 'category'), readCode(city, 'city'), readBefore(before), readSearch(q)],

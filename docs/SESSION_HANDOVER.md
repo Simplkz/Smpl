@@ -4,6 +4,8 @@
 
 ## Где мы
 
+**Этап 7 (TAP-192) сделан:** показатели и журнал основателя (`#/moderation/founder`, миграция 127, [ADR 0027](adr/0027-growth-figures.md)), документы в [docs/launch](launch/KLICK_GO_TO_MARKET_STRATEGY.md). Следующее - за владельцем: 10 интервью, юрист, бухгалтер. Следующая миграция - 128.
+
 Klick 3.1, P0 сделан: соответствие, поиск, ответ по ссылке, решение, меню и главная (TAP-147 - TAP-151). Протокол работы введён (TAP-152), пройден не весь: [PROTOCOL.md](klick-v1/PROTOCOL.md), перепроверка с шести позиций: [SIX_POSITIONS.md](klick-v1/SIX_POSITIONS.md), нагрузка на своей копии измерена (TAP-178): [LOAD.md](klick-v1/LOAD.md). Подключена статистика цен `stat.gov.kz` (TAP-180, миграция 122), госзакупки ждут ответа на письмо владельца. Интерфейс 3.2 сделан (TAP-176): [KLICK_32.md](klick-v1/KLICK_32.md). Ворота и решения: [KLICK_31.md](klick-v1/KLICK_31.md).
 
 Редизайн 3.2 сделан на сайте (TAP-182) и в кабинетах макетов `tap-web` (TAP-183): [klick-redesign/STATUS.md](klick-redesign/STATUS.md).

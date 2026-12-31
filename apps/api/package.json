@@ -39,6 +39,7 @@
     "test:overload": "node test/overload.mjs",
     "lint": "node test/lint.mjs",
     "test:access": "node test/access-audit.mjs",
+    "test:growth": "node test/growth.mjs && node test/growth-browser.mjs",
     "test:race": "node test/race.mjs",
     "test:lines": "node test/lines.mjs",
     "demo:screens": "node demo/screens.mjs",

@@ -1,4 +1,4 @@
-import { ArgumentsHost, BadRequestException, Catch, Injectable, Logger, Module, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
+import { ArgumentsHost, BadRequestException, Catch, HttpException, type HttpServer, Injectable, Logger, Module, OnApplicationShutdown, ServiceUnavailableException } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
 import { Pool, type PoolClient } from 'pg';
 
@@ -73,10 +73,16 @@ export class Database implements OnApplicationShutdown {
 /** TAP-178: every connection is busy. That is "come back in a second", not a mistake of the server; the interface asks once more. */
 @Catch()
 export class BusyFilter extends BaseExceptionFilter {
+  constructor(adapter: HttpServer, private readonly database?: Database) { super(adapter); }
+
   catch(error: unknown, host: ArgumentsHost) {
     // TAP-191: a zero byte in a text (22021, in JSON 22P05) is a mistake of the one who asks. PostgreSQL refuses it wherever it comes from.
     if (error instanceof Error && ['22021', '22P05'].includes((error as { code?: string }).code ?? '')) return super.catch(new BadRequestException('Invalid characters'), host);
-    if (!(error instanceof Error) || error.message !== 'timeout exceeded when trying to connect') return super.catch(error, host);
+    if (!(error instanceof Error) || error.message !== 'timeout exceeded when trying to connect') {
+      // TAP-192: the founder sees how many mistakes a day the server made; what they were stays in its log.
+      if (!(error instanceof HttpException) || error.getStatus() >= 500) this.database?.pool.query("SELECT public.product_count('server_error')").catch(() => undefined);
+      return super.catch(error, host);
+    }
     Logger.warn('All database connections are busy', 'Database');
     host.switchToHttp().getResponse<{ setHeader(name: string, value: string): void }>().setHeader('Retry-After', '1');
     return super.catch(new ServiceUnavailableException({ message: 'BUSY', statusCode: 503 }), host);

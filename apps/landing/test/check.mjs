@@ -61,9 +61,10 @@ for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
     check(!pattern.test(source), `${name}: forbidden ${pattern}`);
   }
 }
-// It reads only what is public: the operator of the footer and, for three cards on the front page, the list a guest sees (TAP-188).
+// It reads only what is public: the operator of the footer and, for three cards on the front page, the list a guest sees (TAP-188). The mark
+// "from=home" only adds one to the number of visits of the day (TAP-192).
 check([...(appJs + i18nJs).matchAll(/\bfetch\s*\(/g)].length === 2 && /fetch\('\/v1\/public\/legal', \{ credentials: 'omit' \}\)/.test(appJs)
-  && /\['\/v1\/public\/requests', '\/v1\/rfq\/categories', '\/v1\/cities'\]\.map\(function \(path\) \{\n\s*return fetch\(path\)\.then/.test(appJs) && [...appJs.matchAll(/'\/v1\//g)].length === 4,
+  && /\['\/v1\/public\/requests\?from=home', '\/v1\/rfq\/categories', '\/v1\/cities'\]\.map\(function \(path\) \{\n\s*return fetch\(path\)\.then/.test(appJs) && [...appJs.matchAll(/'\/v1\//g)].length === 4,
   'app.js: only GET requests for what is public');
 check(/r\.title \|\| named\(/.test(appJs) && !/innerHTML|insertAdjacentHTML/.test(appJs), 'app.js: the cards show what the server gives a guest, as text');
 check(/default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'/.test(html),

@@ -5,8 +5,10 @@ async function main() {
   const [operation, email, ...extra] = process.argv.slice(2);
   const actions = { grant: 'role_grant', revoke: 'role_revoke', enroll: 'mfa_invite',
     'grant-auditor': 'auditor_grant', 'revoke-auditor': 'auditor_revoke' } as const;
+  // TAP-192: the founder's panel. Kept in the founder's journal by a trigger (migration 127), not in the moderators' one.
+  if ((operation === 'grant-founder' || operation === 'revoke-founder') && email && !extra.length) return founder(email, operation === 'grant-founder');
   if (!Object.hasOwn(actions, operation) || !email || extra.length) {
-    throw new Error('Usage: npm run moderator -- grant|revoke|grant-auditor|revoke-auditor|enroll email');
+    throw new Error('Usage: npm run moderator -- grant|revoke|grant-auditor|revoke-auditor|grant-founder|revoke-founder|enroll email');
   }
   const connectionString = process.env.MIGRATION_DATABASE_URL;
   if (!connectionString) throw new Error('MIGRATION_DATABASE_URL is required');
@@ -64,6 +66,20 @@ async function main() {
       console.error('Moderator audit write failed');
     }
     throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+async function founder(email: string, given: boolean) {
+  const connectionString = process.env.MIGRATION_DATABASE_URL;
+  if (!connectionString) throw new Error('MIGRATION_DATABASE_URL is required');
+  const client = new Client({ connectionString });
+  await client.connect();
+  try {
+    const { rowCount } = await client.query('UPDATE platform_moderators m SET founder = $2 FROM users u WHERE u.id = m.user_id AND u.email = $1', [email.trim().toLowerCase(), given]);
+    if (!rowCount) throw new Error('Grant moderator access first');
+    console.log(given ? 'Access granted' : 'Access revoked');
   } finally {
     await client.end();
   }
