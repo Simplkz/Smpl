@@ -16,4 +16,12 @@ const names = new Set([6133, 6192, 6196, 6198, 2304, 2305, 2307, 2451, 2552, 261
 const options = { allowJs: true, checkJs: true, noEmit: true, noUnusedLocals: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ['lib.es2023.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: [], skipLibCheck: true };
 assert.deepEqual(told(ts.createProgram(pages, options), (d) => names.has(d.code) && !/'\/app\/ocr\//.test(ts.flattenDiagnosticMessageText(d.messageText, ' '))), [], 'the pages');
 for (const file of pages) assert.ok(!/\b(innerHTML|outerHTML|insertAdjacentHTML|eval)\b|document\.write|new Function/.test(readFileSync(file, 'utf8')), `${file}: text goes into a page only as text`);
+// A step of CI with the same key twice is refused by GitHub as a whole file: no suite runs, and nothing here would tell (TAP-192).
+const flows = join(here, '../../../.github/workflows');
+for (const file of readdirSync(flows)) {
+  for (const step of readFileSync(join(flows, file), 'utf8').split(/^ {6}- /m).slice(1)) {
+    const keys = [...`        ${step}`.matchAll(/^ {8}([\w-]+):/gm)].map((x) => x[1]);
+    assert.equal(new Set(keys).size, keys.length, `${file}: a key twice in the step "${step.split('\n')[0].trim()}"`);
+  }
+}
 console.log(`lint: ${config.fileNames.length} files of the API and ${pages.length} files of the pages`);

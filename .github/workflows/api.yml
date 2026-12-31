@@ -266,8 +266,9 @@ jobs:
       - name: Every route asked by the wrong person TAP-191 (synthetic data; the test starts its own API)
         run: npm run test:access
       - name: The same thing done many times at one moment TAP-191 (synthetic data; the test starts its own API)
-        run: npm run test:growth
         run: npm run test:race
+      - name: The figures and the journal of the founder TAP-192 (synthetic data; the test starts its own API)
+        run: npm run test:growth
       - name: Purchases of 1 to 50 lines, more is refused TAP-191 (synthetic data; the test starts its own API)
         run: npm run test:lines
       - name: Refuse legacy paid routes in production
