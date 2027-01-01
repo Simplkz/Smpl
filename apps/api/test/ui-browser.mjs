@@ -111,7 +111,8 @@ try {
           u.tabBar('Разделы', [{ href: '#/public', text: 'Все', n: 4, current: 'true' }, { href: '#/login', text: 'Мои', n: 1 }]), filter,
           h('p', null, ['', 'ok', 'warn', 'err', 'brand'].map((x) => [u.badge(x, x || 'без цвета'), ' ']), ['ok', 'ask', 'no', 'none'].map((x) => [u.fitMark(x, x), ' '])),
           u.noteBox('', 'Сообщение'), u.noteBox('ok', 'Готово'), u.noteBox('warn', 'Проверьте'), u.noteBox('err', 'Ошибка'),
-          u.metrics(u.metric(['Средняя ', u.tip('Средняя', 'по количеству в предложениях')], '1 200', 'за штуку'), u.metric('Ответов', '3', '')),
+          u.metrics(u.metric(['Средняя ', u.tip('Средняя', 'по количеству в предложениях')], '1 200', 'за штуку'), u.metric('Количество предложений от проверенных поставщиков', '3', '')),
+          u.metricStrip('Показатели закупок', [u.metric('Заявки', '8', null, { plain: true }), u.metric('Предложения, по которым требуется решение покупателя', '4', 'Требуют внимания: 2', { plain: true })], true),
           u.emptyBox('Пока ничего нет', h('a', { class: 'btn', href: '#/login' }, 'Войти')), u.failedBox('Сервер недоступен', () => { window.tried += 1; }), u.skeleton(3),
           h('form', { class: 'panel' }, u.field('Название', u.input('title'), { hint: 'Коротко' }), u.check('Согласен', u.input('yes')), h('div', { class: 'actions' }, u.button('Сохранить'), u.button('Отмена', { class: 'btn btn-secondary' }), u.button('Нельзя', { disabled: true }))),
           h('div', { class: 'panel' }, u.sourceView({ rows: [['Источник', 'Ответ поставщика'], null, ['Получено', '30.12.2026']], note: 'Это слова поставщика', href: '/app/icon.svg', open: 'Открыть оригинал' })),
@@ -120,6 +121,22 @@ try {
           u.dataTable(columns, [{ id: 'a', name: 'Поставщик 1', price: 20 }, { id: 'b', name: 'Поставщик 2', price: 10 }], { name: 'Предложения', memory: 'ui-test', more: (x) => h('p', null, 'Подробно ' + x.name) }));
         return true;
       })()`);
+      // TAP-196: card values must begin at the same height even with unequal labels and missing notes.
+      const geometry = await evaluate(`(() => {
+        const pairs = ['.figures > li', '.kpi > li'].map((sel) => [...document.querySelectorAll(sel)].map((card) => {
+          const box = card.getBoundingClientRect(), value = card.querySelector('b').getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, value: value.top, fits: value.left >= box.left && value.right <= box.right && value.bottom <= box.bottom };
+        }));
+        const controls = [...document.querySelectorAll('form[role="search"] input[type="search"], form[role="search"] select, form[role="search"] .actions .btn')].filter((x) => x.getBoundingClientRect().height > 0).map((x) => x.getBoundingClientRect().height);
+        return { pairs, controls };
+      })()`);
+      for (const pair of geometry.pairs) {
+        assert.equal(pair.length, 2, `two cards at ${width}`);
+        assert.ok(pair.every((card) => card.fits), JSON.stringify({ width, pair }));
+        assert.ok(Math.abs(pair[0].top - pair[1].top) <= 1 && Math.abs(pair[0].bottom - pair[1].bottom) <= 1 && Math.abs(pair[0].value - pair[1].value) <= 1, JSON.stringify({ width, pair }));
+      }
+      assert.ok(geometry.controls.length && geometry.controls.every((h) => h >= 44), JSON.stringify({ width, controls: geometry.controls }));
+      if (width >= 768) assert.ok(Math.max(...geometry.controls) - Math.min(...geometry.controls) <= 1, JSON.stringify({ width, controls: geometry.controls }));
       await tidy(`the parts at ${width}`);
       await shot(`parts-${width}`);
     }

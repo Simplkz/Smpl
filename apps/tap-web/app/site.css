@@ -24,14 +24,14 @@
   :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
   .icon { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 15px; border: 1px solid var(--fill); border-radius: 9px; background: var(--fill); color: var(--on-fill);
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 9px 15px; border: 1px solid var(--fill); border-radius: 9px; background: var(--fill); color: var(--on-fill);
     font: inherit; font-weight: 650; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
   .btn:hover { background: var(--fill-hover); border-color: var(--fill-hover); color: var(--on-fill); }
   .btn-secondary { background: var(--surface); border-color: var(--line); color: var(--ink); } .btn-secondary:hover { background: var(--surface-3); border-color: var(--control); color: var(--ink); }
   .btn-dark { background: var(--dark); border-color: var(--dark); color: var(--on-dark); } .btn-dark:hover { background: var(--brand); border-color: var(--brand); color: var(--on-dark); }
   .btn-ghost { background: transparent; border-color: transparent; color: var(--ink); } .btn-ghost:hover { background: var(--surface-3); border-color: transparent; color: var(--ink); }
   .btn-lg { min-height: 48px; padding: 13px 20px; } .btn-sm { min-height: 36px; padding: 7px 12px; font-size: .8rem; }
-  .btn-icon { width: 40px; padding: 0; flex: none; } .btn .icon { width: 18px; height: 18px; }
+  .btn-icon { width: 44px; padding: 0; flex: none; } .btn .icon { width: 18px; height: 18px; }
   .badge { display: inline-flex; align-items: center; width: fit-content; padding: 4px 8px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font-size: .72rem; font-weight: 620; line-height: 1.4; }
   .badge-ok { background: #e9f5dd; color: #2f6a14; } .badge-warn { background: var(--warn-bg); color: var(--warn-ink); }
 
@@ -49,7 +49,9 @@
   .hero-dots { display: flex; gap: 5px; } .hero-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--dark-line); } .hero-dots i:first-child { background: var(--fill); }
   .hero-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 15px 15px 7px; } .hero-head small { display: block; }
   .hero-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 5px 15px; }
-  .hero-figures > div { padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); } .hero-figures dt { color: var(--muted); font-size: .77rem; } .hero-figures dd { margin-top: 5px; font-size: 1.35rem; font-weight: 690; letter-spacing: -.036em; line-height: 1.1; }
+  .hero-figures > div { min-width: 0; display: grid; align-content: start; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+  .hero-figures dt { color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; } .hero-figures dd { margin-top: 5px; font-size: 1.35rem; font-weight: 690; letter-spacing: -.036em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  @supports (grid-template-rows: subgrid) { .hero-figures > div { grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; } }
   .hero-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 10px; padding: 10px 15px 5px; }
   .mini-table { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
   .mini-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .8rem; font-variant-numeric: tabular-nums; } .mini-line:last-child { border: 0; }
