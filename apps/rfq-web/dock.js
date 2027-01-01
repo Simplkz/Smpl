@@ -1,9 +1,9 @@
-// TAP-099: the corner of the cabinet - messages with the other side of an offer, and the assistant. Both stay open while the
+// TAP-099 / TAP-195: one movable messages button and the assistant in the cabinet menu. Both stay open while the
 // person walks through the cabinet, so they read with their own quiet requests: a failure never moves the page.
 // The assistant is a set of rules in this file: what is typed goes nowhere, and no outside service is used.
 import { api, ask, base, can, company, dateTimeText, errorText, state } from './app.js';
-import { announce, field, h, icon, select, t } from './ui.js';
-import { showTodo, side, TODO, URGENT } from './cabinet.js';
+import { announce, field, h, icon, safeGet, safeSet, select, t } from './ui.js';
+import { setSideOpen, showTodo, side, TODO, URGENT } from './cabinet.js';
 import { opened } from './service.js';
 import { REPORT_CATEGORIES } from './shared.js';
 
@@ -22,6 +22,106 @@ async function read(path) {
 const heading = (text) => h('h2', { id: 'dock-title', tabindex: '-1' }, text);
 const closeButton = () => h('button', { type: 'button', class: 'dock-x', 'aria-label': t('dockClose'), onclick: () => show(null, true) }, icon('close'));
 const panel = () => document.getElementById('dock-panel');
+const trigger = (view) => view === 'help' ? document.querySelector('#nav [data-view="help"]') : box().querySelector('[data-view="chat"]');
+function syncTriggers() {
+  for (const view of ['help', 'chat']) trigger(view)?.setAttribute('aria-expanded', String(now.view === view));
+}
+function focusTrigger(view) {
+  const button = trigger(view);
+  if (view === 'help' && button && !button.getClientRects().length) setSideOpen(true);
+  button?.focus();
+}
+
+// The position is a fraction of the space available on this screen, not a fixed pixel coordinate.
+// The same preference therefore survives reloads, resizing and moving between desktop and phone.
+const POSITION_KEY = 'klick-messages-position';
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+function savedPosition() {
+  try {
+    const value = JSON.parse(safeGet(POSITION_KEY) ?? 'null');
+    if (Number.isFinite(value?.x) && Number.isFinite(value?.y)) return { x: clamp(value.x, 0, 1), y: clamp(value.y, 0, 1) };
+  } catch { /* an older or invalid preference is ignored */ }
+  return { x: 1, y: 1 };
+}
+let position = savedPosition();
+function bounds(button) {
+  const pad = 12, width = document.documentElement.clientWidth, height = window.innerHeight;
+  const bar = document.getElementById('tabbar')?.getBoundingClientRect();
+  const bottom = matchMedia('(max-width: 767px)').matches && bar?.height ? bar.top : height;
+  return { left: pad, top: pad, right: Math.max(pad, width - button.offsetWidth - pad), bottom: Math.max(pad, bottom - button.offsetHeight - pad) };
+}
+function layoutPanel() {
+  if (now.view !== 'chat' || !matchMedia('(min-width: 768px)').matches || panel()?.hidden) return;
+  const b = trigger('chat')?.getBoundingClientRect(), p = panel().getBoundingClientRect();
+  if (!b?.width || !p.width) return;
+  const gap = 12, width = document.documentElement.clientWidth, height = window.innerHeight;
+  const beside = b.left >= p.width + 2 * gap ? b.left - p.width - gap : b.right + gap;
+  panel().style.setProperty('--dock-panel-x', `${clamp(beside, gap, Math.max(gap, width - p.width - gap))}px`);
+  panel().style.setProperty('--dock-panel-y', `${clamp(b.bottom - p.height, gap, Math.max(gap, height - p.height - gap))}px`);
+}
+function placeButton() {
+  const button = trigger('chat');
+  if (!button?.offsetWidth || !button.offsetHeight) return;
+  const b = bounds(button);
+  box().style.right = 'auto';
+  box().style.bottom = 'auto';
+  box().style.left = `${b.left + position.x * (b.right - b.left)}px`;
+  box().style.top = `${b.top + position.y * (b.bottom - b.top)}px`;
+  layoutPanel();
+}
+function moveButton(button, left, top) {
+  const b = bounds(button);
+  position = {
+    x: b.right > b.left ? clamp((left - b.left) / (b.right - b.left), 0, 1) : position.x,
+    y: b.bottom > b.top ? clamp((top - b.top) / (b.bottom - b.top), 0, 1) : position.y,
+  };
+  placeButton();
+}
+const rememberPosition = () => safeSet(POSITION_KEY, JSON.stringify(position));
+function makeMovable(button) {
+  let drag = null, suppressClick = false;
+  button.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0 || drag) return;
+    suppressClick = false;
+    const b = button.getBoundingClientRect();
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: b.left, top: b.top, moved: false };
+    button.setPointerCapture(event.pointerId);
+  });
+  button.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    button.classList.add('is-dragging');
+    moveButton(button, drag.left + dx, drag.top + dy);
+  });
+  const finish = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    suppressClick = drag.moved;
+    if (drag.moved) rememberPosition();
+    drag = null;
+    button.classList.remove('is-dragging');
+  };
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(name, finish);
+  button.addEventListener('click', (event) => {
+    if (suppressClick && event.detail !== 0) { suppressClick = false; event.preventDefault(); return; }
+    suppressClick = false;
+    show(now.view === 'chat' ? null : 'chat', true);
+  });
+  button.addEventListener('keydown', (event) => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (event.key === 'Home') {
+      event.preventDefault();
+      position = { x: 1, y: 1 };
+      placeButton();
+    } else if (moves[event.key]) {
+      event.preventDefault();
+      const [x, y] = moves[event.key], b = button.getBoundingClientRect(), step = event.shiftKey ? 8 : 32;
+      moveButton(button, b.left + x * step, b.top + y * step);
+    } else return;
+    rememberPosition();
+  });
+}
 function fill(title, back, ...content) {
   panel().replaceChildren(h('div', { class: 'dock-head' }, back, heading(title), closeButton()), ...content.filter(Boolean));
 }
@@ -37,32 +137,49 @@ export function renderDock(c, route) {
     chat = null;
     drafts.clear();
     box().replaceChildren();
+    document.body.classList.remove('dock-open');
     if (key) build();
   }
   if (!key) return;
+  syncTriggers();
+  mark('help', (now.todo ?? []).filter((x) => URGENT.includes(x.kind)).length, 'asCount');
+  placeButton();
   if (now.view === 'help') drawHelp();
   if (now.wanted) openChat(now.wanted); else refresh();
 }
 function build() {
-  const round = (view, picture, key) => h('button', { type: 'button', class: `dock-btn dock-${view}`, 'aria-expanded': 'false', 'aria-controls': 'dock-panel', 'data-view': view,
-    onclick: () => show(now.view === view ? null : view, true) }, icon(picture), h('span', { class: 'sr-only' }, t(key)));
+  const button = h('button', { type: 'button', class: 'dock-btn dock-chat', 'aria-expanded': 'false', 'aria-controls': 'dock-panel',
+    'aria-haspopup': 'dialog', 'data-view': 'chat', title: t('msgTitle'), 'aria-describedby': 'dock-move-hint' },
+  icon('chat'), h('span', { class: 'sr-only' }, t('msgTitle')));
   box().setAttribute('aria-label', t('dockLabel'));
   box().append(h('section', { id: 'dock-panel', class: 'dock-panel', role: 'dialog', 'aria-labelledby': 'dock-title', hidden: true }),
-    h('div', { class: 'dock-btns' }, round('help', 'spark', 'asTitle'), round('chat', 'chat', 'msgTitle')));
+    button, h('span', { id: 'dock-move-hint', class: 'sr-only' }, t('dockMoveHint')));
+  makeMovable(button);
+  placeButton();
+}
+export function toggleHelp() {
+  if (now.key && panel()) show(now.view === 'help' ? null : 'help', true);
 }
 function show(view, focus) {
   const was = now.view;
   now.view = view;
   if (view !== 'chat') chat = null;
+  panel().dataset.panelMode = view ?? '';
   panel().hidden = !view;
   document.body.classList.toggle('dock-open', Boolean(view));
-  for (const x of box().querySelectorAll('[data-view]')) x.setAttribute('aria-expanded', String(x.dataset.view === view));
-  if (!view) { panel().replaceChildren(); if (focus) box().querySelector(`[data-view="${was}"]`)?.focus(); return; }
+  syncTriggers();
+  if (!view) {
+    panel().replaceChildren();
+    placeButton();
+    if (focus) focusTrigger(was);
+    return;
+  }
   if (view === 'help') drawHelp(); else { now.offer = null; drawThreads(); refresh(true); }
+  layoutPanel();
   if (focus) document.getElementById('dock-title')?.focus();
 }
 function mark(view, n, key) {
-  const button = box().querySelector(`[data-view="${view}"]`);
+  const button = trigger(view);
   button?.querySelectorAll('.count, .dock-n').forEach((x) => x.remove());
   if (n && button) button.append(h('span', { class: 'count', 'aria-hidden': 'true' }, n > 99 ? '99+' : String(n)), h('span', { class: 'sr-only dock-n' }, ` (${t(key, { n })})`));
 }
@@ -320,6 +437,9 @@ function drawHelp() {
 
 // ---------- Keeping up ----------
 export function setupDock() {
+  window.addEventListener('resize', placeButton);
+  window.visualViewport?.addEventListener('resize', placeButton);
+  document.addEventListener('focusout', () => requestAnimationFrame(placeButton));
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && now.view && panel().contains(event.target)) show(null, true); });
   // On a phone the window covers the page, so a link in it closes it.
   document.addEventListener('click', (event) => { if (now.view && event.target.closest?.('#dock-panel a') && matchMedia('(max-width: 767px)').matches) show(null); });

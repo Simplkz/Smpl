@@ -123,6 +123,7 @@ export const T = {
   thereSupplier: ['В кабинете поставщика тоже есть дела: {n}.', 'Жеткізуші кабинетінде де істер бар: {n}.', 'The supplier account has tasks too: {n}.'],
   dockLabel: ['Сообщения и помощник', 'Хабарламалар мен көмекші', 'Messages and assistant'],
   dockClose: ['Закрыть окно', 'Терезені жабу', 'Close the window'],
+  dockMoveHint: ['Перетащите кнопку мышью или пальцем. Стрелки перемещают кнопку, Home возвращает её в угол.', 'Түймені тінтуірмен немесе саусақпен жылжытыңыз. Көрсеткі пернелері түймені жылжытады, Home оны бұрышқа қайтарады.', 'Drag the button with a mouse or finger. Arrow keys move it; Home returns it to the corner.'],
   nk_message: ['Новое сообщение', 'Жаңа хабарлама', 'New message'],
   msgTitle: ['Сообщения', 'Хабарламалар', 'Messages'],
   msgCount: ['Непрочитанных сообщений: {n}', 'Оқылмаған хабарламалар: {n}', 'Unread messages: {n}'],

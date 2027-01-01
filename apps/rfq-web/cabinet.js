@@ -116,7 +116,11 @@ export function renderSide(route) {
   };
   const shown = [...all].sort((a, b) => ORDER.indexOf(a.link[1]) - ORDER.indexOf(b.link[1]));
   const both = own.isBuyer && own.isSupplier, label = (key) => h('p', { class: 'nav-label' }, t(key));
-  nav.append(whoBox(own), label('navSpace'), h('ul', null, shown.map((x) => line(x.link))), both ? sideSwitch(own) : '',
+  const assistant = opened(own) && side(own) ? h('li', null, h('button', {
+    type: 'button', class: 'nav-assistant', 'data-view': 'help', 'aria-expanded': 'false', 'aria-controls': 'dock-panel', 'aria-haspopup': 'dialog',
+    onclick: () => { setSideOpen(false); withDock(own, (d) => d.toggleHelp()); },
+  }, icon('spark'), h('span', null, t('asTitle')))) : null;
+  nav.append(whoBox(own), label('navSpace'), h('ul', null, shown.map((x) => line(x.link)), assistant), both ? sideSwitch(own) : '',
     h('div', { class: 'nav-foot' }, label('navSupport'), h('ul', null, line(['#/notifications', 'navNotices', 'bell']), line(['#/help', 'hpTitle', 'chat']), h('li', null, h('a', { href: siteHref(''), title: t('navSite') }, icon('globe'), h('span', null, t('navSite'))))), document.body.hasAttribute('data-trial') ? h('p', { class: 'side-hint' }, t('sideTrial')) : ''));
   if (section) crumb = { name: t(section.link[1]), href: section.link[0], root: route === current };
   if (current && route !== current && !section.beside?.includes(route)) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
