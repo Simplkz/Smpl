@@ -851,6 +851,12 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
 @media (max-width: 767px) { .figures .tile { grid-template-columns: 1fr; gap: 2px; padding: 14px 16px; } .tiles.figures { grid-template-columns: 1fr 1fr; } .figures .tile b { font-size: var(--text-xl); } .figures .tile { font-size: var(--text-sm); } }
 @media (max-width: 359px) { .tiles.figures { grid-template-columns: 1fr; } }
 @media (max-width: 767px) { .figures > li:last-child:nth-child(odd) { grid-column: 1 / -1; } .an-group:first-child:nth-last-child(n+7) ~ .an-group:nth-child(odd) .an-x, .an-group:first-child:nth-last-child(n+7) .an-x { visibility: hidden; } }
+/* TAP-173 / TAP-195: keep the original desktop gutter for the resting messages button. The user may move it elsewhere. */
+@media (min-width: 768px) and (max-width: 1499px) {
+  .dock-btn { width: 44px; height: 44px; }
+  body:has(.dock:not([hidden])) :is(.shell, .foot .wrap, .cookie-note) { padding-right: 60px; }
+}
+
 /* TAP-104: market research */
 .iv-part:not(:empty) { margin-top: 20px; }
 .rs-all { margin: 0; padding: 0; border: 0; min-width: 0; }
