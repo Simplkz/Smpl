@@ -1,5 +1,5 @@
 // Checks for the landing. Run: node apps/landing/test/check.mjs
-// 1. Texts in ru, kk and en. 2. The page collects nothing: no forms, no storage, one GET. 3. Every action leads to a
+// 1. Texts in ru, kk and en. 2. The page collects nothing: no forms, only a local theme preference, public GETs. 3. Every action leads to a
 // real page of /app. 4. Excluded scope. 5. The design of /app. 6. The server gateway serves the page and its files.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -52,12 +52,12 @@ check(/data-lang="en"/.test(html), 'no English language button');
 check(/class="lang-toggle" aria-expanded="false" aria-controls="lang-list"/.test(html) && /id="lang-list" class="lang-list" hidden/.test(html),
   'language choice must be a pop-up: a toggle button and a list hidden by default');
 
-// 2. The pages collect and keep nothing (TAP-053): no fields at all since TAP-188
+// 2. The pages collect nothing; only the appearance preference is kept (TAP-197): no fields at all since TAP-188
 check(!/<(form|select|input|textarea)\b/i.test(html), 'the landing has no forms and no fields, people work in /app');
 check(!existsSync(join(root, 'live')) && !existsSync(join(root, 'build.mjs')), 'the pilot intake build is retired');
 check(!/\sstyle="/.test(html), "inline style attributes are blocked by the page CSP (style-src 'self')");
 for (const [name, source] of [['app.js', appJs], ['i18n.js', i18nJs]]) {
-  for (const pattern of [/XMLHttpRequest/, /sendBeacon/, /localStorage/, /sessionStorage/, /document\.cookie/, /WebSocket/, /EventSource/, /indexedDB/, /\bmethod:/]) {
+  for (const pattern of [/XMLHttpRequest/, /sendBeacon/, /sessionStorage/, /document\.cookie/, /WebSocket/, /EventSource/, /indexedDB/, /\bmethod:/]) {
     check(!pattern.test(source), `${name}: forbidden ${pattern}`);
   }
 }
@@ -143,7 +143,12 @@ for (const [, name, value] of shared) check(theirs[name] === value, `styles.css:
 // TAP-188: nothing moves on these pages.
 const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
 check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
-check(!/data-theme|tap-theme/.test(html + css + appJs), 'one light theme (TAP-040)');
+check((appJs.match(/localStorage\./g) || []).length === 2 && /localStorage\.getItem\('klick-theme'\)/.test(appJs) && /localStorage\.setItem\('klick-theme', theme\)/.test(appJs) && !/localStorage/.test(i18nJs), 'only the non-identifying theme preference is stored');
+check(/data-theme-toggle/.test(html) && /html\[data-theme="dark"\]/.test(css), 'light and dark modes (TAP-197)');
+check((html.match(/class="santa-hat"/g) || []).length === 6, 'seasonal logo in the header and footer of each page');
+for (const [a,b,least] of [['night-ink','night-bg',7],['night-ink','night-surface',4.5],['night-muted','night-surface',4.5],['night-link','night-brand-soft',4.5],['night-link','night-bg',4.5],['night-ok','night-ok-bg',4.5],['night-err','night-err-bg',4.5],['night-warn-ink','night-warn-bg',4.5],['night-control','night-surface',3],['night-focus','night-surface',3]]) {
+  check(contrast(a,b) >= least, `dark: ${a} on ${b} is ${contrast(a,b).toFixed(2)}, needs ${least}`);
+}
 const fontFiles = [...rules.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
 check(fontFiles.length === 3 && fontFiles.every((f) => /^fonts\/inter-[a-z-]+\.woff2$/.test(f) && existsSync(join(root, f))), 'styles.css: Inter must come from fonts/');
 check(readdirSync(join(root, 'fonts')).includes('inter-OFL.txt'), 'fonts: the Inter licence is missing');
@@ -162,4 +167,4 @@ if (failures.length) {
   console.error(`Landing checks failed (${failures.length}):\n- ${failures.join('\n- ')}`);
   process.exit(1);
 }
-console.log(`Landing checks passed: ${used.size} text keys in ru, kk and en, ${links.length} links to /app, no forms and no storage.`);
+console.log(`Landing checks passed: ${used.size} text keys in ru, kk and en, ${links.length} links to /app, no forms; only the local theme preference.`);

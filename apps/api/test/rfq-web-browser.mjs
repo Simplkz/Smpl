@@ -1,6 +1,6 @@
 // The interface apps/rfq-web in a real browser (headless Chrome over the DevTools protocol, no extra driver):
 // - the drop-down catalog: open, groups and sections, arrows, search, a link, Escape, a narrow screen;
-// - the request search and the language in the header; one light theme;
+// - the request search and the language in the header; two display themes;
 // - one sending per form: a double click on "save draft" makes one request;
 // - the comparison as a CSV file: separators, decimal comma, no supplier names, a formula cell neutralised;
 // - accessibility: axe-core (WCAG 2.1 A and AA rules) on the main pages for a guest, a buyer, a supplier and a moderator,
@@ -362,17 +362,20 @@ try {
     assert.equal(await evaluate("[...document.fonts].filter((f) => f.status === 'error').length"), 0, 'no broken font file');
   });
 
-  await check('the language in the header: one theme, a list of three, the choice redraws the page and stays', async () => {
+  await check('the language and display preference in the header: three languages and two persistent themes', async () => {
     await signIn(null);
     await open('#/public');
     const before = await evaluate(`(() => ({ theme: document.documentElement.dataset.theme ?? null,
       label: document.getElementById('lang-toggle').getAttribute('aria-label'), hidden: document.getElementById('lang-list').hidden,
       inMenu: !!document.querySelector('#acc-panel [lang]'), themeControls: document.querySelectorAll('[data-acc]').length }))()`);
-    assert.deepEqual(before, { theme: null, label: 'RU, Язык: Русский', hidden: true, inMenu: false, themeControls: 0 });
-    // A dark theme chosen here before does not come back.
-    await evaluate("localStorage.setItem('klick-theme', 'dark'); true");
+    assert.deepEqual(before, { theme: 'light', label: 'RU, Язык: Русский', hidden: true, inMenu: false, themeControls: 0 });
+    await evaluate("document.querySelector('.theme-header').click(); true");
+    assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, localStorage.getItem('klick-theme'), document.querySelector('.theme-header').getAttribute('aria-pressed'), getComputedStyle(document.body).backgroundColor, location.hash]"), ['dark', 'dark', 'true', 'rgb(16, 24, 21)', '#/public']);
+    assert.equal(await evaluate("document.querySelectorAll('.logo-mark .santa-hat').length"), 2);
     await open('#/public');
-    assert.equal(await evaluate('document.documentElement.dataset.theme ?? null'), null, 'no dark theme');
+    assert.equal(await evaluate('document.documentElement.dataset.theme'), 'dark', 'the display preference stays after reload');
+    await evaluate("document.querySelector('.theme-header').click(); true");
+    assert.equal(await evaluate('document.documentElement.dataset.theme'), 'light');
     await evaluate("document.getElementById('lang-toggle').click(); true");
     await waitFor("!document.getElementById('lang-list').hidden", 'list opens');
     assert.equal(await evaluate("document.querySelectorAll('#lang-list button').length"), 3);
@@ -389,6 +392,9 @@ try {
       return { oneRow: box('#lang-toggle').top < box('.top .logo').bottom && box('#top-signup').top < box('.top .logo').bottom && box('#top-signup').width > 40,
         fits: document.documentElement.scrollWidth <= innerWidth }; })()`);
     assert.deepEqual(row, { oneRow: true, fits: true });
+    await evaluate("document.getElementById('top-menu').click(); document.querySelector('#top-links .theme-menu').click(); true");
+    assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, document.querySelector('#top-links .theme-menu').getAttribute('aria-label'), document.documentElement.scrollWidth <= innerWidth]"), ['dark', 'Қараңғы режим', true]);
+    await evaluate("document.querySelector('#top-links .theme-menu').click(); true");
   });
 
   await check('TAP-160: a guest loads one language and no pages of the cabinet; without a connection the language stays; a page left while its file loads does not come back', async () => {
