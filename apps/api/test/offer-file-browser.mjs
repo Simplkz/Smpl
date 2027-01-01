@@ -211,12 +211,13 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('#main [name=offerFile]'))"), false);
   });
 
-  // TAP-173: the two round buttons stand in the bottom bar beside its sections, over nothing.
+  // TAP-195: one floating messages button above the mobile bar; the assistant is in the side menu.
   const corner = async (lang, sections) => {
     for (const width of [320, 360, 767]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true });
-      assert.deepEqual(await evaluate(`(() => { const box = (x) => x.getBoundingClientRect(), bar = box(document.querySelector('.tabbar')), tabs = [...document.querySelectorAll('.tabbar > *')], buttons = [...document.querySelectorAll('.dock-btn')].map(box), last = Math.max(...tabs.map((x) => box(x).right));
-        return { inside: buttons.length === 2 && buttons.every((b) => b.top >= bar.top && b.bottom <= bar.bottom && b.right <= innerWidth && b.width >= 44 && b.height >= 44), beside: buttons.every((b) => b.left >= last), cut: tabs.filter((x) => box(x.querySelector('span:not(.count, .sr-only)')).width > box(x).width || box(x).width < ${width < 360 ? 40 : 44}).length, sections: tabs.length }; })()`), { inside: true, beside: true, cut: 0, sections }, `${lang} ${width}`);
+      await waitFor("(() => { const b = document.querySelector('.dock-chat')?.getBoundingClientRect(), bar = document.querySelector('.tabbar')?.getBoundingClientRect(); return b?.width && bar?.height && b.bottom <= bar.top && b.right <= innerWidth; })()", 'the floating button stays above the bar');
+      assert.deepEqual(await evaluate(`(() => { const box = (x) => x.getBoundingClientRect(), bar = box(document.querySelector('.tabbar')), tabs = [...document.querySelectorAll('.tabbar > *')], buttons = [...document.querySelectorAll('.dock-btn')].map(box);
+        return { inside: buttons.length === 1 && buttons.every((b) => b.top >= 0 && b.left >= 0 && b.bottom <= bar.top && b.right <= innerWidth && b.width >= 44 && b.height >= 44), assistant: document.querySelectorAll('#nav .nav-assistant').length === 1, cut: tabs.filter((x) => box(x.querySelector('span:not(.count, .sr-only)')).width > box(x).width || box(x).width < ${width < 360 ? 40 : 44}).length, sections: tabs.length }; })()`), { inside: true, assistant: true, cut: 0, sections }, `${lang} ${width}`);
       if (shots && width === 360) writeFileSync(join(shots, `dock-${lang}-${sections}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     }
   };
@@ -257,19 +258,20 @@ try {
     assert.equal((await owner.query('SELECT 1 FROM offers WHERE request_id = $1', [next.id])).rowCount, 0, 'nothing has been sent');
   });
 
-  await check('TAP-173: the round buttons cover nothing: a phone in the buyer cabinet, a tablet, a laptop, a wide screen', async () => {
+  await check('TAP-195: one movable messages button and navigation on a phone, tablet and desktop', async () => {
     const both = (on) => owner.query('UPDATE companies SET is_buyer = $2 WHERE id = $1', [ids.near, on]);
     await both(true);
     for (const lang of ['kk', 'en', 'ru']) {
       await open('#/home', { lang, width: 360 });
-      await waitFor("document.querySelectorAll('.dock-btn').length === 2", 'the corner');
+      await waitFor("document.querySelectorAll('.dock-btn').length === 1", 'the corner');
       await corner(lang, 4);
     }
     await both(false);
     for (const width of [768, 1024, 1366, 1499, 1500, 1920]) {
       await open(`#/feed/${request.id}`, { width });
-      await waitFor("document.querySelectorAll('.dock-btn').length === 2 && document.getElementById('offer-form-h')", 'the corner');
-      const [left, page, wide] = await evaluate("[Math.min(...[...document.querySelectorAll('.dock-btn')].map((x) => x.getBoundingClientRect().left)), Math.max(...[...document.querySelectorAll('#main')].map((x) => x.getBoundingClientRect().right)), document.documentElement.scrollWidth - document.documentElement.clientWidth]");
+      await waitFor("document.querySelectorAll('.dock-btn').length === 1 && document.getElementById('offer-form-h')", 'the corner');
+      await evaluate("document.querySelector('.dock-chat').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home' })); true");
+      const [left, page, wide] = await evaluate("[document.querySelector('.dock-chat').getBoundingClientRect().left, document.getElementById('main').getBoundingClientRect().right, document.documentElement.scrollWidth - document.documentElement.clientWidth]");
       assert.ok(page <= left && wide <= 0, `${width}: the page ends at ${page}, the buttons start at ${left}, wider by ${wide}`);
       if (shots && width === 1024) writeFileSync(join(shots, 'dock-1024.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     }
