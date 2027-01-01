@@ -632,8 +632,9 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   .with-tabs .foot { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line);
     box-shadow: 0 -6px 18px -12px rgb(13 15 14 / .35); }
-  .tabbar > * { position: relative; flex: 1 1 0; min-width: 0; min-height: 52px; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 4px 2px; border: 0; border-radius: var(--r-13);
+  .tabbar > * { position: relative; flex: 1 1 auto; min-width: 44px; min-height: 52px; display: grid; justify-items: center; align-content: center; gap: 3px; padding: 4px 2px; border: 0; border-radius: var(--r-13);
     background: transparent; color: var(--muted); font: inherit; font-size: var(--text-2xs); font-weight: var(--w-mid); line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; }
+  .tabbar > * > span:not(.count, .sr-only) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .tabbar .icon { width: 23px; height: 23px; }
   .tabbar > [aria-current="page"], .tabbar > .is-here, .tabbar > [aria-expanded="true"] { color: var(--brand-hover); background: var(--brand-soft); }
   .tabbar .tab-new .icon { width: 34px; height: 26px; padding: 3px; border-radius: var(--r-13); background: var(--fill); color: var(--on-fill); }
