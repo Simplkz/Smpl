@@ -968,7 +968,7 @@ p.se-why { padding-left: 0; }
 .rs-checks > li:first-child > .rs-check { border-top: 0; }
 .rs-open { position: sticky; bottom: 20px; z-index: 30; margin: 10px 0 2px; }
 @media (max-width: 1339px) { .rs-beside { display: none; } }
-@media (max-width: 767px) { .rs-open { bottom: calc(78px + env(safe-area-inset-bottom)); } body:has(main :is(textarea:focus, input:focus:not([type="checkbox"], [type="radio"]))) .rs-open { visibility: hidden; } }
+@media (max-width: 767px) { .rs-open { bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100% - 60px); } body:has(main :is(textarea:focus, input:focus:not([type="checkbox"], [type="radio"]))) .rs-open { visibility: hidden; } }
 @media (min-width: 1340px) {
   .rs-work { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: var(--s-5); align-items: start; }
   .rs-beside { position: sticky; top: 16px; max-height: calc(100vh - 32px); margin-top: 0; overflow-y: auto; }
