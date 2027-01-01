@@ -36,10 +36,9 @@ function applyTheme(next, save = false) {
   if (save) safeSet('klick-theme', theme);
   syncThemeControls();
 }
+function toggleTheme() { applyTheme(theme === 'dark' ? 'light' : 'dark', true); }
 function setupTheme() {
-  document.addEventListener('click', (event) => {
-    if (event.target.closest('[data-theme-toggle]')) applyTheme(theme === 'dark' ? 'light' : 'dark', true);
-  });
+  for (const node of document.querySelectorAll('[data-theme-toggle]')) node.addEventListener('click', toggleTheme);
   window.addEventListener('storage', (event) => {
     if (event.key === 'klick-theme' || event.key === null) applyTheme(safeGet('klick-theme'));
   });
@@ -622,7 +621,7 @@ function renderAccount() {
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
   const phone = installed() ? null : item('#/install', 'phone', t('inMenu'));
   const themeItem = h('li', { class: 'theme-account-item' }, h('button', {
-    type: 'button', class: 'theme-toggle theme-menu', 'data-theme-toggle': '', 'aria-pressed': String(theme === 'dark'), 'aria-label': t('themeDark'), title: t('themeDark'),
+    type: 'button', class: 'theme-toggle theme-menu', 'data-theme-toggle': '', 'aria-pressed': String(theme === 'dark'), 'aria-label': t('themeDark'), title: t('themeDark'), onclick: toggleTheme,
   }, icon('moon', 'theme-moon'), icon('sun', 'theme-sun'), t('themeDark')));
   const out = h('ul', { class: 'acc-list' }, themeItem, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), phone, h('li', null,
     h('button', { type: 'button', onclick: () => signOut() }, icon('exit'), t('logout'))));

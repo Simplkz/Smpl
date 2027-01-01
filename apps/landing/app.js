@@ -25,8 +25,8 @@
     if (save) { try { localStorage.setItem('klick-theme', theme); } catch { /* private mode */ } }
     syncTheme();
   }
-  document.addEventListener('click', function (event) {
-    if (event.target.closest('[data-theme-toggle]')) applyTheme(theme === 'dark' ? 'light' : 'dark', true);
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (node) {
+    node.addEventListener('click', function () { applyTheme(theme === 'dark' ? 'light' : 'dark', true); });
   });
   window.addEventListener('storage', function (event) {
     if (event.key === 'klick-theme' || event.key === null) applyTheme(readTheme(), false);
