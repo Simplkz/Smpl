@@ -4,6 +4,7 @@
 export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
+  themeDark: ['Тёмная тема', 'Қараңғы режим', 'Dark theme'],
   // An answer by a link without an account (TAP-149)
   gaNumber: ['Ответ по ссылке {n}', 'Сілтеме бойынша {n}-жауап', 'Answer by link {n}'],
   gaTitle: ['Ваш ответ', 'Сіздің жауабыңыз', 'Your answer'],

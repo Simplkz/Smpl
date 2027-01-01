@@ -170,9 +170,14 @@ try {
     assert.deepEqual([await layout(), await evaluate("document.getElementById('side').hidden")], ['public', true]);
     await enter(boss, '#/home');
     assert.deepEqual([await layout(), await menu()], ['buyer', ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company']]);
+    await evaluate("document.querySelector('.theme-header').click(); true");
+    assert.equal(await evaluate("document.documentElement.dataset.theme"), 'dark');
+    await tidy('the cabinet of a buyer in dark mode');
     await evaluate("document.querySelector('.side-switch').click(); true");
     await waitFor("document.body.dataset.layout === 'supplier'", 'the other cabinet');
     assert.deepEqual(await menu(), ['home', 'feed', 'offers', 'saved', 'my-goods', 'analytics', 'company']);
+    await tidy('the cabinet of a supplier in dark mode');
+    await evaluate("document.querySelector('.theme-header').click(); true");
     await tidy('the cabinet of a supplier');
     // A page of the other cabinet opens it with its own menu.
     await open('/app/#/purchases');
@@ -277,6 +282,11 @@ try {
         for (let i = 0; i < 2; i++) { await evaluate("document.querySelector('[data-desk-turn]').click(); true"); seen.push(await now()); }
         assert.deepEqual(seen, ['283 200 ₸,5', '292 800 ₸,3', '283 200 ₸,5'], code);
         await tidy(`the front page at ${width}`);
+        await evaluate(width < 1100 ? "document.querySelector('.menu-toggle').click(); document.querySelector('.site-nav .theme-menu').click(); true" : "document.querySelector('.theme-header').click(); true");
+        assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, localStorage.getItem('klick-theme'), document.querySelectorAll('.logo-mark .santa-hat').length]"), ['dark', 'dark', 2]);
+        if (width < 1100) await evaluate("document.querySelector('.menu-toggle').click(); true");
+        await tidy(`the dark front page at ${width}`);
+        await evaluate(width < 1100 ? "document.querySelector('.menu-toggle').click(); document.querySelector('.site-nav .theme-menu').click(); document.querySelector('.menu-toggle').click(); true" : "document.querySelector('.theme-header').click(); true");
       }
     } finally { front.close(); front.closeAllConnections(); }
     await size(1440);

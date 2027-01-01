@@ -1,4 +1,4 @@
-// Klick landing (TAP-053, TAP-188): the front page, pricing and guides. It collects nothing: no forms, no cookies, no browser storage.
+// Klick landing (TAP-053, TAP-188): the front page, pricing and guides. It collects nothing: no forms, no cookies; only a local display preference (TAP-197).
 // Every action leads to the working site /app on the same address, where the Rules and the consents are.
 // It only reads what is public: the operator details of the footer and, on the front page, three open requests.
 (function () {
@@ -7,6 +7,30 @@
   var I18N = window.TAP_I18N;
   var LANGS = ['ru', 'kk', 'en'];
   var lang = pickLang();
+  var theme = readTheme();
+  document.documentElement.dataset.theme = theme;
+  function readTheme() {
+    try { return localStorage.getItem('klick-theme') === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
+  }
+  function syncTheme() {
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (node) {
+      node.setAttribute('aria-pressed', String(theme === 'dark'));
+      node.setAttribute('aria-label', t('nav.themeDark'));
+      node.title = t('nav.themeDark');
+    });
+  }
+  function applyTheme(next, save) {
+    theme = next === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    if (save) { try { localStorage.setItem('klick-theme', theme); } catch { /* private mode */ } }
+    syncTheme();
+  }
+  document.addEventListener('click', function (event) {
+    if (event.target.closest('[data-theme-toggle]')) applyTheme(theme === 'dark' ? 'light' : 'dark', true);
+  });
+  window.addEventListener('storage', function (event) {
+    if (event.key === 'klick-theme' || event.key === null) applyTheme(readTheme(), false);
+  });
   var legal = null;
   var langPicker = document.querySelector('.lang-picker');
   var langToggle = langPicker.querySelector('.lang-toggle');
@@ -53,6 +77,7 @@
     var url = new URL(window.location.href);
     if (lang === 'ru') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
     window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    syncTheme();
     drawDesk();
     drawNow();
     applyLegal();

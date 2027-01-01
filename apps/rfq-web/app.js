@@ -19,6 +19,32 @@ export {
 
 const state = { lang: 'ru', me: null, companies: [], companyId: null, ref: null };
 
+// TAP-197: the same preference is used on the front page and in both cabinets.
+// A failed storage read or write must never prevent using the site.
+let theme = safeGet('klick-theme') === 'dark' ? 'dark' : 'light';
+document.documentElement.dataset.theme = theme;
+function syncThemeControls() {
+  for (const node of document.querySelectorAll('[data-theme-toggle]')) {
+    node.setAttribute('aria-pressed', String(theme === 'dark'));
+    node.setAttribute('aria-label', t('themeDark'));
+    node.title = t('themeDark');
+  }
+}
+function applyTheme(next, save = false) {
+  theme = next === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  if (save) safeSet('klick-theme', theme);
+  syncThemeControls();
+}
+function setupTheme() {
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('[data-theme-toggle]')) applyTheme(theme === 'dark' ? 'light' : 'dark', true);
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'klick-theme' || event.key === null) applyTheme(safeGet('klick-theme'));
+  });
+}
+
 // ---------- Language ----------
 function pickLang() {
   // The landing opens /app/?lang=kk: the choice is kept as if made here, and leaves the address.
@@ -557,7 +583,7 @@ function companySwitch() {
 
 // ---------- Account menu (TAP-037) ----------
 // One drop-down in the header, as in the mock-ups: sign-in and sign-up for a guest; the company, a new request
-// and sign-out for a member. The language has its own drop-down beside it (TAP-040); there is one light theme.
+// and sign-out for a member. The language has its own drop-down beside it (TAP-040); the display preference is independent (TAP-197).
 // Escape, a click outside or moving focus out of a drop-down closes it.
 let accOpen = false;
 let langOpen = false;
@@ -595,7 +621,10 @@ function renderAccount() {
     c ? item('#/team', 'users', t('navTeam')) : null,
     mod ? item(state.access.mfa === 'verified' ? '#/moderation' : '#/moderator-factor', 'shield', t('navModeration')) : null) : null;
   const phone = installed() ? null : item('#/install', 'phone', t('inMenu'));
-  const out = h('ul', { class: 'acc-list' }, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), phone, h('li', null,
+  const themeItem = h('li', { class: 'theme-account-item' }, h('button', {
+    type: 'button', class: 'theme-toggle theme-menu', 'data-theme-toggle': '', 'aria-pressed': String(theme === 'dark'), 'aria-label': t('themeDark'), title: t('themeDark'),
+  }, icon('moon', 'theme-moon'), icon('sun', 'theme-sun'), t('themeDark')));
+  const out = h('ul', { class: 'acc-list' }, themeItem, item('#/privacy', 'user', t('lgTitle')), item('#/security', 'lock', t('navSecurity')), phone, h('li', null,
     h('button', { type: 'button', onclick: () => signOut() }, icon('exit'), t('logout'))));
   const panel = h('div', { id: 'acc-panel', class: 'acc-panel', role: 'region', 'aria-label': t('accMenu'), tabindex: '-1', hidden: !accOpen },
     top, links, out);
@@ -1394,6 +1423,7 @@ function applyLang() {
     a.setAttribute('href', path.split('?')[0] + (state.lang === 'ru' ? '' : `?lang=${state.lang}`) + (part ? `#${part}` : ''));
   }
   document.getElementById('top-find-q').placeholder = t(strict() ? 'findHint' : 'catalogSearchHint');
+  syncThemeControls();
   loadTexts();
 }
 async function start() {
@@ -1405,6 +1435,7 @@ async function start() {
     return;
   }
   applyLang();
+  setupTheme();
   setupAccount();
   setupSide();
   setupInstall();

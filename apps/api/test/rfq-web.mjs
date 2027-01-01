@@ -70,7 +70,7 @@ await check('the interface uses only defined texts and builds no markup from str
   assert.match(html, /class="skip" href="#main"/);
   assert.match(html, /role="status" aria-live="polite"/);
   assert.match(html, /<div class="acc" id="account"><\/div>/, 'account menu container');
-  assert.match(css, /:focus-visible \{ outline: 3px solid var\(--brand\)/);
+  assert.match(css, /:focus-visible \{ outline: 3px solid var\(--focus\)/);
   assert.doesNotMatch(css, /gradient\(/, 'flat colour');
   // TAP-176: movement stands in one block, and those who asked for less of it get none.
   const [still, moving, ...rest] = css.split('@media (prefers-reduced-motion: no-preference) {');
