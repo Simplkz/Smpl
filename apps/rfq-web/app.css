@@ -857,6 +857,9 @@ td.num + td:not(.num), th.num + th:not(.num) { padding-left: 32px; }
   .dock-btn { width: 44px; height: 44px; }
   body:has(.dock:not([hidden])) :is(.shell, .foot .wrap, .cookie-note) { padding-right: 60px; }
 }
+@media (min-width: 1500px) {
+  body:has(.dock:not([hidden])) :is(.shell, .foot .wrap, .cookie-note) { padding-right: 76px; }
+}
 
 /* TAP-104: market research */
 .iv-part:not(:empty) { margin-top: 20px; }
