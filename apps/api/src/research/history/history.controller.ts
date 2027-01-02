@@ -49,7 +49,7 @@ export class HistoryController {
   // TAP-204: temporary conversion only. No storage, file names, or outside services.
   private converting = 0;
 
-  @Post('price-pdf')
+  @Post('pdf-preview')
   @RequestContentType('multipart/form-data')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2_000_000, files: 1, fields: 0, parts: 1 } }))
   @Header('Cache-Control', 'no-store, private')

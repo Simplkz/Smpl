@@ -106,7 +106,7 @@ try {
     const convert = (who, bytes) => {
       const form = new FormData();
       form.append('file', new Blob([bytes]), 'prices.pdf');
-      return call(who, 'POST', mine + '/history/price-pdf', form);
+      return call(who, 'POST', mine + '/history/pdf-preview', form);
     };
     const scan = await pdf(good);
     assert.ok([403,404].includes((await convert(stranger, scan)).status));

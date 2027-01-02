@@ -206,7 +206,7 @@ async function documentTables(file, tell, current) {
   if (/\.pdf$/i.test(file.name)) {
     const form = new FormData();
     form.append('file', file, 'price.pdf');
-    pages = (await api('POST', at('/price-pdf'), form)).pages;
+    pages = (await api('POST', at('/pdf-preview'), form)).pages;
   } else pages = [{ photo: file }];
   const sheets = [];
   for (const [i, pageData] of pages.entries()) {
