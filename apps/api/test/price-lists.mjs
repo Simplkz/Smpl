@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -47,3 +47,6 @@ assert.equal(parseList([complex, custom], 'test', [plan, manual]).lines.length, 
 assert.equal(columnCode(26), 'AA');
 assert.equal(parseList([[...complex, ['SKU','Name','Price','Unit']]], 'test', [plan]).issues[0].reason,'pxChanged');
 console.log('PASS TAP-203: price tiers, foreign currency, manual headers, separate sheets and layout changes');
+
+const extracted = priceRows([[1, 150, 170, 42, 12, 90, '20'], [1, 0, 20, 20, 12, 97, 'SKU'], [1, 150, 185, 20, 12, 89, 'Price'], [1, 0, 20, 41, 12, 96, 'A1']]);
+assert.deepEqual(extracted, [['SKU','Price'],['A1','20']]);

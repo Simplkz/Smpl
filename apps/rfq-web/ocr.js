@@ -15,7 +15,7 @@ export async function recognize(pictures, tell) {
     for (const address of pictures) {
       page += 1;
       tell(page, pictures.length, 0);
-      const answer = await fetch(address, { credentials: 'same-origin' });
+      const answer = address instanceof Blob ? new Response(address) : await fetch(address, { credentials: 'same-origin' });
       if (!answer.ok) throw new Error('picture');
       const { data } = await within(worker.recognize(await answer.blob(), {}, { blocks: true, text: false }), MAX_PAGE_MS);
       for (const block of data.blocks ?? []) for (const part of block.paragraphs) for (const line of part.lines) {

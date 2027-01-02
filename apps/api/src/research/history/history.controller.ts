@@ -1,4 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards, UseInterceptors, UploadedFile, ServiceUnavailableException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { RequestContentType } from '../../request-origin.guard';
+import { readDocument, scannedPage } from '../documents/read-document';
+import { pdfPages } from '../documents/pdf-text';
 import type { PoolClient } from 'pg';
 import { AuthGuard } from '../../auth/auth.guard';
 import type { AuthenticatedRequest } from '../../auth/auth.guard';
@@ -40,6 +44,41 @@ export class HistoryController {
 
   private async run<T>(request: AuthenticatedRequest, company: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
     try { return await this.database.withCompanyContext(request.auth.userId, company, work); } catch (error) { return databaseError(error); }
+  }
+
+  // TAP-204: temporary conversion only. No storage, file names, or outside services.
+  private converting = 0;
+
+  @Post('pdf-preview')
+  @RequestContentType('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2_000_000, files: 1, fields: 0, parts: 1 } }))
+  @Header('Cache-Control', 'no-store, private')
+  async pricePdf(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @UploadedFile() file?: { buffer: Buffer }) {
+    if (!file?.buffer.subarray(0, 1024).includes('%PDF-')) return refuse('file');
+    await this.run(request, company, (client) => one(client, 'purchase_history()', []));
+    if (this.converting >= 2) throw new ServiceUnavailableException();
+    this.converting++;
+    try {
+      const count = pdfPages(file.buffer);
+      if (!count || count > 5) return refuse('pages');
+      const doc = await readDocument(file.buffer);
+      if (doc.type !== 'pdf' || doc.notes.includes('cut') || doc.lines.length > 2000) return refuse('file');
+      const pages: Array<{ cells: string[][]; image?: string }> = [];
+      let size = 0;
+      for (let n = 1; n <= count; n++) {
+        const cells = doc.lines.filter((x) => x.page === n).map((x) => x.cells);
+        const photo = doc.pages || !cells.length ? await scannedPage(file.buffer, n) : null;
+        if (!photo && !cells.length) return refuse('page');
+        const page = photo ? { image: photo.toString('base64'), cells: [] } : { cells };
+        size += Buffer.byteLength(JSON.stringify(page));
+        if (size > 3_500_000) return refuse('size');
+        pages.push(page);
+      }
+      return { pages };
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      throw new BadRequestException('Unreadable price PDF');
+    } finally { this.converting--; }
   }
 
   /** Every goods with its main figures; the purchases themselves are on the page of the goods. */

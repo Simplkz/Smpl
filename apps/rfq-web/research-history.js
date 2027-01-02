@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -199,10 +199,52 @@ export async function historyLoadPage() {
   show();
 }
 
+
+// TAP-204: text PDFs use the built-in reader. Only PDF files go to Klick, by explicit action.
+async function documentTables(file, tell, current) {
+  let pages;
+  if (/\.pdf$/i.test(file.name)) {
+    const form = new FormData();
+    form.append('file', file, 'price.pdf');
+    pages = (await api('POST', at('/pdf-preview'), form)).pages;
+  } else pages = [{ photo: file }];
+  const sheets = [];
+  for (const [i, pageData] of pages.entries()) {
+    if (!current()) throw new Error('cancel');
+    const photo = pageData.photo || (pageData.image && new Blob([Uint8Array.from(atob(pageData.image), (x) => x.charCodeAt(0))], { type: 'image/jpeg' }));
+    let rows = pageData.cells;
+    if (photo) {
+      const { recognize } = await import('./ocr.js');
+      const picture = await createImageBitmap(photo);
+      if (picture.width * picture.height > 32000000) { picture.close(); throw new Error('large'); }
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 2400 / Math.max(picture.width, picture.height));
+      canvas.width = Math.max(1, Math.round(picture.width * scale));
+      canvas.height = Math.max(1, Math.round(picture.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      picture.close();
+      const image = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      canvas.width = canvas.height = 1;
+      if (!image || !current()) throw new Error('image');
+      const words = await recognize([image], (_, __, done) => tell(i + 1, pages.length, done));
+      rows = priceRows(words);
+    }
+    if (!rows.length) rows = [['']];
+    rows.sheetName = t('pxPage', { n: i + 1 });
+    rows.review = true;
+    rows.photo = photo;
+    sheets.push(rows);
+  }
+  return sheets;
+}
+
 // TAP-202. State belongs to this page only. No file, file name or row goes to the API.
 export function priceListsPage() {
   if (!hasResearch(company()) || !can('buy')) return closed();
-  const files = h('input', { type: 'file', name: 'priceLists', multiple: true, accept: '.xlsx,.csv' });
+  const files = h('input', { type: 'file', name: 'priceLists', multiple: true, accept: '.xlsx,.csv,.pdf,.jpg,.jpeg,.png,.webp' });
   const confirmed = h('input', { type: 'checkbox', name: 'sameTerms' });
   const run = button(t('pxTitle'), { id: 'px-run' });
   const status = h('p', { role: 'status', class: 'hint' });
@@ -211,6 +253,7 @@ export function priceListsPage() {
   const invalidate = () => { generation++; results.replaceChildren(); status.textContent = ''; run.disabled = false; };
   confirmed.onchange = () => { results.replaceChildren(); status.textContent = ''; };
   const mapping = h('div', { id: 'px-mapping' });
+  const read = button(t('pxRead'), { id: 'px-read', class: 'btn btn-secondary', hidden: true });
   const reset = button(t('pxReset'), { id: 'px-reset', class: 'btn btn-secondary', onclick: () => {
     files.value = ''; clear(); files.focus();
   } });
@@ -220,7 +263,7 @@ export function priceListsPage() {
   } });
   page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')),
     h('div', { class: 'panel' }, field(t('pxFiles'), files, { hint: t('pxHelp') }),
-      mapping, check(t('pxAgree'), confirmed),
+      read, mapping, check(t('pxAgree'), confirmed),
       h('div', { class: 'actions' }, run, sampleList, reset), status), results);
   let books = [];
   const changed = () => { results.replaceChildren(); confirmed.checked = false; status.textContent = ''; };
@@ -234,7 +277,7 @@ export function priceListsPage() {
       const plan = book.plans[index];
       const skip = input('ignoreSheet', 'checkbox');
       skip.checked = plan.skip;
-      skip.onchange = () => { changed(); plan.skip = skip.checked; draw(); };
+      skip.onchange = () => { changed(); plan.skip = skip.checked; plan.verified = plan.dirty = false; draw(); };
       const preview = h('div'), info = h('p', { class: 'hint', role: 'status' });
       const options = [['', '-'], ...plan.labels.map((s, i) => [String(i), columnCode(i) + ' · ' + s.slice(0, 90)])];
       const fields = [['sku','pxSku'], ['title','pxName'], ['unit','unit'], ['price','pxPrice'], ['brand','pxBrand'], ['currency','pxCurrency']];
@@ -263,24 +306,68 @@ export function priceListsPage() {
         };
         grid.append(field(t(title), column, { optional: k === 'brand' || k === 'currency' }));
       }
+      if (rows.review) {
+        const area = h('textarea', { name: 'pxText', rows: 8, maxlength: 150000, spellcheck: 'false' },
+          rows.map((row) => row.map((cell) => cell.replace(/[\r\n|]/g, ' ')).join(' | ')).join('\n'));
+        const verify = input('pxVerified', 'checkbox');
+        verify.checked = !!plan.verified;
+        verify.onchange = () => { changed(); plan.verified = verify.checked; };
+        const apply = button(t('pxApply'), { 'data-apply-text': '', class: 'btn btn-secondary', onclick: () => {
+          const edited = area.value.split(/\r?\n/).map((s) => s.split('|').map((x) => x.trim()));
+          if (edited.length > 2000 || edited.some((r) => r.length > 200) || area.value.length > 150000) {
+            status.textContent = t('pxProblem'); return;
+          }
+          changed();
+          rows.splice(0, rows.length, ...edited);
+          book.plans[index] = planSheet(rows);
+          draw();
+        } });
+        apply.disabled = true;
+        area.oninput = () => {
+          changed(); skip.disabled = true; plan.dirty = true; plan.verified = verify.checked = false;
+          verify.disabled = true; apply.disabled = false;
+          for (const x of controls.querySelectorAll('select')) x.disabled = true;
+        };
+        if (rows.photo) {
+          const original = h('div', { class: 'scroll-x' });
+          const show = button(t('pxOriginal'), { class: 'btn btn-secondary', onclick: async () => {
+            if (original.childElementCount) { original.replaceChildren(); return; }
+            const bitmap = await createImageBitmap(rows.photo);
+            const canvas = h('canvas', { 'aria-label': t('pxOriginal') });
+            const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+            canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+            canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            bitmap.close(); original.replaceChildren(canvas);
+          } });
+          controls.append(show, original);
+        }
+        controls.append(field(t('pxEdit'), area, { hint: t('pxEditHelp') }), apply, check(t('pxVerify'), verify));
+        grid.onchange = () => { plan.verified = verify.checked = false; };
+      }
       controls.append(field(t('pxHeader'), rowSelect), grid, info, preview);
       update();
     };
-    draw(); panel.open = !readySheet(book.plans[index]); mapping.append(panel);
+    draw(); panel.open = !!rows.review || !readySheet(book.plans[index]); mapping.append(panel);
   };
-  const clear = () => { invalidate(); books = []; mapping.replaceChildren(); confirmed.checked = false; };
-  files.onchange = async () => {
+  const clear = () => { invalidate(); books = []; read.hidden = true; mapping.replaceChildren(); confirmed.checked = false; };
+  const processBatch = async (approved) => {
     clear();
     const current = generation, batch = Array.from(files.files);
     if (batch.length < 2 || batch.length > 10 || new Set(batch.map((x) => x.name.toLowerCase())).size !== batch.length ||
-        batch.some((x) => !/\.(xlsx|csv)$/i.test(x.name) || x.size > MAX_FILE)) {
+        batch.some((x) => !/\.(xlsx|csv|pdf|jpe?g|png|webp)$/i.test(x.name) || x.size > MAX_FILE)) {
       status.textContent = t('pxLimit'); return;
     }
     run.disabled = true;
+    if (!approved && batch.some((x) => /\.pdf$/i.test(x.name))) {
+      status.textContent = t('pxPdf'); read.hidden = false; return;
+    }
     status.textContent = t('pxWait');
     for (const file of batch) {
       try {
-        const tables = await readSheet(await file.arrayBuffer());
+        const active = () => generation === current && results.isConnected;
+        if (!active()) return;
+        const tables = /\.(xlsx|csv)$/i.test(file.name) ? await readSheet(await file.arrayBuffer()) :
+          await documentTables(file, (n, all, done) => { if (active()) status.textContent = file.name + ' · ' + t('rdReading', { n, all, done }); }, active);
         if (generation !== current || !results.isConnected) return;
         if (!tables.some((sheet) => sheet.length) || tables.reduce((sum, rows) => sum + rows.length, 0) > 2000) throw new Error('limit');
         books.push({ name: file.name, tables, plans: tables.map((sheet) => planSheet(sheet)) });
@@ -297,7 +384,12 @@ export function priceListsPage() {
     run.disabled = false;
     confirmed.checked = false;
   };
+  files.onchange = () => processBatch(false);
+  read.onclick = () => processBatch(true);
   run.onclick = () => {
+    if (books.some((book) => book.plans.some((p, i) => book.tables[i].review && !p.skip && (!p.verified || p.dirty)))) {
+      status.textContent = t('pxMust'); return;
+    }
     if (books.length < 2) { status.textContent = t('pxLimit'); return; }
     if (books.some((book) => book.plans.some((plan, i) => book.tables[i].length && !plan.skip && !readySheet(plan)))) {
       status.textContent = t('pxMapHint'); return;
