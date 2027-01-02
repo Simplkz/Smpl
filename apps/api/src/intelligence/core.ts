@@ -23,6 +23,18 @@ export interface LanguageProvider {
   explain(input: Readonly<Explanation>, signal: AbortSignal): Promise<string>;
 }
 export type Intent = 'research.search' | 'sales.discover' | 'action.send';
+// Internal provider port. No remote provider is registered. Only pass constructed scalar fields.
+export async function explain(provider: LanguageProvider | null, summary: Explanation, signal: AbortSignal) {
+  if (!provider || signal.aborted) return null;
+  const { locale, inspected, eligible } = summary;
+  if ((locale !== 'ru' && locale !== 'kk') || !Number.isSafeInteger(inspected) ||
+      !Number.isSafeInteger(eligible) || eligible < 0 || eligible > inspected) return null;
+  try {
+    const text = await provider.explain(Object.freeze({ locale, inspected, eligible }), signal);
+    return !signal.aborted && typeof text === 'string' && text.trim() && text.length <= 1000 ? text.trim() : null;
+  } catch { return null; }
+}
+
 export function project(question: Need, sources: readonly Source[], hits: readonly Hit[]): SearchBundle {
   const items = hits.map(({ id, source, priceClass, check, unitMinor, unit, currency, trust, freshness, missing, comparable }) =>
     ({ id, source, priceClass, check, unitMinor, unit, currency, trust, freshness, missing, comparable }));

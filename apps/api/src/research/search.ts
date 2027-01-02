@@ -90,8 +90,8 @@ export function readHits(asked: Asked & { unit: string }, records: SearchRecord[
     const trust: Hit['trust'] = !x.seller && !x.document ? { level: 'low', why: 'no_source' } : x.source === 'offers' ? { level: x.verified ? 'high' : 'medium', why: 'quote' } : x.document ? { level: x.checked ? 'high' : 'medium', why: 'document' }
       : x.priceClass === 'purchase' ? { level: 'medium', why: 'purchase' } : { level: 'low', why: 'typed' };
     // The same seller, goods, price and day are one paper, whichever way it came here.
-    const terms = [x.priceClass, unitMinor, x.currency, x.unit, x.date, x.vat, x.delivery];
-    const key = JSON.stringify([party ?? x.seller ?? x.id, words(whole).sort(), ...terms, x.validUntil, x.qty, x.params]), before = seen.get(key);
+    const terms = [x.priceClass, unitMinor, x.currency, x.unit, x.date, x.vat, x.delivery, x.validUntil, x.qty];
+    const key = JSON.stringify([party ?? x.seller ?? x.id, whole.trim().toLowerCase(), ...terms, x.params, x.verified, x.checked]), before = seen.get(key);
     if (before) { before.repeats += 1; continue; }
     const ok = admitted(check.fit), paper = x.seller ? JSON.stringify([paperOf(x.seller), ...terms]) : null;
     const first = ok && paper ? papers.get(paper)?.find((y) => y.admitted && way(y) !== way(x)) : null;
