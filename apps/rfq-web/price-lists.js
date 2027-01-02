@@ -535,7 +535,7 @@ export function allocation(needs, entries, records, suppliers, pins = new Map())
       if (plan.days <= deadline && cheaper(plan,balance)) balance = plan;
     }
   }
-  return { best, single, missing, exact, few, fast, balance, timed, manual:pins.size ? manual : best };
+  return { choices, best, single, missing, exact, few, fast, balance, timed, manual:pins.size ? manual : best };
 }
 
 // TAP-210. Compare complete plans only. Unknown dates never establish dominance.
@@ -564,4 +564,68 @@ export function purchaseAdvice(scenarios, selectedLabel) {
     });
   }
   return facts;
+}
+
+// TAP-211. All amounts in tiyn. Exposures overlap and must never be summed as losses.
+export function purchaseRisks(result, selected, suppliers, deadline = null) {
+  if (!selected || !result.best) return { risks:[], unpriced:0 };
+  const { choices,best } = result;
+  const risks = [], buckets = new Map();
+  const goods = (p) => p.groups.reduce((v,g) => v+g.gross-g.discount,0n);
+  const value = goods(selected);
+  // A supplier unable to reach its minimum even with all matching items cannot be a fallback.
+  const capacity = suppliers.map(() => 0n);
+  for (const row of choices) {
+    const max = new Map();
+    for (const x of row) if (x.gross > (max.get(x.i) ?? 0n)) max.set(x.i,x.gross);
+    for (const [i,amount] of max) capacity[i] += amount;
+  }
+  let unpriced = 0;
+  for (const group of selected.groups) {
+    const i = suppliers.findIndex((s) => s.name === group.name);
+    const s = suppliers[i], net = group.gross-group.discount;
+    const flag = (kind,high,amount,info = {}) => risks.push({ kind,high,amount,name:s.name,...info });
+    if (value && net*10n >= value*7n) {
+      flag('Share',net*10n >= value*9n,net,{ share:Number(net*1000n/value)/10 });
+    }
+    if (group.days === null) flag('Unknown',false,net);
+    else if (deadline !== null && group.days > deadline) flag('Late',true,net,{ days:group.days-deadline });
+    if (s.rate && s.threshold > group.gross) {
+      const potential = selected.plan.reduce((v,x) => x.i === i ? v+x.gross-x.net : v,0n);
+      if (potential) flag('Discount',false,potential,{ gap:s.threshold-group.gross });
+    }
+  }
+  selected.plan.forEach((x,j) => {
+    const supplier = suppliers[x.i], peers = new Map();
+    for (const y of choices[j]) {
+      if (y.i === x.i || capacity[y.i] < suppliers[y.i].minimum) continue;
+      if (!peers.has(y.i) || peers.get(y.i) > y.gross) peers.set(y.i,y.gross);
+    }
+    const record = (kind,high,amount,reference = null) => {
+      const key = [kind,x.i,high].join('/');
+      if (!buckets.has(key)) buckets.set(key,{ kind,high,name:supplier.name,amount:0n,lines:[] });
+      const b = buckets.get(key);
+      b.amount += amount;
+      b.lines.push({ j,sku:x.need.sku,unit:x.need.unit,gross:x.gross,reference,amount });
+    };
+    if (!peers.size) {
+      const group = selected.groups.find((g) => g.name === supplier.name);
+      record('Only',true,group.gross >= supplier.threshold ? x.net : x.gross);
+    }
+    if (peers.size < 2) { unpriced++; return; }
+    // Twice the median avoids rounding when the sample size is even.
+    const sorted = [...peers.values()].sort((a,b) => a < b ? -1 : a > b ? 1 : 0);
+    const mid = sorted[Math.floor((sorted.length-1)/2)] + sorted[Math.floor(sorted.length/2)];
+    const diff = x.gross*2n-mid, abs = diff < 0n ? -diff : diff;
+    if (abs*4n >= mid) record(diff < 0n ? 'Low' : 'High',abs*2n >= mid,(abs+1n)/2n,(mid+1n)/2n);
+  });
+  risks.push(...buckets.values());
+  const extra = selected.total-best.total;
+  const freight = extra-(value-goods(best));
+  if (extra > 0n && freight > 0n) {
+    risks.push({ kind:'Freight',high:extra*10n >= best.total,amount:extra,
+      freight,name:null });
+  }
+  risks.sort((a,b) => Number(b.high)-Number(a.high) || (a.amount === b.amount ? 0 : a.amount > b.amount ? -1 : 1));
+  return { risks,unpriced };
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { purchaseAdvice, demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { purchaseRisks, purchaseAdvice, demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -203,4 +203,43 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
   assert.equal(other(plan(base.total,10,7)).perDay,null);
   assert.equal(purchaseAdvice([['opCost',null]],'opCost').length,0);
   console.log('PASS TAP-210: plan costs, percentages, speed, supplier count, missing terms and duplicate plans');
+}
+
+{
+  const needs = demandRows([[['SKU','Unit','Qty'],['A','pcs','1']]]);
+  const run = (prices,terms = [],limit = 3) => {
+    const sellers = prices.map((_,i) => ({ name:'V'+i,days:3,...supplierTerms({}),...terms[i] }));
+    const data = prices.map((amount,i) => ({ sku:'A',unit:'шт',title:'Tool',supplier:sellers[i].name,amount:String(amount) }));
+    const result = allocation(needs,data,[],sellers,new Map([[0,0]]));
+    const report = purchaseRisks(result,result.manual,sellers,limit);
+    return Object.fromEntries(report.risks.map((r) => [r.kind,r]));
+  };
+  const low = run([750,900,1100],[{ days:4,threshold:800n,rate:1000n }]);
+  assert.equal(low.Low.amount,250n);
+  assert.equal(low.Low.high,false);
+  assert.equal(low.Low.lines[0].reference,1000n);
+  assert.equal(low.Share.share,100);
+  assert.equal(low.Late.days,1);
+  assert.equal(low.Discount.gap,50n);
+  assert.equal(low.Discount.amount,75n);
+  const high = run([1500,1000,1000]);
+  assert.ok(high.High.high);
+  assert.equal(high.High.amount,500n);
+  assert.ok(!high.Late && !high.Freight);
+  assert.ok(!run([1249,1000,1000]).High);
+  assert.ok(!run([100,500]).Low);
+  const alone = run([1000,2000,3000],[{ days:null,rate:1000n,threshold:1000n },{ lot:2000n },{ minimum:3001n }]);
+  assert.equal(alone.Only.amount,900n);
+  assert.equal(alone.Unknown.amount,900n);
+  assert.ok(!alone.Late && !alone.Discount && !alone.Low);
+  const shipping = run([1000,1200],[{ fee:500n,days:0 }],0);
+  assert.equal(shipping.Freight.amount,300n);
+  assert.equal(shipping.Freight.freight,500n);
+  assert.ok(!shipping.Late);
+  assert.ok(!run([1000,1200],[{ fee:200n }]).Freight);
+  assert.ok(!run([1000],[{ days:20 }],null).Late);
+  for (const kind of ['High','Low','Only','Share','Late','Unknown','Discount','Freight']) {
+    for (const suffix of ['','Action','Value']) assert.equal(T['prk'+kind+suffix].filter(Boolean).length,3);
+  }
+  console.log('PASS TAP-211: peer median, thresholds, alternatives, deadlines, exposure and freight');
 }

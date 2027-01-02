@@ -221,6 +221,8 @@ try {
     })()`);
     assert.equal(await evaluate("document.querySelectorAll('[data-scenario]').length"),5);
     assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('40')"));
+    assert.ok(await evaluate("document.querySelector('[data-risk=Freight]').textContent.includes('10')"));
+    assert.ok(await evaluate("document.querySelector('[data-risk=Freight]').textContent.includes('4')"));
     const rationale = await evaluate("document.querySelector('[data-advice] p').textContent");
     assert.match(rationale,/11[,.]1%/);
     assert.match(rationale,/4 /);
@@ -232,15 +234,18 @@ try {
         document.querySelector('[data-plan-total] ~ button').click();
       } finally { URL.createObjectURL = original; }
       const [sheet] = await readSheet(await file.arrayBuffer());
-      return [sheet[1][5],sheet[1][6],sheet.some((row) => row[0] === document.querySelector('[data-advice] p').textContent)];
+      const risk = document.querySelector('[data-risk=Freight] strong').textContent;
+      return [sheet[1][5],sheet[1][6],sheet.some((row) => row[0]?.includes(risk)),sheet.some((row) => row[0] === document.querySelector('[data-advice] p').textContent)];
     })`);
-    assert.deepEqual(exported,['40.00','1',true]);
+    assert.deepEqual(exported,['40.00','1',true,true]);
     await evaluate("document.querySelector('[data-scenario=opFast] button').click(); true");
     assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('40')"));
     assert.notEqual(await evaluate("document.querySelector('[data-advice] p').textContent"),rationale);
+    await evaluate("document.querySelector('[name=op-deadline]').value='2'; document.querySelector('#op-run').click(); true");
+    assert.ok(await evaluate("!!document.querySelector('[data-risk=Late]') && !document.querySelector('[data-risk=Freight]')"));
     await look('allocation-360');
     await evaluate("document.querySelector('[name=op-fee]').dispatchEvent(new Event('input')); true");
-    assert.equal(await evaluate("document.querySelector('[data-advice]') === null"),true);
+    assert.equal(await evaluate("document.querySelector('[data-advice],[data-risks]') === null"),true);
     await evaluate("document.querySelector('#op-panel').open = false; true");
     console.log('PASS TAP-208: changing freight changes the selected supplier');
     await evaluate("document.querySelector('#pt-savings').open = true; document.querySelector('[name=quoteQty]').value = '3'; document.querySelector('[name=quoteQty]').dispatchEvent(new Event('input')); true");
