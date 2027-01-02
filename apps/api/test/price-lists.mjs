@@ -151,3 +151,33 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
   assert.ok(!approximate.exact);
   console.log('PASS TAP-208: 1000 items, 10 suppliers, terms, freight, matches and three templates');
 }
+
+{
+  const needs = demandRows([[['SKU','Unit','Qty'],['A','pcs','1'],['B','pcs','1']]]);
+  const sellers = [9,8,5,1].map((days,i) => ({ name:'S'+i, days, ...supplierTerms({}) }));
+  const data = [[100,300],[300,100],[115,115],[150,150]].flatMap((prices,i) =>
+    prices.map((amount,j) => ({ ...needs[j], title:'Tool', supplier:sellers[i].name, amount:String(amount) })));
+  const run = (...pins) => allocation(needs,data,[],sellers,new Map(pins));
+  const x = run([0,1]);
+  assert.deepEqual([x.best,x.few,x.fast,x.balance,x.manual].map((p) => [p.total,p.days,p.groups.length]),
+    [[200n,9,2],[230n,5,1],[300n,1,1],[230n,5,1],[400n,8,1]]);
+  assert.equal(run([1,0],[0,1]).manual.total,600n);
+  assert.equal(run().manual.total,200n);
+  sellers[3].days = '';
+  assert.equal(run().fast,null);
+  assert.equal(run().balance,null);
+  assert.equal(run().best.total,200n);
+  sellers[3].days = '1.5';
+  assert.throws(() => run(),/opBadDays/);
+  sellers[3].days = 0;
+  assert.equal(run().fast.days,0);
+  sellers[3].minimum = 301n;
+  assert.equal(run([0,3]).manual,null);
+  assert.equal(run().fast.days,5);
+  sellers[2].rate = 2000n; sellers[2].threshold = 230n;
+  assert.equal(run().best.total,184n);
+  assert.equal(run().balance.total,184n);
+  sellers[2].fee = 100n;
+  assert.equal(run().best.total,200n);
+  console.log('PASS TAP-209: five plans, manual constraints, unknown and zero days, fees and discounts');
+}
