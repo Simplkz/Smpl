@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { purchaseRisks, purchaseAdvice, demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { negotiationPlan, purchaseRisks, purchaseAdvice, demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -242,4 +242,34 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
     for (const suffix of ['','Action','Value']) assert.equal(T['prk'+kind+suffix].filter(Boolean).length,3);
   }
   console.log('PASS TAP-211: peer median, thresholds, alternatives, deadlines, exposure and freight');
+}
+
+{
+  const run = (price,peer,terms,free = true,qty = '2') => {
+    const needs = demandRows([[['SKU','Unit','Qty'],['A','pcs',qty]]]);
+    const vendors = ['A','B'].map((name,i) => ({name,...supplierTerms(i ? {} : terms)}));
+    const entries = [price,peer].flatMap((amount,i) => amount ? [{supplier:vendors[i].name,sku:'A',unit:'шт',title:'Tool',amount:String(amount)}] : []);
+    const r = allocation(needs,entries,[],vendors,new Map([[0,0]]));
+    return negotiationPlan(r,r.manual,vendors,free);
+  };
+  const ask = run(1000,null,{fee:'5'});
+  assert.equal(ask.rows[0].strategy,'ask');
+  assert.equal(ask.saving,500n);
+  const waiver = run(1000,980,{rate:'10',threshold:'21',fee:'5'});
+  assert.equal(waiver.rows[0].strategy,'waiver');
+  assert.equal(waiver.rows[0].example.units,1n);
+  assert.equal(waiver.rows[0].gap,100n);
+  assert.equal(waiver.goods,200n);
+  assert.equal(waiver.saving,700n);
+  assert.equal(waiver.target,1800n);
+  const match = run(1000,800,{rate:'10',threshold:'21',fee:'5'},false);
+  assert.equal(match.rows[0].strategy,'match');
+  assert.equal(match.rows[0].items[0].target,800n);
+  assert.equal(match.saving,400n);
+  assert.equal(match.target,2100n);
+  assert.equal(run(1000,900,{rate:'20',threshold:'20'}).saving,0n);
+  assert.equal(run(1000,900,{rate:'20',threshold:'18'}).saving,160n);
+  assert.equal(run(1000,900,{minimum:'19'}).saving,0n);
+  assert.equal(run(1000,800,{},false,'1.125').saving,225n);
+  console.log('PASS TAP-213: peer targets, tier exception, minimum, fractional quantities, freight and no double counting');
 }
