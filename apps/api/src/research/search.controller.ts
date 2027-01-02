@@ -10,6 +10,7 @@ import { goodsKey, type Purchase } from './history/history';
 import type { Observation } from './range';
 import { flag, list, object, one, refuse, text, today } from './research-body';
 import { askSources, type PriceClass, readHits, type SearchRecord, type SourceAdapter } from './search';
+import { authorizeSearch } from '../intelligence/core';
 import { sources } from './sources';
 
 // TAP-148: "find prices" (migration 114). Own sources only: what is outside answers with its honest state until the owner of Klick decides on it.
@@ -84,7 +85,8 @@ export class SearchController {
   search(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() input: unknown) {
     const question = readQuestion(input);
     return this.run(request, company, async (client) => {
-      await one(client, 'search_list()', []); // the right of the person: without it there is no search at all
+      const inspect = await authorizeSearch(() => one(client, 'search_list()', []),
+        (event) => console.info('research.search.preview', event));
       // A source that fails takes back only its own work and does not stop the others.
       const own = (code: string, read: (client: PoolClient) => Promise<SearchRecord[]>): SourceAdapter => ({ code, outside: false, state: 'works', search: async () => {
         await client.query('SAVEPOINT source');
@@ -94,6 +96,7 @@ export class SearchController {
       const outside = sources.filter((x) => x.outside && !['rates', 'statistics', 'recognition'].includes(x.code)).map((x): SourceAdapter => ({ code: x.code, outside: true, state: x.state }));
       const { records, sources: answers } = await askSources([own('offers', offers), own('past', past), own('researches', researched), ...outside]);
       const { items, asks, counts } = readHits(question, records, today());
+      inspect(question, items);
       const outcome = { ...counts, suitable: items.filter((x) => x.admitted).length, failed: answers.filter((x) => ['failed', 'timeout', 'paused'].includes(x.status)).map((x) => x.code) };
       await one(client, 'search_keep($1, $2, $3)', [question, outcome, createHash('sha256').update(JSON.stringify(question)).digest()]);
       return { question, sources: answers, counts: outcome, asks, items: items.slice(0, 200), cut: Math.max(0, items.length - 200) };
