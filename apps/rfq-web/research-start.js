@@ -1,3 +1,4 @@
+import { intentPanel } from './intent.js';
 // TAP-118: the quick start of a research. One phrase, a file or an earlier research fills the fields; the person corrects them.
 // The phrase is read by rules in the browser (need.js); what it does not say is named as missing, never filled in.
 import { api, ApiError, can, cityName, company, go, loadReference, named, page, setFlash, state, submitting } from './app.js';
@@ -85,7 +86,13 @@ export async function researchStartPage() {
   const offers = fileField('offerFiles', 'rdOffers'), technical = fileField('technicalFiles', 'rdTechnical');
   const status = h('p', { role: 'status' });
   const form = h('form', { novalidate: true, class: 'rs-form' },
-    h('fieldset', null, h('legend', null, t('rqWhat')), field(t('rqWhatLabel'), what, { hint: t('rqWhatHint') }), read, field(t('rqTitle'), title), finder.node, field(t('category'), category)),
+    h('fieldset', null, h('legend', null, t('rqWhat')), field(t('rqWhatLabel'), what, { hint: t('rqWhatHint') }),
+      intentPanel(ref, (items, city, terms, selected) => {
+        if (copied) return false;
+        const x = items[selected];
+        take({title:x.name, qty:x.qty, unit:x.unit, category:x.category, cityCode:city, points:x.points, missing:[]});
+        return true;
+      }, what), read, field(t('rqTitle'), title), finder.node, field(t('category'), category)),
     h('fieldset', null, h('legend', null, t('rqHowMany')), h('div', { class: 'grid2' }, field(t('qty'), qty), field(t('unit'), unit)), h('div', { class: 'grid2' }, field(t('rqWhere'), place, { optional: true }), field(t('rsContext'), select('context', contextOptions(null), 'commercial'), { hint: t('rsContextHint') }))),
     h('fieldset', null, h('legend', null, t('rqHave')), h('p', { class: 'hint' }, t('rqHaveHint')), trialFiles(), h('div', { class: 'grid2' }, offers, technical), h('p', { class: 'hint' }, t('rdFormats')),
       h('details', null, h('summary', null, t('rqMore')), field(t('rqList'), list, { optional: true, hint: t('rqListHint') }), picked, before.length ? field(t('rqCopy'), old, { optional: true, hint: t('rqCopyHint') }) : null)),
@@ -103,7 +110,7 @@ export async function researchStartPage() {
     const from = copied?.body;
     const body = { title: title.value.trim(), categoryCode: category.value, context: form.context.value, prices: [],
       need: { ...from?.need, qty: amount, unit: unit.value, place: place.value.trim() || undefined, neededBy: undefined },
-      spec: from ? { ...from.spec, lines: from.spec.lines.map(bare) } : { lines: found.points.map((x) => ({ name: lineName(x).slice(0, 200), value: x.value, ...(x.unit ? { unit: x.unit } : {}), must: true, origin: 'need' })) },
+      spec: from ? { ...from.spec, lines: from.spec.lines.map(bare) } : { lines: found.points.map((x) => ({ name: lineName(x).slice(0, 200), value: x.value, ...(x.unit ? { unit: x.unit } : {}), must: x.must ?? true, origin: 'need' })) },
       basis: from?.basis ?? { vat: 'included', delivery: 'excluded', maxAgeDays: 180 }, ...(from?.equivalents ? { equivalents: from.equivalents } : {}) };
     submitting(form, async () => {
       const { id } = await api('POST', path(), body);
