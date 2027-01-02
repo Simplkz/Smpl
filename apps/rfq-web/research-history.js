@@ -458,10 +458,11 @@ function riskPanel(result,selected,suppliers,limit) {
   notes.push(...context);
   for (const r of risks) {
     const level = t(r.high ? 'prkCritical' : 'prkWatch');
-    const subject = [r.name,t('prk'+r.kind)].filter(Boolean).join(' · ');
-    const estimate = t('prk'+r.kind+'Value',{ amount:money(r.amount), n:r.lines?.length,
+    const key = 'prk'+r.kind;
+    const subject = [r.name,t(key)].filter(Boolean).join(' · ');
+    const estimate = t(key+'Value',{ amount:money(r.amount), n:r.lines?.length,
       share:comma(String(r.share)), days:r.days, gap:money(r.gap), freight:money(r.freight) });
-    const action = t('prk'+r.kind+'Action');
+    const action = t(key+'Action');
     notes.push([level,subject,estimate,action].join(' · '));
     const item = h('div',{ class:'panel','data-risk':r.kind },
       badge(r.high ? 'err' : 'warn',level),' ',h('strong',null,subject),
@@ -472,7 +473,7 @@ function riskPanel(result,selected,suppliers,limit) {
       for (const line of r.lines) {
         const value = line.reference === null ? money(line.amount) :
           t('prkBenchmark',{ price:money(line.gross),ref:money(line.reference) });
-        byLine.set(line.j,[level,t('prk'+r.kind),value].join(' · '));
+        byLine.set(line.j,[level,t(key),value].join(' · '));
       }
       let cursor = 0;
       const next = () => {
