@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { purchaseAdvice, deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { purchaseRisks, purchaseAdvice, deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -446,7 +446,51 @@ function decisionNotes(scenarios,label,exact) {
   return notes;
 }
 
+function riskPanel(result,selected,suppliers,limit) {
+  const { risks,unpriced } = purchaseRisks(result,selected,suppliers,limit);
+  const heading = t('prkTitle') + ' · ' + risks.length;
+  const box = h('section',{ class:'panel','data-risks':'' },h('h4',null,heading));
+  const notes = [heading], byLine = new Map();
+  const context = [t('prkRules'),limit === null ? t('prkNoLimit') : t('prkLimit') + ' · ' + limit];
+  if (unpriced) context.push(t('prkSparse',{ n:unpriced }));
+  if (!risks.length) context.push(t('prkClear'));
+  box.append(h('p',{ class:'hint' },context.join(' ')));
+  notes.push(...context);
+  for (const r of risks) {
+    const level = t(r.high ? 'prkCritical' : 'prkWatch');
+    const subject = [r.name,t('prk'+r.kind)].filter(Boolean).join(' · ');
+    const estimate = t('prk'+r.kind+'Value',{ amount:money(r.amount), n:r.lines?.length,
+      share:comma(String(r.share)), days:r.days, gap:money(r.gap), freight:money(r.freight) });
+    const action = t('prk'+r.kind+'Action');
+    notes.push([level,subject,estimate,action].join(' · '));
+    const item = h('div',{ class:'panel','data-risk':r.kind },
+      badge(r.high ? 'err' : 'warn',level),' ',h('strong',null,subject),
+      h('p',null,estimate),h('p',null,action));
+    if (r.lines) {
+      const details = h('details',null,h('summary',null,t('prkRows') + ' · ' + r.lines.length));
+      const more = button(t('showMore'),{ class:'btn btn-secondary' }), list = h('div');
+      for (const line of r.lines) {
+        const value = line.reference === null ? money(line.amount) :
+          t('prkBenchmark',{ price:money(line.gross),ref:money(line.reference) });
+        byLine.set(line.j,[level,t('prk'+r.kind),value].join(' · '));
+      }
+      let cursor = 0;
+      const next = () => {
+        for (const line of r.lines.slice(cursor,cursor+20)) {
+          list.append(h('p',null,line.sku + ' · ' + line.unit + ' · ' + byLine.get(line.j)));
+        }
+        cursor += 20; more.hidden = cursor >= r.lines.length;
+      };
+      more.onclick = next; next();
+      details.append(list,more); item.append(details);
+    }
+    box.append(item);
+  }
+  return { box,notes,byLine };
+}
+
 function allocationPanel(entries, catalog) {
+  const deadline = input('op-deadline','text','',{ inputmode:'numeric',maxlength:4 });
   const file = input('demandFile','file','',{ accept:'.csv,.xlsx' });
   const fields = ['fee','minimum','lot','threshold','rate'];
   const labels = ['opFee','opMinimum','opLot','opThreshold','opRate'];
@@ -461,6 +505,7 @@ function allocationPanel(entries, catalog) {
   const run = button(t('opRun'),{ id:'op-run',disabled:true });
   let needs = [], version = 0;
   const clear = () => { output.replaceChildren(); status.textContent = ''; };
+  deadline.oninput = clear;
   const pins = new Map(), custom = h('details',{ class:'panel',hidden:true });
   // Row numbers refer to the current demand file only. Filtering never changes a pin.
   const manualEditor = () => {
@@ -510,14 +555,15 @@ function allocationPanel(entries, catalog) {
     download('klick-demand.xlsx',columns(['pxSku','unit','qty','pxName','pxBrand']),[['TEST-001','pcs','10','TEST 001','']]) });
   run.onclick = () => {
     clear();
-    let suppliers;
+    let suppliers, limit;
     try {
+      limit = deliveryDays(deadline.value);
       suppliers = terms.map(({ supplier,controls,days }) => ({ name:supplier,days:deliveryDays(days.value),
         ...supplierTerms(Object.fromEntries(fields.map((k,i) => [k,controls[i].value]))) }));
       if (suppliers.some((s) => !s.name) || new Set(suppliers.map((s) => s.name.trim().replace(/\s+/g,' ').toLowerCase())).size !== suppliers.length) throw new Error('opInvalid');
     } catch (e) { status.textContent = t(e.message === 'opBadDays' ? 'opBadDays' : 'opInvalid'); return; }
-    const { best, single, missing, exact, few, fast, balance, manual } =
-      allocation(needs,entries,catalog.records,suppliers,pins);
+    const result = allocation(needs,entries,catalog.records,suppliers,pins);
+    const { best, single, missing, exact, few, fast, balance, manual } = result;
     if (missing.length) {
       status.textContent = t('opMissing',{ n:missing.length,all:needs.length });
       output.append(h('p',null,missing.slice(0,12).map((x) => x.sku).join(', ')),
@@ -533,7 +579,8 @@ function allocationPanel(entries, catalog) {
       detail.replaceChildren(h('h3',{ 'data-plan-total':'' },t(label) + ' · ' + money(selected.total)));
       const notes = decisionNotes(scenarios,label,exact);
       const title = [t(label),money(selected.total),duration(selected),t('opVendors',{ n:selected.groups.length })].join(' · ');
-      const report = [title,...notes].join('\n');
+      const risk = riskPanel(result,selected,suppliers,limit);
+      const report = [title,...notes,...risk.notes].join('\n');
       const feedback = h('div',{ role:'status' });
       const copy = button(t('adCopy'),{ class:'btn btn-secondary',onclick:async () => {
         try {
@@ -546,24 +593,24 @@ function allocationPanel(entries, catalog) {
         }
       } });
       detail.append(h('section',{ class:'panel','data-advice':'' },h('h4',null,t('adTitle')),
-        notes.map((line) => h('p',null,line)),copy,feedback));
+        notes.map((line) => h('p',null,line)),copy,feedback),risk.box);
       if (single !== null && single >= selected.total) {
         detail.append(h('p',null,t('opSaving',{ base:money(single),amount:money(single-selected.total) })));
       }
       const caption = (k) => t(k).replace(/, ₸$/, '');
       const summary = ['rdSupplier','opCount','opGross','opDiscount','opFee','total','opDays'];
-      const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile'];
+      const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile','prkTitle'];
       const decimal = (n) => (BigInt(n)/100n).toString() + '.' + (BigInt(n)%100n).toString().padStart(2,'0');
-      const values = selected.plan.map(({ need,offer,gross,net,i }) => {
+      const values = selected.plan.map(({ need,offer,gross,net,i },j) => {
         const group = selected.groups.find((g) => g.name === suppliers[i].name);
         const amount = group.gross >= suppliers[i].threshold ? net : gross;
         return [need.sku,offer.title,need.quantity,need.unit,offer.supplier,offer.sku,decimal(offer.amount),
-          decimal(gross),decimal(gross-amount),decimal(amount),offer.file];
+          decimal(gross),decimal(gross-amount),decimal(amount),offer.file,risk.byLine.get(j) || ''];
       });
       const summaryRows = selected.groups.map((g) => [g.name,String(g.count),...[g.gross,g.discount,g.fee,g.total].map(decimal),String(g.days ?? '')]);
       detail.append(button(t('opExport'),{ class:'btn btn-secondary',onclick:() =>
         download('klick-allocation.xlsx',columns(summary).concat(lines.slice(summary.length).map(() => ({ title:'',width:26 }))),
-          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values,[],[t('adTitle')],[title],...notes.map((line) => [line])]) }));
+          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values,[],[t('adTitle')],[title],...notes.map((line) => [line]),[],...risk.notes.map((line) => [line])]) }));
       for (const g of selected.groups) {
         const list = h('div'), more = button(t('showMore'),{ class:'btn btn-secondary' });
         const rows = values.filter((v) => v[4] === g.name);
@@ -607,7 +654,7 @@ function allocationPanel(entries, catalog) {
   };
   const panel = h('details',{ class:'panel',id:'op-panel' },h('summary',null,t('opTitle')),
     h('p',null,t('opIntro')),field(t('opFile'),file),sample,h('p',{ class:'hint' },t('opRules')),
-    h('p',null,t('opDayHelp')),terms.map((x) => x.box),custom,run,status,output);
+    field(t('prkLimit'),deadline,{ optional:true }),h('p',null,t('opDayHelp')),terms.map((x) => x.box),custom,run,status,output);
   return { panel,clear };
 }
 
