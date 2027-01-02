@@ -158,6 +158,33 @@ try {
     assert.equal((await buyer.do('POST', '/history', { rows: Array(101).fill(row('2024-01-01', 1)) })).status, 400);
     assert.equal((await buyer.do('GET', '/history')).body.items[0].count, 4);
   });
+  await check('TAP-207: isolated quote history, corrections, validation, and stale delete', async () => {
+    const at = '/history/trends';
+    const row = { supplier:'Test', sku:'X', title:'Item', unit:'pcs', brand:'', amount:'123', tier:'Test' };
+    const data = { date:'2025-01-01', terms:'Test', rows:[row] };
+    for (const who of [viewer, sales, other.who]) {
+      assert.ok([403,404].includes((await buyer.do('GET',at,undefined,who)).status));
+      assert.ok([403,404].includes((await buyer.do('PUT',at,data,who)).status));
+    }
+    for (const bad of [{ date:'2099-01-01' },{ terms:'' },{ rows:[row,row] },{ rows:[{ ...row,amount:'0' }] }]) {
+      assert.equal((await buyer.do('PUT',at,{ ...data,...bad })).status,400);
+    }
+    assert.equal((await buyer.do('PUT',at,data,procurement)).body.written,1);
+    assert.equal((await buyer.do('PUT',at,data)).body.written,0);
+    const list = async () => (await buyer.do('GET',at)).body.rows;
+    const [old] = await list();
+    assert.deepEqual((await other.do('GET',at)).body.rows,[]);
+    assert.equal((await buyer.do('PUT',at,{ ...data,rows:[{ ...row,amount:'321' }] })).body.written,1);
+    await buyer.do('DELETE',at + '/' + old.id);
+    const [fresh] = await list();
+    assert.equal(fresh.amount,'321');
+    assert.notEqual(old.id,fresh.id);
+    await other.do('DELETE',at + '/' + fresh.id);
+    assert.equal((await list()).length,1);
+    assert.equal((await buyer.do('DELETE',at + '/' + fresh.id)).status,204);
+    assert.deepEqual(await list(),[]);
+  });
+
   await check('TAP-206: private, reversible decisions independent of order and price', async () => {
     const at = '/history/matches';
     const left = { supplier: 'One', sku: 'A', title: 'Test 125', brand: '', unit: 'pcs' };
@@ -268,6 +295,8 @@ try {
     const count = async () => (await owner.query('SELECT (SELECT count(*)::int FROM researches) AS r, (SELECT count(*)::int FROM purchase_requests) AS q')).rows[0], before = await count();
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/129_supplier_quotes.down.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/129_supplier_quotes.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/128_catalog_matches.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/128_catalog_matches.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/111_goods_cards.down.sql', 'utf8'));

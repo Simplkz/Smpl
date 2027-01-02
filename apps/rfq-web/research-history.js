@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -314,6 +314,118 @@ function companyCatalog(clearResults) {
   return { panel, error, refresh, change, get records() { return records; } };
 }
 
+// TAP-207. Keep offered prices outside the accounting history.
+function quotePanel(catalog) {
+  const endpoint = at('/trends'), search = input('trendSearch','search');
+  const summary = h('p', { role:'status' }), area = h('div');
+  const panel = h('details', { class:'panel', id:'pt-history' },
+    h('summary', null, t('ptTrends')), h('p', { class:'hint' }, t('ptRule')),
+    field(t('cmSearch'), search), summary, area);
+  let rows = [], token = 0;
+  const draw = () => {
+    const series = quoteTrends(rows,catalog.records);
+    search.oninput = () => {
+      const q = search.value.trim().toLowerCase();
+      const list = series.filter((x) => [x.supplier,x.sku,x.title,x.brand,x.terms,x.tier].some((v) => v.toLowerCase().includes(q)));
+      summary.textContent = list.length ? t('ptCounts',{ n:list.length, alerts:list.filter((x) => x.flag).length }) : t('ptEmpty');
+      area.replaceChildren();
+      const more = button(t('showMore'), { class:'btn btn-secondary' });
+      let cursor = 0;
+      const next = () => {
+        more.remove();
+        for (const x of list.slice(cursor,cursor+10)) {
+          const delta = x.growth === null ? t('ptFirst') : tenth(Math.round(x.growth*10));
+          const box = h('details', { class:'panel', 'data-series':'' },
+            h('summary', null, [x.supplier,x.sku,x.title].join(' · '), h('br'), money(x.amount) + ' / ' + x.unit + ' · ' + delta, x.flag ? badge('warn',t('ptCheck')) : null),
+            h('p', { class:'hint' }, [x.brand,x.tier,x.terms,dateText(x.date)].filter(Boolean).join(' · ')));
+          if (x.flag) box.append(noteBox('warn',t('ptAlert',{ change:tenth(Math.round(x.median*10)) })));
+          const peak = Math.max(...x.points.map((p) => Number(p.amount)));
+          box.ontoggle = () => {
+            if (!box.open || box.querySelector('meter')) return;
+            for (const p of x.points) {
+              const remove = button(t('rhRemove'), { class:'btn btn-quiet' });
+              remove.onclick = async () => {
+                if (!remove.sure) { remove.sure = true; remove.textContent = t('rhSure'); return; }
+                remove.disabled = true;
+                try { await api('DELETE',endpoint + '/' + p.id); await refresh(); }
+                catch { summary.textContent = t('ptError'); remove.disabled = false; }
+              };
+              const label = dateText(p.date) + ' · ' + money(p.amount);
+              box.append(h('div', { class:'actions' }, h('span', null, label),
+                h('meter', { max:peak, value:p.amount, 'aria-label':label }), remove));
+            }
+          };
+          area.append(box);
+        }
+        cursor += 10;
+        if (cursor < list.length) area.append(more);
+      };
+      more.onclick = next; next();
+    };
+    search.oninput();
+  };
+  const refresh = async () => {
+    const current = ++token;
+    summary.textContent = t('pxWait');
+    try {
+      const data = await api('GET',endpoint);
+      if (token === current) { rows = data.rows; draw(); }
+    } catch { if (token === current) { area.replaceChildren(); summary.textContent = t('ptError'); } }
+  };
+  panel.ontoggle = () => { if (panel.open) void refresh(); };
+  const capture = (entries) => {
+    const items = quoteRows(entries);
+    const date = input('quoteDate','date',today(),{ min:'2000-01-01', max:today() });
+    const terms = input('quoteTerms','text','',{ maxlength:100 });
+    const status = h('p',{ role:'status' });
+    const save = button(t('ptSave'), { id:'pt-save', disabled:!items.length });
+    save.onclick = async () => {
+      if (!terms.value.trim() || !date.value || !date.validity.valid) { status.textContent = t('ptMissing'); return; }
+      const fixed = { date:date.value, terms:terms.value.trim() };
+      delete save.dataset.saved;
+      status.textContent = t('pxWait');
+      save.disabled = date.disabled = terms.disabled = true;
+      let done = 0;
+      try {
+        while (done < items.length) {
+          const batch = items.slice(done,done+20);
+          await api('PUT',endpoint,{ ...fixed, rows:batch });
+          done += batch.length;
+          status.textContent = t('ptProgress',{ n:done, all:items.length });
+        }
+        save.dataset.saved = 'yes';
+        if (panel.open) await refresh();
+      } catch { status.textContent = t('ptError') + ' ' + t('ptProgress',{ n:done, all:items.length }); }
+      finally { save.disabled = date.disabled = terms.disabled = false; }
+    };
+    return h('details',{ class:'panel', id:'pt-capture' }, h('summary',null,t('ptSave')),
+      h('p',null,t('ptConsent',{ n:items.length, skip:entries.length-items.length })),
+      h('div',{ class:'grid2' },field(t('rhDate'),date),field(t('ptTerms'),terms,{ hint:t('ptHint') })),save,status);
+  };
+  return { panel, capture, draw };
+}
+
+function savingsPanel(entries, records) {
+  const options = savingOptions(entries,records);
+  const box = h('details',{ class:'panel', id:'pt-savings' },h('summary',null,t('ptSavings')));
+  if (!options.length) { box.append(h('p',null,t('ptNone'))); return box; }
+  const pick = select('quoteBase',options.map(({ from:x },i) => [String(i),[x.supplier,x.sku,x.title,x.unit].join(' · ')]),'0');
+  const qty = input('quoteQty','number','1',{ min:1,max:1000000000,step:1 });
+  const result = h('p',{ role:'status','data-saving':'' });
+  const draw = () => {
+    const { from, best, gap } = options[Number(pick.value)];
+    result.replaceChildren();
+    if (!qty.validity.valid || !qty.value) { result.textContent = t('ptQty'); return; }
+    result.append(h('strong',null,money(gap*BigInt(qty.valueAsNumber))), h('br'),
+      from.supplier + ' · ' + money(from.amount) + ' / ' + from.unit, h('br'),
+      best.supplier + ' · ' + best.sku + ' · ' + money(best.amount) + ' / ' + best.unit);
+  };
+  pick.onchange = draw; qty.oninput = draw; draw();
+  box.append(h('p',{ class:'hint' },t('ptBasis')),h('div',{ class:'grid2' },
+    field(t('ptBase'),pick),field(t('ptQty'),qty)),result);
+  return box;
+}
+
 export function priceListsPage() {
   if (!hasResearch(company()) || !can('buy')) return closed();
   const files = h('input', { type: 'file', name: 'priceLists', multiple: true, accept: '.xlsx,.csv,.pdf,.jpg,.jpeg,.png,.webp' });
@@ -333,12 +445,13 @@ export function priceListsPage() {
     download('klick-sample.xlsx', ['pxSku', 'pxName', 'unit', 'pxPrice'].map((k) => ({ title: t(k), width: 26 })),
       [['TEST-001', 'TEST 001', 'pcs', '1250.50']]);
   } });
-  const catalog = companyCatalog(() => { results.replaceChildren(); status.textContent = t('cmAgain'); });
-  page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')), catalog.error, catalog.panel,
+  const catalog = companyCatalog(() => { results.replaceChildren(); status.textContent = t('cmAgain'); trends.draw(); });
+  const trends = quotePanel(catalog);
+  page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')), catalog.error, catalog.panel, trends.panel,
     h('div', { class: 'panel' }, field(t('pxFiles'), files, { hint: t('pxHelp') }),
       read, mapping, check(t('pxAgree'), confirmed),
       h('div', { class: 'actions' }, run, sampleList, reset), status), results);
-  void catalog.refresh();
+  void catalog.refresh().then(() => { if (trends.panel.open) trends.draw(); });
   let books = [];
   const changed = () => { results.replaceChildren(); confirmed.checked = false; status.textContent = ''; };
   const configure = (book, index) => {
@@ -477,6 +590,7 @@ export function priceListsPage() {
       status.textContent = t('pxMapHint'); return;
     }
     if (!confirmed.checked) { status.textContent = t('pxConfirm'); confirmed.focus(); return; }
+    results.replaceChildren();
     const lists = books.map((book) => {
       const list = parseList(book.tables, book.name, book.plans);
       for (const line of list.lines) line.supplier = book.supplier.value.trim();
@@ -508,7 +622,9 @@ export function priceListsPage() {
       results.append(h('details', { class: 'panel' }, h('summary', null, t('pxReview') + ' (' + issues.length + ')'), log, moreIssues));
     }
     if (!entries.length) return;
-    results.append(pairReview(entries, source, catalog));
+    const savings = h('div',null,savingsPanel(entries,catalog.records));
+    const recalculate = () => { savings.replaceChildren(savingsPanel(entries,catalog.records)); trends.draw(); };
+    results.append(savings,trends.capture(entries),pairReview(entries, source, catalog, recalculate));
     const query = input('priceFind', 'search'), body = h('tbody');
     const more = button(t('showMore'), { class: 'btn btn-secondary' });
     const empty = h('p', null, t('pxNo'));
@@ -536,7 +652,7 @@ export function priceListsPage() {
 }
 
 // TAP-205/206. Only explicit confirmations enter the catalog.
-function pairReview(lines, source, catalog) {
+function pairReview(lines, source, catalog, recalculate) {
   const { pairs, limited } = reviewPairs(lines, catalog.records);
   const root = h('details', { class: 'panel', id: 'pm-review' },
     h('summary', null, t('pmTitle') + ' (' + pairs.length + ')'));
@@ -576,6 +692,7 @@ function pairReview(lines, source, catalog) {
             if (!saved) { warning.textContent = t('cmError'); return; }
             p.id = k === 'pmUndo' ? null : saved;
             p.restored = false;
+            recalculate();
           }
           p.decision = k === 'pmUndo' ? '' : k;
           render(); count(); stateBox.querySelector('button').focus();

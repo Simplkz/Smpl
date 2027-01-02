@@ -203,6 +203,17 @@ try {
     assert.equal(await evaluate("document.querySelector('[data-price-result=pxBest]').textContent.includes('b.csv')"), true);
     assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxConflict]').length"), 2);
     await look('price-lists-360');
+    await evaluate("document.querySelector('#pt-savings').open = true; document.querySelector('[name=quoteQty]').value = '3'; document.querySelector('[name=quoteQty]').dispatchEvent(new Event('input')); true");
+    assert.ok(await evaluate("document.querySelector('[data-saving] strong').textContent.startsWith('6')"));
+    await evaluate("document.querySelector('#pt-capture').open = true; document.querySelector('[name=quoteTerms]').value = 'Test'; document.querySelector('#pt-save').click(); true");
+    await waitFor("!!document.querySelector('#pt-save[data-saved]')", 'saved quotes');
+    await evaluate("document.querySelector('#pt-history').open = true; true");
+    await waitFor("document.querySelectorAll('[data-series]').length === 4", 'company quotes');
+    await evaluate("document.querySelector('[data-series]').open = true; true");
+    await waitFor("!!document.querySelector('[data-series] meter')", 'trend chart');
+    await look('supplier-trends-360');
+    await evaluate("document.querySelector('#pt-history').open = false; true");
+    console.log('PASS TAP-207: capture, history chart and savings by quantity');
     await choose('priceLists', [['tiers.csv', Buffer.from('Прайс 2027\nКод товара;Наименование продукции;Ед.изм.;Опт;Розница\nA;Кабель;м;8;15')], lists[1]]);
     await waitFor("document.querySelector('#px-mapping details[open] select[name=map-price]') !== null", 'manual price choice');
     assert.equal(await evaluate("document.querySelector('[name=map-price]').value"), '');
