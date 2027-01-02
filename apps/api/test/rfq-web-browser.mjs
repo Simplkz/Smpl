@@ -159,6 +159,50 @@ try {
     await delay(300);
   };
 
+
+  await check('TAP-198: visible notification Open links navigate on desktop and phone, mark read, and work with Enter', async () => {
+    const box = '/v1/rfq/notifications';
+    for (const [who, kind, href, lang, width, label] of [
+      [buyer, 'offer_received', `#/requests/${request.id}`, 'ru', 1280, 'Открыть'],
+      [supplier, 'request_matched', `#/feed/${request.id}`, 'kk', 360, 'Ашу'],
+    ]) {
+      const list = async () => (await call(who, 'GET', box)).body.items;
+      const notice = (await list()).find((n) => n.kind === kind && n.requestId === request.id);
+      assert.ok(notice && !notice.readAt, kind + ' is unread');
+      const selector = `.notice-row .notice-open[href="${href}"]`;
+      const find = `document.querySelector(${JSON.stringify(selector)})`;
+      await signIn(who);
+      await open('#/notifications', { lang, width });
+      await waitFor(find, kind + ' Open action');
+      const hit = await evaluate(`(() => {
+        const a = ${find}; a.scrollIntoView({ block: 'center' });
+        const r = a.getBoundingClientRect(), x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        return { tag: a.tagName, text: a.textContent, label: a.getAttribute('aria-label'), titleHref: a.closest('li').querySelector('h2 a').getAttribute('href'),
+          x, y, hit: document.elementFromPoint(x, y) === a, fits: document.documentElement.scrollWidth <= innerWidth };
+      })()`);
+      assert.equal(hit.tag, 'A');
+      assert.equal(hit.text, label);
+      assert.ok(hit.label.startsWith(label + ': '), 'accessible name identifies the notice');
+      assert.equal(hit.titleHref, href);
+      assert.ok(hit.hit && hit.fits, 'the visible action is clickable and fits');
+      if (width < 600) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: hit.x, y: hit.y }] });
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: hit.x, y: hit.y, button: 'left', clickCount: 1 });
+      }
+      const target = `location.hash === ${JSON.stringify(href)} && !document.querySelector('.notice-row') && document.querySelector('#main h1') && document.getElementById('main').textContent.includes(${JSON.stringify(request.title)})`;
+      await waitFor(target, kind + ' request opens');
+      assert.ok((await list()).find((n) => n.id === notice.id).readAt, kind + ' was marked read');
+      await open('#/notifications', { lang, width });
+      assert.equal(await evaluate(`(() => { const a = ${find}; a.focus(); return document.activeElement === a; })()`), true);
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await waitFor(target, kind + ' opens via Enter');
+    }
+  });
+
   await check('the drop-down catalog: groups, sections, arrows, search, a link, Escape and a narrow screen', async () => {
     await signIn(null);
     await open('#/public');
@@ -990,7 +1034,7 @@ try {
     await waitFor("!document.querySelector('[data-view=\"chat\"] .count')", 'everything is read');
     // The notice leads to the conversation (the buyer has none: it was reading a moment ago).
     await open('#/notifications');
-    await waitFor("(() => { const x = [...document.querySelectorAll('#main .card')].find((y) => y.textContent.includes('Новое сообщение')); if (!x) return false; x.querySelector('a').click(); return true; })()", 'the notice');
+    await waitFor("(() => { const x = [...document.querySelectorAll('#main .card')].find((y) => y.textContent.includes('Новое сообщение')); if (!x) return false; x.querySelector('.notice-open').click(); return true; })()", 'the notice');
     await has('.dock-log', 'Да, приложим.');
     assert.equal(await evaluate('location.hash'), `#/feed/${request.id}`);
     problems099.push(...await runAxe('conversation, 1280'));

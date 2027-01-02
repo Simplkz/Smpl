@@ -334,25 +334,38 @@ export async function notificationsPage() {
   const list = h('ul', { class: 'cards rows' });
   const more = button(t('showMore'), { class: 'btn btn-secondary' });
   function item(n) {
-    const link = h('a', { class: 'stretch', href: noticeTarget(n) }, [n.service ? t('sv_rfq') : n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle'));
-    link.addEventListener('click', async (event) => {
+    const title = [n.service ? t('sv_rfq') : n.publicNo, n.title].filter(Boolean).join('. ') || t('modReportsTitle');
+    const href = noticeTarget(n);
+    const link = h('a', { class: 'stretch', href }, title);
+    const action = h('a', { class: 'btn btn-secondary btn-sm notice-open', href, 'aria-label': `${t('pfOpen')}: ${title}` }, t('pfOpen'));
+    // TAP-198: the title and the visible action share navigation and read handling.
+    let opening = false;
+    const open = async (event) => {
       event.preventDefault();
-      // The notification belongs to one of the person's companies: open the request as that company.
-      if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('klick-company', n.companyId); }
-      // What the company has connected has changed since this page was loaded.
-      if (n.service) await loadCompanies();
-      if (!n.readAt) await api('POST', `${box}/${n.id}/read`).catch(() => null);
-      // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
-      const own = ['contacts_opened', 'contact_revoked', 'message_received'].includes(n.kind)
-        && await api('GET', `${base()}/requests/${n.requestId}`).then(() => true, () => false);
-      if (n.kind === 'message_received') askChat({ requestId: n.requestId });
-      go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
-    });
+      if (opening) return;
+      opening = true;
+      try {
+        // The notification belongs to one of the person's companies: open the request as that company.
+        if (state.companies.some((c) => c.id === n.companyId)) { state.companyId = n.companyId; safeSet('klick-company', n.companyId); }
+        // What the company has connected has changed since this page was loaded.
+        if (n.service) await loadCompanies();
+        if (!n.readAt) await api('POST', `${box}/${n.id}/read`).catch(() => null);
+        // Contacts belong to either side: the buyer opens its own request, the supplier the one it answered.
+        const own = ['contacts_opened', 'contact_revoked', 'message_received'].includes(n.kind)
+          && await api('GET', `${base()}/requests/${n.requestId}`).then(() => true, () => false);
+        if (n.kind === 'message_received') askChat({ requestId: n.requestId });
+        go(own ? `#/requests/${n.requestId}` : noticeTarget(n));
+      } catch (error) {
+        announce(errorText(error));
+      } finally { opening = false; }
+    };
+    link.addEventListener('click', open);
+    action.addEventListener('click', open);
     const kind = String(n.kind), sign = /_near|_ending/.test(kind) ? 'clock' : /offer|selected|chosen/.test(kind) ? 'mail' : /message|question|answer/.test(kind) ? 'chat' : /approv|decision/.test(kind) ? 'check' : /contact/.test(kind) ? 'phone' : /due|soon|expire/.test(kind) ? 'clock' : 'list';
     return h('li', { class: `card notice-row${n.readAt ? '' : ' unread'}` }, h('span', { class: 'task-icon', 'aria-hidden': 'true' }, icon(sign)),
       h('div', null, h('p', { class: 'notice-kind' }, t(noticeKinds[n.kind] ?? 'nk_matched'), n.readAt ? null : h('span', { class: 'sr-only' }, ` (${t('unread')})`)), h('h2', null, link),
         n.service ? h('p', { class: 'hint' }, t(n.kind === 'service_connected' ? 'nk_service_onWhy' : 'nk_service_offWhy')) : null, h('p', { class: 'hint' }, dateTimeText(n.createdAt))),
-      h('span', { class: 'btn btn-secondary btn-sm', 'aria-hidden': 'true' }, t('pfOpen')));
+      action);
   }
   function add(items) {
     items.forEach((n) => list.append(item(n)));
