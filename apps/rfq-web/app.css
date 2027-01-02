@@ -1632,3 +1632,18 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
   .notice-row > .notice-open { grid-column: 2; width: 100%; position: relative; z-index: 1; }
   .drawer .dc-lines li { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
 }
+
+/* TAP-200: keep the mobile date picker inside the same edges as the offer comment.
+   WebKit can give the native date control an intrinsic width and centre its value. */
+@media screen and (max-width: 767px) {
+  .field[data-field="validUntil"] { width: 100%; grid-template-columns: minmax(0, 1fr); }
+  .field > input[type="date"][name="validUntil"] {
+    display: block; box-sizing: border-box; justify-self: stretch;
+    min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; margin: 0;
+    text-align: start;
+  }
+  @supports (-webkit-touch-callout: none) {
+    .field > input[type="date"][name="validUntil"] { -webkit-appearance: none; appearance: none; }
+    input[name="validUntil"]::-webkit-date-and-time-value { text-align: start; margin: 0; }
+  }
+}
