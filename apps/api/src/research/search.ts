@@ -86,13 +86,14 @@ export function readHits(asked: Asked & { unit: string }, records: SearchRecord[
     looked += 1;
     const unitMinor = priceMinor === null || x.priceClass === 'on_request' ? null : unitPrice(priceMinor, per).toString();
     const missing = ([['price', unitMinor === null], ['date', !x.date], ['vat', x.vat === 'unknown'], ['delivery', x.delivery === 'unknown'], ['seller', !x.seller], ['unit', x.unit !== asked.unit]] as Array<[Missing, boolean]>).filter(([, yes]) => yes).map(([code]) => code);
-    const freshness = !x.date ? 'unknown' : x.validUntil && x.validUntil < today ? 'expired' : days(x.date, today) > FRESH_DAYS ? 'old' : 'fresh';
+    const freshness = !x.date || x.date > today ? 'unknown' : x.validUntil && x.validUntil < today ? 'expired' : days(x.date, today) > FRESH_DAYS ? 'old' : 'fresh';
     const trust: Hit['trust'] = !x.seller && !x.document ? { level: 'low', why: 'no_source' } : x.source === 'offers' ? { level: x.verified ? 'high' : 'medium', why: 'quote' } : x.document ? { level: x.checked ? 'high' : 'medium', why: 'document' }
       : x.priceClass === 'purchase' ? { level: 'medium', why: 'purchase' } : { level: 'low', why: 'typed' };
     // The same seller, goods, price and day are one paper, whichever way it came here.
-    const key = [party ?? x.seller ?? x.id, words(whole).sort().join(' '), x.priceClass, unitMinor, x.currency, x.date].join('|'), before = seen.get(key);
+    const terms = [x.priceClass, unitMinor, x.currency, x.unit, x.date, x.vat, x.delivery];
+    const key = JSON.stringify([party ?? x.seller ?? x.id, words(whole).sort(), ...terms, x.validUntil, x.qty, x.params]), before = seen.get(key);
     if (before) { before.repeats += 1; continue; }
-    const ok = admitted(check.fit), paper = x.seller ? [paperOf(x.seller), x.priceClass, unitMinor, x.currency, x.unit, x.date].join('|') : null;
+    const ok = admitted(check.fit), paper = x.seller ? JSON.stringify([paperOf(x.seller), ...terms]) : null;
     const first = ok && paper ? papers.get(paper)?.find((y) => y.admitted && way(y) !== way(x)) : null;
     if (first) { first.repeats += 1; continue; }
     const hit: Hit = { ...x, unitMinor, check, admitted: ok, trust, freshness, missing, repeats: 0, comparable: ok && freshness === 'fresh' && !missing.length && x.currency === 'KZT' };
@@ -101,7 +102,7 @@ export function readHits(asked: Asked & { unit: string }, records: SearchRecord[
     if (ok && (party ?? x.seller)) parties.add((party ?? x.seller)!); // independent sellers of what suits; the rest prove nothing
   }
   const items = [...seen.values()].sort((a, b) => ORDER[a.check.fit] - ORDER[b.check.fit] || Number(b.comparable) - Number(a.comparable) || Number(b.freshness === 'fresh') - Number(a.freshness === 'fresh')
-    || (a.unitMinor === null ? 1 : b.unitMinor === null ? -1 : BigInt(a.unitMinor) < BigInt(b.unitMinor) ? -1 : BigInt(a.unitMinor) > BigInt(b.unitMinor) ? 1 : 0) || a.id.localeCompare(b.id));
+    || (a.unitMinor === null ? (b.unitMinor === null ? 0 : 1) : b.unitMinor === null ? -1 : BigInt(a.unitMinor) < BigInt(b.unitMinor) ? -1 : BigInt(a.unitMinor) > BigInt(b.unitMinor) ? 1 : 0) || a.id.localeCompare(b.id));
   // "6 кА" was asked for and more was found: a person says whether more is allowed.
   const asks = asked.lines.filter((line) => line.must && items.some((x) => x.check.points.some((p) => p.name === line.name && p.state === 'ask'))).map((line) => ({ name: line.name, value: line.value, unit: line.unit ?? null }));
   return { items, asks, counts: { found: looked, different: items.length, sellers: parties.size, comparable: items.filter((x) => x.comparable).length } };
