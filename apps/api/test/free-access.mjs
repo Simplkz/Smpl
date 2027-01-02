@@ -95,7 +95,7 @@ GET /v1/auth/me|DELETE /v1/auth/sessions/current
 POST /v1/auth/passkeys/options|POST /v1/auth/passkeys|GET /v1/auth/passkeys|DELETE /v1/auth/passkeys/:id
 POST /v1/auth/passkey/options|POST /v1/auth/passkey/session|GET /v1/auth/sessions|POST /v1/auth/sessions/:id/revoke
 POST /v1/auth/sessions/revoke-others|GET /v1/auth/security-events
-GET /v1/companies|POST /v1/companies|GET /v1/companies/:id|PATCH /v1/companies/:id
+GET /v1/companies|POST /v1/companies|GET /v1/companies/:id|PATCH /v1/companies/:id|POST /v1/companies/:id/intent
 GET /v1/companies/:companyId/supplier-profile|PUT /v1/companies/:companyId/supplier-profile
 GET /v1/companies/:id/verification|POST /v1/companies/:id/verification
 GET /v1/moderation/access|GET /v1/moderation/company-verifications|PATCH /v1/moderation/company-verifications/:id
@@ -205,6 +205,15 @@ try {
   const ownerUser = await user('owner');
   const own = await call(ownerUser, 'POST', '/v1/companies', { legalName: `Проверка доступа ${runId}`, businessType: 'TOO' });
   assert.equal(own.status, 201);
+
+  await check('task parsing needs a session and no subscription or public action', async () => {
+    const path = `/v1/companies/${own.body.id}/intent`;
+    const input = { text: '50 дана автомат керек' };
+    assert.equal((await call(undefined, 'POST', path, input)).status, 401);
+    const result = await call(ownerUser, 'POST', path, input);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.lines[0].fields.qty.value, '50');
+  });
 
   await check('every legacy marketplace and paid route answers exactly like a route that never existed', async () => {
     const closed = [...new Set([...legacyRoutes.filter((r) => !routes.includes(r)), ...frozenInsideLiveModules])];
