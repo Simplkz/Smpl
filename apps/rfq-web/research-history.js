@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { purchaseAdvice, deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -406,6 +406,46 @@ function quotePanel(catalog) {
 }
 
 // TAP-208. Local planning only. Files and supplier conditions never leave this page.
+// The on-screen explanation, clipboard and workbook all use the same sentences.
+function decisionNotes(scenarios,label,exact) {
+  const base = scenarios[0][1];
+  const facts = purchaseAdvice(scenarios,label);
+  const plural = new Intl.PluralRules(state.lang);
+  const days = (n) => {
+    const form = plural.select(n);
+    return t(form === 'one' ? 'adOneDay' : form === 'few' ? 'adFewDays' : 'adManyDays',{ n });
+  };
+  const notes = [];
+  for (const { label:key,plan,extra,saved,fewer,tenths,perDay,better } of facts) {
+    const parts = [];
+    if (key === 'opCost') {
+      parts.push(t('adBase',{ price:money(base.total), n:base.groups.length }));
+      if (facts.length === 1 && base.days !== null && scenarios[2][1]) parts.push(t('adKeep'));
+    } else {
+      const pct = tenths === null ? '' : tenths === 0n ? t('adTiny') :
+        t('adPercent',{ pct:comma(String(tenths/10n) + (tenths%10n ? '.' + tenths%10n : '')) });
+      parts.push(extra ? t('adExtra',{ amount:money(extra), pct, base:money(base.total) }) : t('adEqual'));
+      if (fewer) parts.push(t(fewer > 0 ? 'adLess' : 'adMore',{ a:base.groups.length,b:plan.groups.length }));
+      if (saved > 0) {
+        parts.push(t('adEarlier',{ n:days(saved) }));
+        if (extra && perDay) parts.push(t('adDayCost',{ amount:money(perDay) }));
+      } else if (saved < 0) parts.push(t('adLater',{ n:days(-saved) }));
+      else if (saved === 0) parts.push(t('adSameTime'));
+      if (better) {
+        const [,alt] = scenarios.find(([name]) => name === better);
+        parts.push(t('adBetter',{ name:t(better),money:money(plan.total-alt.total),
+          days:plan.days-alt.days,count:plan.groups.length-alt.groups.length }));
+      } else if (saved > 0 && extra) parts.push(t('adUrgent'));
+      else if (fewer > 0) parts.push(t('adSimple'));
+    }
+    if (saved === null) parts.push(t('adNoTime'));
+    notes.push(t(key) + '. ' + parts.join(' '));
+  }
+  if (!scenarios[2][1] && base.days !== null) notes.push(t('opNeedDays'));
+  if (!exact) notes.push(t('opEstimate'));
+  return notes;
+}
+
 function allocationPanel(entries, catalog) {
   const file = input('demandFile','file','',{ accept:'.csv,.xlsx' });
   const fields = ['fee','minimum','lot','threshold','rate'];
@@ -491,6 +531,22 @@ function allocationPanel(entries, catalog) {
     const detail = h('div'), cards = h('div',{ class:'grid2' });
     const show = (label,selected) => {
       detail.replaceChildren(h('h3',{ 'data-plan-total':'' },t(label) + ' · ' + money(selected.total)));
+      const notes = decisionNotes(scenarios,label,exact);
+      const title = [t(label),money(selected.total),duration(selected),t('opVendors',{ n:selected.groups.length })].join(' · ');
+      const report = [title,...notes].join('\n');
+      const feedback = h('div',{ role:'status' });
+      const copy = button(t('adCopy'),{ class:'btn btn-secondary',onclick:async () => {
+        try {
+          await navigator.clipboard.writeText(report);
+          feedback.replaceChildren(t('adCopied'));
+        } catch {
+          const box = h('textarea',{ readonly:true,rows:6,value:report });
+          feedback.replaceChildren(field(t('adSelect'),box));
+          box.focus(); box.select();
+        }
+      } });
+      detail.append(h('section',{ class:'panel','data-advice':'' },h('h4',null,t('adTitle')),
+        notes.map((line) => h('p',null,line)),copy,feedback));
       if (single !== null && single >= selected.total) {
         detail.append(h('p',null,t('opSaving',{ base:money(single),amount:money(single-selected.total) })));
       }
@@ -507,7 +563,7 @@ function allocationPanel(entries, catalog) {
       const summaryRows = selected.groups.map((g) => [g.name,String(g.count),...[g.gross,g.discount,g.fee,g.total].map(decimal),String(g.days ?? '')]);
       detail.append(button(t('opExport'),{ class:'btn btn-secondary',onclick:() =>
         download('klick-allocation.xlsx',columns(summary).concat(lines.slice(summary.length).map(() => ({ title:'',width:26 }))),
-          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values]) }));
+          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values,[],[t('adTitle')],[title],...notes.map((line) => [line])]) }));
       for (const g of selected.groups) {
         const list = h('div'), more = button(t('showMore'),{ class:'btn btn-secondary' });
         const rows = values.filter((v) => v[4] === g.name);

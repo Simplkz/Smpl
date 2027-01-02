@@ -537,3 +537,31 @@ export function allocation(needs, entries, records, suppliers, pins = new Map())
   }
   return { best, single, missing, exact, few, fast, balance, timed, manual:pins.size ? manual : best };
 }
+
+// TAP-210. Compare complete plans only. Unknown dates never establish dominance.
+export function purchaseAdvice(scenarios, selectedLabel) {
+  const plans = scenarios.filter(([,p]) => p);
+  if (!plans.length) return [];
+  const [,base] = plans[0];
+  const same = (a,b) => a.total === b.total && a.days === b.days && a.groups.length === b.groups.length;
+  const dominates = (a,b) => a.days !== null && b.days !== null && !same(a,b) &&
+    a.total <= b.total && a.days <= b.days && a.groups.length <= b.groups.length;
+  const facts = [];
+  for (const [label,p] of plans) {
+    const selected = label === selectedLabel;
+    const better = plans.find(([,q]) => dominates(q,p));
+    // Keep a selected manual plan visible even if another plan would beat it on all metrics.
+    if (!selected && (selectedLabel !== plans[0][0] || better ||
+        facts.some((x) => same(x.plan,p)) || ((base.days === null || p.days === null) && p.groups.length >= base.groups.length))) continue;
+    const extra = p.total-base.total;
+    const saved = p.days === null || base.days === null ? null : base.days-p.days;
+    const days = saved > 0 ? BigInt(saved) : null;
+    facts.push({
+      label, plan:p, extra, saved, fewer:base.groups.length-p.groups.length,
+      tenths:base.total ? (extra*1000n+base.total/2n)/base.total : null,
+      perDay:days ? (extra+days/2n)/days : null,
+      better:better?.[0] ?? null
+    });
+  }
+  return facts;
+}
