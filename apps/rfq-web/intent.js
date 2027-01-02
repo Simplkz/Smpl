@@ -34,7 +34,7 @@ export function intentPanel(ref,apply,existing) {
   const run=async change=>{
     if(send.disabled)return;
     const next=change?[...turns,change]:[];
-    if(!words.value.trim()) { words.focus();return; }
+    if(!words.value.trim()) { note.textContent=tr('Введите запрос.','Сұрауды енгізіңіз.');words.focus();return; }
     if(company!==state.companyId)return;
     const mine=++generation;
     send.disabled=true;
@@ -54,7 +54,7 @@ export function intentPanel(ref,apply,existing) {
           !['intent','conflict'].includes(key)?action('clear',tr('Убрать','Алып тастау')):null);
       };
       const pick=h('select',{'aria-label':tr('Позиция','Тауар жолы')},task.lines.map((x,i)=>h('option',{value:String(i),selected:i===selected},String(i+1)+' · '+x.raw.slice(0,55))));
-      pick.onchange=()=>{selected=Number(pick.value);};
+      pick.addEventListener('change',()=>{selected=Number(pick.value);});
       const edit=h('textarea',{rows:2,maxlength:500,'aria-label':tr('Уточнение','Нақтылау'),placeholder:tr('Например, 70 шт или доставка в Алматы','Мысалы, 70 дана немесе Алматыға жеткізу')});
       const missing=keys=>keys.length?h('p',{class:'hint'},tr('Не указано · ','Көрсетілмеген · ')+keys.map(label).join(', ')):null;
       const value=(f,k)=>f[k]?.value??'';
@@ -83,6 +83,6 @@ export function intentPanel(ref,apply,existing) {
       if(mine===generation) {generation--;note.textContent=tr('Не удалось разобрать. Проверьте текст, доступ и номер позиции.','Талдау орындалмады. Мәтінді, рұқсатты және жол нөмірін тексеріңіз.');}
     } finally {if(mine>=generation)send.disabled=false;}
   };
-  send.onclick=()=>run();
+  send.addEventListener('click',()=>run());
   return panel;
 }
