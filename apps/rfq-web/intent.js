@@ -45,40 +45,44 @@ export function intentPanel(ref,apply,existing) {
       turns=next;
       if(!change)selected=0;
       note.textContent=tr('Проверьте результат. Ничего не отправлено поставщикам.','Нәтижені тексеріңіз. Жеткізушілерге ештеңе жіберілмеді.');
-      const row=(key,x,line)=>{
+      const row=(key,x)=>{
         const value=key==='unit'? (ref.units.find(u=>u.code===x.value)?.name?.[state.lang]??x.value):key==='intent'&&x.value==='product'?tr('Найти товар','Тауар іздеу'):
           ['intent','category'].includes(key)?label(x.value):['vat','delivery','analogs','unit'].includes(key)?x.evidence:x.value;
-        const action=(op,title)=>button(title,{class:'btn btn-sm btn-secondary','aria-label':title+' · '+label(key),onclick:()=>run({line,[op]:key})});
-        return h('div',{class:'actions'},h('span',null,label(key)+' · ',h('strong',null,value+(units[key]?' '+units[key]:'')),' · ',label(x.origin)),
-          key!=='conflict'&&x.value!=='unknown'&&x.origin!=='confirmed'?action('confirm',tr('Верно','Дұрыс')):null,
-          !['intent','conflict'].includes(key)?action('clear',tr('Убрать','Алып тастау')):null);
+        return h('div',{class:'hint'},label(key)+' · ',h('strong',null,value+(units[key]?' '+units[key]:'')),
+          x.origin==='stated'?'':' · '+label(x.origin));
       };
       const pick=h('select',{'aria-label':tr('Позиция','Тауар жолы')},task.lines.map((x,i)=>h('option',{value:String(i),selected:i===selected},String(i+1)+' · '+x.raw.slice(0,55))));
-      pick.addEventListener('change',()=>{selected=Number(pick.value);});
       const edit=h('textarea',{rows:2,maxlength:500,'aria-label':tr('Уточнение','Нақтылау'),placeholder:tr('Например, 70 шт или доставка в Алматы','Мысалы, 70 дана немесе Алматыға жеткізу')});
-      const missing=keys=>keys.length?h('p',{class:'hint'},tr('Не указано · ','Көрсетілмеген · ')+keys.map(label).join(', ')):null;
       const value=(f,k)=>f[k]?.value??'';
       const transfer=()=>{
-        if(mine!==generation||company!==state.companyId||send.disabled)return;
-        const items=task.lines.map(({fields:f})=>{
+        if(!apply||mine!==generation||company!==state.companyId||task.questions.some(q=>['conflict','cityConflict'].includes(q.field)))return;
+        const items=task.lines.map(({fields:f,name})=>{
           const points=Object.keys(f).filter(k=>['current','capacity','curve','poles','voltage','size','power','protection'].includes(k)).map(k=>({
             name:labels[k][0],value:f[k].value,unit:units[k],must:Boolean(f.required?.value.includes(f[k].evidence))}));
           const specs=Object.keys(f).filter(k=>['current','capacity','curve','poles','voltage','size','power','protection','sku','required','desired'].includes(k)).map(k=>label(k)+' · '+f[k].value+(units[k]?' '+units[k]:'')).join('; ');
           const unit=ref.units.some(u=>u.code===value(f,'unit'))?value(f,'unit'):'';
           const category=ref.categories.some(c=>c.code===value(f,'category'))?value(f,'category'):'';
-          return {name:value(f,'product'),qty:value(f,'qty'),unit,brand:value(f,'brand'),model:value(f,'model'),category,points,specs,analogsAllowed:task.global.analogs?.value==='allowed'};
+          return {name:name??value(f,'product'),qty:value(f,'qty'),unit,brand:value(f,'brand'),model:value(f,'model'),category,points,specs,analogsAllowed:task.global.analogs?.value==='allowed'};
         });
         const city=ref.cities.find(c=>Object.values(c.name).some(x=>x&&x.toLowerCase()===value(task.global,'city').toLowerCase()));
         if(items.some(x=>!x.name||x.specs.length>1000)||!apply(items,city?.code,task.global,selected)) {
           note.textContent=tr('Проверьте название и свободные поля формы. Введённые строки сохранены.','Атауды және бос өрістерді тексеріңіз. Енгізілген жолдар сақталды.');return;
         }
-        note.textContent=tr('Проверьте поля формы. Бюджет, даты и прочие условия сверяйте вручную.','Өрістерді тексеріңіз. Бюджетті, күндерді және өзге шарттарды қолмен салыстырыңыз.');
+        note.textContent=tr('Поля заполнены. Их можно изменить. Проверьте сроки и условия перед отправкой.','Өрістер толтырылды. Оларды өзгертуге болады. Жібермес бұрын мерзім мен шарттарды тексеріңіз.');
       };
-      out.replaceChildren(row('intent',task.intent,0),...Object.entries(task.global).map(([k,x])=>row(k,x,0)),missing(task.missing),
-        ...task.lines.map(({fields,raw,missing:keys},i)=>h('div',null,h('p',null,String(i+1)+'. '+raw),Object.entries(fields).map(([k,x])=>row(k,x,i)),missing(keys))),
+      pick.addEventListener('change',()=>{
+        selected=Number(pick.value);
+        if(existing) transfer();
+      });
+      out.replaceChildren(row('intent',task.intent),...Object.entries(task.global).map(([k,x])=>row(k,x)),
+        ...task.lines.flatMap(({fields})=>{
+          const details=Object.entries(fields).filter(([,x])=>!apply||x.origin==='inferred');
+          return details.length?h('div',null,...details.map(([k,x])=>row(k,x))):[];
+        }),
         ...task.questions.map(q=>h('p',{class:'hint'},tr('Уточните','Нақтылаңыз')+' · '+(q.line+1)+' · '+label(q.field))),
-        pick,edit,h('div',{class:'actions'},button(tr('Уточнить','Нақтылау'),{class:'btn btn-secondary',onclick:()=>run({line:selected,text:edit.value})}),
-          apply&&!task.questions.some(q=>['conflict','cityConflict'].includes(q.field))?button(existing?tr('Перенести выбранную позицию','Таңдалған жолды көшіру'):tr('Добавить позиции в форму','Жолдарды нысанға қосу'),{onclick:transfer}):null));
+        ...(task.lines.length>1?[pick]:[]),edit,
+        button(tr('Уточнить','Нақтылау'),{class:'btn btn-secondary',onclick:()=>run({line:selected,text:edit.value})}));
+      transfer();
     } catch {
       if(mine===generation) {generation--;note.textContent=tr('Не удалось разобрать. Проверьте текст, доступ и номер позиции.','Талдау орындалмады. Мәтінді, рұқсатты және жол нөмірін тексеріңіз.');}
     } finally {if(mine>=generation)send.disabled=false;}

@@ -152,20 +152,22 @@ try {
     await evaluate(`(${found}).click(), true`);
   };
 
-  await check('multiline task in RFQ transfers only after review and keeps the unit empty if omitted', async () => {
+  await check('RFQ fills immediately with a normalized product name and keeps the unit empty if omitted', async () => {
     await open('#/requests/new');
     await waitFor("document.querySelector('[data-task] textarea')", 'task panel');
     await evaluate("document.querySelector('[data-task]').open=true");
     await evaluate("document.querySelector('[data-task] textarea').value='Найди 50 автоматов 3P 25А, 6 кА с доставкой в Актобе за три дня'");
     await press('Разобрать запрос');
-    await press('Добавить позиции в форму');
+    await waitFor("document.querySelector('[data-item] [name=qty]')?.value === '50'", 'automatic fill');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=name]').value"),'Автоматы');
+    assert.equal(await evaluate("Array.from(document.querySelectorAll('[data-task] button')).some(b=>/Верно|Убрать|Добавить позиции/.test(b.textContent))"),false);
     assert.equal(await evaluate("document.querySelector('[data-item] [name=qty]').value"),'50');
     assert.equal(await evaluate("document.querySelector('[data-item] [name=unit]').value"),'');
     assert.equal(await evaluate("document.querySelector('[data-item] [name=brand]').value"),'');
     await evaluate("document.querySelectorAll('[data-task] textarea')[1].value='70 шт'");
     await press('Уточнить');
-    await waitFor("document.querySelector('[data-task]').innerText.includes('70') && !document.querySelector('[data-parse-task]').disabled", 'corrected quantity');
-    await press('Добавить позиции в форму');
+    await waitFor("document.querySelector('[data-item] [name=qty]')?.value === '70' && !document.querySelector('[data-parse-task]').disabled", 'corrected quantity');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=name]').value"),'Автоматы');
     assert.equal(await evaluate("document.querySelector('[data-item] [name=qty]').value"),'70');
     assert.equal(await evaluate("document.querySelector('[data-item] [name=unit]').value"),'pcs');
     assert.equal(await evaluate("document.querySelectorAll('[data-item]').length"),1);

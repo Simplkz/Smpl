@@ -19,8 +19,26 @@ const rules: [string, RegExp][] = [
   ['price', /цен[уыеа]|стоимост|сколько стоит|поч[её]м|баға|қанша тұрады/iu],
   ['product', /на[ий]д|найт|ищ[уе]|подыщ|куп[и]|нуж|надо|подбер|керек|қажет|ізде|тауып|тап(?=\s|$)|табу/iu]
 ];
+// Keep the source fact intact. Only convert known forms, never guess a brand or subtype.
+const displayForms = new Map(Object.entries({
+  автоматов:'Автоматы', автомата:'Автоматы', автоматами:'Автоматы', автоматы:'Автоматы',
+  'автоматических выключателей':'Автоматические выключатели',
+  'автоматических выключателя':'Автоматические выключатели',
+  'автоматического выключателя':'Автоматический выключатель',
+  дифавтоматов:'Дифавтоматы', розеток:'Розетки', светильников:'Светильники', ламп:'Лампы',
+  трансформаторов:'Трансформаторы', контакторов:'Контакторы', щитов:'Щиты',
+  кабеля:'Кабель', кабелей:'Кабели', провода:'Провода', проводов:'Провода',
+  болтов:'Болты', гаек:'Гайки', саморезов:'Саморезы', анкеров:'Анкеры', труб:'Трубы',
+  дрелей:'Дрели', перфораторов:'Перфораторы', шуруповертов:'Шуруповёрты', шуруповёртов:'Шуруповёрты',
+  ноутбуков:'Ноутбуки', принтеров:'Принтеры', мониторов:'Мониторы', серверов:'Серверы',
+  компьютеров:'Компьютеры', цемента:'Цемент', песка:'Песок', бетона:'Бетон', краски:'Краска',
+  ушм:'УШМ', узо:'УЗО', авдт:'АВДТ', mcb:'MCB', nym:'NYM'
+}));
+function displayName(word: string) {
+  return displayForms.get(word.toLowerCase()) ?? word.replace(/^[а-яёәғқңөұүһі]/u, c=>c.toUpperCase());
+}
 const products: [string, RegExp][] = [
-  ['breakers', /(?<!\p{L})авт[оа]мат(?:ическ\p{L}*\s+выключател\p{L}*|ты\s+ажыратқыш\p{L}*|(?:ов|ы|а|қа|тар|тарды|ты)?)(?!\p{L})|авт\.\s*выкл\p{L}*|автмат\p{L}*|MCB/iu],
+  ['breakers', /(?<!\p{L})авт[оа]мат(?:ическ\p{L}*\s+выключател\p{L}*|ты\s+ажыратқыш\p{L}*|(?:ов|ы|а|ами|қа|тар|тарды|ты)?)(?!\p{L})|авт\.\s*выкл\p{L}*|автмат\p{L}*|MCB/iu],
   ['cables', /каб[еэ]л\p{L}*|провод\p{L}*|сым(?:дар)?|ВВГ[а-яa-z-]*|NYM/iu],
   ['fasteners', /болт\p{L}*|гаек|гайк\p{L}*|саморез\p{L}*|бұранда\p{L}*|анкер\p{L}*/iu],
   ['tools', /дрел\p{L}*|перфоратор\p{L}*|шурупов[её]рт\p{L}*|УШМ|болгарк\p{L}*|бұрғы\p{L}*|гаек|гайков[её]рт\p{L}*/iu],
@@ -226,7 +244,7 @@ export function interpret(input:unknown) {
     else if(['rfq','proposal'].includes(intent.value)) {
       for(const key of ['product','qty','unit']) if(!fields[key]) questions.push({line,field:key});
     } else if(['product','analog','price','technical'].includes(intent.value)&&!fields.product) questions.push({line,field:'product'});
-    return {raw,fields,missing:missingKeys.filter(k=>!fields[k])};
+    return {raw,fields,name:displayName(fields.product?.value??''),missing:missingKeys.filter(k=>!fields[k])};
   });
   return {version:1,intent,global,missing:globalKeys.filter(k=>!global[k] && !(k==='deadline' && global.days)),lines,questions,revision:changes.length};
 }
