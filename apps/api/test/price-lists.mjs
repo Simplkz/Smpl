@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { purchaseAdvice, demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -180,4 +180,27 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
   sellers[2].fee = 100n;
   assert.equal(run().best.total,200n);
   console.log('PASS TAP-209: five plans, manual constraints, unknown and zero days, fees and discounts');
+}
+
+{
+  const plan = (total,days,n) => ({ total,days,groups:Array(n) });
+  const base = plan(228571400n,10,7), fast = plan(231771400n,5,3);
+  const all = [['opCost',base],['opFew',fast],['opFast',fast],['opBalance',fast],
+    ['opManual',plan(240000000n,6,5)]];
+  const advice = purchaseAdvice(all,'opCost');
+  assert.equal(advice.length,2);
+  const x = advice[1];
+  assert.deepEqual([x.extra,x.tenths,x.saved,x.perDay,x.fewer],[3200000n,14n,5,640000n,4]);
+  assert.equal(purchaseAdvice(all,'opManual')[0].better,'opFew');
+  assert.equal(purchaseAdvice(all,'opFast')[0].better,null);
+  const other = (p,b=base) => purchaseAdvice([['opCost',b],['opManual',p]],'opManual')[0];
+  assert.equal(other(plan(base.total+1n,8,7)).tenths,0n);
+  assert.equal(other(plan(100n,0,1),plan(0n,1,2)).tenths,null);
+  assert.equal(other(plan(100n,0,1),plan(80n,2,2)).perDay,10n);
+  assert.equal(other(plan(base.total,null,2)).saved,null);
+  assert.equal(other(plan(base.total,null,8)).better,null);
+  assert.equal(other(plan(base.total,12,7)).saved,-2);
+  assert.equal(other(plan(base.total,10,7)).perDay,null);
+  assert.equal(purchaseAdvice([['opCost',null]],'opCost').length,0);
+  console.log('PASS TAP-210: plan costs, percentages, speed, supplier count, missing terms and duplicate plans');
 }
