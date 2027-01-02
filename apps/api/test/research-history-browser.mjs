@@ -185,6 +185,27 @@ try {
     await press('Добавить в историю: 5');
     await says('Добавлено закупок: 1. Уже были в истории: 4.');
   });
+  await check('TAP-202: compare supplier files locally, keep conflicts separate and clear results', async () => {
+    await import('./price-lists.mjs');
+    await open('#/research/history', { width: 360 });
+    await evaluate("document.querySelector('#main a[href=\"#/research/history/prices\"]').click(); true");
+    await waitFor("!!document.querySelector('#px-run')", 'price lists');
+    const lists = [
+      ['a.csv', Buffer.from('Артикул;Наименование;Ед. изм.;Цена\nA;Кабель;м;12\nB;Кабель;м;7')],
+      ['b.csv', Buffer.from('SKU;Name;Unit;Price\nA;Кабель;m;10\nB;Кабель;kg;4')],
+    ];
+    await choose('priceLists', lists);
+    await evaluate("document.querySelector('#px-run').click(); true");
+    assert.equal(await evaluate("document.querySelectorAll('[data-price-result]').length"), 0);
+    await evaluate("document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); true");
+    await waitFor("document.querySelectorAll('[data-price-result]').length === 4", 'comparison rows');
+    assert.equal(await evaluate("document.querySelector('[data-price-result=pxBest]').textContent.includes('b.csv')"), true);
+    assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxConflict]').length"), 2);
+    await look('price-lists-360');
+    await evaluate("document.querySelector('#px-reset').click(); true");
+    assert.deepEqual(await evaluate("[document.querySelector('[name=priceLists]').files.length, document.querySelector('#px-results').childElementCount]"), [0,0]);
+  });
+
   await check('a phone, three languages, axe', async () => {
     const goods = await evaluate("[...document.querySelectorAll('#main table a')].find((x) => x.textContent.startsWith('Кабель ВВГнг')).getAttribute('href')");
     for (const [hash, name] of [['#/research/history', 'history'], [goods, 'history-goods'], ['#/research/history/summary?from=2025-01-01', 'history-summary'], ['#/research/history/add', 'history-load']]) for (const [width, lang] of [[360, 'ru'], [320, 'kk'], [768, 'en']]) { await open(hash, { width, lang }); await look(`${name}-${width}-${lang}`); }

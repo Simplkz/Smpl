@@ -1,8 +1,9 @@
 // TAP-121: what the company paid before for the same goods - the list, one goods, and its own table of purchases.
 // The figures come from the server (history.ts). A past price is never shown as a price of today.
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
-import { badge, button, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
+import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
+import { parseList, compareLists } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -22,9 +23,10 @@ const changed = (x) => (x.change === null ? '-' : x.change === 0 ? t('rhSame') :
 export async function historyPage() {
   if (!hasResearch(company())) return closed();
   const [{ items, left }] = await Promise.all([api('GET', at()), loadReference()]);
+  const compare = can('buy') ? h('a', { class: 'btn btn-secondary', href: `${HERE}/prices` }, t('pxTitle')) : null;
   const summary = h('a', { class: 'btn btn-secondary', href: `${HERE}/summary` }, t('rhSummary'));
   const load = can('buy') ? h('a', { class: items.length ? 'btn btn-secondary' : 'btn', href: `${HERE}/add` }, t('rhLoad')) : null;
-  if (!items.length) return page(t('rhTitle'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'panel' }, h('p', null, t('rhEmpty')), h('ul', null, ['rhFrom1', 'rhFrom2', 'rhFrom3'].map((x) => h('li', null, t(x)))), h('div', { class: 'actions' }, load)));
+  if (!items.length) return page(t('rhTitle'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'panel' }, h('p', null, t('rhEmpty')), h('ul', null, ['rhFrom1', 'rhFrom2', 'rhFrom3'].map((x) => h('li', null, t(x)))), h('div', { class: 'actions' }, load, compare)));
   const find = input('find', 'search', '', { maxlength: 100, autocomplete: 'off' }), body = h('tbody'), status = h('p', { class: 'hint', role: 'status' }), more = button(t('showMore'), { class: 'btn btn-secondary' });
   let shown = SHOWN;
   const cell = (label, value, cls) => h('td', { 'data-label': t(label), class: cls }, h('div', null, value));
@@ -42,7 +44,7 @@ export async function historyPage() {
   more.addEventListener('click', () => { const next = shown; shown += SHOWN; draw(); body.children[next]?.querySelector('a').focus(); });
   draw();
   const n = (test) => String(items.filter(test).length), plain = { plain: true };
-  page(t('rhTitle'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'actions' }, summary, load), metricStrip(t('navHistory'), [metric(t('gdLines'), String(items.length), null, plain), metric(t('rhSeen'), String(items.reduce((sum, x) => sum + x.count, 0)), null, plain), metric(t('rhDearer'), n((x) => x.main.comparable && x.main.change > 0), t('rhToBefore'), plain), metric(t('rhCheaper'), n((x) => x.main.comparable && x.main.change < 0), t('rhToBefore'), plain)], true), noteBox('', t('rhPastOnly')),
+  page(t('rhTitle'), h('p', { class: 'muted' }, t('rhLead')), h('div', { class: 'actions' }, summary, load, compare), metricStrip(t('navHistory'), [metric(t('gdLines'), String(items.length), null, plain), metric(t('rhSeen'), String(items.reduce((sum, x) => sum + x.count, 0)), null, plain), metric(t('rhDearer'), n((x) => x.main.comparable && x.main.change > 0), t('rhToBefore'), plain), metric(t('rhCheaper'), n((x) => x.main.comparable && x.main.change < 0), t('rhToBefore'), plain)], true), noteBox('', t('rhPastOnly')),
     h('section', { class: 'panel' }, items.length > 5 ? field(t('rhFind'), find) : null, status, h('table', { class: 'stack rh-table' }, h('thead', null, h('tr', null, ['rgName', 'rhLast', 'rhChange', 'rhLowest'].map((x) => h('th', { scope: 'col' }, t(x))))), body), h('div', { class: 'actions' }, more)),
     left ? h('p', { class: 'hint' }, t('rhLeft', { n: left })) : null);
 }
@@ -195,4 +197,102 @@ export async function historyLoadPage() {
   });
   page(t('rhLoad'), noteBox('', t('rsPrivate')), form);
   show();
+}
+
+// TAP-202. State belongs to this page only. No file, file name or row goes to the API.
+export function priceListsPage() {
+  if (!hasResearch(company()) || !can('buy')) return closed();
+  const files = h('input', { type: 'file', name: 'priceLists', multiple: true, accept: '.xlsx,.csv' });
+  const confirmed = h('input', { type: 'checkbox', name: 'sameTerms' });
+  const run = button(t('pxTitle'), { id: 'px-run' });
+  const status = h('p', { role: 'status', class: 'hint' });
+  const results = h('div', { id: 'px-results' });
+  let generation = 0;
+  const invalidate = () => { generation++; results.replaceChildren(); status.textContent = ''; run.disabled = false; };
+  files.onchange = () => { invalidate(); confirmed.checked = false; };
+  confirmed.onchange = invalidate;
+  const reset = button(t('pxReset'), { id: 'px-reset', class: 'btn btn-secondary', onclick: () => {
+    files.value = ''; confirmed.checked = false; invalidate(); files.focus();
+  } });
+  const sampleList = button(t('pxSample'), { class: 'btn btn-secondary', onclick: () => {
+    download('klick-sample.xlsx', ['pxSku', 'pxName', 'unit', 'pxPrice'].map((k) => ({ title: t(k), width: 26 })),
+      [['TEST-001', 'TEST 001', 'pcs', '1250.50']]);
+  } });
+  page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')),
+    h('div', { class: 'panel' }, field(t('pxFiles'), files, { hint: t('pxHelp') }),
+      check(t('pxAgree'), confirmed),
+      h('div', { class: 'actions' }, run, sampleList, reset), status), results);
+  run.onclick = async () => {
+    invalidate();
+    const current = generation, batch = Array.from(files.files);
+    if (batch.length < 2 || batch.length > 10 || new Set(batch.map((x) => x.name.toLowerCase())).size !== batch.length ||
+        batch.some((x) => !/\.(xlsx|csv)$/i.test(x.name) || x.size > MAX_FILE)) {
+      status.textContent = t('pxLimit'); return;
+    }
+    if (!confirmed.checked) { status.textContent = t('pxConfirm'); confirmed.focus(); return; }
+    run.disabled = true;
+    status.textContent = t('pxWait');
+    const lists = [];
+    for (const file of batch) {
+      try {
+        const tables = await readSheet(await file.arrayBuffer());
+        if (tables.reduce((sum, rows) => sum + rows.length, 0) > 2000) throw new Error('limit');
+        const list = parseList(tables, file.name);
+        if (!list.lines.length && !list.issues.length) throw new Error('empty');
+        lists.push(list);
+      } catch {
+        lists.push({ lines: [], issues: [{ file: file.name, reason: 'pxProblem' }] });
+      }
+      if (generation !== current || !results.isConnected) return;
+    }
+    run.disabled = false;
+    const groups = compareLists(lists), issues = lists.flatMap((x) => x.issues);
+    const n = groups.filter((x) => x.best !== null).length;
+    status.textContent = t('pxSummary', { n, other: groups.length - n, bad: issues.length });
+    const source = (x) => x.row ? t('pxWhere', { s: x.sheet, r: x.row }) : '';
+    const headings = ['pxSku', 'pxName', 'unit', 'pxFile', 'pxPrice', 'pxState', 'pxSource'];
+    const columns = headings.map((k, i) => ({ title: t(k), width: i === 1 ? 45 : 26, number: i === 4 }));
+    const entries = groups.flatMap(({ rows, best, reason }) => rows.map((line) => ({
+      ...line, reason: reason || (line.amount === best ? 'pxBest' : ''),
+    })));
+    const cells = (x) => [x.sku, [x.brand, x.title].filter(Boolean).join(' '), x.unit, x.file,
+      fromMinor(x.amount), x.reason ? t(x.reason) : '', source(x)];
+    const exportList = button(t('pxExport'), { class: 'btn btn-secondary', onclick: () =>
+      download('klick-prices.xlsx', columns, [...entries.map(cells), ...issues.map((x) => ['', '', '', x.file, '', t(x.reason), source(x)])]) });
+    results.append(noteBox('', t('pxPartial')));
+    if (issues.length) {
+      const log = h('ul'), moreIssues = button(t('showMore'), { class: 'btn btn-secondary' });
+      let count = 0;
+      const add = () => {
+        for (const x of issues.slice(count, count + SHOWN)) log.append(h('li', null, [x.file, source(x), t(x.reason)].filter(Boolean).join(' · ')));
+        count += SHOWN; moreIssues.hidden = count >= issues.length;
+      };
+      moreIssues.onclick = add; add();
+      results.append(h('details', { class: 'panel' }, h('summary', null, t('pxReview') + ' (' + issues.length + ')'), log, moreIssues));
+    }
+    if (!entries.length) return;
+    const query = input('priceFind', 'search'), body = h('tbody');
+    const more = button(t('showMore'), { class: 'btn btn-secondary' });
+    const empty = h('p', null, t('pxNo'));
+    const table = h('table', { class: 'stack', 'aria-label': t('pxResult') },
+      h('thead', null, h('tr', null, headings.map((k) => h('th', { scope: 'col' }, t(k))))), body);
+    let filtered, cursor;
+    const next = () => {
+      for (const x of filtered.slice(cursor, cursor + SHOWN)) {
+        const values = cells(x);
+        values[4] = money(x.amount);
+        if (x.reason === 'pxBest') values[5] = badge('ok', t('pxBest'));
+        body.append(h('tr', { 'data-price-result': x.reason }, values.map((v, i) => h('td', { 'data-label': t(headings[i]) }, h('div', null, v)))));
+      }
+      cursor += SHOWN; more.hidden = cursor >= filtered.length;
+    };
+    const filter = () => {
+      const q = query.value.trim().toLowerCase();
+      filtered = entries.filter((x) => [x.sku, x.title, x.brand].some((v) => v.toLowerCase().includes(q)));
+      cursor = 0; body.replaceChildren(); empty.hidden = !!filtered.length; table.hidden = !filtered.length; next();
+    };
+    query.oninput = filter; more.onclick = next; filter();
+    results.append(h('h2', null, t('pxResult')), h('div', { class: 'actions' }, exportList),
+      field(t('pxSearch'), query), empty, h('div', { class: 'scroll-x' }, table), more);
+  };
 }

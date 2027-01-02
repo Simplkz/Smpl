@@ -852,6 +852,7 @@ const routes = [
   [/^\/research\/approvals$/, late('approvals', 'approvalsPage')],
   [/^\/research\/history$/, late('research-history', 'historyPage')],
   [/^\/research\/history\/summary$/, late('research-history', 'historySummaryPage')],
+  [/^\/research\/history\/prices$/, late('research-history', 'priceListsPage')],
   [/^\/research\/history\/add$/, late('research-history', 'historyLoadPage')],
   [/^\/research\/history\/([0-9a-f]{32})$/, late('research-history', 'historyGoodsPage')],
   [/^\/goods$/, late('goods', 'goodsPage')],
