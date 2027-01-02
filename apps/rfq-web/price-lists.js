@@ -97,3 +97,27 @@ export function compareLists(lists) {
     return { rows, reason, best };
   });
 }
+
+// TAP-204. Reconstruct rows from word coordinates, independent of OCR block order.
+export function priceRows(words) {
+  if (words.length > 12000) throw new Error('words');
+  const lines = [];
+  for (const w of [...words].sort((a, b) => a[3] - b[3])) {
+    let line = lines.at(-1);
+    if (!line || w[3] - line.y > Math.min(line.height, w[4]) * 0.55) {
+      line = { y: w[3], height: w[4], words: [] };
+      lines.push(line);
+    }
+    line.words.push(w);
+  }
+  return lines.map((line) => {
+    const cells = [];
+    let end = -Infinity;
+    for (const w of line.words.sort((a, b) => a[1] - b[1])) {
+      if (w[1] - end > line.height * 0.85) cells.push(w[6]);
+      else cells[cells.length - 1] += ' ' + w[6];
+      end = w[2];
+    }
+    return cells;
+  });
+}

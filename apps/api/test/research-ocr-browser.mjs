@@ -102,6 +102,51 @@ try {
     return (await call(buyer, 'GET', `${research}/documents/${id}`)).body.found;
   };
 
+  await check('TAP-204: private PDF conversion, browser OCR, review and comparison', async () => {
+    const convert = (who, bytes) => {
+      const form = new FormData();
+      form.append('file', new Blob([bytes]), 'prices.pdf');
+      return call(who, 'POST', mine + '/history/price-pdf', form);
+    };
+    const scan = await pdf(good);
+    assert.ok([403,404].includes((await convert(stranger, scan)).status));
+    assert.equal((await convert(buyer, Buffer.from('wrong'))).status, 400);
+    const textPdf = await new Promise((resolve) => {
+      const chunks = [], doc = new PDFDocument();
+      doc.on('data', (chunk) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.text('SKU   Product   Unit   Price').text('A1    Cable     m      1500').end();
+    });
+    const response = await convert(buyer, textPdf);
+    assert.equal(response.status, 201);
+    assert.ok(JSON.stringify(response.body.pages[0].cells).includes('1500'));
+    await open('#/research/history/prices', 360);
+    const inputs = [['price.pdf', scan], ['photo.jpg', good], ['list.csv', Buffer.from('SKU;Name;Unit;Price\nA;Cable;m;12')]];
+    await evaluate(`(() => {
+      const x = document.querySelector('[name=priceLists]'), data = new DataTransfer();
+      for (const [name, bytes] of ${JSON.stringify(inputs.map(([key, value]) => [key, value.toString('base64')]))}) {
+        data.items.add(new File([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))], name));
+      }
+      x.files = data.files; x.dispatchEvent(new Event('change')); return true;
+    })()`);
+    assert.equal(await evaluate("document.querySelector('#px-read').hidden"), false);
+    await evaluate("document.querySelector('#px-read').click(); true");
+    await waitFor("document.querySelectorAll('[name=pxText]').length === 2", 'image and PDF read', 180000);
+    assert.ok(await evaluate("[...document.querySelectorAll('[name=pxText]')].every(x => x.value.includes('Кабель'))"));
+    await evaluate(`(() => {
+      for (const el of document.querySelectorAll('[name=pxText]')) {
+        el.value = 'SKU | Name | Unit | Price\\nA | Cable | m | 10';
+        el.dispatchEvent(new Event('input'));
+        el.closest('details').querySelector('[data-apply-text]').click();
+      }
+      return true;
+    })()`);
+    await evaluate("document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); true");
+    assert.equal(await evaluate("document.querySelectorAll('[data-price-result]').length"), 0);
+    await evaluate("document.querySelectorAll('[name=pxVerified]').forEach(x => x.click()); document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); true");
+    assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxBest]').length"), 2);
+  });
+
   let photo;
   await check('a photo of an offer: goods, terms and the total are read in the browser, nothing is asked from outside', async () => {
     photo = await upload(buyer, research, good, 'Фото КП.jpg');
