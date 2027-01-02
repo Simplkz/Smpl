@@ -203,6 +203,16 @@ try {
     assert.equal(await evaluate("document.querySelector('[data-price-result=pxBest]').textContent.includes('b.csv')"), true);
     assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxConflict]').length"), 2);
     await look('price-lists-360');
+    await evaluate("document.querySelector('#op-panel').open = true; true");
+    await choose('demandFile', [['need.csv',Buffer.from('SKU;Unit;Quantity\nA;m;3')]]);
+    await waitFor("!document.querySelector('#op-run').disabled", 'demand file');
+    await evaluate("document.querySelector('#op-run').click(); true");
+    assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('30')"));
+    await evaluate("(() => { const x = document.querySelectorAll('[name=op-fee]')[1]; x.value='10'; x.dispatchEvent(new Event('input')); document.querySelector('#op-run').click(); return true; })()");
+    assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('36')"));
+    await look('allocation-360');
+    await evaluate("document.querySelector('#op-panel').open = false; true");
+    console.log('PASS TAP-208: changing freight changes the selected supplier');
     await evaluate("document.querySelector('#pt-savings').open = true; document.querySelector('[name=quoteQty]').value = '3'; document.querySelector('[name=quoteQty]').dispatchEvent(new Event('input')); true");
     assert.ok(await evaluate("document.querySelector('[data-saving] strong').textContent.startsWith('6')"));
     await evaluate("document.querySelector('#pt-capture').open = true; document.querySelector('[name=quoteTerms]').value = 'Test'; document.querySelector('#pt-save').click(); true");

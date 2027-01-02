@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -405,6 +405,91 @@ function quotePanel(catalog) {
   return { panel, capture, draw };
 }
 
+// TAP-208. Local planning only. Files and supplier conditions never leave this page.
+function allocationPanel(entries, catalog) {
+  const file = input('demandFile','file','',{ accept:'.csv,.xlsx' });
+  const fields = ['fee','minimum','lot','threshold','rate'];
+  const labels = ['opFee','opMinimum','opLot','opThreshold','opRate'];
+  const terms = [...new Set(entries.map((x) => x.file))].map((name) => {
+    const supplier = entries.find((x) => x.file === name).supplier;
+    const controls = fields.map((k) => input('op-'+k,'text','0',{ inputmode:'decimal',maxlength:16 }));
+    return { supplier, controls, box:h('details',{ class:'panel' },h('summary',null,supplier + ' · ' + name),
+      h('div',{ class:'grid2' },controls.map((x,i) => field(t(labels[i]),x)))) };
+  });
+  const output = h('div'), status = h('p',{ role:'status' });
+  const run = button(t('opRun'),{ id:'op-run',disabled:true });
+  let needs = [], version = 0;
+  const clear = () => { output.replaceChildren(); status.textContent = ''; };
+  for (const row of terms) for (const control of row.controls) control.oninput = clear;
+  file.onchange = async () => {
+    clear(); needs = []; run.disabled = true;
+    const current = ++version, chosen = file.files[0];
+    if (!chosen) return;
+    status.textContent = t('pxWait');
+    try {
+      const rows = demandRows(await readSheet(await chosen.arrayBuffer()));
+      if (current !== version) return;
+      needs = rows; status.textContent = t('opLoaded',{ n:rows.length }); run.disabled = false;
+    } catch { if (current === version) status.textContent = t('opFormat'); }
+  };
+  const columns = (keys) => keys.map((k) => ({ title:t(k),width:26 }));
+  const sample = button(t('opTemplate'),{ class:'btn btn-secondary',onclick:() =>
+    download('klick-demand.xlsx',columns(['pxSku','unit','qty','pxName','pxBrand']),[['TEST-001','pcs','10','TEST 001','']]) });
+  run.onclick = () => {
+    clear();
+    let suppliers;
+    try {
+      suppliers = terms.map(({ supplier,controls }) => ({ name:supplier,
+        ...supplierTerms(Object.fromEntries(fields.map((k,i) => [k,controls[i].value]))) }));
+      if (suppliers.some((s) => !s.name) || new Set(suppliers.map((s) => s.name.trim().replace(/\s+/g,' ').toLowerCase())).size !== suppliers.length) throw new Error('opInvalid');
+    } catch { status.textContent = t('opInvalid'); return; }
+    const { best, single, missing, exact } = allocation(needs,entries,catalog.records,suppliers);
+    if (missing.length) {
+      status.textContent = t('opMissing',{ n:missing.length,all:needs.length });
+      output.append(h('p',null,missing.slice(0,12).map((x) => x.sku).join(', ')),
+        button(t('opExportMissing'),{ class:'btn btn-secondary', onclick:() =>
+          download('klick-unmatched.xlsx',columns(['pxSku','unit','qty','pxName','pxBrand']),missing.map((x) => [x.sku,x.unit,x.quantity,x.title,x.brand])) }));
+      return;
+    }
+    if (!best) { status.textContent = t('opNone'); return; }
+    status.textContent = t(exact ? 'opExact' : 'opEstimate');
+    output.append(h('h3',{ 'data-plan-total':'' },t('total') + ' · ' + money(best.total)));
+    if (single !== null) output.append(h('p',null,t('opSaving',{ base:money(single),amount:money(single-best.total) })));
+    const caption = (k) => t(k).replace(/, ₸$/, '');
+    const summary = ['rdSupplier','opCount','opGross','opDiscount','opFee','total'];
+    const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile'];
+    const decimal = (n) => (BigInt(n)/100n).toString() + '.' + (BigInt(n)%100n).toString().padStart(2,'0');
+    const values = best.plan.map(({ need,offer,gross,net,i }) => {
+      const group = best.groups.find((g) => g.name === suppliers[i].name);
+      const amount = group.gross >= suppliers[i].threshold ? net : gross;
+      return [need.sku,offer.title,need.quantity,need.unit,offer.supplier,offer.sku,decimal(offer.amount),
+        decimal(gross),decimal(gross-amount),decimal(amount),offer.file];
+    });
+    const summaryRows = best.groups.map((g) => [g.name,String(g.count),...[g.gross,g.discount,g.fee,g.total].map(decimal)]);
+    output.append(button(t('opExport'),{ class:'btn btn-secondary',onclick:() =>
+      download('klick-allocation.xlsx',columns(summary).concat(lines.slice(summary.length).map(() => ({ title:'',width:26 }))),
+        [...summaryRows,[t('total'),String(needs.length),'','','',decimal(best.total)],[],lines.map((k) => t(k)),...values]) }));
+    for (const g of best.groups) {
+      const list = h('div'), more = button(t('showMore'),{ class:'btn btn-secondary' });
+      const rows = values.filter((v) => v[4] === g.name);
+      let cursor = 0;
+      const next = () => {
+        for (const v of rows.slice(cursor,cursor+20)) list.append(h('p',null,v[0] + ' / ' + v[5] + ' · ' + v[1],
+          h('br'),v[2] + ' ' + v[3] + ' × ' + v[6] + ' ₸ · ' + caption('opNet') + ' ' + v[9] + ' ₸'));
+        cursor += 20; more.hidden = cursor >= rows.length;
+      };
+      more.onclick = next; next();
+      output.append(h('details',{ class:'panel' },h('summary',null,g.name + ' · ' + g.count + ' · ' + money(g.total)),
+        h('p',null,caption('opGross') + ' ' + money(g.gross),h('br'),caption('opDiscount') + ' ' + money(g.discount),
+          h('br'),caption('opFee') + ' ' + money(g.fee)),list,more));
+    }
+  };
+  const panel = h('details',{ class:'panel',id:'op-panel' },h('summary',null,t('opTitle')),
+    h('p',null,t('opIntro')),field(t('opFile'),file),sample,h('p',{ class:'hint' },t('opRules')),
+    terms.map((x) => x.box),run,status,output);
+  return { panel,clear };
+}
+
 function savingsPanel(entries, records) {
   const options = savingOptions(entries,records);
   const box = h('details',{ class:'panel', id:'pt-savings' },h('summary',null,t('ptSavings')));
@@ -622,9 +707,10 @@ export function priceListsPage() {
       results.append(h('details', { class: 'panel' }, h('summary', null, t('pxReview') + ' (' + issues.length + ')'), log, moreIssues));
     }
     if (!entries.length) return;
+    const optimizer = allocationPanel(entries,catalog);
     const savings = h('div',null,savingsPanel(entries,catalog.records));
-    const recalculate = () => { savings.replaceChildren(savingsPanel(entries,catalog.records)); trends.draw(); };
-    results.append(savings,trends.capture(entries),pairReview(entries, source, catalog, recalculate));
+    const recalculate = () => { optimizer.clear(); savings.replaceChildren(savingsPanel(entries,catalog.records)); trends.draw(); };
+    results.append(optimizer.panel,savings,trends.capture(entries),pairReview(entries, source, catalog, recalculate));
     const query = input('priceFind', 'search'), body = h('tbody');
     const more = button(t('showMore'), { class: 'btn btn-secondary' });
     const empty = h('p', null, t('pxNo'));

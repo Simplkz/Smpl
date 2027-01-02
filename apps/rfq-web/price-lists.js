@@ -346,3 +346,151 @@ export function quoteTrends(rows, records) {
   }
   return result.sort((a,b) => Number(b.flag)-Number(a.flag) || b.date.localeCompare(a.date) || (b.growth ?? -Infinity)-(a.growth ?? -Infinity));
 }
+
+// TAP-208. One demand line is awarded in full. Quantities are thousandths, money is in tiyn.
+const scaled = (value, digits) => {
+  const raw = clean(value).replace(',', '.');
+  if (!/^\d{1,12}(\.\d+)?$/.test(raw)) return null;
+  const [whole, fraction = ''] = raw.split('.');
+  return fraction.length <= digits ? BigInt(whole + fraction.padEnd(digits,'0')) : null;
+};
+
+export function demandRows(tables) {
+  const rows = [], seen = new Set();
+  if (tables.length !== 1) throw new Error('opFormat');
+  const table = tables[0];
+  const top = table.findIndex((row) => row.some(clean));
+  if (top < 0) throw new Error('opFormat');
+  const fields = header(table[top]);
+  const qty = table[top].flatMap((s,i) => ['qty','quantity','количество','кол-во','кол во','саны','потребность'].includes(key(s)) ? [i] : []);
+  if (qty.length !== 1 || !(fields.sku >= 0 && fields.unit >= 0) || fields.title === -1 || fields.brand === -1) throw new Error('opFormat');
+  for (const cells of table.slice(top+1)) {
+    if (!cells.some(clean)) continue;
+    const sku = clean(cells[fields.sku]), unit = units.get(key(cells[fields.unit]).replace(/\.$/,''));
+    const quantity = clean(cells[qty[0]]), milli = scaled(quantity,3);
+    const id = JSON.stringify([key(sku),unit]);
+    if (!sku || !unit || !milli || seen.has(id) || rows.length >= 1000) throw new Error('opFormat');
+    seen.add(id);
+    rows.push({ sku, unit, quantity, milli, title:clean(cells[fields.title]), brand:clean(cells[fields.brand]) });
+  }
+  if (!rows.length) throw new Error('opFormat');
+  return rows;
+}
+
+export function supplierTerms(values) {
+  const terms = {};
+  for (const k of ['fee','minimum','lot','rate','threshold']) {
+    const n = scaled(values[k] ?? '0',k === 'lot' ? 3 : 2);
+    if (n === null || (k === 'rate' && n >= 10000n)) throw new Error('opInvalid');
+    terms[k] = n;
+  }
+  return terms;
+}
+
+function demandOffers(needs, entries, records, suppliers) {
+  const index = new Map(), links = new Map(), byId = new Map();
+  const code = (x) => JSON.stringify([key(x.sku),x.unit]);
+  const add = (map,k,x) => { if (!map.has(k)) map.set(k,[]); map.get(k).push(x); };
+  for (const x of entries) {
+    add(index,code(x),x);
+    add(byId,itemKey(x),x);
+  }
+  for (const r of records) if (r.kind === 'same') {
+    add(links,code(r.left),[r.left,r.right]); add(links,code(r.right),[r.right,r.left]);
+  }
+  const choices = [], missing = [];
+  for (const need of needs) {
+    const fits = (x) => (!need.title || key(x.title) === key(need.title)) && (!need.brand || key(x.brand) === key(need.brand));
+    const direct = (index.get(code(need)) || []).filter(fits);
+    const pairs = (links.get(code(need)) || []).filter(([x]) => fits(x));
+    const variants = new Set([...direct,...pairs.map(([x]) => x)].map((x) => JSON.stringify([key(x.title),key(x.brand)])));
+    const candidates = new Set(direct);
+    if (variants.size === 1) for (const [,other] of pairs) {
+      for (const x of byId.get(itemKey(other)) || []) if (x.unit === need.unit) candidates.add(x);
+    }
+    const options = [];
+    if (variants.size === 1) for (const x of candidates) {
+      const i = suppliers.findIndex((s) => s.name === x.supplier);
+      if (i < 0 || x.reason === 'pxDuplicate' || need.milli < suppliers[i].lot) continue;
+      const gross = (BigInt(x.amount)*need.milli+500n)/1000n;
+      if (!gross) continue;
+      const net = gross - (gross*suppliers[i].rate+5000n)/10000n;
+      options.push({ i, need, offer:x, gross, net, base:suppliers[i].threshold ? gross : net });
+    }
+    if (options.length) choices.push(options);
+    else missing.push(need);
+  }
+  return { choices, missing };
+}
+
+export function allocation(needs, entries, records, suppliers) {
+  if (!suppliers.length || suppliers.length > 10 || suppliers.some((s) => !key(s.name)) ||
+      new Set(suppliers.map((s) => key(s.name))).size !== suppliers.length) throw new Error('opInvalid');
+  const { choices, missing } = demandOffers(needs,entries,records,suppliers);
+  if (missing.length) return { missing };
+  let best = null, single = null;
+  const check = (plan) => {
+    const groups = suppliers.map((s) => ({ name:s.name, fee:s.fee, gross:0n, discount:0n, count:0 }));
+    for (const x of plan) {
+      const g = groups[x.i]; g.gross += x.gross; g.discount += x.gross-x.net; g.count++;
+    }
+    let total = 0n;
+    for (const [i,g] of groups.entries()) if (g.count) {
+      if (g.gross < suppliers[i].minimum) return;
+      if (g.gross < suppliers[i].threshold) g.discount = 0n;
+      g.total = g.gross-g.discount+g.fee;
+      total += g.total;
+    }
+    const active = groups.filter((g) => g.count);
+    if (active.length === 1 && (single === null || total < single)) single = total;
+    if (!best || total < best.total || (total === best.total && active.length < best.groups.length)) {
+      best = { total, groups:active, plan:plan.slice() };
+    }
+  };
+  const coupled = suppliers.some((s) => s.minimum || (s.threshold && s.rate));
+  const count = choices.reduce((n,row) => n*row.length,1);
+  const enumerate = coupled && count*choices.length <= 1500000;
+  if (enumerate) {
+    const positions = choices.map(() => 0);
+    for (let n = 0; n < count; n++) {
+      check(choices.map((row,i) => row[positions[i]]));
+      for (let i = 0; i < positions.length && ++positions[i] === choices[i].length; i++) positions[i] = 0;
+    }
+  } else {
+    // For fixed fees and unconditional discounts, the cheapest line in each supplier subset suffices.
+    // With thresholds try both discount states, then move lines to reach each supplier's breakpoints.
+    const full = (1 << suppliers.length)-1;
+    for (const field of coupled ? ['base','net'] : ['base']) {
+      const ranked = choices.map((row) => [...row].sort((a,b) => Number(a[field]-b[field])));
+      for (let mask = 1; mask <= full; mask++) {
+        const plan = [];
+        for (const row of ranked) {
+          const x = row.find((o) => mask & (1 << o.i));
+          if (!x) break;
+          plan.push(x);
+        }
+        if (plan.length !== choices.length) continue;
+        check(plan);
+        if (!coupled || mask !== full) continue;
+        suppliers.forEach((s,i) => {
+          const moved = plan.slice(), moves = [];
+          let subtotal = 0n;
+          ranked.forEach((row,j) => {
+            if (plan[j].i === i) subtotal += plan[j].gross;
+            else {
+              const x = row.find((o) => o.i === i);
+              if (x) moves.push({ x,j,cost:Number(x[field]-plan[j][field])/Number(x.gross) });
+            }
+          });
+          moves.sort((a,b) => a.cost-b.cost);
+          for (const { x,j } of moves) {
+            moved[j] = x;
+            if ([s.minimum,s.threshold].some((t) => subtotal < t && subtotal+x.gross >= t)) check(moved);
+            subtotal += x.gross;
+          }
+        });
+      }
+    }
+  }
+  return { best, single, missing, exact:!coupled || enumerate };
+}
