@@ -121,3 +121,92 @@ export function priceRows(words) {
     return cells;
   });
 }
+
+// TAP-205. Evidence for review only. No inferred pair enters compareLists.
+const aliases = new Map([
+  ['ушм','болгарка','угловая шлифовальная машина','углошлифовальная машина','машина угловая шлифовальная','angle grinder','бұрыштық тегістеу машинасы'],
+  ['гайковерт','пневмогайковерт','гайковерт пневматический','пневматический гайковерт','impact wrench'],
+  ['дрель','drill','бұрғы'], ['перфоратор','rotary hammer'], ['кабель','cable','кәбіл'],
+  ['насос','pump','сорғы'], ['диск','круг','disc'], ['сверло','drill bit'],
+  ['аккумулятор','батарея','battery'], ['шуруповерт','screwdriver'], ['фильтр','filter','сүзгі'],
+].flatMap(([name, ...others]) => [name,...others].map((word) => [word,name])));
+const endings = new Map([['мм','mm'],['см','cm'],['вт','w'],['квт','kw'],['в','v'],['нм','nm'],['шт','pcs'],['мл','ml'],['л','l'],['кг','kg'],['г','g'],['м','m'],['а','a'],['бар','bar']]);
+const fold = (x) => key(x).normalize('NFKC').replaceAll('ё','е').replace(/(\d),(\d)/g,'$1.$2').replace(/(\d)\s*[х×x]\s*(?=\d)/gu,'$1x');
+const compact = (x) => fold(x).replace(/[^\p{L}\d]/gu, '');
+const phrases = [...aliases.keys()].filter((x) => x.includes(' ')).sort((a,b) => b.length - a.length);
+function signature(row) {
+  let title = ' ' + fold(row.title).replace(/[^\p{L}\d.]+/gu,' ') + ' ';
+  for (const phrase of phrases) title = title.replaceAll(' ' + phrase + ' ', ' ' + aliases.get(phrase) + ' ');
+  const brand = compact(row.brand);
+  const specs = new Set(), models = new Set();
+  title = title.replace(/(\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)*)\s*(квт|вт|мм|см|нм|шт|мл|кг|бар|pcs|mm|cm|kw|nm|ml|kg|bar|в|w|v|г|g|м|m|л|l|а|a)(?![\p{L}\d])/gu, (_,n,u) => {
+    const unit = endings.get(u) || u;
+    specs.add(unit === 'kw' && !n.includes('x') ? Math.round(Number(n)*1000) + 'w' : n + unit);
+    return ' ';
+  });
+  title = title.replace(/(?:^| )([\p{L}]{1,8})[ ]?(\d{2,7})(?: ?([a-zа-я]{1,2}))?(?= |$)/gu, (all, prefix, num, tail) => {
+    if (aliases.has(prefix) || prefix === brand) return all;
+    models.add(prefix + num + (tail || ''));
+    return ' ';
+  });
+  title = title.replace(/\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)*/g, (n) => { specs.add(n); return ' '; });
+  const words = new Set((title.match(/[\p{L}\d]+/gu) || []).map((x) => aliases.get(x) || x).filter((x) => x.length > 1 && x !== brand));
+  const types = [...words].filter((x) => aliases.has(x));
+  const sku = compact(row.sku);
+  return { row, brand, words, types, specs, models, sku };
+}
+const common = (left, right) => [...left].filter((x) => right.has(x));
+function relation(a,b) {
+  if (a.row.file === b.row.file || a.row.unit !== b.row.unit) return null;
+  if (a.types.length && b.types.length && !a.types.some((x) => b.types.includes(x))) return null;
+  if (key(a.row.sku) === key(b.row.sku) && key(a.row.title) === key(b.row.title) && key(a.row.brand) === key(b.row.brand)) return null;
+  const sharedSpecs = common(a.specs,b.specs);
+  const incomplete = sharedSpecs.length !== a.specs.size || sharedSpecs.length !== b.specs.size;
+  const words = common(a.words,b.words), model = common(a.models,b.models);
+  // A model in the other supplier's SKU is a clue, never proof on its own.
+  if (!model.length && !a.models.size && b.models.has(a.sku)) model.push(a.sku);
+  if (!model.length && !b.models.size && a.models.has(b.sku)) model.push(b.sku);
+  const code = a.sku.length >= 4 && a.sku === b.sku;
+  const maker = a.brand && a.brand === b.brand;
+  const different = (a.brand && b.brand && !maker) || (a.models.size && b.models.size && !model.length);
+  if (incomplete) {
+    if (!model.length || different || sharedSpecs.length < Math.min(a.specs.size,b.specs.size)) return null;
+    const missing = [...a.specs,...b.specs].filter((value) => !sharedSpecs.includes(value));
+    const unitsOf = (value) => value.replace(/^[0-9.x]+/, '');
+    if (missing.some((value) => sharedSpecs.some((other) => unitsOf(value) === unitsOf(other)))) return null;
+    return { left:a.row, right:b.row, kind:'pmIncomplete', evidence:[...model,...sharedSpecs,...words.slice(0,4)].join(' · '), decision:'' };
+  }
+  const alike = words.length >= 2 && words.length * 3 >= 2 * Math.max(a.words.size,b.words.size);
+  const type = a.types.some((x) => b.types.includes(x));
+  const kind = !different && (model.length || (code && words.length) || (alike && maker) || (type && maker && sharedSpecs.length >= 2)) ? 'pmSame'
+    : (type && sharedSpecs.length || alike && sharedSpecs.length) ? 'pmAnalog'
+    : !different && alike ? 'pmMaybe' : null;
+  if (!kind) return null;
+  const evidence = [...model, ...sharedSpecs, ...words.slice(0,5)];
+  if (maker) evidence.push(a.row.brand);
+  if (code) evidence.push(a.row.sku);
+  return { left:a.row, right:b.row, kind, evidence: evidence.join(' · '), decision: '' };
+}
+
+// Bound both work and output on commodity lists with thousands of identical terms.
+export function suggestPairs(lines) {
+  const index = new Map(), pairs = [];
+  let attempts = 0, limited = false;
+  for (const line of lines) {
+    const x = signature(line), seen = new Set();
+    const keys = [...x.models, ...(x.sku.length >= 3 ? [x.sku] : []), ...x.specs, ...x.words].slice(0,16);
+    for (const k of new Set(keys)) {
+      const bucket = index.get(k) || [];
+      for (const y of bucket) {
+        if (++attempts > 250000 || pairs.length >= 300) return { pairs, limited:true };
+        if (seen.has(y)) continue;
+        seen.add(y);
+        const pair = relation(y,x);
+        if (pair) pairs.push(pair);
+      }
+      if (bucket.length < 60) bucket.push(x); else limited = true;
+      index.set(k,bucket);
+    }
+  }
+  return { pairs, limited };
+}

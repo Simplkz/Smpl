@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -422,6 +422,7 @@ export function priceListsPage() {
       results.append(h('details', { class: 'panel' }, h('summary', null, t('pxReview') + ' (' + issues.length + ')'), log, moreIssues));
     }
     if (!entries.length) return;
+    results.append(pairReview(entries, source));
     const query = input('priceFind', 'search'), body = h('tbody');
     const more = button(t('showMore'), { class: 'btn btn-secondary' });
     const empty = h('p', null, t('pxNo'));
@@ -446,4 +447,71 @@ export function priceListsPage() {
     results.append(h('h2', null, t('pxResult')), h('div', { class: 'actions' }, exportList),
       field(t('pxSearch'), query), empty, h('div', { class: 'scroll-x' }, table), more);
   };
+}
+
+// TAP-205. Pair decisions live only as long as this comparison.
+function pairReview(lines, source) {
+  const { pairs, limited } = suggestPairs(lines);
+  const root = h('details', { class: 'panel', id: 'pm-review' },
+    h('summary', null, t('pmTitle') + ' (' + pairs.length + ')'));
+  if (limited) root.append(noteBox('warn', t('pmLimit')));
+  if (!pairs.length) { root.append(h('p', null, t('pmEmpty'))); return root; }
+  const query = input('pairSearch', 'search');
+  const counted = h('p', { role: 'status', class: 'hint' });
+  const area = h('div');
+  const accepted = () => pairs.filter((p) => ['pmConfirm','pmAccept'].includes(p.decision));
+  const save = button(t('pmExport'), { class: 'btn btn-secondary', onclick: () => {
+    const columns = ['pmPair','pxState','pxFile','pxSku','pxName','unit','pxPrice','pxSource','pmEvidence']
+      .map((name,i) => ({ title:t(name), width:i === 4 ? 44 : 26, number:i === 6 }));
+    download('klick-matches.xlsx', columns, accepted().flatMap((p) => [p.left,p.right].map((x) =>
+      [String(pairs.indexOf(p)+1),t(p.decision),x.file,x.sku,[x.brand,x.title].filter(Boolean).join(' '),x.unit,fromMinor(x.amount),source(x),p.evidence])));
+  } });
+  const count = () => {
+    const n = accepted().length;
+    counted.textContent = t('pmApproved') + ': ' + n;
+    save.disabled = !n;
+  };
+  const card = (p) => {
+    const box = h('section', { class: 'panel', 'data-pair': p.kind });
+    const stateBox = h('div');
+    const render = () => {
+      const actions = h('div', { class:'actions' });
+      for (const k of p.decision ? ['pmUndo'] : ['pmConfirm','pmAccept','pmReject']) {
+        const item = button(t(k), { class: 'btn btn-secondary', 'data-choice': k, onclick: () => {
+          p.decision = k === 'pmUndo' ? '' : k;
+          render(); count(); stateBox.querySelector('button').focus();
+        } });
+        actions.append(item);
+      }
+      stateBox.replaceChildren();
+      if (p.decision) stateBox.append(badge(p.decision === 'pmReject' ? '' : 'ok', t(p.decision)));
+      if (p.decision && p.decision !== 'pmReject') {
+        const delta = BigInt(p.left.amount) - BigInt(p.right.amount);
+        stateBox.append(h('p', { 'data-difference': '' }, !delta ? t('pmEqual') :
+          t('pmLower') + ': ' + (delta < 0n ? p.left.file : p.right.file) + '. ' + t('pmDifference') + ': ' + money(delta < 0n ? -delta : delta)));
+      }
+      stateBox.append(actions);
+    };
+    box.append(h('h3', null, t('pmPair') + ' ' + (pairs.indexOf(p)+1) + ' · ' + t(p.kind)),
+      h('p', { class:'hint' }, t('pmEvidence') + ': ' + p.evidence));
+    for (const x of [p.left,p.right]) box.append(h('p', null,
+      h('strong', null, [x.brand,x.title].filter(Boolean).join(' ')), ' · ' + x.sku, h('br'),
+      money(x.amount) + ' / ' + x.unit, h('br'), h('span', { class:'hint' }, x.file + ' · ' + source(x))));
+    render(); box.append(stateBox); return box;
+  };
+  let filtered, cursor;
+  const more = button(t('showMore'), { class:'btn btn-secondary' });
+  const next = () => {
+    for (const p of filtered.slice(cursor,cursor+8)) area.append(card(p));
+    cursor += 8; more.hidden = cursor >= filtered.length;
+  };
+  query.oninput = () => {
+    const q = query.value.trim().toLowerCase();
+    filtered = pairs.filter((p) => [p.left,p.right].some((x) => [x.title,x.brand,x.sku,x.file].some((v) => v.toLowerCase().includes(q))));
+    area.replaceChildren(); cursor = 0; next();
+    if (!filtered.length) area.append(h('p', null, t('pmEmpty')));
+  };
+  more.onclick = next;
+  root.append(h('p', null, t('pmLead')), field(t('pmSearch'), query), counted, save, area, more);
+  count(); query.oninput(); return root;
 }

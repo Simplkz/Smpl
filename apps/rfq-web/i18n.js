@@ -4,6 +4,27 @@
 export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
+  // TAP-205
+  pmIncomplete: ['Модель совпадает, указаны не все характеристики', 'Модель сәйкес, сипаттамалар толық емес', 'Model matches, some specifications are missing'],
+  pmTitle: ["Совпадения и аналоги","Сәйкестіктер мен баламалар","Matches and alternatives"],
+  pmSame: ["Вероятно, один товар","Бір тауар болуы мүмкін","Likely the same product"],
+  pmMaybe: ["Похожие названия","Ұқсас атаулар","Similar names"],
+  pmAnalog: ["Возможный аналог","Ықтимал балама","Possible alternative"],
+  pmLead: ["Сверьте модель, характеристики и комплект по исходным строкам. Подтверждение относится только к паре и действует до нового расчёта. Сравнение по артикулам остаётся отдельным.","Модельді, сипаттамалар мен жиынтықты бастапқы жолдардан тексеріңіз. Растау тек осы жұпқа келесі есепке дейін қолданылады. Артикул бойынша салыстыру бөлек жүргізіледі.","Check model, specifications and kit against both source rows. Decisions apply only to that pair until recalculation. SKU comparison stays separate."],
+  pmEvidence: ["Что совпало","Сәйкестіктер","Shared details"],
+  pmConfirm: ["Один товар","Бір тауар","Same product"],
+  pmAccept: ["Подходит как аналог","Баламасы жарайды","Accept as alternative"],
+  pmReject: ["Не подходит","Сәйкес емес","Reject"],
+  pmUndo: ["Отменить решение","Шешімді болдырмау","Undo decision"],
+  pmDifference: ["Разница за единицу","Бірлікке айырма","Difference per unit"],
+  pmEqual: ["Цены одинаковые","Бағалар бірдей","Same price"],
+  pmLower: ["Дешевле за единицу","Бірлігі арзанырақ","Lower unit price"],
+  pmExport: ["Выгрузить подтверждённые пары","Расталған жұптарды жүктеу","Export approved pairs"],
+  pmLimit: ["Поиск ограничен из-за числа кандидатов. Разделите прайс по категориям для полной проверки.","Үміткерлер санына байланысты іздеу шектелді. Толық тексеру үшін прайсты санаттарға бөліңіз.","Candidate limit reached. Split lists by category for a fuller review."],
+  pmPair: ["Пара","Жұп","Pair"],
+  pmEmpty: ["Похожих позиций не найдено","Ұқсас тауарлар табылмады","No similar items found"],
+  pmSearch: ["Поиск в парах по названию, артикулу или файлу","Жұптарды атауы, артикулы немесе файл бойынша іздеу","Search pairs by product, SKU or file"],
+  pmApproved: ["Подтверждено пар","Расталған жұптар","Approved pairs"],
   pxPage: ["Страница {n}","{n}-бет","Page {n}"],
   pxRead: ["Отправить PDF в Klick и распознать","PDF файлын Klick жүйесіне жіберіп, тану","Send PDFs to Klick and read"],
   pxPdf: ["Klick извлечёт текст или изображения страниц на своём сервере без записи PDF в историю. Распознавание изображений выполняется в браузере.","Klick сервері PDF файлын тарихқа сақтамай, мәтін немесе суреттерді алады. Сурет браузерде танылады.","Klick extracts text or images on its server without saving PDFs to history. Image recognition runs in your browser."],
