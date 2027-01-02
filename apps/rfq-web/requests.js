@@ -249,7 +249,7 @@ export async function requestFormPage(id, fromId = null) {
       if (!source && !left.length) {
         const destination = [...form.querySelectorAll('[name="cityCode"]')].find(x => x.value === city);
         if (destination && !manual.has('cityCode')) { destination.checked = true; destination.dispatchEvent(new Event('change', {bubbles:true})); }
-        if (termsFound.delivery && !manual.has('deliveryMode')) form.elements.namedItem('deliveryMode').value = termsFound.delivery.value;
+        if (['pickup','to_buyer'].includes(termsFound.delivery?.value) && !manual.has('deliveryMode')) form.elements.namedItem('deliveryMode').value = termsFound.delivery.value;
         if (termsFound.vat && !manual.has('vatRequired')) form.elements.namedItem('vatRequired').checked = termsFound.vat.value === 'included';
         say();
       }

@@ -32,6 +32,7 @@ export function intentPanel(ref,apply,existing) {
   let turns=[], generation=0, selected=0;
   words.addEventListener('input',()=>{generation++;turns=[];selected=0;out.replaceChildren();note.textContent='';send.disabled=false;});
   const run=async change=>{
+    if(send.disabled)return;
     const next=change?[...turns,change]:[];
     if(!words.value.trim()) { words.focus();return; }
     if(company!==state.companyId)return;
@@ -58,7 +59,7 @@ export function intentPanel(ref,apply,existing) {
       const missing=keys=>keys.length?h('p',{class:'hint'},tr('Не указано · ','Көрсетілмеген · ')+keys.map(label).join(', ')):null;
       const value=(f,k)=>f[k]?.value??'';
       const transfer=()=>{
-        if(mine!==generation||company!==state.companyId)return;
+        if(mine!==generation||company!==state.companyId||send.disabled)return;
         const items=task.lines.map(({fields:f})=>{
           const points=Object.keys(f).filter(k=>['current','capacity','curve','poles','voltage','size','power','protection'].includes(k)).map(k=>({
             name:labels[k][0],value:f[k].value,unit:units[k],must:Boolean(f.required?.value.includes(f[k].evidence))}));
@@ -77,7 +78,7 @@ export function intentPanel(ref,apply,existing) {
         ...task.lines.map(({fields,raw,missing:keys},i)=>h('div',null,h('p',null,String(i+1)+'. '+raw),Object.entries(fields).map(([k,x])=>row(k,x,i)),missing(keys))),
         ...task.questions.map(q=>h('p',{class:'hint'},tr('Уточните','Нақтылаңыз')+' · '+(q.line+1)+' · '+label(q.field))),
         pick,edit,h('div',{class:'actions'},button(tr('Уточнить','Нақтылау'),{class:'btn btn-secondary',onclick:()=>run({line:selected,text:edit.value})}),
-          apply&&!task.questions.some(q=>q.field==='conflict')?button(existing?tr('Перенести выбранную позицию','Таңдалған жолды көшіру'):tr('Добавить позиции в форму','Жолдарды нысанға қосу'),{onclick:transfer}):null));
+          apply&&!task.questions.some(q=>['conflict','cityConflict'].includes(q.field))?button(existing?tr('Перенести выбранную позицию','Таңдалған жолды көшіру'):tr('Добавить позиции в форму','Жолдарды нысанға қосу'),{onclick:transfer}):null));
     } catch {
       if(mine===generation) {generation--;note.textContent=tr('Не удалось разобрать. Проверьте текст, доступ и номер позиции.','Талдау орындалмады. Мәтінді, рұқсатты және жол нөмірін тексеріңіз.');}
     } finally {if(mine>=generation)send.disabled=false;}

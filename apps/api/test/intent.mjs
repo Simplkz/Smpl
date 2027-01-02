@@ -45,3 +45,10 @@ assert.ok(g.payment&&g.budget);
 assert.equal(interpret({text:'Создай RFQ на 50 автоматов'}).questions[0].field,'unit');
 assert.equal(interpret({text:'Болт 10 шт или 20 шт'}).questions[0].field,'conflict');
 for(const input of [null,{text:''},{text:'x'.repeat(4001)},{text:'0 шт'},{text,admin:true},{text,changes:[edit('70 шт',2)]},{text,changes:[{line:0,confirm:'brand'}]},{text,changes:[{line:0,clear:'__proto__'}]}]) assert.throws(()=>interpret(input));
+
+const mixed=interpret({text:'Найди 10 автоматов, 20 розеток и 100 метров кабеля'});
+assert.deepEqual(mixed.lines.map(x=>x.fields.qty.value),['10','20','100']);
+assert.equal(interpret({text:'Найди 2 шт ламп, бренд не важен'}).lines[0].fields.brand,undefined);
+const cities='Найди кабель в Актобе или Алматы';
+assert.equal(interpret({text:cities}).global.city,undefined);
+assert.equal(interpret({text:cities,changes:[edit('Алматы')]}).global.city.value,'Алматы');
