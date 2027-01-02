@@ -130,9 +130,14 @@ try {
         const controls = [...document.querySelectorAll('form[role="search"] input[type="search"], form[role="search"] select, form[role="search"] .actions .btn')].filter((x) => x.getBoundingClientRect().height > 0).map((x) => x.getBoundingClientRect().height);
         return { pairs, controls };
       })()`);
-      for (const pair of geometry.pairs) {
+      for (const [index, pair] of geometry.pairs.entries()) {
         assert.equal(pair.length, 2, `two cards at ${width}`);
         assert.ok(pair.every((card) => card.fits), JSON.stringify({ width, pair }));
+        if (width < 360 && index === 0) {
+          // The figures strip becomes a single column below 360px.
+          assert.ok(pair[1].top >= pair[0].bottom, JSON.stringify({ width, pair }));
+          continue;
+        }
         assert.ok(Math.abs(pair[0].top - pair[1].top) <= 1 && Math.abs(pair[0].bottom - pair[1].bottom) <= 1 && Math.abs(pair[0].value - pair[1].value) <= 1, JSON.stringify({ width, pair }));
       }
       assert.ok(geometry.controls.length && geometry.controls.every((h) => h >= 44), JSON.stringify({ width, controls: geometry.controls }));

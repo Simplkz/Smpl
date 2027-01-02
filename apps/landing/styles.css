@@ -283,7 +283,7 @@ main:has(.faq) { padding-bottom: 44px; }
 }
 
 @media screen and (max-width: 767px) {
-  .drawer { height: 100dvh; padding-bottom: calc(20px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  .drawer { height: 100dvh; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
   .drawer-head h2 { min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
   .drawer-head .btn { flex: none; min-height: 44px; }
   .tabbar > * { grid-template-rows: 24px auto; align-content: start; align-items: center; overflow-wrap: anywhere; }
