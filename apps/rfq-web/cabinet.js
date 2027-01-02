@@ -49,6 +49,7 @@ export const layoutOf = (c) => (!c ? 'public' : side(c) ?? 'company');
 function sections(c) {
   return [
     { link: ['#/home', 'navHome', 'home'], of: /^\/home$/ },
+    c.isBuyer && hasResearch(c) && can('buy',c) && { link: ['#/research/smart', 'navSmartBuying', 'sliders'], of: /^\/research\/smart(\/|$)/ },
     c.isBuyer && hasResearch(c) && { link: ['#/research/history', 'navHistory', 'clock'], of: /^\/research\/history(\/|$)/ },
     c.isBuyer && { link: ['#/goods', 'navGoods', 'layers'], of: /^\/(goods|research\/list)$/ },
     { link: ['#/analytics', 'navAnalytics', 'chart'], of: /^\/analytics$/ },
@@ -69,7 +70,7 @@ export function companyTabs() {
   return tabBar(t('groupCompany'), COMPANY.filter(([href]) => href !== '#/plan' || (c.isSupplier && state.plans)).map(([href, key]) => ({ href, text: t(key), current: href === now && 'page' })));
 }
 const tidy = (list) => list.filter(Boolean).map(([title, links]) => [title, links.filter(Boolean)]);
-const ORDER = ['navHome', 'navPurchases', 'navFeed', 'navOffers', 'navSaved', 'navMyGoods', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
+const ORDER = ['navHome', 'navPurchases', 'navSmartBuying', 'navFeed', 'navOffers', 'navSaved', 'navMyGoods', 'navSellers', 'navHistory', 'navGoods', 'navAnalytics', 'groupCompany'];
 /** Any section by its name: Ctrl+K, or this button. */
 export const openQuick = () => withTexts(() => import('./palette.js')).then((x) => x.openPalette());
 /** Messages and the assistant (TAP-099): their file comes after the page, and only for a member of a company. */

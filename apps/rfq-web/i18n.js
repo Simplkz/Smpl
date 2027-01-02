@@ -4,6 +4,18 @@
 export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
+  navSmartBuying: ["Умные закупки","Ақылды сатып алу","Smart purchasing"],
+  spIntro: ["Сравните прайсы, выберите поставщиков и проверьте риски. Загрузите свои файлы или откройте готовый пример без загрузки.","Бағаларды салыстырып, жеткізушілерді таңдаңыз және тәуекелдерді тексеріңіз. Өз файлдарыңызды жүктеңіз немесе дайын мысалды ашыңыз.","Compare prices, choose suppliers and check risks. Upload your files or open the ready-to-use example."],
+  spTry: ["Попробовать на демоданных","Демо деректермен сынап көру","Try with demo data"],
+  spExample: ["Умные закупки · Демо","Ақылды сатып алу · Демо","Smart purchasing · Demo"],
+  spNotice: ["Пример закупки электротоваров у пяти вымышленных поставщиков. Срок - 6 дней. Выберите сценарий, чтобы увидеть рекомендации и риски. Изменения не сохраняются в компании.","Бес ойдан шығарылған жеткізушіден электр тауарларын сатып алу мысалы. Мерзімі - 6 күн. Ұсыныстар мен тәуекелдерді көру үшін сценарийді таңдаңыз. Өзгерістер компанияда сақталмайды.","Electrical supplies from five fictional suppliers, due in 6 days. Choose a plan to see recommendations and risks. Changes are not saved to your company."],
+  spOwnPrices: ["Перейти к своим прайсам","Өз прайстарыма өту","Use my own price lists"],
+  spSource: ["Потребность и цены за единицу","Қажеттілік пен бірлік бағасы","Items and unit prices"],
+  spEdit: ["Изменить условия и свой сценарий","Шарттар мен жеке сценарийді өзгерту","Edit terms and custom plan"],
+  spCable: ["Кабель ВВГнг 3×2,5","ВВГнг 3×2,5 кабелі","VVGng 3×2.5 cable"],
+  spSwitch: ["Автомат 16 А","16 А автомат","16 A breaker"],
+  spSocket: ["Розетка с заземлением","Жерге тұйықталған розетка","Grounded socket"],
+  spBox: ["Распределительная коробка","Тарату қорабы","Junction box"],
   prkTitle: ["Риски закупки","Сатып алу тәуекелдері","Purchase risks"],
   prkLimit: ["Допустимый срок поставки, календарных дней","Жеткізудің шекті мерзімі, күнтізбелік күн","Delivery deadline in calendar days"],
   prkRules: ["Проверяем выбранные цены до скидок при отклонении от медианы двух и более других поставщиков на 25% и выше. Порог зависимости от поставщика - 70% стоимости товаров после скидок. Суммы могут пересекаться. Не складывайте их как убытки.","Таңдалған баға жеңілдікке дейін кемінде екі басқа жеткізуші бағасының медианасынан 25% немесе одан көп ауытқыса, оны белгілейміз. Тәуелділік шегі - жеңілдіктен кейінгі тауар құнының 70%-ы. Сомалар қайталануы мүмкін, оларды шығын ретінде қоспаңыз.","Selected prices before discounts are flagged at 25% deviation from the median of at least two other suppliers. Concentration starts at 70% of discounted goods value. Amounts may overlap. Do not add them as losses."],

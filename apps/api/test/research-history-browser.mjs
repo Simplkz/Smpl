@@ -185,6 +185,24 @@ try {
     await press('Добавить в историю: 5');
     await says('Добавлено закупок: 1. Уже были в истории: 4.');
   });
+  await check('TAP-212: smart purchasing from buyer navigation, five live demo plans without uploads', async () => {
+    await open('#/research/history',{ width:360 });
+    await evaluate(`document.querySelector('#nav a[href="#/research/smart"]').click(); true`);
+    await waitFor("!!document.querySelector('#smart-demo')",'smart purchasing');
+    await evaluate("document.querySelector('#smart-demo').click(); true");
+    await waitFor("!!document.querySelector('[data-plan-total]')",'demo allocation');
+    assert.equal(await evaluate("document.querySelectorAll('[data-scenario]').length"),5);
+    assert.equal(await evaluate("!!document.querySelector('#main input[type=file]')"),false);
+    assert.ok(await evaluate("!!document.querySelector('[data-risk=Late]') && !!document.querySelector('[data-advice]')"));
+    const totals = await evaluate(`Array.from(document.querySelectorAll('[data-scenario] button'),(b) => {
+      b.click(); return document.querySelector('[data-plan-total]').textContent.replace(/[^0-9]/g,'');
+    })`);
+    assert.deepEqual(totals,['365000','417000','446000','405000','372000']);
+    await look('smart-demo-360');
+    await evaluate(`document.querySelector('#main a[href="#/research/smart"]').click(); true`);
+    await waitFor("!!document.querySelector('#px-run')",'back to own files');
+    assert.equal(await evaluate("document.querySelectorAll('[data-scenario]').length"),0);
+  });
   await check('TAP-202: compare supplier files locally, keep conflicts separate and clear results', async () => {
     await import('./price-lists.mjs');
     await open('#/research/history', { width: 360 });
