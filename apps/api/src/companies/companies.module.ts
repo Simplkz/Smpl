@@ -1,5 +1,5 @@
 import {
-  BadRequestException,
+  BadRequestException, HttpCode, NotFoundException,
   Body,
   Controller,
   Get,
@@ -12,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { interpret } from '../intelligence/intent';
 import { AuthGuard } from '../auth/auth.guard';
 import type { AuthenticatedRequest } from '../auth/auth.guard';
 import { AuthModule } from '../auth/auth.module';
@@ -95,6 +96,17 @@ function readName(value: unknown, field: string) {
 @UseGuards(AuthGuard)
 class CompaniesController {
   constructor(private readonly companies: CompaniesService) {}
+
+  // Parse only the caller's words. No free-form input or draft is persisted.
+  @Post(':id/intent')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async interpretTask(@Req() request: AuthenticatedRequest, @Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @Body() input: unknown) {
+    const membership = (await this.companies.list(request.auth.userId)).find(c => c.id === id)?.services?.rfq;
+    if (membership?.status !== 'active' || !['admin', 'procurement', 'member', 'sales'].includes(membership.role ?? '')) throw new NotFoundException();
+    try { return interpret(input); }
+    catch { throw new BadRequestException({ message: 'Invalid task', field: 'text', statusCode: 400 }); }
+  }
 
   @Get()
   @Header('Cache-Control', 'no-store')

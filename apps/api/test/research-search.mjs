@@ -56,6 +56,18 @@ try {
   const question = { title: 'Автоматический выключатель', category: 'breakers', unit: 'pcs', qty: '40', lines };
   const search = (of, body = question, by = of.who) => of.do('POST', 'research/search', body, by);
 
+  await check('intent preview accepts the two active sides and rejects other companies, anonymous callers and forged fields', async () => {
+    const task = { text:'Найди 50 автоматов 3P 25А, 6 кА с доставкой в Актобе за три дня' };
+    for (const actor of [buyer,seller]) {
+      const parsed = await actor.do('POST','intent',task);
+      assert.equal(parsed.status,200);
+      assert.equal(parsed.body.lines[0].fields.qty.value,'50');
+      assert.equal(parsed.body.global.days.value,'3');
+    }
+    assert.equal((await buyer.do('POST','intent',task,stranger.who)).status,404);
+    assert.equal((await buyer.do('POST','intent',task,null)).status,401);
+    assert.equal((await buyer.do('POST','intent',{ ...task, confirmed:true })).status,400);
+  });
   await check('with the section off there is no search; a stranger, a seller and a guest get nothing', async () => {
     assert.equal((await search(buyer)).status, 404);
     await owner.query('UPDATE research_settings SET enabled = true');
@@ -140,6 +152,24 @@ try {
     await evaluate(`(${found}).click(), true`);
   };
 
+  await check('multiline task in RFQ transfers only after review and keeps the unit empty if omitted', async () => {
+    await open('#/requests/new');
+    await waitFor("document.querySelector('[data-task] textarea')", 'task panel');
+    await evaluate("document.querySelector('[data-task]').open=true");
+    await evaluate("document.querySelector('[data-task] textarea').value='Найди 50 автоматов 3P 25А, 6 кА с доставкой в Актобе за три дня'");
+    await press('Разобрать запрос');
+    await press('Добавить позиции в форму');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=qty]').value"),'50');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=unit]').value"),'');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=brand]').value"),'');
+    await evaluate("document.querySelectorAll('[data-task] textarea')[1].value='70 шт'");
+    await press('Уточнить');
+    await waitFor("document.querySelector('[data-task]').innerText.includes('70') && !document.querySelector('[data-parse-task]').disabled", 'corrected quantity');
+    await press('Добавить позиции в форму');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=qty]').value"),'70');
+    assert.equal(await evaluate("document.querySelector('[data-item] [name=unit]').value"),'pcs');
+    assert.equal(await evaluate("document.querySelectorAll('[data-item]').length"),1);
+  });
   await check('one phrase on "New purchase" leads to prices with reasons', async () => {
     await open('#/new');
     await set('list', 'Нужно 40 шт автоматических выключателей 1P C16 6кА в Актобе');

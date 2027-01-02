@@ -1,3 +1,4 @@
+import { intentPanel } from './intent.js';
 // TAP-148: "find prices". One phrase becomes a question with characteristics; the server looks through the company's own sources and says
 // of every result whether it fits, how far it may be believed and how fresh it is - three answers, never one mark. Nothing is sent anywhere.
 import { act, api, can, categoryName, cityName, company, dateText, dateTimeText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
@@ -53,7 +54,14 @@ export async function searchPage(id) {
   for (const control of [title, qty, unit, category]) control.addEventListener('change', (e) => { if (e.isTrusted) touched.add(control.name); });
   category.addEventListener('change', () => { touched.add('categoryCode'); draw(wanted(answers())); });
 
-  const form = h('form', { novalidate: true, class: 'panel' }, field(t('lbLabel'), what, { hint: t('rqWhatHint') }), field(t('rqTitle'), title),
+  const form = h('form', { novalidate: true, class: 'panel' }, field(t('lbLabel'), what, { hint: t('rqWhatHint') }),
+    intentPanel(ref, (items, city, terms, selected) => {
+      const x = items[selected];
+      for (const [control,value] of [[title,x.name],[qty,comma(x.qty)],[unit,x.unit],[category,x.category]]) if (!touched.has(control.name)) control.value = value;
+      place = city ?? '';
+      draw(wanted(x.points)); doubt.textContent = '';
+      return true;
+    }, what), field(t('rqTitle'), title),
     h('div', { class: 'grid2' }, field(t('qty'), qty, { optional: true }), field(t('unit'), unit)), doubt, field(t('category'), category, { optional: true }),
     h('fieldset', null, h('legend', null, t('sePoints')), h('p', { class: 'hint' }, t('sePointsHint')), rows),
     h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'btn' }, t('seFind'))));

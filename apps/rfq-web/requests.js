@@ -1,3 +1,4 @@
+import { intentPanel } from './intent.js';
 // TAP-186: the pages of a buyer's request - the form, the request, the offers side by side, the choice. Loaded when opened.
 import { act, api, ApiError, base, can, categoryName, cityName, cityPicker, company, companyName, dateText, dateTimeText, errorText, go, itemsTable, lastStatus, loadReference, money, named, page, route, setFlash, soon, state, submitting, unitName } from './app.js';
 import { announce, append, badge, button, check, emptyBox, factList, field, h, input, metric, metrics, modal, noteBox, required, safeGet, safeSet, select, showErrors, t, tabBar, box } from './ui.js';
@@ -234,6 +235,31 @@ export async function requestFormPage(id, fromId = null) {
         : [h('button', { type: 'submit', class: 'btn', value: 'publish' }, t('saveAndPublish')), h('button', { type: 'submit', class: 'btn btn-secondary', value: 'draft' }, t('saveDraft'))],
       h('button', { type: 'submit', class: 'btn btn-secondary', value: 'look' }, t('bwLook')),
       h('a', { class: 'btn btn-quiet', href: id ? `#/requests/${id}` : fromId ? `#/requests/${fromId}` : '#/purchases' }, t('cancel'))));
+  if (!revising && state.lang !== 'en') {
+    let inserted = [];
+    const panel = intentPanel(ref, (items, city, termsFound) => {
+      if (inserted.some(({node, before}) => node.isConnected && JSON.stringify(lineOf(node)) !== before)) return false;
+      const left = [...list.children].filter(node => !isBlankItem(node) && !inserted.some(x => x.node === node));
+      if (left.length + items.length > MAX_ITEMS) return false;
+      const blocks = items.map((item,i) => itemBlock(item, left.length + i, ref.units));
+      list.replaceChildren(...left, ...blocks);
+      inserted = blocks.map(node => ({ node, before: JSON.stringify(lineOf(node)) }));
+      renumber(list);
+      if (!category.value && items[0].category && items.every(x => x.category === items[0].category)) category.value = items[0].category;
+      if (!source && !left.length) {
+        const destination = [...form.querySelectorAll('[name="cityCode"]')].find(x => x.value === city);
+        if (destination && !manual.has('cityCode')) { destination.checked = true; destination.dispatchEvent(new Event('change', {bubbles:true})); }
+        if (termsFound.delivery && !manual.has('deliveryMode')) form.elements.namedItem('deliveryMode').value = termsFound.delivery.value;
+        if (termsFound.vat && !manual.has('vatRequired')) form.elements.namedItem('vatRequired').checked = termsFound.vat.value === 'included';
+        say();
+      }
+      list.dispatchEvent(new Event('input', {bubbles:true}));
+      return true;
+    });
+    const manual = new Set();
+    form.addEventListener('change', e => { if (e.isTrusted) manual.add(e.target.name); });
+    list.before(panel);
+  }
   renumber(list);
   const typedForm = () => {
     const get = (name) => form.elements.namedItem(name)?.value ?? undefined;

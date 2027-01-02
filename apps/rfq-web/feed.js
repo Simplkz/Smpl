@@ -1,3 +1,4 @@
+import { intentPanel } from './intent.js';
 // TAP-190: what a supplier looks through - the requests that suit it and why, every open request, invitations, saved, answered and
 // finished ones. The reasons come ready from the server (request_why); neither a plan nor a payment changes the order.
 import { act, api, base, can, categoryName, cityName, company, dateText, dateTimeText, go, loadReference, page, placeName, soon, state } from './app.js';
@@ -51,6 +52,7 @@ export async function feedPage(scope) {
   const [items] = await Promise.all([load(scope, params), loadReference()]);
   const root = page(title, h('p', { class: 'muted' }, t(scope === 'saved' ? 'savedLead' : scope === 'all' ? 'fwAllLead' : 'feedLead')),
     tabBar(t('feedTitle'), SCOPES.map(([x, href, key]) => ({ href, text: t(key), current: x === scope && 'page' }))));
+  if (can('sell') && state.lang !== 'en') root.append(intentPanel(state.ref));
   const inviting = await buyers;
   if (!items.length && !params.size) {
     root.append(emptyBox(t(EMPTY[scope]), h('a', { class: 'btn', href: scope === 'all' ? '#/company' : '#/feed/all' }, t(scope === 'all' ? 'navProfile' : 'fwSeeAll'))));

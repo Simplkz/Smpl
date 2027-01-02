@@ -28,6 +28,7 @@ const types: Record<string, string> = {
   'plans.js': 'text/javascript; charset=utf-8',
   'dock.js': 'text/javascript; charset=utf-8',
   'analytics.js': 'text/javascript; charset=utf-8',
+  'intent.js': 'text/javascript; charset=utf-8',
   'need.js': 'text/javascript; charset=utf-8',
   'search.js': 'text/javascript; charset=utf-8', 'statistics.js': 'text/javascript; charset=utf-8',
   'preparation.js': 'text/javascript; charset=utf-8',
