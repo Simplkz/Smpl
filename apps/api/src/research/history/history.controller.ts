@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, Header, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards, UseInterceptors, UploadedFile, ServiceUnavailableException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { RequestContentType } from '../../request-origin.guard';
@@ -113,6 +114,39 @@ export class HistoryController {
       const added = await one<number>(client, 'past_purchases_add($1)', [JSON.stringify(read)]);
       return { added, known: read.length - added };
     });
+  }
+
+  @Get('matches')
+  @Header('Cache-Control', 'no-store, private')
+  matches(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return this.run(request, company, async (client) => ({ matches: await one<unknown[]>(client, 'catalog_match_list()', []) }));
+  }
+
+  @Put('matches')
+  @Header('Cache-Control', 'no-store, private')
+  remember(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() input: unknown) {
+    const data = object(input, 'body', ['kind', 'left', 'right']);
+    const kind = pick(data.kind, 'kind', ['same', 'analog'] as const);
+    const item = (side: string) => {
+      const x = object(data[side], side, ['supplier', 'sku', 'title', 'brand', 'unit']);
+      const read = (k: string, size: number) => (text(x[k], k, size, k === 'brand' ? 0 : 1) ?? '').replace(/\s+/g, ' ');
+      return { supplier: read('supplier', 200), sku: read('sku', 100), title: read('title', 500), brand: read('brand', 200), unit: read('unit', 40) };
+    };
+    const left = item('left'), right = item('right');
+    if (left.unit !== right.unit || left.supplier.toLowerCase() === right.supplier.toLowerCase()) refuse('pair');
+    const keys = [left, right].map((x) => JSON.stringify({ ...x, supplier: x.supplier.toLowerCase() })).sort();
+    const signature = createHash('sha256').update(JSON.stringify(keys)).digest('hex');
+    return this.run(request, company, async (client) => {
+      const id = await one<string | null>(client, 'catalog_match_add($1, $2)', [signature, { kind, left, right }]);
+      if (!id) throw new ConflictException('Match already decided');
+      return { id, kind, left, right };
+    });
+  }
+
+  @Delete('matches/:id')
+  @HttpCode(204)
+  async forget(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    await this.run(request, company, (client) => one(client, 'catalog_match_remove($1)', [id]));
   }
 
   @Get(':goods')

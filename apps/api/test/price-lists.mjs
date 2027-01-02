@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -69,3 +69,23 @@ console.log('PASS TAP-205: aliases, brands, model, units, dimensions and bounded
 assert.equal(testPair(candidate('Пневмогайковерт ECO AIW-1300S','a'),candidate('ECO AIW1300S 1/2 1300Nm','b')),'pmIncomplete');
 assert.equal(testPair(candidate('AIW-1300S 800Nm','a'),candidate('AIW-1300S 1300Nm','b')),undefined);
 assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' }, candidate('Гайковерт AIW1300S','b')),'pmSame');
+
+{
+  const left = { supplier:'One', sku:'A', title:'Tool 125 mm', brand:'Test', unit:'pcs', file:'old', amount:'100' };
+  const right = { ...left, supplier:'Two', sku:'B', title:'Test tool', file:'two' };
+  const third = { ...right, supplier:'Three', sku:'C', file:'three' };
+  const record = { id:'1', left:catalogItem(left), right:catalogItem(right), kind:'same' };
+  assert.ok(!('amount' in record.left) && !('file' in record.left));
+  const fresh = { ...left, supplier:' ONE ', file:'new', amount:'999' };
+  const restored = (lines) => reviewPairs(lines,[record]).pairs.filter((p) => p.restored);
+  assert.equal(restored([right,fresh])[0].left.amount,'999');
+  for (const change of [{ title:'Tool 230 mm' }, { sku:'A2' }, { brand:'Other' }, { unit:'kg' }, { supplier:'Other' }]) {
+    assert.equal(restored([right,{ ...fresh,...change }]).length,0);
+  }
+  assert.equal(restored([left,left,right]).length,0);
+  const another = { ...record, id:'2', left:record.right, right:catalogItem(third) };
+  assert.equal(catalogGroups([record,another]).length,1);
+  assert.equal(catalogGroups([record,{ ...another, kind:'analog' }]).length,2);
+  assert.ok(!reviewPairs([left,third],[record,another]).pairs.some((p) => p.restored));
+  console.log('PASS TAP-206: new prices, stable identity, duplicate rows, groups and independent alternatives');
+}

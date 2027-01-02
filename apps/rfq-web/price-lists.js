@@ -210,3 +210,58 @@ export function suggestPairs(lines) {
   }
   return { pairs, limited };
 }
+
+// TAP-206. A supplier label is stable across files. Keep case and punctuation of model codes.
+const cleanPart = (s) => s.trim().replace(/\s+/g, ' ');
+export function catalogItem({ supplier, sku, title, brand, unit }) {
+  return { supplier: cleanPart(supplier), sku: cleanPart(sku), title: cleanPart(title), brand: cleanPart(brand || ''), unit: cleanPart(unit) };
+}
+const itemKey = (x) => JSON.stringify({ ...catalogItem(x), supplier: cleanPart(x.supplier).toLowerCase() });
+
+// Group variants for browsing only. Never infer a decision from a chain or merge substitutes.
+export function catalogGroups(records) {
+  const parents = new Map(), groups = new Map();
+  const find = (key) => {
+    let root = key;
+    while (parents.has(root)) root = parents.get(root);
+    while (key !== root) { const next = parents.get(key); parents.set(key, root); key = next; }
+    return root;
+  };
+  for (const r of records) if (r.kind === 'same') {
+    const a = find(itemKey(r.left)), b = find(itemKey(r.right));
+    if (a !== b) parents.set(b, a);
+  }
+  for (const r of records) {
+    const ids = new Set();
+    for (const x of [r.left,r.right]) {
+      const id = find(itemKey(x));
+      if (!groups.has(id)) groups.set(id, { item:x, links:[] });
+      ids.add(id);
+    }
+    for (const id of ids) groups.get(id).links.push(r);
+  }
+  return [...groups.values()];
+}
+
+export function reviewPairs(lines, records) {
+  const index = new Map(), pairs = [], applied = new Set();
+  for (const x of lines) {
+    const key = itemKey(x);
+    index.set(key, index.has(key) ? null : x);
+  }
+  const pairKey = (a,b) => JSON.stringify([itemKey(a),itemKey(b)].sort());
+  for (const r of records) {
+    const left = index.get(itemKey(r.left)), right = index.get(itemKey(r.right));
+    if (!left || !right || left.file === right.file || left.unit !== right.unit) continue;
+    const same = r.kind === 'same';
+    pairs.push({ left, right, kind:same ? 'pmSame' : 'pmAnalog', evidence:'', decision:same ? 'pmConfirm' : 'pmAccept', id:r.id, restored:true });
+    applied.add(pairKey(left,right));
+  }
+  const suggested = suggestPairs(lines);
+  for (const p of suggested.pairs) if (!applied.has(pairKey(p.left,p.right))) {
+    p.ambiguous = !index.get(itemKey(p.left)) || !index.get(itemKey(p.right)) ||
+      cleanPart(p.left.supplier).toLowerCase() === cleanPart(p.right.supplier).toLowerCase();
+    pairs.push(p);
+  }
+  return { pairs, limited:suggested.limited };
+}
