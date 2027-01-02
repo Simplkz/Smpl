@@ -98,7 +98,7 @@ try {
 
   await check('every part is drawn, passes the accessibility rules and fits a phone, a tablet and a wide screen', async () => {
     await enter(null, '#/public');
-    for (const width of [360, 768, 1440]) {
+    for (const width of [320, 360, 390, 430, 768, 1440]) {
       await size(width);
       await evaluate(`(async () => {
         const u = await import(performance.getEntriesByType('resource').find((x) => /\\/ui\\.js$/.test(x.name)).name), { h } = u, root = document.getElementById('main');
@@ -130,13 +130,38 @@ try {
         const controls = [...document.querySelectorAll('form[role="search"] input[type="search"], form[role="search"] select, form[role="search"] .actions .btn')].filter((x) => x.getBoundingClientRect().height > 0).map((x) => x.getBoundingClientRect().height);
         return { pairs, controls };
       })()`);
-      for (const pair of geometry.pairs) {
+      for (const [index, pair] of geometry.pairs.entries()) {
         assert.equal(pair.length, 2, `two cards at ${width}`);
         assert.ok(pair.every((card) => card.fits), JSON.stringify({ width, pair }));
+        if (width < 360 && index === 0) {
+          // The figures strip becomes a single column below 360px.
+          assert.ok(pair[1].top >= pair[0].bottom, JSON.stringify({ width, pair }));
+          continue;
+        }
         assert.ok(Math.abs(pair[0].top - pair[1].top) <= 1 && Math.abs(pair[0].bottom - pair[1].bottom) <= 1 && Math.abs(pair[0].value - pair[1].value) <= 1, JSON.stringify({ width, pair }));
       }
       assert.ok(geometry.controls.length && geometry.controls.every((h) => h >= 44), JSON.stringify({ width, controls: geometry.controls }));
       if (width >= 768) assert.ok(Math.max(...geometry.controls) - Math.min(...geometry.controls) <= 1, JSON.stringify({ width, controls: geometry.controls }));
+      if (width < 768) {
+        // TAP-199: measure real buttons, the input and both kinds of mobile dialog.
+        const fits = await evaluate(`(() => {
+          const input = document.querySelector('input[name="title"]');
+          const buttons = [...input.closest('form').querySelectorAll('.actions > .btn')];
+          const inside = (node) => {
+            const r = node.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth + 1 && r.height >= 44 && node.scrollWidth <= node.clientWidth + 1;
+          };
+          const dialogs = ['to-box', 'to-sheet'].map((id) => {
+            document.getElementById(id).click();
+            const d = document.querySelector('dialog[open]'), r = d.getBoundingClientRect();
+            const ok = inside(d) && r.top >= 0 && r.bottom <= innerHeight + 1 && inside(d.querySelector('button'));
+            d.close();
+            return ok;
+          });
+          return parseFloat(getComputedStyle(input).fontSize) >= 16 && buttons.length === 3 && buttons.every(inside) && dialogs.every(Boolean);
+        })()`);
+        assert.ok(fits, 'mobile controls and dialogs fit at ' + width);
+      }
       await tidy(`the parts at ${width}`);
       await shot(`parts-${width}`);
     }
@@ -273,7 +298,7 @@ try {
     });
     await new Promise((ready) => front.listen(0, '127.0.0.1', ready));
     try {
-      for (const [width, code] of [[360, 'kk'], [768, 'en'], [1440, 'ru']]) {
+      for (const [width, code] of [[320, 'ru'], [360, 'kk'], [390, 'en'], [430, 'ru'], [768, 'en'], [1440, 'ru']]) {
         await size(width);
         await send('Page.navigate', { url: `http://127.0.0.1:${front.address().port}/?lang=${code}` });
         await waitFor(`document.documentElement.lang === '${code}' && document.querySelector('[data-desk-turn]')?.hidden === false`, 'the example');
@@ -281,6 +306,13 @@ try {
         const seen = [await now()];
         for (let i = 0; i < 2; i++) { await evaluate("document.querySelector('[data-desk-turn]').click(); true"); seen.push(await now()); }
         assert.deepEqual(seen, ['283 200 ₸,5', '292 800 ₸,3', '283 200 ₸,5'], code);
+        if (width < 480) {
+          const aligned = await evaluate(`(() => {
+            const [a, b] = [...document.querySelectorAll('.hero .cta-row .btn')].map((n) => n.getBoundingClientRect());
+            return a.height >= 48 && b.height >= 48 && a.left === b.left && a.right === b.right && b.top >= a.bottom + 8;
+          })()`);
+          assert.ok(aligned, 'aligned phone actions: ' + code + ' ' + width);
+        }
         await tidy(`the front page at ${width}`);
         await evaluate(width < 1100 ? "document.querySelector('.menu-toggle').click(); document.querySelector('.site-nav .theme-menu').click(); true" : "document.querySelector('.theme-header').click(); true");
         assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, localStorage.getItem('klick-theme'), document.querySelectorAll('.logo-mark .santa-hat').length]"), ['dark', 'dark', 2]);
