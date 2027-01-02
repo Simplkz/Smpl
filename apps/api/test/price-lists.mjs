@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -50,3 +50,18 @@ console.log('PASS TAP-203: price tiers, foreign currency, manual headers, separa
 
 const extracted = priceRows([[1, 150, 170, 42, 12, 90, '20'], [1, 0, 20, 20, 12, 97, 'SKU'], [1, 150, 185, 20, 12, 89, 'Price'], [1, 0, 20, 41, 12, 96, 'A1']]);
 assert.deepEqual(extracted, [['SKU','Price'],['A1','20']]);
+
+const candidate = (title, file, brand = 'ECO', unit = 'шт') => ({ title, sku:'ID-'+file, file, brand, unit, amount:'10000' });
+const testPair = (a,b) => suggestPairs([a,b]).pairs[0]?.kind;
+const tool = candidate('УШМ 125 мм 1000 Вт','a');
+assert.equal(testPair(tool,candidate('Болгарка 1 кВт 125mm','b')),'pmSame');
+assert.equal(testPair(tool,candidate('Angle grinder 125 mm 1000 W','b','Demo')),'pmAnalog');
+assert.equal(testPair(tool,candidate('Болгарка 230 мм 1000 Вт','b')),undefined);
+assert.equal(testPair(tool,candidate('Болгарка 125 мм 1000 Вт','b','ECO','кг')),undefined);
+assert.equal(testPair(tool,candidate('Болгарка 125 мм 1000 Вт','a')),undefined);
+assert.equal(testPair(tool,candidate('Диск 125 мм 1000 Вт','b')),undefined);
+assert.equal(testPair(candidate('Гайковерт AIW-1300S','a'),candidate('ECO AIW1300S','b')),'pmSame');
+assert.equal(testPair(candidate('Кабель 3х2,5','a'),candidate('Кабель 3x1.5','b')),undefined);
+assert.equal(testPair(candidate('Кабель 3х2,5','a'),candidate('Cable 3x2.5','b','X')),'pmAnalog');
+assert.equal(suggestPairs(Array.from({length:200}, (_,i) => candidate('УШМ 125 мм',String(i)))).limited,true);
+console.log('PASS TAP-205: aliases, brands, model, units, dimensions and bounded candidates');

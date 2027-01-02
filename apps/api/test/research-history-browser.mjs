@@ -214,6 +214,24 @@ try {
       assert.ok(await evaluate("document.querySelector('[data-price-result=pxBest]').textContent.includes('"+winner+"')"));
     }
     console.log('PASS TAP-203: changing the selected price changes the winner');
+    await choose('priceLists', [
+      ['tools-a.csv', Buffer.from('SKU;Name;Brand;Unit;Price\nT001;УШМ 125 мм 1000 Вт;Alpha;pcs;14900')],
+      ['tools-b.csv', Buffer.from('SKU;Name;Brand;Unit;Price\nS002;Angle grinder 125 mm 1 kW;Beta;pcs;12900\nS003;Angle grinder 230 mm 1 kW;Beta;pcs;9000')],
+    ]);
+    await waitFor("document.querySelectorAll('#px-mapping details').length === 2", 'new files');
+    await evaluate("document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); true");
+    await waitFor("!!document.querySelector('#pm-review')", 'pair review');
+    await evaluate("document.querySelector('#pm-review').open = true; true");
+    assert.equal(await evaluate("document.querySelectorAll('[data-pair=pmAnalog]').length"), 1);
+    assert.equal(await evaluate("document.querySelector('[data-pair]').textContent.includes('S003')"), false);
+    assert.equal(await evaluate("document.querySelectorAll('[data-difference], [data-price-result=pxBest]').length"), 0);
+    await evaluate("document.querySelector('[data-choice=pmAccept]').click(); true");
+    assert.ok(await evaluate("document.querySelector('[data-difference]').textContent.includes('tools-b.csv')"));
+    assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxBest]').length"), 0);
+    await look('pairs-360');
+    await evaluate("document.querySelector('[data-choice=pmUndo]').click(); document.querySelector('[data-choice=pmReject]').click(); true");
+    assert.equal(await evaluate("document.querySelectorAll('[data-difference]').length"), 0);
+    console.log('PASS TAP-205: compare an alternative only after review and undo without merging SKUs');
     await evaluate("document.querySelector('#px-reset').click(); true");
     assert.deepEqual(await evaluate("[document.querySelector('[name=priceLists]').files.length, document.querySelector('#px-results').childElementCount]"), [0,0]);
   });
