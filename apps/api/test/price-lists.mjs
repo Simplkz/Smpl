@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { demandRows, supplierTerms, allocation, quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -109,4 +109,45 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
   assert.equal(savingOptions([left,rows[3],rows[5]],[])[0].best.supplier,'C');
   assert.equal(quoteTrends([...sample('D','110'),...sample('E','105'),...sample('F','105')],[])[0].flag,true);
   console.log('PASS TAP-207: supplier trends, peer median, terms, tier, period and current savings');
+}
+
+{
+  const demand = (n) => demandRows([[['SKU','Unit','Qty'],...Array.from({length:n},(_,i) => ['P'+i,'pcs','2'])]]);
+  const needs = demand(2);
+  const offer = (supplier,i,amount) => ({ supplier,sku:'P'+i,unit:'шт',title:'Tool',brand:'',amount:String(amount) });
+  const data = [offer('A',0,1000),offer('A',1,1600),offer('B',0,1500),offer('B',1,1000)];
+  const seller = (name,terms) => ({ name,...supplierTerms(terms) });
+  const solve = (a = {},b = {}) => allocation(needs,data,[],[seller('A',a),seller('B',b)]);
+  assert.equal(solve().best.total,4000n);
+  assert.equal(solve().single,5000n);
+  assert.equal(solve({fee:'15'}).best.total,5000n);
+  assert.equal(solve({lot:'3'}).best.groups[0].name,'B');
+  assert.equal(solve({minimum:'30'},{minimum:'30'}).best.total,5000n);
+  assert.equal(solve({minimum:'53'},{minimum:'51'}).best,null);
+  assert.equal(solve({threshold:'52',rate:'30',fee:'1'}).best.total,3740n);
+  assert.equal(solve({threshold:'52.01',rate:'30'}).best.total,4000n);
+  assert.equal(solve({lot:'3'},{lot:'3'}).missing.length,2);
+  assert.throws(() => supplierTerms({rate:'100'}));
+  assert.throws(() => demand(1001));
+  assert.throws(() => demandRows([[['SKU','Unit','Qty'],['A','m','1'],['A','m','3']]]));
+  const item = { ...data[0],sku:'Other' };
+  const link = { left:data[0],right:item,kind:'same' };
+  const linked = (kind) => allocation(needs.slice(0,1),[item],[{...link,kind}],[seller('A',{})]);
+  assert.equal(linked('same').best.total,2000n);
+  assert.equal(linked('analog').missing.length,1);
+  for (let i=0;i<3;i++) {
+    const sheet = writeSheet('Test',['pxSku','unit','qty','pxName','pxBrand'].map((k) => ({title:T[k][i],width:15})),[['P0','pcs','1.125','Tool','']]);
+    assert.equal(demandRows(await readSheet(sheet))[0].milli,1125n);
+  }
+  const large = demand(1000), suppliers = Array.from({length:10},(_,i) => seller('S'+i,{fee:'1'}));
+  const entries = suppliers.flatMap((s,j) => large.map((x,i) => offer(s.name,i,i%10 === j ? 100 : 200)));
+  const plan = allocation(large,entries,[],suppliers);
+  assert.equal(plan.best.total,201000n);
+  assert.equal(plan.best.plan.length,1000);
+  assert.ok(plan.exact);
+  suppliers[0].threshold = 20000n; suppliers[0].rate = 1000n;
+  const approximate = allocation(large,entries,[],suppliers);
+  assert.equal(approximate.best.total,199000n);
+  assert.ok(!approximate.exact);
+  console.log('PASS TAP-208: 1000 items, 10 suppliers, terms, freight, matches and three templates');
 }
