@@ -265,3 +265,84 @@ export function reviewPairs(lines, records) {
   }
   return { pairs, limited:suggested.limited };
 }
+
+// TAP-207. The column letter can change without changing the tier.
+export function quoteRows(lines) {
+  const unique = new Map();
+  for (const x of lines) {
+    const tier = cleanPart(x.priceLabel.replace(/^[A-Z]+ · /, ''));
+    if (!tier || tier.length > 300 || !x.supplier.trim() || x.supplier.length > 200 || x.brand.length > 200 || !/^[1-9]\d{0,14}$/.test(String(x.amount))) continue;
+    const id = JSON.stringify([itemKey(x),tier]);
+    unique.set(id, unique.has(id) ? null : { ...catalogItem(x), tier, amount:String(x.amount) });
+  }
+  return [...unique.values()].filter(Boolean);
+}
+
+// Exact identity or one direct confirmation only. A supplier contributes at most once.
+function alternatives(items, records) {
+  const index = new Map(), same = new Map();
+  const exact = (x) => JSON.stringify([x.sku,x.title,x.brand,x.unit].map(cleanPart));
+  const add = (map,k,v) => {
+    if (!map.has(k)) map.set(k,new Set());
+    map.get(k).add(v);
+  };
+  for (const r of records) if (r.kind === 'same') {
+    add(same,itemKey(r.left),itemKey(r.right)); add(same,itemKey(r.right),itemKey(r.left));
+  }
+  for (const x of items) { add(index,exact(x),x); add(index,itemKey(x),x); }
+  return (x) => {
+    const direct = index.get(exact(x));
+    if (direct.size > 100) return [];
+    const options = new Set(direct);
+    for (const id of same.get(itemKey(x)) || []) for (const y of index.get(id) || []) options.add(y);
+    const bySupplier = new Map();
+    for (const y of options) {
+      const name = cleanPart(y.supplier).toLowerCase();
+      if (!name || name === cleanPart(x.supplier).toLowerCase() || x.unit !== y.unit) continue;
+      bySupplier.set(name, bySupplier.has(name) ? null : y);
+    }
+    return [...bySupplier.values()].filter(Boolean);
+  };
+}
+
+export function savingOptions(lines, records) {
+  const eligible = lines.filter((x) => x.supplier.trim() && x.reason !== 'pxDuplicate');
+  const peers = alternatives(eligible,records), options = [];
+  for (const x of eligible) {
+    const best = peers(x).reduce((a,b) => BigInt(a.amount) <= BigInt(b.amount) ? a : b,x);
+    if (best !== x) options.push({ from:x, best, gap:BigInt(x.amount)-BigInt(best.amount) });
+  }
+  return options;
+}
+
+export function quoteTrends(rows, records) {
+  const grouped = new Map(), intervals = new Map(), result = [];
+  for (const x of rows) {
+    const k = JSON.stringify([itemKey(x),x.tier,x.terms]);
+    if (!grouped.has(k)) grouped.set(k,[]);
+    grouped.get(k).push(x);
+  }
+  for (const points of grouped.values()) {
+    points.sort((a,b) => b.date.localeCompare(a.date));
+    const [last,prior] = points;
+    const growth = prior ? (Number(last.amount)-Number(prior.amount))*100/Number(prior.amount) : null;
+    const entry = { ...last, points, growth, median:null, flag:false };
+    result.push(entry);
+    if (!prior) continue;
+    const key = JSON.stringify([prior.date,last.date,last.terms]);
+    if (!intervals.has(key)) intervals.set(key,[]);
+    intervals.get(key).push(entry);
+  }
+  for (const series of intervals.values()) {
+    const peers = alternatives(series,records);
+    for (const x of series) {
+      if (x.growth < 10) continue;
+      const values = peers(x).map((y) => y.growth).sort((a,b) => a-b);
+      if (values.length < 2) continue;
+      const i = Math.floor(values.length/2);
+      x.median = values.length%2 ? values[i] : (values[i-1]+values[i])/2;
+      x.flag = x.growth - x.median >= 5;
+    }
+  }
+  return result.sort((a,b) => Number(b.flag)-Number(a.flag) || b.date.localeCompare(a.date) || (b.growth ?? -Infinity)-(a.growth ?? -Infinity));
+}

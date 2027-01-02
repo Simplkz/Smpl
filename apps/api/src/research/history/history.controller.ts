@@ -26,6 +26,12 @@ function readRow(value: unknown, at: string) {
   const row = { name: text(name, `${at}.name`, 200, 2)!.replace(/\s+/g, ' '), supplier: x.source.replace(/\s+/g, ' '), kind: x.kind, date: x.date, priceMinor: x.priceMinor, qty: x.offered, unit: x.unit, currency: x.currency ?? 'KZT', vat: x.vat, delivery: x.delivery };
   return { ...row, mark: purchaseMark(row) };
 }
+const identityFields = ['supplier', 'sku', 'title', 'brand', 'unit'];
+function supplierItem(value: unknown, field: string) {
+  const x = object(value, field, identityFields);
+  const read = (k: string, size: number) => (text(x[k], k, size, k === 'brand' ? 0 : 1) ?? '').replace(/\s+/g, ' ');
+  return { supplier: read('supplier', 200), sku: read('sku', 100), title: read('title', 500), brand: read('brand', 200), unit: read('unit', 40) };
+}
 const cardsOf = (client: PoolClient) => one<Record<string, Card>>(client, 'goods_card_list()', []);
 export async function historyOf(client: PoolClient) {
   const { rows, names } = await one<{ rows: Purchase[]; names: Record<string, string> }>(client, 'purchase_history()', []);
@@ -116,6 +122,40 @@ export class HistoryController {
     });
   }
 
+  @Get('trends')
+  @Header('Cache-Control', 'no-store, private')
+  trends(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
+    return this.run(request, company, async (client) => ({ rows: await one<unknown[]>(client, 'supplier_quote_list()', []) }));
+  }
+
+  @Put('trends')
+  @Header('Cache-Control', 'no-store, private')
+  capture(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() input: unknown) {
+    const form = object(input, 'body', ['date', 'terms', 'rows']);
+    const date = day(form.date, 'date', true);
+    const terms = text(form.terms, 'terms', 100, 1)!.replace(/\s+/g, ' ');
+    const seen = new Set<string>();
+    const rows = list(form.rows, 'rows', MAX_ROWS).map((value) => {
+      const { amount, tier, ...rest } = object(value, 'row', [...identityFields, 'amount', 'tier']);
+      if (typeof amount !== 'string' || !/^[1-9]\d{0,14}$/.test(amount)) return refuse('amount');
+      const item = { ...supplierItem(rest, 'row'), tier: text(tier, 'tier', 300, 1)!.replace(/\s+/g, ' '), terms };
+      const series = createHash('sha256').update(JSON.stringify({ ...item, supplier: item.supplier.toLowerCase() })).digest('hex');
+      if (seen.has(series)) return refuse('duplicate');
+      seen.add(series);
+      return { ...item, series, amount };
+    });
+    if (!rows.length) return refuse('rows');
+    return this.run(request, company, async (client) => ({
+      written: await one<number>(client, 'supplier_quote_save($1, $2)', [date, JSON.stringify(rows)]),
+    }));
+  }
+
+  @Delete('trends/:id')
+  @HttpCode(204)
+  async forgetQuote(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Param('id', uuid) id: string) {
+    await this.run(request, company, (client) => one(client, 'supplier_quote_remove($1)', [id]));
+  }
+
   @Get('matches')
   @Header('Cache-Control', 'no-store, private')
   matches(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string) {
@@ -127,12 +167,7 @@ export class HistoryController {
   remember(@Req() request: AuthenticatedRequest, @Param('companyId', uuid) company: string, @Body() input: unknown) {
     const data = object(input, 'body', ['kind', 'left', 'right']);
     const kind = pick(data.kind, 'kind', ['same', 'analog'] as const);
-    const item = (side: string) => {
-      const x = object(data[side], side, ['supplier', 'sku', 'title', 'brand', 'unit']);
-      const read = (k: string, size: number) => (text(x[k], k, size, k === 'brand' ? 0 : 1) ?? '').replace(/\s+/g, ' ');
-      return { supplier: read('supplier', 200), sku: read('sku', 100), title: read('title', 500), brand: read('brand', 200), unit: read('unit', 40) };
-    };
-    const left = item('left'), right = item('right');
+    const left = supplierItem(data.left, 'left'), right = supplierItem(data.right, 'right');
     if (left.unit !== right.unit || left.supplier.toLowerCase() === right.supplier.toLowerCase()) refuse('pair');
     const keys = [left, right].map((x) => JSON.stringify({ ...x, supplier: x.supplier.toLowerCase() })).sort();
     const signature = createHash('sha256').update(JSON.stringify(keys)).digest('hex');

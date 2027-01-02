@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
+import { quoteTrends, quoteRows, savingOptions, catalogGroups, catalogItem, reviewPairs, suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -88,4 +88,25 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
   assert.equal(catalogGroups([record,{ ...another, kind:'analog' }]).length,2);
   assert.ok(!reviewPairs([left,third],[record,another]).pairs.some((p) => p.restored));
   console.log('PASS TAP-206: new prices, stable identity, duplicate rows, groups and independent alternatives');
+}
+
+{
+  const item = { supplier:'A', title:'Cable', sku:'K', brand:'', unit:'m', tier:'Wholesale', terms:'VAT', amount:'100', date:'2026-01-01', priceLabel:'C · Wholesale' };
+  const sample = (supplier,amount) => [{ ...item,supplier }, { ...item,supplier,date:'2026-01-02',amount }];
+  const rows = [...sample('A','120'),...sample('B','104'),...sample('C','100')];
+  const [top] = quoteTrends(rows,[]);
+  assert.equal(top.growth,20);
+  assert.equal(top.median,2);
+  assert.equal(top.flag,true);
+  assert.equal(quoteTrends(rows.slice(0,4),[]).some((x) => x.flag),false);
+  for (const changes of [{tier:'Retail'},{unit:'kg'},{date:'2026-01-03'},{terms:'Other'},{sku:'D'}]) {
+    assert.equal(quoteTrends(rows.map((r,i) => i === 5 ? { ...r,...changes } : r),[]).some((x) => x.flag),false);
+  }
+  assert.deepEqual(quoteRows([item,{ ...item,priceLabel:'E · Wholesale' }]),[]);
+  const left = rows[1], right = { ...rows[5],sku:'Other' };
+  assert.equal(savingOptions([left,right],[{ left,right,kind:'analog' }]).length,0);
+  assert.equal(savingOptions([left,right],[{ left,right,kind:'same' }])[0].gap,20n);
+  assert.equal(savingOptions([left,rows[3],rows[5]],[])[0].best.supplier,'C');
+  assert.equal(quoteTrends([...sample('D','110'),...sample('E','105'),...sample('F','105')],[])[0].flag,true);
+  console.log('PASS TAP-207: supplier trends, peer median, terms, tier, period and current savings');
 }
