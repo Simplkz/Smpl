@@ -235,6 +235,9 @@ try {
     await evaluate("document.querySelector('#tabbar [data-more]').click(); true");
     await waitFor("document.getElementById('nav').classList.contains('is-open')", 'the sheet');
     assert.deepEqual(await menu(), ['home', 'purchases', 'research/smart', 'suppliers', 'research/history', 'goods', 'analytics', 'company']);
+    assert.equal(await evaluate("document.querySelector('#nav .side-primary details').open"),false);
+    await evaluate("document.querySelector('#nav .side-primary summary').click(); true");
+    assert.ok(await evaluate(`document.querySelector('#nav a[href="#/research/history"]').getClientRects().length > 0`));
     await tidy('the menu on a phone');
     await shot('menu-360');
   });

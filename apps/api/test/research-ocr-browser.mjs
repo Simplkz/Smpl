@@ -121,6 +121,18 @@ try {
     assert.equal(response.status, 201);
     assert.ok(JSON.stringify(response.body.pages[0].cells).includes('1500'));
     await open('#/research/history/prices', 360);
+    // A large price PDF is opened by the local worker, not the upload endpoint.
+    await evaluate(`(() => {
+      const input = document.querySelector('[name=priceLists]'), files = new DataTransfer();
+      const original = Uint8Array.from(atob('${textPdf.toString('base64')}'),c => c.charCodeAt(0));
+      const suffix = original.length-6;
+      files.items.add(new File([original.slice(0,suffix),new Uint8Array(3000000).fill(32),original.slice(suffix)],'large.pdf'));
+      files.items.add(new File(['SKU;Name;Unit;Price\\nB;Tool;pcs;100'],'a.csv'));
+      input.files = files.files; input.dispatchEvent(new Event('change'));
+      document.querySelector('#px-read').click(); return true;
+    })()`);
+    await waitFor("!!document.querySelector('[name=pxText]')", 'local PDF preview',60000);
+    assert.ok(await evaluate("document.querySelector('[name=pxText]').value.includes('1500')"));
     const inputs = [['price.pdf', scan], ['photo.jpg', good], ['list.csv', Buffer.from('SKU;Name;Unit;Price\nA;Cable;m;12')]];
     await evaluate(`(() => {
       const x = document.querySelector('[name=priceLists]'), data = new DataTransfer();

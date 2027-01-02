@@ -4,6 +4,10 @@
 export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
+  navBuyTools: ["Цены и данные","Бағалар мен деректер","Prices and data"],
+  navSellTools: ["Товары и отчёты","Тауарлар мен есептер","Products and reports"],
+  pxProgress: ["Чтение {n} из {all} · {name}","Оқу {n} / {all} · {name}","Reading {n} of {all} · {name}"],
+  pxStructure: ["Разделите файл на части. Лимит на прайс для таблиц - 50 000 строк и 1 млн ячеек, для PDF - 5 страниц.","Файлды бөліктерге бөліңіз. Кесте шегі - 50 000 жол және 1 млн ұяшық, PDF шегі - 5 бет.","Split the file. Each spreadsheet supports up to 50,000 rows and 1 million cells, each PDF up to 5 pages."],
   ngUnit: ["Встречная цена до скидок, ₸","Жеңілдікке дейінгі қарсы баға, ₸","Counteroffer before discounts, ₸"],
   ngTitle: ["Стратегия переговоров","Келіссөз стратегиясы","Negotiation strategy"],
   ngBasis: ["Начните с поставщика с наибольшей возможной экономией. Ориентир для встречной цены берём из самого дешёвого сопоставимого прайса по позиции до скидок. Сравниваем снижение цены и скидку без добора, учитываем один вариант. Экономия возможна только при согласии поставщиков.","Ықтимал үнемі ең көп жеткізушіден бастаңыз. Қарсы бағаға бағдар ретінде осы тауардың жеңілдікке дейінгі ең төмен салыстырмалы бағасын аламыз. Бағаны төмендету мен көлемді арттырмай жеңілдік алуды салыстырып, біреуін ғана есептейміз. Үнем жеткізушілер келіскенде ғана мүмкін.","Start with the largest potential saving. Counteroffers use the lowest comparable unit quote before discounts. We count either a price match or a threshold exception. Savings depend on supplier acceptance."],
@@ -193,8 +197,8 @@ export const T = {
   pmSearch: ["Поиск в парах по названию, артикулу или файлу","Жұптарды атауы, артикулы немесе файл бойынша іздеу","Search pairs by product, SKU or file"],
   pmApproved: ["Подтверждено пар","Расталған жұптар","Approved pairs"],
   pxPage: ["Страница {n}","{n}-бет","Page {n}"],
-  pxRead: ["Отправить PDF в Klick и распознать","PDF файлын Klick жүйесіне жіберіп, тану","Send PDFs to Klick and read"],
-  pxPdf: ["Klick извлечёт текст или изображения страниц на своём сервере без записи PDF в историю. Распознавание изображений выполняется в браузере.","Klick сервері PDF файлын тарихқа сақтамай, мәтін немесе суреттерді алады. Сурет браузерде танылады.","Klick extracts text or images on its server without saving PDFs to history. Image recognition runs in your browser."],
+  pxRead: ["Обработать прайсы","Прайстарды өңдеу","Process price lists"],
+  pxPdf: ["После подтверждения PDF меньше 2 МБ будут отправлены в Klick для распознавания без записи в историю. PDF от 2 МБ и остальные файлы обрабатываются в браузере. Сверьте строки с оригиналом.","Растаған соң 2 МБ-тан кіші PDF тарихқа жазылмай, тану үшін Klick жүйесіне жіберіледі. 2 МБ және одан үлкен PDF пен басқа файлдар браузерде өңделеді. Жолдарды түпнұсқамен салыстырыңыз.","After confirmation, PDFs under 2 MB are sent to Klick for extraction without saving to history. PDFs of 2 MB or more and other files are processed in your browser. Check rows against the original."],
   pxApply: ["Применить исправления","Түзетулерді қолдану","Apply corrections"],
   pxOriginal: ["Показать или скрыть изображение","Суретті көрсету немесе жасыру","Show or hide image"],
   pxVerify: ["Сверил все строки этой страницы с оригиналом","Осы беттегі барлық жолдарды түпнұсқамен салыстырдым","I verified all rows on this page against the original"],
@@ -203,7 +207,7 @@ export const T = {
   pxMust: ["Сверьте каждую страницу с оригиналом и подтвердите её или пропустите.","Әр бетті түпнұсқамен салыстырып, растаңыз немесе өткізіңіз.","Check each page against the original and confirm or skip it."],
   // TAP-202
   pxTitle: ["Сравнить прайсы","Прайстарды салыстыру","Compare price lists"],
-  pxLead: ["2-10 файлов до 2 МБ каждый. XLSX, CSV и фото JPG, PNG, WebP обрабатываются в браузере. Для PDF до 5 страниц нужна отправка на сервер Klick. Сверьте все строки с оригиналом.","Әрқайсысы 2 МБ-қа дейін 2-10 файл. XLSX, CSV және JPG, PNG, WebP суреттері браузерде өңделеді. 5 бетке дейінгі PDF Klick серверіне жіберіледі. Жолдарды түпнұсқамен салыстырыңыз.","2-10 files up to 2 MB each. XLSX, CSV, JPG, PNG and WebP are processed in your browser. PDFs up to 5 pages require sending to Klick. Verify all rows against the original."],
+  pxLead: ["Выберите от 2 до 10 прайсов до 50 МБ каждый. Поддерживаются XLSX, CSV, PDF до 5 страниц и фото JPG, PNG, WebP.","Әрқайсысы 50 МБ-қа дейінгі 2-10 прайсты таңдаңыз. XLSX, CSV, 5 бетке дейінгі PDF және JPG, PNG, WebP суреттері қолданылады.","Choose 2-10 price lists, up to 50 MB each. Supported formats are XLSX, CSV, PDF up to 5 pages, JPG, PNG and WebP."],
   pxHeader: ["Последняя строка заголовка","Тақырыптың соңғы жолы","Last header row"],
   pxSkip: ["Пропустить лист","Парақты өткізу","Skip sheet"],
   pxBrand: ["Бренд","Бренд","Brand"],
@@ -215,7 +219,7 @@ export const T = {
   pxHelp: ["Для каждого листа выберите цену и проверьте столбцы. Если заголовок занимает несколько строк, укажите последнюю из них. Сверьте фасовку и валюту.","Әр парақ үшін бағаны таңдап, бағандарды тексеріңіз. Тақырып бірнеше жол болса, соңғысын таңдаңыз. Қаптама мен валютаны тексеріңіз.","Select a price and check columns on each sheet. For multiple header rows select the last one. Verify pack sizes and currency."],
   pxFiles: ["Прайсы поставщиков","Жеткізушілердің прайстары","Supplier price lists"],
   pxAgree: ["Проверил, что поставщики разные, цены актуальны и указаны в тенге за одну единицу при одинаковых условиях НДС, фасовки и доставки.","Жеткізушілердің әртүрлі екенін, бағалардың өзекті екенін және ҚҚС, қаптама мен жеткізу шарттары бірдей болғанда бірлік үшін теңгемен көрсетілгенін тексердім.","I checked that suppliers are distinct and prices are current, in KZT per unit, with equivalent VAT, packaging and delivery terms."],
-  pxLimit: ["Выберите 2-10 разных файлов до 2 МБ каждый: XLSX, CSV, PDF, JPG, PNG или WebP.","Әрқайсысы 2 МБ-қа дейінгі 2-10 түрлі XLSX, CSV, PDF, JPG, PNG немесе WebP файлын таңдаңыз.","Select 2-10 distinct XLSX, CSV, PDF, JPG, PNG or WebP files up to 2 MB each."],
+  pxLimit: ["Выберите 2-10 разных файлов до 50 МБ каждый: XLSX, CSV, PDF, JPG, PNG или WebP.","Әрқайсысы 50 МБ-қа дейінгі 2-10 түрлі XLSX, CSV, PDF, JPG, PNG немесе WebP файлын таңдаңыз.","Select 2-10 distinct XLSX, CSV, PDF, JPG, PNG or WebP files up to 50 MB each."],
   pxWait: ["Читаем файлы…","Файлдар оқылуда…","Reading files…"],
   pxProblem: ["Не удалось прочитать файл или превышены ограничения.","Файлды оқу мүмкін болмады немесе шектен асып кетті.","Could not read the file or a limit was exceeded."],
   pxHeaders: ["Проверьте заголовки и оставьте один столбец цены.","Тақырыптарды тексеріп, бір баға бағанын қалдырыңыз.","Check headers and keep one price column."],

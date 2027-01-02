@@ -7,7 +7,7 @@ import { negotiationPlan, purchaseRisks, purchaseAdvice, deliveryDays, allocatio
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
-import { MAX_FILE, readSheet, SheetError, writeSheet } from './sheet.js';
+import { MAX_FILE, PRICE_BYTES, PRICE_ROWS, readSheet, SheetError, writeSheet } from './sheet.js';
 
 
 const at = (rest = '') => path(`history${rest}`);
@@ -200,10 +200,50 @@ export async function historyLoadPage() {
 }
 
 
-// TAP-204: text PDFs use the built-in reader. Only PDF files go to Klick, by explicit action.
+// TAP-214. Large PDFs never cross the HTTP upload boundary. Use our own static
+// PDF.js worker, render bounded previews, and keep OCR and review on the device.
+async function localPricePdf(file,current) {
+  const pdf = await import('/app/ocr/pdf-5-4-624.js');
+  pdf.GlobalWorkerOptions.workerSrc = '/app/ocr/pdf-worker-5-4-624.js';
+  const task = pdf.getDocument({ data:new Uint8Array(await file.arrayBuffer()),
+    isEvalSupported:false, useWasm:false, enableXfa:false, maxImageSize:32000000,
+    disableFontFace:true, useSystemFonts:true, stopAtErrors:true });
+  const pages = [];
+  try {
+    const doc = await task.promise;
+    if (!doc.numPages || doc.numPages > 5) throw new SheetError('big');
+    for (let n = 1; n <= doc.numPages; n++) {
+      if (!current()) throw new Error('cancel');
+      const page = await doc.getPage(n);
+      const unit = page.getViewport({ scale:1 });
+      const viewport = page.getViewport({ scale:2200 / Math.max(unit.width,unit.height) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      try {
+        await page.render({ canvas,canvasContext:canvas.getContext('2d'),viewport }).promise;
+        const photo = await new Promise((resolve) => canvas.toBlob(resolve,'image/jpeg',0.92));
+        if (!photo) throw new Error('image');
+        const { items } = await page.getTextContent();
+        const words = items.filter((x) => x.str?.trim()).map((x) => {
+          const [left,y] = unit.convertToViewportPoint(x.transform[4],x.transform[5]);
+          return [n,left,left+x.width,y,(x.height || 10)*0.8,100,x.str.trim()];
+        });
+        const cells = priceRows(words);
+        pages.push({ photo,cells:cells.some((row) => row.length >= 3) ? cells : null });
+      } finally {
+        canvas.width = canvas.height = 1;
+        page.cleanup();
+      }
+    }
+    return pages;
+  } finally { await task.destroy(); }
+}
+
+
 async function documentTables(file, tell, current) {
   let pages;
-  if (/\.pdf$/i.test(file.name)) {
+  if (/\.pdf$/i.test(file.name) && file.size >= MAX_FILE) pages = await localPricePdf(file,current);
+  else if (/\.pdf$/i.test(file.name)) {
     const form = new FormData();
     form.append('file', file, 'price.pdf');
     pages = (await api('POST', at('/pdf-preview'), form)).pages;
@@ -213,7 +253,7 @@ async function documentTables(file, tell, current) {
     if (!current()) throw new Error('cancel');
     const photo = pageData.photo || (pageData.image && new Blob([Uint8Array.from(atob(pageData.image), (x) => x.charCodeAt(0))], { type: 'image/jpeg' }));
     let rows = pageData.cells;
-    if (photo) {
+    if (photo && !rows?.length) {
       const { recognize } = await import('./ocr.js');
       const picture = await createImageBitmap(photo);
       if (picture.width * picture.height > 32000000) { picture.close(); throw new Error('large'); }
@@ -909,7 +949,7 @@ export function priceListsPage(smart = false) {
     clear();
     const current = generation, batch = Array.from(files.files);
     if (batch.length < 2 || batch.length > 10 || new Set(batch.map((x) => x.name.toLowerCase())).size !== batch.length ||
-        batch.some((x) => !/\.(xlsx|csv|pdf|jpe?g|png|webp)$/i.test(x.name) || x.size > MAX_FILE)) {
+        batch.some((x) => !/\.(xlsx|csv|pdf|jpe?g|png|webp)$/i.test(x.name) || x.size > PRICE_BYTES)) {
       status.textContent = t('pxLimit'); return;
     }
     run.disabled = true;
@@ -921,14 +961,15 @@ export function priceListsPage(smart = false) {
       try {
         const active = () => generation === current && results.isConnected;
         if (!active()) return;
-        const tables = /\.(xlsx|csv)$/i.test(file.name) ? await readSheet(await file.arrayBuffer()) :
+        status.textContent = t('pxProgress',{ n:books.length+1,all:batch.length,name:file.name });
+        const tables = /\.(xlsx|csv)$/i.test(file.name) ? await readSheet(await file.arrayBuffer(),{ prices:true }) :
           await documentTables(file, (n, all, done) => { if (active()) status.textContent = file.name + ' · ' + t('rdReading', { n, all, done }); }, active);
         if (generation !== current || !results.isConnected) return;
-        if (!tables.some((sheet) => sheet.length) || tables.reduce((sum, rows) => sum + rows.length, 0) > 2000) throw new Error('limit');
+        if (!tables.some((sheet) => sheet.length) || tables.reduce((sum, rows) => sum + rows.length, 0) > PRICE_ROWS) throw new SheetError('big');
         books.push({ name: file.name, tables, plans: tables.map((sheet) => planSheet(sheet)) });
-      } catch {
+      } catch (error) {
         if (generation !== current) return;
-        books.push({ name: file.name, tables: [], plans: [] });
+        books.push({ name:file.name,tables:[],plans:[],problem:error.message === 'big' ? 'pxStructure' : 'pxProblem' });
       }
     }
     await catalog.refresh();
@@ -940,7 +981,7 @@ export function priceListsPage(smart = false) {
       supplier.oninput = changed;
       book.supplier = supplier;
       mapping.append(field(t('cmSupplier') + ' · ' + book.name, supplier, { hint:t('cmHint') }));
-      if (!book.tables.length) mapping.append(noteBox('warn', book.name + ': ' + t('pxProblem')));
+      if (!book.tables.length) mapping.append(noteBox('warn', book.name + ': ' + t(book.problem || 'pxProblem')));
       book.tables.forEach((_, index) => configure(book, index));
     }
     status.textContent = t('pxInspect');
@@ -953,7 +994,7 @@ export function priceListsPage(smart = false) {
     if (books.some((book) => book.plans.some((p, i) => book.tables[i].review && !p.skip && (!p.verified || p.dirty)))) {
       status.textContent = t('pxMust'); return;
     }
-    if (books.length < 2) { status.textContent = t('pxLimit'); return; }
+    if (books.filter((book) => book.tables.length).length < 2) { status.textContent = t('pxLimit'); return; }
     if (books.some((book) => book.plans.some((plan, i) => book.tables[i].length && !plan.skip && !readySheet(plan)))) {
       status.textContent = t('pxMapHint'); return;
     }

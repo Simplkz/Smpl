@@ -116,13 +116,26 @@ export function renderSide(route) {
     return h('li', null, h('a', { href, title: t(key), 'aria-current': here ? 'page' : null }, icon(picture), h('span', null, t(key))));
   };
   const shown = [...all].sort((a, b) => ORDER.indexOf(a.link[1]) - ORDER.indexOf(b.link[1]));
-  const both = own.isBuyer && own.isSupplier, label = (key) => h('p', { class: 'nav-label' }, t(key));
+  const both = own.isBuyer && own.isSupplier;
   const assistant = opened(own) && side(own) ? h('li', null, h('button', {
     type: 'button', class: 'nav-assistant', 'data-view': 'help', 'aria-expanded': 'false', 'aria-controls': 'dock-panel', 'aria-haspopup': 'dialog',
     onclick: () => { setSideOpen(false); withDock(own, (d) => d.toggleHelp()); },
   }, icon('spark'), h('span', null, t('asTitle')))) : null;
-  nav.append(whoBox(own), label('navSpace'), h('ul', null, shown.map((x) => line(x.link)), assistant), both ? sideSwitch(own) : '',
-    h('div', { class: 'nav-foot' }, label('navSupport'), h('ul', null, line(['#/notifications', 'navNotices', 'bell']), line(['#/help', 'hpTitle', 'chat']), h('li', null, h('a', { href: siteHref(''), title: t('navSite') }, icon('globe'), h('span', null, t('navSite'))))), document.body.hasAttribute('data-trial') ? h('p', { class: 'side-hint' }, t('sideTrial')) : ''));
+  // TAP-214. Main tasks stay one tap away. Collapsed links remain searchable in Ctrl+K.
+  const mainKeys = new Set(['navHome','navPurchases','navSmartBuying','navSellers','navFeed','navOffers','navSaved']);
+  const primary = shown.filter((x) => mainKeys.has(x.link[1]));
+  const tools = shown.filter((x) => !mainKeys.has(x.link[1]) && x.link[1] !== 'groupCompany');
+  const companyLink = shown.find((x) => x.link[1] === 'groupCompany');
+  const fold = (key, picture, open, links) => h('details', { class:'side-fold', open },
+    h('summary',null,icon(picture),h('span',null,t(key)),icon('chevron','fold-arrow')),h('ul',null,links));
+  const catalog = tools.length ? h('li',null,fold(c.isBuyer ? 'navBuyTools' : 'navSellTools','layers',
+    tools.includes(section),tools.map((x) => line(x.link)))) : null;
+  const support = fold('navSupport','chat',route === '/notifications' || route === '/help',[
+    line(['#/notifications','navNotices','bell']),line(['#/help','hpTitle','chat']),
+    h('li',null,h('a',{ href:siteHref(''), title:t('navSite') },icon('globe'),h('span',null,t('navSite'))))]);
+  nav.append(whoBox(own),h('ul',{ class:'side-primary' },primary.map((x) => line(x.link)),catalog,
+    companyLink ? line(companyLink.link) : null,assistant),both ? sideSwitch(own) : '',
+    h('div',{ class:'nav-foot' },support,document.body.hasAttribute('data-trial') ? h('p',{ class:'side-hint' },t('sideTrial')) : ''));
   if (section) crumb = { name: t(section.link[1]), href: section.link[0], root: route === current };
   if (current && route !== current && !section.beside?.includes(route)) renderBack(/\/(edit|repeat)$/.test(route) ? route.replace(/\/\w+$/, '') : current, name);
   if (opened(c)) showCounts(c);
