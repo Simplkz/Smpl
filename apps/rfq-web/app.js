@@ -814,7 +814,7 @@ const WITH = {
   'research-groups': ['approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'paste', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'nomenclature', 'unfinished', 'research-docs', 'prices', 'sheet', 'evidence', 'copilot'],
   goods: ['nomenclature', 'paste', 'requests', 'agreements', 'deals', 'shared', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'categories', 'evidence', 'copilot'],
   goodscheck: ['nomenclature', 'paste', 'prices', 'research-groups', 'approvals', 'shared', 'agreements', 'deals', 'categories', 'need', 'requests', 'analogs', 'specs', 'answers', 'requirements', 'ask', 'compare', 'decision', 'guests', 'workflow', 'dock', 'invites', 'reqcheck', 'unfinished', 'research-docs', 'sheet', 'evidence', 'copilot'],
-  'research-history': ['prices', 'purchases', 'paste', 'shared', 'agreements', 'deals', 'sheet'],
+  'research-history': ['price-lists', 'prices', 'purchases', 'paste', 'shared', 'agreements', 'deals', 'sheet'],
   analytics: ['shared', 'agreements', 'deals'],
   founder: ['moderation', 'shared', 'deals', 'requirements', 'agreements'],
 };
