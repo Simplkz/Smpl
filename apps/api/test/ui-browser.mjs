@@ -315,7 +315,7 @@ try {
         }
         await tidy(`the front page at ${width}`);
         await evaluate(width < 1100 ? "document.querySelector('.menu-toggle').click(); document.querySelector('.site-nav .theme-menu').click(); true" : "document.querySelector('.theme-header').click(); true");
-        assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, localStorage.getItem('klick-theme'), document.querySelectorAll('.logo-mark .santa-hat').length]"), ['dark', 'dark', 2]);
+        assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, localStorage.getItem('klick-theme'), document.querySelectorAll('.logo-mark:not(:has(.santa-hat))').length]"), ['dark', 'dark', 2]);
         if (width < 1100) await evaluate("document.querySelector('.menu-toggle').click(); true");
         await tidy(`the dark front page at ${width}`);
         await evaluate(width < 1100 ? "document.querySelector('.menu-toggle').click(); document.querySelector('.site-nav .theme-menu').click(); document.querySelector('.menu-toggle').click(); true" : "document.querySelector('.theme-header').click(); true");
