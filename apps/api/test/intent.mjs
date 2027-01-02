@@ -60,3 +60,13 @@ assert.equal(dated.global.deadline.value,'до 15.03.2027');
 assert.equal(dated.global.days,undefined);
 assert.ok(!dated.missing.includes('days') && !dated.missing.includes('deadline'));
 assert.ok(interpret({text:'Найди кабель'}).missing.includes('deadline'));
+
+assert.equal(a.lines[0].name,'Автоматы');
+assert.equal(a.lines[0].fields.product.evidence,'автоматов');
+assert.deepEqual(mixed.lines.map(x=>x.name),['Автоматы','Розетки','Кабель']);
+for(const [query,name] of [
+  ['Найди 10 автоматических выключателей','Автоматические выключатели'],
+  ['Найди автомат','Автомат'],['Найди 8 болтов','Болты'],
+  ['Найди ВВГнг-LS','ВВГнг-LS'],['5 дана шам керек','Шам']
+]) assert.equal(interpret({text:query}).lines[0].name,name,query);
+assert.equal(interpret({text,changes:[edit('70 шт')]}).lines[0].name,'Автоматы');
