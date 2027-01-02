@@ -161,12 +161,21 @@ function relation(a,b) {
   if (a.types.length && b.types.length && !a.types.some((x) => b.types.includes(x))) return null;
   if (key(a.row.sku) === key(b.row.sku) && key(a.row.title) === key(b.row.title) && key(a.row.brand) === key(b.row.brand)) return null;
   const sharedSpecs = common(a.specs,b.specs);
-  // Different or missing numeric requirements are not evidence of compatibility.
-  if (sharedSpecs.length !== a.specs.size || sharedSpecs.length !== b.specs.size) return null;
+  const incomplete = sharedSpecs.length !== a.specs.size || sharedSpecs.length !== b.specs.size;
   const words = common(a.words,b.words), model = common(a.models,b.models);
+  // A model in the other supplier's SKU is a clue, never proof on its own.
+  if (!model.length && !a.models.size && b.models.has(a.sku)) model.push(a.sku);
+  if (!model.length && !b.models.size && a.models.has(b.sku)) model.push(b.sku);
   const code = a.sku.length >= 4 && a.sku === b.sku;
   const maker = a.brand && a.brand === b.brand;
   const different = (a.brand && b.brand && !maker) || (a.models.size && b.models.size && !model.length);
+  if (incomplete) {
+    if (!model.length || different || sharedSpecs.length < Math.min(a.specs.size,b.specs.size)) return null;
+    const missing = [...a.specs,...b.specs].filter((value) => !sharedSpecs.includes(value));
+    const unitsOf = (value) => value.replace(/^[0-9.x]+/, '');
+    if (missing.some((value) => sharedSpecs.some((other) => unitsOf(value) === unitsOf(other)))) return null;
+    return { left:a.row, right:b.row, kind:'pmIncomplete', evidence:[...model,...sharedSpecs,...words.slice(0,4)].join(' · '), decision:'' };
+  }
   const alike = words.length >= 2 && words.length * 3 >= 2 * Math.max(a.words.size,b.words.size);
   const type = a.types.some((x) => b.types.includes(x));
   const kind = !different && (model.length || (code && words.length) || (alike && maker) || (type && maker && sharedSpecs.length >= 2)) ? 'pmSame'
@@ -185,7 +194,7 @@ export function suggestPairs(lines) {
   let attempts = 0, limited = false;
   for (const line of lines) {
     const x = signature(line), seen = new Set();
-    const keys = [...x.models, ...(x.sku.length >= 4 ? [x.sku] : []), ...x.specs, ...x.words].slice(0,16);
+    const keys = [...x.models, ...(x.sku.length >= 3 ? [x.sku] : []), ...x.specs, ...x.words].slice(0,16);
     for (const k of new Set(keys)) {
       const bucket = index.get(k) || [];
       for (const y of bucket) {

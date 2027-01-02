@@ -65,3 +65,7 @@ assert.equal(testPair(candidate('Кабель 3х2,5','a'),candidate('Кабел
 assert.equal(testPair(candidate('Кабель 3х2,5','a'),candidate('Cable 3x2.5','b','X')),'pmAnalog');
 assert.equal(suggestPairs(Array.from({length:200}, (_,i) => candidate('УШМ 125 мм',String(i)))).limited,true);
 console.log('PASS TAP-205: aliases, brands, model, units, dimensions and bounded candidates');
+
+assert.equal(testPair(candidate('Пневмогайковерт ECO AIW-1300S','a'),candidate('ECO AIW1300S 1/2 1300Nm','b')),'pmIncomplete');
+assert.equal(testPair(candidate('AIW-1300S 800Nm','a'),candidate('AIW-1300S 1300Nm','b')),undefined);
+assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' }, candidate('Гайковерт AIW1300S','b')),'pmSame');

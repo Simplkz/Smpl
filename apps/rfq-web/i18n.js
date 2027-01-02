@@ -5,6 +5,7 @@ export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
   // TAP-205
+  pmIncomplete: ['Модель совпадает, указаны не все характеристики', 'Модель сәйкес, сипаттамалар толық емес', 'Model matches, some specifications are missing'],
   pmTitle: ["Совпадения и аналоги","Сәйкестіктер мен баламалар","Matches and alternatives"],
   pmSame: ["Вероятно, один товар","Бір тауар болуы мүмкін","Likely the same product"],
   pmMaybe: ["Похожие названия","Ұқсас атаулар","Similar names"],
