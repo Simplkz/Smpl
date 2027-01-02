@@ -52,3 +52,11 @@ assert.equal(interpret({text:'Найди 2 шт ламп, бренд не важ
 const cities='Найди кабель в Актобе или Алматы';
 assert.equal(interpret({text:cities}).global.city,undefined);
 assert.equal(interpret({text:cities,changes:[edit('Алматы')]}).global.city.value,'Алматы');
+
+assert.ok(!a.missing.includes('deadline'));
+assert.ok(!kk.missing.includes('deadline'));
+const dated=interpret({text, changes:[edit('до 15.03.2027')]});
+assert.equal(dated.global.deadline.value,'до 15.03.2027');
+assert.equal(dated.global.days,undefined);
+assert.ok(!dated.missing.includes('days') && !dated.missing.includes('deadline'));
+assert.ok(interpret({text:'Найди кабель'}).missing.includes('deadline'));
