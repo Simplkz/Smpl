@@ -226,10 +226,22 @@ try {
     assert.equal(await evaluate("document.querySelector('[data-pair]').textContent.includes('S003')"), false);
     assert.equal(await evaluate("document.querySelectorAll('[data-difference], [data-price-result=pxBest]').length"), 0);
     await evaluate("document.querySelector('[data-choice=pmAccept]').click(); true");
+    await waitFor("!!document.querySelector('[data-difference]')", 'saved match');
     assert.ok(await evaluate("document.querySelector('[data-difference]').textContent.includes('tools-b.csv')"));
     assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxBest]').length"), 0);
     await look('pairs-360');
-    await evaluate("document.querySelector('[data-choice=pmUndo]').click(); document.querySelector('[data-choice=pmReject]').click(); true");
+    await choose('priceLists', [
+      ['tools-b.csv', Buffer.from('SKU;Name;Brand;Unit;Price\nS002;Angle grinder 125 mm 1 kW;Beta;pcs;19000')],
+      ['tools-a.csv', Buffer.from('SKU;Name;Brand;Unit;Price\nT001;УШМ 125 мм 1000 Вт;Alpha;pcs;11000')],
+    ]);
+    await waitFor("document.querySelectorAll('#px-mapping details').length === 2", 'catalog reload');
+    await evaluate("document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); document.querySelector('#pm-review').open = true; true");
+    assert.ok(await evaluate("document.querySelector('[data-difference]').textContent.includes('tools-a.csv')"));
+    assert.equal(await evaluate("document.querySelectorAll('#cm-catalog details').length"), 2);
+    console.log('PASS TAP-206: restored alternative uses the latest price');
+    await evaluate("document.querySelector('[data-choice=pmUndo]').click(); true");
+    await waitFor("!!document.querySelector('[data-choice=pmReject]') && !document.querySelector('#cm-catalog details')", 'forgotten');
+    await evaluate("document.querySelector('[data-choice=pmReject]').click(); true");
     assert.equal(await evaluate("document.querySelectorAll('[data-difference]').length"), 0);
     console.log('PASS TAP-205: compare an alternative only after review and undo without merging SKUs');
     await evaluate("document.querySelector('#px-reset').click(); true");

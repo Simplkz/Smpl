@@ -4,13 +4,25 @@
 export { FIELD_LABELS, LANGS } from './language.js';
 
 export const T = {
+  cmAmbiguous: ["Проверьте названия поставщиков и исключите повторяющиеся строки.","Жеткізушілердің атауларын тексеріп, қайталанатын жолдарды алып тастаңыз.","Check supplier names and remove duplicate rows."],
+  cmSource: ["Ранее подтверждённая пара","Бұрын расталған жұп","Previously confirmed pair"],
+  cmSaved: ["Сохранено в каталоге","Каталогта сақталды","Saved to catalog"],
+  cmAuto: ["Применено из каталога","Каталогтан қолданылды","Applied from catalog"],
+  cmHint: ["Проверьте название. Для новых файлов того же поставщика используйте прежнее название.","Атауды тексеріңіз. Осы жеткізушінің жаңа файлдары үшін бұрынғы атауды қолданыңыз.","Check the name. Reuse it for future files from this supplier."],
+  cmSupplier: ["Поставщик","Жеткізуші","Supplier"],
+  cmError: ["Не удалось обновить каталог. Повторите загрузку и проверьте связи.","Каталог жаңартылмады. Қайта жүктеп, байланыстарды тексеріңіз.","Could not update the catalog. Reload and check the links."],
+  cmAgain: ["Связь удалена. Повторите сравнение.","Байланыс жойылды. Қайта салыстырыңыз.","Link removed. Run the comparison again."],
+  cmForget: ["Удалить связь","Байланысты жою","Remove link"],
+  cmEmpty: ["Совпадений в каталоге нет. Подтвердите пару при сравнении прайсов.","Каталогта сәйкестік жоқ. Бағаларды салыстырғанда жұпты растаңыз.","No catalog matches. Confirm a pair when comparing lists."],
+  cmSearch: ["Поиск по поставщику, артикулу или названию","Жеткізуші, артикул немесе атау бойынша іздеу","Search by supplier, SKU or name"],
+  cmTitle: ["Каталог товаров компании","Компанияның тауарлар каталогы","Company product catalog"],
   // TAP-205
   pmIncomplete: ['Модель совпадает, указаны не все характеристики', 'Модель сәйкес, сипаттамалар толық емес', 'Model matches, some specifications are missing'],
   pmTitle: ["Совпадения и аналоги","Сәйкестіктер мен баламалар","Matches and alternatives"],
   pmSame: ["Вероятно, один товар","Бір тауар болуы мүмкін","Likely the same product"],
   pmMaybe: ["Похожие названия","Ұқсас атаулар","Similar names"],
   pmAnalog: ["Возможный аналог","Ықтимал балама","Possible alternative"],
-  pmLead: ["Сверьте модель, характеристики и комплект по исходным строкам. Подтверждение относится только к паре и действует до нового расчёта. Сравнение по артикулам остаётся отдельным.","Модельді, сипаттамалар мен жиынтықты бастапқы жолдардан тексеріңіз. Растау тек осы жұпқа келесі есепке дейін қолданылады. Артикул бойынша салыстыру бөлек жүргізіледі.","Check model, specifications and kit against both source rows. Decisions apply only to that pair until recalculation. SKU comparison stays separate."],
+  pmLead: ["Сверьте модель, характеристики и комплект. Подтверждение сохранит в каталоге компании поставщиков, артикулы, названия, бренды и единицы без цен. При совпадении этих данных Klick применит решение снова. Отмена удалит связь для всей компании.","Модельді, сипаттамаларды және жиынтықты тексеріңіз. Растасаңыз, жеткізушілер, артикулдар, атаулар, брендтер мен өлшем бірліктері компания каталогында бағасыз сақталады. Деректер сәйкес келсе, Klick шешімді қайта қолданады. Бас тартсаңыз, байланыс бүкіл компания үшін жойылады.","Check the model, specifications and kit. Confirming saves suppliers, SKUs, names, brands and units without prices in the company catalog. Klick reuses the decision when these fields match. Undo removes the link for your company."],
   pmEvidence: ["Что совпало","Сәйкестіктер","Shared details"],
   pmConfirm: ["Один товар","Бір тауар","Same product"],
   pmAccept: ["Подходит как аналог","Баламасы жарайды","Accept as alternative"],

@@ -158,6 +158,30 @@ try {
     assert.equal((await buyer.do('POST', '/history', { rows: Array(101).fill(row('2024-01-01', 1)) })).status, 400);
     assert.equal((await buyer.do('GET', '/history')).body.items[0].count, 4);
   });
+  await check('TAP-206: private, reversible decisions independent of order and price', async () => {
+    const at = '/history/matches';
+    const left = { supplier: 'One', sku: 'A', title: 'Test 125', brand: '', unit: 'pcs' };
+    const right = { ...left, supplier: 'Two', sku: 'B' };
+    const pair = { kind: 'same', left, right };
+    for (const who of [viewer, sales, other.who]) {
+      for (const method of ['GET', 'PUT']) assert.ok([403, 404].includes((await buyer.do(method, at, method === 'PUT' ? pair : undefined, who)).status));
+    }
+    for (const change of [{ price: 10 }, { unit: 'kg' }, { supplier: 'ONE' }]) {
+      assert.equal((await buyer.do('PUT', at, { ...pair, right: { ...right, ...change } })).status, 400);
+    }
+    const made = await buyer.do('PUT', at, pair, procurement);
+    assert.equal(made.status, 200);
+    const { id } = made.body;
+    assert.ok(id);
+    assert.equal((await buyer.do('PUT', at, { ...pair, left: right, right: left })).body.id, id);
+    assert.equal((await buyer.do('PUT', at, { ...pair, kind: 'analog' })).status, 409);
+    assert.deepEqual((await other.do('GET', at)).body.matches, []);
+    await other.do('DELETE', at + '/' + id);
+    assert.deepEqual((await buyer.do('GET', at)).body.matches, [{ ...pair, id }]);
+    assert.equal((await buyer.do('DELETE', at + '/' + id)).status, 204);
+    assert.deepEqual((await buyer.do('GET', at)).body.matches, []);
+  });
+
   await check('rights: another company, a supplier and the sales side see nothing; a viewer only looks; the tables are closed', async () => {
     const id = (await buyer.do('GET', `/history/${key}`)).body.series[0].entries[0].id;
     assert.deepEqual((await other.do('GET', '/history')).body, { left: 0, items: [] });
@@ -244,6 +268,8 @@ try {
     const count = async () => (await owner.query('SELECT (SELECT count(*)::int FROM researches) AS r, (SELECT count(*)::int FROM purchase_requests) AS q')).rows[0], before = await count();
     await owner.query('BEGIN');
     try {
+      await owner.query(readFileSync('migrations/rollback/128_catalog_matches.down.sql', 'utf8'));
+      await owner.query(readFileSync('migrations/128_catalog_matches.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/111_goods_cards.down.sql', 'utf8'));
       await owner.query(readFileSync('migrations/rollback/105_purchase_history.down.sql', 'utf8'));
       assert.equal((await owner.query("SELECT to_regclass('past_purchases') AS x")).rows[0].x, null);

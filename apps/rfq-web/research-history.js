@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { suggestPairs, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -242,6 +242,78 @@ async function documentTables(file, tell, current) {
 }
 
 // TAP-202. State belongs to this page only. No file, file name or row goes to the API.
+// TAP-206. Keep the catalog scoped to this page and company.
+function companyCatalog(clearResults) {
+  const endpoint = at('/matches');
+  const title = h('summary', null, t('cmTitle')), area = h('div'), search = input('catalogSearch','search');
+  const error = h('p', { role:'alert' });
+  const panel = h('details', { class:'panel', id:'cm-catalog' }, title, field(t('cmSearch'), search), area);
+  let records = [], revision = 0, busy = false;
+  const label = (x) => [x.supplier,x.sku,x.brand,x.title,x.unit].filter(Boolean).join(' · ');
+  const draw = () => {
+    const groups = catalogGroups(records), q = search.value.trim().toLowerCase();
+    title.textContent = t('cmTitle') + ' (' + groups.length + ')';
+    const found = groups.filter((g) => g.links.some((r) => [r.left,r.right].some((x) => label(x).toLowerCase().includes(q))));
+    area.replaceChildren();
+    if (!found.length) area.append(h('p', null, t('cmEmpty')));
+    let cursor = 0;
+    const more = button(t('showMore'), { class:'btn btn-secondary' });
+    const next = () => {
+      more.remove();
+      for (const g of found.slice(cursor,cursor+12)) {
+        const box = h('details', { class:'panel' }, h('summary', null, label(g.item)));
+        box.ontoggle = () => {
+          if (!box.open || box.childElementCount > 1) return;
+          for (const r of g.links) {
+            const remove = button(t('cmForget'), { class:'btn btn-secondary' });
+            remove.onclick = async () => {
+              if (!remove.sure) { remove.sure = true; remove.textContent = t('rhSure'); return; }
+              if (await change(null, r.id)) clearResults();
+            };
+            box.append(h('section', { class:'panel' }, badge('ok',t(r.kind === 'same' ? 'pmConfirm' : 'pmAccept')),
+              h('p', null, label(r.left)), h('p', null, label(r.right)), remove));
+          }
+        };
+        area.append(box);
+      }
+      cursor += 12;
+      if (cursor < found.length) area.append(more);
+    };
+    more.onclick = next; next();
+  };
+  search.oninput = draw;
+  const refresh = async () => {
+    const token = ++revision;
+    try {
+      const data = await api('GET',endpoint);
+      if (token !== revision) return;
+      records = data.matches; error.textContent = '';
+    } catch {
+      if (token !== revision) return;
+      records = []; error.textContent = t('cmError');
+    }
+    draw();
+  };
+  const change = async (data, id) => {
+    if (busy) return false;
+    busy = true; revision++;
+    try {
+      if (id) {
+        await api('DELETE',endpoint + '/' + id);
+        records = records.filter((x) => x.id !== id);
+      } else {
+        const saved = await api('PUT',endpoint,data);
+        records = [saved,...records.filter((x) => x.id !== saved.id)];
+        id = saved.id;
+      }
+      error.textContent = ''; draw(); return id;
+    } catch {
+      error.textContent = t('cmError'); return false;
+    } finally { busy = false; }
+  };
+  return { panel, error, refresh, change, get records() { return records; } };
+}
+
 export function priceListsPage() {
   if (!hasResearch(company()) || !can('buy')) return closed();
   const files = h('input', { type: 'file', name: 'priceLists', multiple: true, accept: '.xlsx,.csv,.pdf,.jpg,.jpeg,.png,.webp' });
@@ -261,10 +333,12 @@ export function priceListsPage() {
     download('klick-sample.xlsx', ['pxSku', 'pxName', 'unit', 'pxPrice'].map((k) => ({ title: t(k), width: 26 })),
       [['TEST-001', 'TEST 001', 'pcs', '1250.50']]);
   } });
-  page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')),
+  const catalog = companyCatalog(() => { results.replaceChildren(); status.textContent = t('cmAgain'); });
+  page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')), catalog.error, catalog.panel,
     h('div', { class: 'panel' }, field(t('pxFiles'), files, { hint: t('pxHelp') }),
       read, mapping, check(t('pxAgree'), confirmed),
       h('div', { class: 'actions' }, run, sampleList, reset), status), results);
+  void catalog.refresh();
   let books = [];
   const changed = () => { results.replaceChildren(); confirmed.checked = false; status.textContent = ''; };
   const configure = (book, index) => {
@@ -376,7 +450,15 @@ export function priceListsPage() {
         books.push({ name: file.name, tables: [], plans: [] });
       }
     }
+    await catalog.refresh();
+    if (generation !== current) return;
     for (const book of books) {
+      const supplier = input('catalogSupplier','text');
+      supplier.value = book.name.replace(/\.[^.]+$/, '').slice(0,200);
+      supplier.maxLength = 200;
+      supplier.oninput = changed;
+      book.supplier = supplier;
+      mapping.append(field(t('cmSupplier') + ' · ' + book.name, supplier, { hint:t('cmHint') }));
       if (!book.tables.length) mapping.append(noteBox('warn', book.name + ': ' + t('pxProblem')));
       book.tables.forEach((_, index) => configure(book, index));
     }
@@ -395,7 +477,11 @@ export function priceListsPage() {
       status.textContent = t('pxMapHint'); return;
     }
     if (!confirmed.checked) { status.textContent = t('pxConfirm'); confirmed.focus(); return; }
-    const lists = books.map((book) => parseList(book.tables, book.name, book.plans));
+    const lists = books.map((book) => {
+      const list = parseList(book.tables, book.name, book.plans);
+      for (const line of list.lines) line.supplier = book.supplier.value.trim();
+      return list;
+    });
     if (!lists.some((list) => list.lines.length || list.issues.length)) { status.textContent = t('pxNo'); return; }
     const groups = compareLists(lists), issues = lists.flatMap((x) => x.issues);
     const n = groups.filter((x) => x.best !== null).length;
@@ -422,7 +508,7 @@ export function priceListsPage() {
       results.append(h('details', { class: 'panel' }, h('summary', null, t('pxReview') + ' (' + issues.length + ')'), log, moreIssues));
     }
     if (!entries.length) return;
-    results.append(pairReview(entries, source));
+    results.append(pairReview(entries, source, catalog));
     const query = input('priceFind', 'search'), body = h('tbody');
     const more = button(t('showMore'), { class: 'btn btn-secondary' });
     const empty = h('p', null, t('pxNo'));
@@ -449,9 +535,9 @@ export function priceListsPage() {
   };
 }
 
-// TAP-205. Pair decisions live only as long as this comparison.
-function pairReview(lines, source) {
-  const { pairs, limited } = suggestPairs(lines);
+// TAP-205/206. Only explicit confirmations enter the catalog.
+function pairReview(lines, source, catalog) {
+  const { pairs, limited } = reviewPairs(lines, catalog.records);
   const root = h('details', { class: 'panel', id: 'pm-review' },
     h('summary', null, t('pmTitle') + ' (' + pairs.length + ')'));
   if (limited) root.append(noteBox('warn', t('pmLimit')));
@@ -474,10 +560,23 @@ function pairReview(lines, source) {
   const card = (p) => {
     const box = h('section', { class: 'panel', 'data-pair': p.kind });
     const stateBox = h('div');
+    const warning = h('p', { role:'alert' });
     const render = () => {
       const actions = h('div', { class:'actions' });
       for (const k of p.decision ? ['pmUndo'] : ['pmConfirm','pmAccept','pmReject']) {
-        const item = button(t(k), { class: 'btn btn-secondary', 'data-choice': k, onclick: () => {
+        const item = button(t(k), { class: 'btn btn-secondary', 'data-choice': k, onclick: async () => {
+          if (p.pending) return;
+          warning.textContent = '';
+          if (p.id || k === 'pmConfirm' || k === 'pmAccept') {
+            if (p.ambiguous || !p.left.supplier || !p.right.supplier) { warning.textContent = t('cmAmbiguous'); return; }
+            p.pending = true; item.disabled = true;
+            const saved = await catalog.change({ kind:k === 'pmConfirm' ? 'same' : 'analog',
+              left:catalogItem(p.left), right:catalogItem(p.right) }, p.id);
+            p.pending = false; item.disabled = false;
+            if (!saved) { warning.textContent = t('cmError'); return; }
+            p.id = k === 'pmUndo' ? null : saved;
+            p.restored = false;
+          }
           p.decision = k === 'pmUndo' ? '' : k;
           render(); count(); stateBox.querySelector('button').focus();
         } });
@@ -490,13 +589,14 @@ function pairReview(lines, source) {
         stateBox.append(h('p', { 'data-difference': '' }, !delta ? t('pmEqual') :
           t('pmLower') + ': ' + (delta < 0n ? p.left.file : p.right.file) + '. ' + t('pmDifference') + ': ' + money(delta < 0n ? -delta : delta)));
       }
-      stateBox.append(actions);
+      if (p.id) stateBox.append(badge('ok', t(p.restored ? 'cmAuto' : 'cmSaved')));
+      stateBox.append(actions, warning);
     };
     box.append(h('h3', null, t('pmPair') + ' ' + (pairs.indexOf(p)+1) + ' · ' + t(p.kind)),
-      h('p', { class:'hint' }, t('pmEvidence') + ': ' + p.evidence));
+      h('p', { class:'hint' }, p.evidence ? t('pmEvidence') + ': ' + p.evidence : t('cmSource')));
     for (const x of [p.left,p.right]) box.append(h('p', null,
       h('strong', null, [x.brand,x.title].filter(Boolean).join(' ')), ' · ' + x.sku, h('br'),
-      money(x.amount) + ' / ' + x.unit, h('br'), h('span', { class:'hint' }, x.file + ' · ' + source(x))));
+      money(x.amount) + ' / ' + x.unit, h('br'), h('span', { class:'hint' }, x.supplier + ' · ' + x.file + ' · ' + source(x))));
     render(); box.append(stateBox); return box;
   };
   let filtered, cursor;
