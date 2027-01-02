@@ -422,7 +422,15 @@ export async function myOffersPage() {
   root.append(...filtered.nodes);
   if (!filtered.items.length) return;
   const about = (o) => h('span', { class: 'sr-only' }, `: ${o.publicNo}`), way = (o, key) => h('a', { class: 'btn btn-secondary btn-sm', href: `#/feed/${o.requestId}` }, t(key), about(o));
-  const action = (o) => (!can('sell') || (o.draft && !o.open) ? null : o.draft ? way(o, 'fwGoOn') : live(o) && o.outdated ? way(o, 'td_outdatedGo') : live(o) && o.asks ? way(o, 'td_questionGo') : null) ?? h('span', { class: 'btn btn-secondary btn-sm', 'aria-hidden': 'true' }, t('pfOpen'));
+  const action = (o) => {
+    if (o.draft && !o.open) return null;
+    if (can('sell')) {
+      if (o.draft) return way(o, 'fwGoOn');
+      if (live(o) && o.outdated) return way(o, 'td_outdatedGo');
+      if (live(o) && o.asks) return way(o, 'td_questionGo');
+    }
+    return way(o, 'pfOpen');
+  };
   root.append(rowList([t('wfColName'), t('hmSum'), t('leadDays'), t('wfColState'), t('validUntil')], filtered.items.map((o) => [o.draft && !o.open ? o.title : h('a', { class: 'stretch', href: `#/feed/${o.requestId}` }, o.title), o.publicNo,
-    o.draft ? ['-', '-', offerState(o), t('moSaved', { date: dateText(o.savedAt) })] : [h('strong', null, money(o.totalMinor)), t('leadDaysShort', { n: o.leadDays }), offerState(o), dateText(o.validUntil)], o.draft && !o.open ? '' : action(o)])));
+    o.draft ? ['-', '-', offerState(o), t('moSaved', { date: dateText(o.savedAt) })] : [h('strong', null, money(o.totalMinor)), t('leadDaysShort', { n: o.leadDays }), offerState(o), dateText(o.validUntil)], action(o)])));
 }

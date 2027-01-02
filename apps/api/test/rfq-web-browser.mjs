@@ -203,6 +203,34 @@ try {
     }
   });
 
+  await check('TAP-201: My offers opens the right request from the visible action', async () => {
+    await signIn(supplier);
+    const href = `#/feed/${request.id}`;
+    for (const [width, lang, label] of [[360, 'ru', 'Открыть'], [1280, 'kk', 'Ашу']]) {
+      await open('#/offers', { width, lang });
+      const selector = `#main .row-act a.btn[href="${href}"]`;
+      await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, 'My offers action');
+      const hit = await evaluate(`(() => {
+        const a = document.querySelector(${JSON.stringify(selector)});
+        a.scrollIntoView({ block: 'center' });
+        const rect = a.getBoundingClientRect(), x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + rect.height / 2);
+        return { x, y, label: a.firstChild.textContent, clickable: a.contains(document.elementFromPoint(x, y)),
+          title: a.closest('li').querySelector('h2 a').getAttribute('href') };
+      })()`);
+      assert.equal(hit.label, label);
+      assert.equal(hit.title, href);
+      assert.ok(hit.clickable);
+      const { x, y } = hit;
+      if (width < 600) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      } else {
+        for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+      await waitFor(`location.hash === ${JSON.stringify(href)} && !document.querySelector('#main .row-act') && document.getElementById('main').textContent.includes(${JSON.stringify(request.title)})`, 'supplier request opens');
+    }
+  });
+
   await check('the drop-down catalog: groups, sections, arrows, search, a link, Escape and a narrow screen', async () => {
     await signIn(null);
     await open('#/public');
@@ -415,7 +443,7 @@ try {
     assert.deepEqual(before, { theme: 'light', label: 'RU, Язык: Русский', hidden: true, inMenu: false, themeControls: 0 });
     await evaluate("document.querySelector('.theme-header').click(); true");
     assert.deepEqual(await evaluate("[document.documentElement.dataset.theme, localStorage.getItem('klick-theme'), document.querySelector('.theme-header').getAttribute('aria-pressed'), getComputedStyle(document.body).backgroundColor, location.hash]"), ['dark', 'dark', 'true', 'rgb(16, 24, 21)', '#/public']);
-    assert.equal(await evaluate("document.querySelectorAll('.logo-mark .santa-hat').length"), 2);
+    assert.equal(await evaluate("document.querySelectorAll('.logo-mark:not(:has(.santa-hat))').length"), 2);
     await open('#/public');
     assert.equal(await evaluate('document.documentElement.dataset.theme'), 'dark', 'the display preference stays after reload');
     await evaluate("document.querySelector('.theme-header').click(); true");

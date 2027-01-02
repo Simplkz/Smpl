@@ -145,7 +145,9 @@ const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
 check(!/gradient|animation|transition|@keyframes|backdrop-filter|scroll-behavior/.test(rules), 'styles.css: flat colour only, nothing moves');
 check((appJs.match(/localStorage\./g) || []).length === 2 && /localStorage\.getItem\('klick-theme'\)/.test(appJs) && /localStorage\.setItem\('klick-theme', theme\)/.test(appJs) && !/localStorage/.test(i18nJs), 'only the non-identifying theme preference is stored');
 check(/data-theme-toggle/.test(html) && /html\[data-theme="dark"\]/.test(css), 'light and dark modes (TAP-197)');
-check((html.match(/class="santa-hat"/g) || []).length === 6, 'seasonal logo in the header and footer of each page');
+for (const [name, source] of Object.entries(pages)) {
+  check((source.match(/class="logo-mark"/g) || []).length === 2 && !source.includes('santa-hat'), name + ': standard Klick logo in header and footer');
+}
 for (const [a,b,least] of [['night-ink','night-bg',7],['night-ink','night-surface',4.5],['night-muted','night-surface',4.5],['night-link','night-brand-soft',4.5],['night-link','night-bg',4.5],['night-ok','night-ok-bg',4.5],['night-err','night-err-bg',4.5],['night-warn-ink','night-warn-bg',4.5],['night-control','night-surface',3],['night-focus','night-surface',3]]) {
   check(contrast(a,b) >= least, `dark: ${a} on ${b} is ${contrast(a,b).toFixed(2)}, needs ${least}`);
 }
