@@ -194,7 +194,7 @@ try {
     await enter(null, '#/public');
     assert.deepEqual([await layout(), await evaluate("document.getElementById('side').hidden")], ['public', true]);
     await enter(boss, '#/home');
-    assert.deepEqual([await layout(), await menu()], ['buyer', ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company']]);
+    assert.deepEqual([await layout(), await menu()], ['buyer', ['home', 'purchases', 'research/smart', 'suppliers', 'research/history', 'goods', 'analytics', 'company']]);
     await evaluate("document.querySelector('.theme-header').click(); true");
     assert.equal(await evaluate("document.documentElement.dataset.theme"), 'dark');
     await tidy('the cabinet of a buyer in dark mode');
@@ -219,11 +219,11 @@ try {
         seen[role].push(await menu(), await evaluate("document.getElementById('top-create').hidden ? null : document.getElementById('top-create').getAttribute('href')"));
       }
     }
-    const buyer = ['home', 'purchases', 'suppliers', 'research/history', 'goods', 'analytics', 'company'], supplier = ['home', 'feed', 'offers', 'saved', 'my-goods', 'analytics', 'company'];
+    const buyer = ['home', 'purchases', 'research/smart', 'suppliers', 'research/history', 'goods', 'analytics', 'company'], supplier = ['home', 'feed', 'offers', 'saved', 'my-goods', 'analytics', 'company'];
     assert.deepEqual(seen.procurement, ['buyer', buyer, '#/new', supplier, '#/public']);
     // A salesman starts in the cabinet of the supplier; the preparations and the list of suppliers are closed for this role on the server too.
     assert.deepEqual(seen.sales, ['supplier', ['home', 'purchases', 'goods', 'analytics', 'company'], null, supplier, '#/public']);
-    assert.deepEqual(seen.viewer, ['buyer', buyer, null, supplier, '#/public']);
+    assert.deepEqual(seen.viewer, ['buyer', buyer.filter((item) => item !== 'research/smart'), null, supplier, '#/public']);
     const asked = await fetch(`${apiUrl}/v1/companies/${id}/research`, { headers: { Cookie: `smpl_session=${staff.sales.token}` } });
     assert.equal(asked.status, 403, 'the server refuses it by itself');
   });
@@ -234,7 +234,7 @@ try {
     assert.deepEqual(await evaluate("[...document.querySelectorAll('#tabbar a')].map((x) => x.getAttribute('href').slice(2))"), ['home', 'purchases', 'new'], 'the open cabinet only');
     await evaluate("document.querySelector('#tabbar [data-more]').click(); true");
     await waitFor("document.getElementById('nav').classList.contains('is-open')", 'the sheet');
-    assert.equal((await menu()).length, 7);
+    assert.deepEqual(await menu(), ['home', 'purchases', 'research/smart', 'suppliers', 'research/history', 'goods', 'analytics', 'company']);
     await tidy('the menu on a phone');
     await shot('menu-360');
   });

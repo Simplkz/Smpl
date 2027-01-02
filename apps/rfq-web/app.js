@@ -850,6 +850,8 @@ const routes = [
   [/^\/research\/new$/, late('research-start', 'researchStartPage')],
   [/^\/research\/search(?:\/([0-9a-f-]{36}))?$/, late('search', 'searchPage')],
   [/^\/research\/approvals$/, late('approvals', 'approvalsPage')],
+  [/^\/research\/smart$/, late('research-history', 'priceListsPage', true)],
+  [/^\/research\/smart\/demo$/, late('research-history', 'smartDemoPage')],
   [/^\/research\/history$/, late('research-history', 'historyPage')],
   [/^\/research\/history\/summary$/, late('research-history', 'historySummaryPage')],
   [/^\/research\/history\/prices$/, late('research-history', 'priceListsPage')],
