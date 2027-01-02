@@ -1583,3 +1583,52 @@ body:not(.with-side) .top { position: sticky; top: 0; z-index: 30; }
   html[data-theme="dark"] select { appearance: auto; background-image: none; padding-right: 14px; }
   html[data-theme="dark"] .skip { border-color: var(--focus); }
 }
+
+/* TAP-199. Phone layouts share gutters and type across both workspaces. */
+@media screen and (max-width: 767px) {
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  .shell.wrap, .top-row.wrap, .foot .wrap {
+    padding-left: max(var(--s-4), env(safe-area-inset-left));
+    padding-right: max(var(--s-4), env(safe-area-inset-right));
+  }
+  main, .dialog { font-size: var(--text-md); line-height: 1.5; }
+  main h1, .with-side main h1 { font-size: clamp(var(--text-2xl), 6.6vw, var(--text-3xl)); line-height: 1.18; letter-spacing: -.026em; }
+  main h2, .dialog h2 { font-size: var(--text-xl); line-height: 1.28; letter-spacing: -.015em; }
+  main h3, .box-h h2, .card h2, .panel h2 { font-size: var(--text-lg); line-height: 1.32; }
+  :is(main, .dialog) :is(h1, h2, h3, legend, .notice-kind) { text-wrap: balance; overflow-wrap: anywhere; }
+  :is(main, .dialog) :is(p, .hint, .field > label, .error-text) { text-wrap: pretty; overflow-wrap: anywhere; }
+  .head, .login-box .head { gap: var(--s-3); margin-bottom: var(--s-4); }
+  .head-text > :is(.muted, .meta), .field > .hint, .card .hint { font-size: var(--text-sm); line-height: 1.45; }
+  .login-side { padding-block: var(--s-4) var(--s-6); }
+  .login-other { flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
+  :is(main, .dialog, .dock) :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+    font-size: var(--text-base); min-width: 0; max-width: 100%;
+  }
+  .field { grid-template-columns: minmax(0, 1fr); }
+  .dialog { padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); scroll-padding-block: 16px; }
+  .dialog > h2:first-child { margin-bottom: var(--s-4); }
+  .dialog > .actions:last-child, .dialog > form > .actions:last-child { margin-bottom: 0; }
+  .dialog > .btn:only-of-type { width: 100%; }
+  .box-h, .slip-foot, .slip-foot .card-actions, .actions { flex-wrap: wrap; gap: var(--s-2); }
+  .box-h > :is(h2, h3), .slip-foot > *, .actions > * { min-width: 0; max-width: 100%; }
+  :is(main, .dialog) .btn { max-width: 100%; text-wrap: balance; overflow-wrap: anywhere; }
+  :is(main, .dialog) .actions:not(.tabs) { align-items: stretch; }
+  :is(main, .dialog) .actions:not(.tabs) > .btn:not(.save-btn),
+  .slip-foot .card-actions > .btn:not(.save-btn) {
+    flex: 1 1 9rem; min-width: min(100%, 9rem); padding-inline: var(--s-3);
+  }
+  .actions > .btn, .dialog .btn, .cards.rows .btn, .box-h .btn, .slip-foot .btn { min-height: var(--tap); }
+  .actions > .btn .icon, .box-h .btn .icon { flex: none; }
+  .kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi b, .tile b { font-variant-numeric: tabular-nums; }
+  .tabbar > * { align-content: start; grid-template-rows: 26px auto; align-items: center; }
+}
+@media screen and (max-width: 599px) {
+  .slip-foot .card-actions { flex: 1 1 100%; }
+  .cards.rows > .notice-row { grid-template-columns: 37px minmax(0, 1fr); gap: var(--s-2) var(--s-3); align-items: start; }
+  .notice-row > div { min-width: 0; }
+  .cards.rows > .notice-row h2 { margin-block: var(--s-1); font-size: var(--text-md); line-height: 1.4; text-wrap: pretty; }
+  .notice-row .hint { margin: 0; }
+  .notice-row > .notice-open { grid-column: 2; width: 100%; position: relative; z-index: 1; }
+  .drawer .dc-lines li { grid-template-columns: minmax(0, 1fr); gap: var(--s-1); }
+}
