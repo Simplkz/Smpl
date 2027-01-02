@@ -2,55 +2,80 @@
 import { readMinor } from './prices.js';
 
 const names = {
-  sku: ['артикул','арт','артикул производителя','код товара','номенклатурный номер','тауар коды','артикулы','артикул нөмірі','sku','part number','item code','mpn'],
-  title: ['товар','наименование','наименование товара','название','номенклатура','тауар','атауы','тауар атауы','name','product','item','description','product name'],
+  sku: ['артикул','арт','артикул производителя','код товара','номенклатурный номер','тауар коды','артикулы','артикул нөмірі','sku','part number','item code','mpn','код','арт №','код номенклатуры','код производителя','vendor code','product code','part no','тауардың коды'],
+  title: ['товар','наименование','наименование товара','название','номенклатура','тауар','атауы','тауар атауы','name','product','item','description','product name','наименование продукции','название товара','наим товара','описание товара','номенклатура наименование','өнім атауы','item name','item description'],
   brand: ['бренд','производитель','марка','өндіруші','brand','manufacturer'],
-  unit: ['ед','ед изм','единица измерения','единица','бірлік','өлшем бірлігі','unit','uom'],
+  unit: ['ед','ед изм','единица измерения','единица','бірлік','өлшем бірлігі','unit','uom','ед измерения','ед изм товара','единицы измерения','едизм','бірл','unit of measure'],
   currency: ['валюта','валюта цены','currency'],
-  price: ['цена','цена за единицу','цена за ед','оптовая цена','цена опт','опт','баға','бағасы','бірлік бағасы','price','unit price','unit cost'],
+  price: ['цена','цена за единицу','цена за ед','оптовая цена','цена опт','опт','баға','бағасы','бірлік бағасы','price','unit price','unit cost','розница','ррц','мрц','закуп','дилерская','розничная','прайс','dealer','retail','көтерме','бөлшек'],
 };
 const clean = (x) => String(x ?? '').trim().replace(/\s+/gu, ' ');
 const key = (x) => clean(x).toLowerCase();
-const units = new Map([['шт','штука','дана','pcs','pc','piece'], ['кг','kg'], ['м','m'], ['л','l'], ['м2','м²','m2','m²']]
+const units = new Map([['шт','штука','штук','штуки','дана','pcs','pc','piece'], ['кг','kg'], ['м','m','метр','метры'], ['л','l'], ['м2','м²','m2','m²']]
   .flatMap((group) => group.map((word) => [word, group[0]])));
 function header(row) {
   const index = {};
   row.forEach((text, i) => {
-    const label = key(text).replace(/[.,:()/_]/g, ' ').replace(/\s+/g, ' ').trim().replace(/ (₸|kzt|тг|тенге|теңге)$/, '');
+    const label = key(text).replace(/[.,:()/_-]/g, ' ').replace(/\s+/g, ' ').trim().replace(/ (₸|kzt|тг|тенге|теңге)$/, '');
     for (const [field, labels] of Object.entries(names)) {
-      if (labels.includes(label)) index[field] = field in index ? -1 : i;
+      if (labels.includes(label) || (field === 'price' && /(^| )(цена|цены|опт|розница|ррц|баға|бағасы|price|cost)( |$)/.test(label))) index[field] = field in index ? -1 : i;
     }
   });
   return index;
 }
-export function parseList(tables, file) {
+// TAP-203. Each sheet has its own last header row and selected columns.
+export function columnCode(i) {
+  let code = '';
+  for (let n = i + 1; n; n = Math.floor((n - 1) / 26)) code = String.fromCharCode(65 + (n - 1) % 26) + code;
+  return code;
+}
+export function planSheet(rows, chosen) {
+  let start = chosen ?? 0, score = 0;
+  if (chosen === undefined) rows.slice(0, 100).forEach((row, i) => {
+    const cols = header(row);
+    const weight = ['sku','title','unit','price'].filter((k) => k in cols).length;
+    if (weight > score) { start = i; score = weight; }
+  });
+  const fields = header(rows[start] ?? []);
+  const width = Math.min(200, rows.reduce((n, row) => Math.max(n, row.length), 0));
+  const labels = Array.from({ length: width }, (_, i) => clean(rows[start]?.[i]) || clean(rows[start - 1]?.[i]));
+  for (const k of Object.keys(fields)) if (fields[k] < 0 || fields[k] >= width) delete fields[k];
+  return { start, fields, labels, skip: false };
+}
+export function readySheet(plan) {
+  const { fields, labels } = plan, picks = Object.values(fields);
+  return ['sku','title','unit','price'].every((k) => Number.isInteger(fields[k])) &&
+    picks.every((i) => i >= 0 && i < labels.length) && new Set(picks).size === picks.length &&
+    !/(?:[$€₽¥]|(?:^|[^a-zа-я])(?:usd|eur|rub|cny|руб|долл|юань)(?:[^a-zа-я]|$))/iu.test(labels[fields.price]);
+}
+export function parseList(tables, file, plans) {
   const lines = [], issues = [];
   tables.forEach((rows, sheet) => {
-    if (!rows.length) return;
-    let fields;
-    const issue = (row, reason) => issues.push({ file, sheet: sheet + 1, row, reason });
-    for (let n = 0; n < rows.length; n++) {
-      const row = rows[n];
+    const plan = plans?.[sheet] ?? planSheet(rows);
+    if (!rows.length || plan.skip) return;
+    const fields = plan.fields, tab = rows.sheetName || sheet + 1;
+    const issue = (row, reason) => issues.push({ file, sheet: tab, row, reason });
+    if (!readySheet(plan)) { issue(plan.start + 1, 'pxHeaders'); return; }
+    const priceLabel = columnCode(fields.price) + ' · ' + plan.labels[fields.price];
+    for (let n = plan.start + 1; n < rows.length; n++) {
+      const row = rows[n], pos = rows.positions?.[n] || n + 1;
       if (!row.some((x) => clean(x))) continue;
       const cols = header(row);
       if ('price' in cols && ('title' in cols || 'sku' in cols)) {
-        if (Object.values(cols).includes(-1)) { issue(n + 1, 'pxHeaders'); fields = null; break; }
-        fields = cols;
-        continue;
+        if (row.length === rows[plan.start].length && row.every((x, i) => key(x) === key(rows[plan.start][i]))) continue;
+        issue(pos, 'pxChanged'); break;
       }
-      if (!fields) continue;
       const get = (field) => clean(row[fields[field]]);
       const sku = get('sku'), title = get('title'), brand = get('brand'), currency = key(get('currency'));
       const unit = units.get(key(get('unit')).replace(/\.$/, ''));
       const raw = get('price');
       const amount = /^\s*(?:\d+|\d{1,3}(?: \d{3})+)(?:[.,]\d{1,2})?\s*(?:₸|тг\.?|тенге|теңге|kzt)?$/iu.test(raw) ? readMinor(raw) : null;
-      if (!amount || (currency && !['₸','тг','kzt','тенге','теңге'].includes(currency))) { issue(n + 1, 'pxAmount'); continue; }
+      if (!amount || (currency && !['₸','тг','kzt','тенге','теңге'].includes(currency))) { issue(pos, 'pxAmount'); continue; }
       if (!unit || !title || !sku || /^(?:[-\u2013\u2014]+|0+|n\/a|null|нет)$/i.test(sku) || sku.length > 100 || title.length > 500) {
-        issue(n + 1, 'pxIdentity'); continue;
+        issue(pos, 'pxIdentity'); continue;
       }
-      lines.push({ file, sheet: sheet + 1, row: n + 1, sku, title, brand, unit, amount });
+      lines.push({ file, sheet: tab, row: pos, priceLabel, sku, title, brand, unit, amount });
     }
-    if (fields === undefined) issue(0, 'pxHeaders');
   });
   return { lines, issues };
 }

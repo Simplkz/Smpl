@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { parseList, compareLists } from './price-lists.js';
+import { parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -209,10 +209,10 @@ export function priceListsPage() {
   const results = h('div', { id: 'px-results' });
   let generation = 0;
   const invalidate = () => { generation++; results.replaceChildren(); status.textContent = ''; run.disabled = false; };
-  files.onchange = () => { invalidate(); confirmed.checked = false; };
-  confirmed.onchange = invalidate;
+  confirmed.onchange = () => { results.replaceChildren(); status.textContent = ''; };
+  const mapping = h('div', { id: 'px-mapping' });
   const reset = button(t('pxReset'), { id: 'px-reset', class: 'btn btn-secondary', onclick: () => {
-    files.value = ''; confirmed.checked = false; invalidate(); files.focus();
+    files.value = ''; clear(); files.focus();
   } });
   const sampleList = button(t('pxSample'), { class: 'btn btn-secondary', onclick: () => {
     download('klick-sample.xlsx', ['pxSku', 'pxName', 'unit', 'pxPrice'].map((k) => ({ title: t(k), width: 26 })),
@@ -220,36 +220,95 @@ export function priceListsPage() {
   } });
   page(t('pxTitle'), h('a', { href: HERE }, t('rhTitle')), h('p', null, t('pxLead')),
     h('div', { class: 'panel' }, field(t('pxFiles'), files, { hint: t('pxHelp') }),
-      check(t('pxAgree'), confirmed),
+      mapping, check(t('pxAgree'), confirmed),
       h('div', { class: 'actions' }, run, sampleList, reset), status), results);
-  run.onclick = async () => {
-    invalidate();
+  let books = [];
+  const changed = () => { results.replaceChildren(); confirmed.checked = false; status.textContent = ''; };
+  const configure = (book, index) => {
+    const rows = book.tables[index];
+    if (!rows.length) return;
+    const caption = book.name + ' · ' + (rows.sheetName || String(index + 1));
+    const summary = h('summary', { class: 'hint' }), controls = h('div');
+    const panel = h('details', { class: 'panel' }, summary, controls);
+    const draw = () => {
+      const plan = book.plans[index];
+      const skip = input('ignoreSheet', 'checkbox');
+      skip.checked = plan.skip;
+      skip.onchange = () => { changed(); plan.skip = skip.checked; draw(); };
+      const preview = h('div'), info = h('p', { class: 'hint', role: 'status' });
+      const options = [['', '-'], ...plan.labels.map((s, i) => [String(i), columnCode(i) + ' · ' + s.slice(0, 90)])];
+      const fields = [['sku','pxSku'], ['title','pxName'], ['unit','unit'], ['price','pxPrice'], ['brand','pxBrand'], ['currency','pxCurrency']];
+      const update = () => {
+        const p = plan.fields.price, ok = readySheet(plan);
+        const label = plan.skip ? t('pxSkip') : ok ? columnCode(p) + ' · ' + plan.labels[p] : t('pxReview');
+        summary.textContent = caption + ' / ' + label;
+        info.textContent = ok ? t('pxPreview') : t('pxMapHint');
+        preview.replaceChildren(...rows.slice(plan.start + 1, plan.start + 4).map((row, offset) => {
+          const n = plan.start + offset + 1;
+          return h('p', { class: 'hint' }, (rows.positions?.[n] || n + 1) + '. ' +
+            fields.map(([k, title]) => t(title) + ': ' + String(row[plan.fields[k]] || '-').slice(0, 80)).join(' · '));
+        }));
+      };
+      controls.replaceChildren(check(t('pxSkip'), skip));
+      if (plan.skip) { update(); return; }
+      const rowSelect = select('headerRow', rows.slice(0, 100).map((row, n) => [String(n), (rows.positions?.[n] || n + 1) + '. ' + row.filter(Boolean).join(' / ').slice(0, 95)]), String(plan.start));
+      rowSelect.onchange = () => { changed(); book.plans[index] = planSheet(rows, Number(rowSelect.value)); draw(); };
+      const grid = h('div', { class: 'grid2' });
+      for (const [k, title] of fields) {
+        const column = select('map-' + k, options, String(plan.fields[k] ?? ''));
+        column.onchange = () => {
+          changed();
+          if (column.value === '') delete plan.fields[k]; else plan.fields[k] = Number(column.value);
+          update();
+        };
+        grid.append(field(t(title), column, { optional: k === 'brand' || k === 'currency' }));
+      }
+      controls.append(field(t('pxHeader'), rowSelect), grid, info, preview);
+      update();
+    };
+    draw(); panel.open = !readySheet(book.plans[index]); mapping.append(panel);
+  };
+  const clear = () => { invalidate(); books = []; mapping.replaceChildren(); confirmed.checked = false; };
+  files.onchange = async () => {
+    clear();
     const current = generation, batch = Array.from(files.files);
     if (batch.length < 2 || batch.length > 10 || new Set(batch.map((x) => x.name.toLowerCase())).size !== batch.length ||
         batch.some((x) => !/\.(xlsx|csv)$/i.test(x.name) || x.size > MAX_FILE)) {
       status.textContent = t('pxLimit'); return;
     }
-    if (!confirmed.checked) { status.textContent = t('pxConfirm'); confirmed.focus(); return; }
     run.disabled = true;
     status.textContent = t('pxWait');
-    const lists = [];
     for (const file of batch) {
       try {
         const tables = await readSheet(await file.arrayBuffer());
-        if (tables.reduce((sum, rows) => sum + rows.length, 0) > 2000) throw new Error('limit');
-        const list = parseList(tables, file.name);
-        if (!list.lines.length && !list.issues.length) throw new Error('empty');
-        lists.push(list);
+        if (generation !== current || !results.isConnected) return;
+        if (!tables.some((sheet) => sheet.length) || tables.reduce((sum, rows) => sum + rows.length, 0) > 2000) throw new Error('limit');
+        books.push({ name: file.name, tables, plans: tables.map((sheet) => planSheet(sheet)) });
       } catch {
-        lists.push({ lines: [], issues: [{ file: file.name, reason: 'pxProblem' }] });
+        if (generation !== current) return;
+        books.push({ name: file.name, tables: [], plans: [] });
       }
-      if (generation !== current || !results.isConnected) return;
     }
+    for (const book of books) {
+      if (!book.tables.length) mapping.append(noteBox('warn', book.name + ': ' + t('pxProblem')));
+      book.tables.forEach((_, index) => configure(book, index));
+    }
+    status.textContent = t('pxInspect');
     run.disabled = false;
+    confirmed.checked = false;
+  };
+  run.onclick = () => {
+    if (books.length < 2) { status.textContent = t('pxLimit'); return; }
+    if (books.some((book) => book.plans.some((plan, i) => book.tables[i].length && !plan.skip && !readySheet(plan)))) {
+      status.textContent = t('pxMapHint'); return;
+    }
+    if (!confirmed.checked) { status.textContent = t('pxConfirm'); confirmed.focus(); return; }
+    const lists = books.map((book) => parseList(book.tables, book.name, book.plans));
+    if (!lists.some((list) => list.lines.length || list.issues.length)) { status.textContent = t('pxNo'); return; }
     const groups = compareLists(lists), issues = lists.flatMap((x) => x.issues);
     const n = groups.filter((x) => x.best !== null).length;
     status.textContent = t('pxSummary', { n, other: groups.length - n, bad: issues.length });
-    const source = (x) => x.row ? t('pxWhere', { s: x.sheet, r: x.row }) : '';
+    const source = (x) => x.row ? [t('pxWhere', { s: x.sheet, r: x.row }), x.priceLabel].filter(Boolean).join(' · ') : '';
     const headings = ['pxSku', 'pxName', 'unit', 'pxFile', 'pxPrice', 'pxState', 'pxSource'];
     const columns = headings.map((k, i) => ({ title: t(k), width: i === 1 ? 45 : 26, number: i === 4 }));
     const entries = groups.flatMap(({ rows, best, reason }) => rows.map((line) => ({

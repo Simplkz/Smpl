@@ -195,6 +195,7 @@ try {
       ['b.csv', Buffer.from('SKU;Name;Unit;Price\nA;Кабель;m;10\nB;Кабель;kg;4')],
     ];
     await choose('priceLists', lists);
+    await waitFor("document.querySelectorAll('#px-mapping details').length === 2", 'sheet mapping');
     await evaluate("document.querySelector('#px-run').click(); true");
     assert.equal(await evaluate("document.querySelectorAll('[data-price-result]').length"), 0);
     await evaluate("document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); true");
@@ -202,6 +203,17 @@ try {
     assert.equal(await evaluate("document.querySelector('[data-price-result=pxBest]').textContent.includes('b.csv')"), true);
     assert.equal(await evaluate("document.querySelectorAll('[data-price-result=pxConflict]').length"), 2);
     await look('price-lists-360');
+    await choose('priceLists', [['tiers.csv', Buffer.from('Прайс 2027\nКод товара;Наименование продукции;Ед.изм.;Опт;Розница\nA;Кабель;м;8;15')], lists[1]]);
+    await waitFor("document.querySelector('#px-mapping details[open] select[name=map-price]') !== null", 'manual price choice');
+    assert.equal(await evaluate("document.querySelector('[name=map-price]').value"), '');
+    await look('price-mapping-360');
+    for (const [index, winner] of [[3, 'tiers.csv'], [4, 'b.csv']]) {
+      await evaluate("(()=>{const p=document.querySelector('[name=map-price]'); p.value='"+index+"'; p.dispatchEvent(new Event('change')); return true;})()");
+      assert.equal(await evaluate("document.querySelector('[name=sameTerms]').checked"), false);
+      await evaluate("document.querySelector('[name=sameTerms]').click(); document.querySelector('#px-run').click(); true");
+      assert.ok(await evaluate("document.querySelector('[data-price-result=pxBest]').textContent.includes('"+winner+"')"));
+    }
+    console.log('PASS TAP-203: changing the selected price changes the winner');
     await evaluate("document.querySelector('#px-reset').click(); true");
     assert.deepEqual(await evaluate("[document.querySelector('[name=priceLists]').files.length, document.querySelector('#px-results').childElementCount]"), [0,0]);
   });

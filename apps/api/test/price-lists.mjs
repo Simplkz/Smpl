@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseList, compareLists } from '../../rfq-web/price-lists.js';
+import { parseList, compareLists, planSheet, readySheet, columnCode } from '../../rfq-web/price-lists.js';
 import { readSheet, writeSheet } from '../../rfq-web/sheet.js';
 import { T } from '../../rfq-web/i18n.js';
 
@@ -27,3 +27,23 @@ for (let lang = 0; lang < 3; lang++) {
 const ten = await Promise.all(Array.from({ length: 10 }, (_, i) => csv(i+'.csv',head+'001;Кабель;м;'+(500-i)+';KZT')));
 assert.equal(compareLists(ten)[0].best,'49100');
 console.log('PASS TAP-202 price lists: CSV, XLSX, 3 languages, 10 suppliers, conflicts, units, duplicates and invalid prices');
+
+const complex = [['2027'], ['Код производителя','Наименование продукции','Ед.изм.','Цена опт','Розница','Цена USD'], ['009','Шланг','метр','5','7','1']];
+const plan = planSheet(complex);
+assert.equal(plan.start, 1);
+assert.equal(readySheet(plan), false);
+plan.fields.price = 5;
+assert.equal(readySheet(plan), false);
+plan.fields.price = 3;
+assert.equal(readySheet(plan), true);
+const custom = [['Header'], ['ID','Thing','Size','Rate'], ['009','Шланг','м','6']];
+const manual = planSheet(custom, 1);
+manual.fields = { sku: 0, title: 1, unit: 2, price: 3 };
+const mapped = parseList([complex, custom], 'test', [plan, manual]);
+assert.deepEqual(mapped.lines.map((x) => x.amount), ['500','600']);
+assert.equal(mapped.lines[0].priceLabel, 'D · Цена опт');
+manual.skip = true;
+assert.equal(parseList([complex, custom], 'test', [plan, manual]).lines.length, 1);
+assert.equal(columnCode(26), 'AA');
+assert.equal(parseList([[...complex, ['SKU','Name','Price','Unit']]], 'test', [plan]).issues[0].reason,'pxChanged');
+console.log('PASS TAP-203: price tiers, foreign currency, manual headers, separate sheets and layout changes');

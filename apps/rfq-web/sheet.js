@@ -74,8 +74,9 @@ async function readXlsx(bytes) {
     if (/hidden/i.test(attr(about, 'state')) || !target) continue;
     const xml = await open(target.startsWith('/') ? target.slice(1) : `xl/${target}`);
     if (!xml) continue;
-    const rows = [];
-    for (const [, , inside] of tags(xml, 'row')) {
+    const rows = [], positions = [];
+    Object.defineProperties(rows, { sheetName: { value: attr(about, 'name') }, positions: { value: positions } });
+    for (const [, rowAttrs, inside] of tags(xml, 'row')) {
       const row = [];
       for (const [, cell, body = ''] of tags(inside ?? '', 'c')) {
         const letters = /^[A-Z]{1,3}/.exec(attr(cell, 'r'))?.[0];
@@ -85,6 +86,7 @@ async function readXlsx(bytes) {
         const value = plainXml([...tags(body, 'v')][0]?.[2] ?? '');
         row[at] = (type === 's' ? shared[Number(value)] ?? '' : type === 'inlineStr' ? textOf(body) : type === '' || type === 'n' ? numberText(value) : value).trim();
       }
+      positions.push(Number(attr(rowAttrs, 'r')) || rows.length + 1);
       rows.push(Array.from(row, (x) => x ?? ''));
       if (rows.length > MAX_ROWS) throw new SheetError('big');
     }
