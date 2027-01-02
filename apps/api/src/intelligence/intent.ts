@@ -152,7 +152,7 @@ function classify(s:string) {
   return fact('unknown','','inferred');
 }
 const missingKeys=['product','category','brand','model','sku','qty','unit','curve','required','desired'];
-const globalKeys=['city','region','budget','days','deadline','payment','delivery','vat','analogs'];
+const globalKeys=['city','region','budget','deadline','payment','delivery','vat','analogs'];
 function valid(f:Fields) {
   for(const [key,x] of Object.entries(f)) {
     if(!x.value.trim() || x.value.length>500 || x.evidence.length>4000) throw Error('field');
@@ -228,5 +228,5 @@ export function interpret(input:unknown) {
     } else if(['product','analog','price','technical'].includes(intent.value)&&!fields.product) questions.push({line,field:'product'});
     return {raw,fields,missing:missingKeys.filter(k=>!fields[k])};
   });
-  return {version:1,intent,global,missing:globalKeys.filter(k=>!global[k]),lines,questions,revision:changes.length};
+  return {version:1,intent,global,missing:globalKeys.filter(k=>!global[k] && !(k==='deadline' && global.days)),lines,questions,revision:changes.length};
 }
