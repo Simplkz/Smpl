@@ -423,14 +423,28 @@ function demandOffers(needs, entries, records, suppliers) {
   return { choices, missing };
 }
 
-export function allocation(needs, entries, records, suppliers) {
+// TAP-209. Blank is unknown, zero means same-day delivery.
+export function deliveryDays(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return null;
+  if (!/^\d{1,4}$/.test(raw)) throw new Error('opBadDays');
+  return Number(raw);
+}
+
+export function allocation(needs, entries, records, suppliers, pins = new Map()) {
   if (!suppliers.length || suppliers.length > 10 || suppliers.some((s) => !key(s.name)) ||
       new Set(suppliers.map((s) => key(s.name))).size !== suppliers.length) throw new Error('opInvalid');
   const { choices, missing } = demandOffers(needs,entries,records,suppliers);
   if (missing.length) return { missing };
-  let best = null, single = null;
+  const days = suppliers.map((s) => deliveryDays(s.days));
+  const timed = choices.every((row) => row.every((x) => days[x.i] !== null));
+  const byDay = new Map();
+  let best = null, single = null, few = null, manual = null;
+  const cheaper = (a,b) => !b || a.total < b.total || (a.total === b.total &&
+    (a.groups.length < b.groups.length || (a.groups.length === b.groups.length &&
+      (a.days ?? Infinity) < (b.days ?? Infinity))));
   const check = (plan) => {
-    const groups = suppliers.map((s) => ({ name:s.name, fee:s.fee, gross:0n, discount:0n, count:0 }));
+    const groups = suppliers.map((s,i) => ({ days:days[i], name:s.name, fee:s.fee, gross:0n, discount:0n, count:0 }));
     for (const x of plan) {
       const g = groups[x.i]; g.gross += x.gross; g.discount += x.gross-x.net; g.count++;
     }
@@ -443,54 +457,83 @@ export function allocation(needs, entries, records, suppliers) {
     }
     const active = groups.filter((g) => g.count);
     if (active.length === 1 && (single === null || total < single)) single = total;
-    if (!best || total < best.total || (total === best.total && active.length < best.groups.length)) {
-      best = { total, groups:active, plan:plan.slice() };
-    }
+    const times = active.map((g) => g.days);
+    const last = times.includes(null) ? null : Math.max(...times);
+    const candidate = { total, groups:active, days:last };
+    const costWin = cheaper(candidate,best);
+    const countWin = !few || active.length < few.groups.length ||
+      (active.length === few.groups.length && cheaper(candidate,few));
+    const timeWin = timed && cheaper(candidate,byDay.get(last));
+    const customWin = pins.size && cheaper(candidate,manual) &&
+      plan.every((x,j) => !pins.has(j) || pins.get(j) === x.i);
+    if (!(costWin || countWin || timeWin || customWin)) return;
+    candidate.plan = plan.slice();
+    if (costWin) best = candidate;
+    if (countWin) few = candidate;
+    if (timeWin) byDay.set(last,candidate);
+    if (customWin) manual = candidate;
   };
   const coupled = suppliers.some((s) => s.minimum || (s.threshold && s.rate));
-  const count = choices.reduce((n,row) => n*row.length,1);
-  const enumerate = coupled && count*choices.length <= 1500000;
-  if (enumerate) {
-    const positions = choices.map(() => 0);
-    for (let n = 0; n < count; n++) {
-      check(choices.map((row,i) => row[positions[i]]));
-      for (let i = 0; i < positions.length && ++positions[i] === choices[i].length; i++) positions[i] = 0;
-    }
-  } else {
-    // For fixed fees and unconditional discounts, the cheapest line in each supplier subset suffices.
-    // With thresholds try both discount states, then move lines to reach each supplier's breakpoints.
-    const full = (1 << suppliers.length)-1;
-    for (const field of coupled ? ['base','net'] : ['base']) {
-      const ranked = choices.map((row) => [...row].sort((a,b) => Number(a[field]-b[field])));
-      for (let mask = 1; mask <= full; mask++) {
-        const plan = [];
-        for (const row of ranked) {
-          const x = row.find((o) => mask & (1 << o.i));
-          if (!x) break;
-          plan.push(x);
-        }
-        if (plan.length !== choices.length) continue;
-        check(plan);
-        if (!coupled || mask !== full) continue;
-        suppliers.forEach((s,i) => {
-          const moved = plan.slice(), moves = [];
-          let subtotal = 0n;
-          ranked.forEach((row,j) => {
-            if (plan[j].i === i) subtotal += plan[j].gross;
-            else {
-              const x = row.find((o) => o.i === i);
-              if (x) moves.push({ x,j,cost:Number(x[field]-plan[j][field])/Number(x.gross) });
+  // A pinned subset can have a different cheapest line even for the same supplier mask.
+  const search = (choices) => {
+    const count = choices.reduce((n,row) => n*row.length,1);
+    const enumerate = coupled && count*choices.length <= 1500000;
+    if (enumerate) {
+      const positions = choices.map(() => 0);
+      for (let n = 0; n < count; n++) {
+        check(choices.map((row,i) => row[positions[i]]));
+        for (let i = 0; i < positions.length && ++positions[i] === choices[i].length; i++) positions[i] = 0;
+      }
+    } else {
+      // For fixed fees and unconditional discounts, the cheapest line in each supplier subset suffices.
+      // With thresholds try both discount states, then move lines to reach each supplier's breakpoints.
+      const full = (1 << suppliers.length)-1;
+      for (const field of coupled ? ['base','net'] : ['base']) {
+        const ranked = choices.map((row) => [...row].sort((a,b) => Number(a[field]-b[field])));
+        for (let mask = 1; mask <= full; mask++) {
+          const plan = [];
+          for (const row of ranked) {
+            const x = row.find((o) => mask & (1 << o.i));
+            if (!x) break;
+            plan.push(x);
+          }
+          if (plan.length !== choices.length) continue;
+          check(plan);
+          if (!coupled || mask !== full) continue;
+          suppliers.forEach((s,i) => {
+            const moved = plan.slice(), moves = [];
+            let subtotal = 0n;
+            ranked.forEach((row,j) => {
+              if (plan[j].i === i) subtotal += plan[j].gross;
+              else {
+                const x = row.find((o) => o.i === i);
+                if (x) moves.push({ x,j,cost:Number(x[field]-plan[j][field])/Number(x.gross) });
+              }
+            });
+            moves.sort((a,b) => a.cost-b.cost);
+            for (const { x,j } of moves) {
+              moved[j] = x;
+              if ([s.minimum,s.threshold].some((t) => subtotal < t && subtotal+x.gross >= t)) check(moved);
+              subtotal += x.gross;
             }
           });
-          moves.sort((a,b) => a.cost-b.cost);
-          for (const { x,j } of moves) {
-            moved[j] = x;
-            if ([s.minimum,s.threshold].some((t) => subtotal < t && subtotal+x.gross >= t)) check(moved);
-            subtotal += x.gross;
-          }
-        });
+        }
       }
     }
+    return !coupled || enumerate;
+  };
+  const exact = search(choices);
+  if (pins.size && (!coupled || !exact)) {
+    const restricted = choices.map((row,j) => pins.has(j) ? row.filter((x) => x.i === pins.get(j)) : row);
+    if (restricted.every((row) => row.length)) search(restricted);
   }
-  return { best, single, missing, exact:!coupled || enumerate };
+  let fast = null, balance = null;
+  if (timed && best) {
+    fast = byDay.get(Math.min(...byDay.keys()));
+    const deadline = Math.floor((best.days + fast.days) / 2);
+    for (const plan of byDay.values()) {
+      if (plan.days <= deadline && cheaper(plan,balance)) balance = plan;
+    }
+  }
+  return { best, single, missing, exact, few, fast, balance, timed, manual:pins.size ? manual : best };
 }

@@ -210,6 +210,30 @@ try {
     assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('30')"));
     await evaluate("(() => { const x = document.querySelectorAll('[name=op-fee]')[1]; x.value='10'; x.dispatchEvent(new Event('input')); document.querySelector('#op-run').click(); return true; })()");
     assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('36')"));
+    assert.equal(await evaluate("document.querySelector('[data-scenario=opFast] button').disabled"),true);
+    await evaluate(`(() => {
+      document.querySelectorAll('[name=op-days]').forEach((x,i) => { x.value = i ? '1' : '5'; });
+      const pin = document.querySelector('[name=op-pin]');
+      pin.value = '1'; pin.dispatchEvent(new Event('change'));
+      document.querySelector('#op-run').click();
+      document.querySelector('[data-scenario=opManual] button').click();
+      return true;
+    })()`);
+    assert.equal(await evaluate("document.querySelectorAll('[data-scenario]').length"),5);
+    assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('40')"));
+    const exported = await evaluate(`import('./sheet.js').then(async ({readSheet}) => {
+      const original = URL.createObjectURL;
+      let file;
+      try {
+        URL.createObjectURL = (blob) => { file = blob; return original(blob); };
+        document.querySelector('[data-plan-total] ~ button').click();
+      } finally { URL.createObjectURL = original; }
+      const [sheet] = await readSheet(await file.arrayBuffer());
+      return [sheet[1][5],sheet[1][6]];
+    })`);
+    assert.deepEqual(exported,['40.00','1']);
+    await evaluate("document.querySelector('[data-scenario=opFast] button').click(); true");
+    assert.ok(await evaluate("document.querySelector('[data-plan-total]').textContent.includes('40')"));
     await look('allocation-360');
     await evaluate("document.querySelector('#op-panel').open = false; true");
     console.log('PASS TAP-208: changing freight changes the selected supplier');

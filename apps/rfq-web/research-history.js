@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -413,23 +413,56 @@ function allocationPanel(entries, catalog) {
   const terms = [...new Set(entries.map((x) => x.file))].map((name) => {
     const supplier = entries.find((x) => x.file === name).supplier;
     const controls = fields.map((k) => input('op-'+k,'text','0',{ inputmode:'decimal',maxlength:16 }));
-    return { supplier, controls, box:h('details',{ class:'panel' },h('summary',null,supplier + ' · ' + name),
-      h('div',{ class:'grid2' },controls.map((x,i) => field(t(labels[i]),x)))) };
+    const days = input('op-days','text','',{ inputmode:'numeric',maxlength:4 });
+    return { supplier, controls, days, box:h('details',{ class:'panel' },h('summary',null,supplier + ' · ' + name),
+      h('div',{ class:'grid2' },controls.map((x,i) => field(t(labels[i]),x)),field(t('opDays'),days,{ optional:true }))) };
   });
   const output = h('div'), status = h('p',{ role:'status' });
   const run = button(t('opRun'),{ id:'op-run',disabled:true });
   let needs = [], version = 0;
   const clear = () => { output.replaceChildren(); status.textContent = ''; };
-  for (const row of terms) for (const control of row.controls) control.oninput = clear;
+  const pins = new Map(), custom = h('details',{ class:'panel',hidden:true });
+  // Row numbers refer to the current demand file only. Filtering never changes a pin.
+  const manualEditor = () => {
+    const search = input('op-find','search'), list = h('div',{ class:'grid2' });
+    const summary = h('summary'), more = button(t('showMore'),{ class:'btn btn-secondary' });
+    const options = [['',t('opAuto')],...terms.map((row,i) => [String(i),row.supplier])];
+    const count = () => { summary.textContent = t('opManual') + ' · ' + pins.size + ' / ' + needs.length; };
+    const draw = () => {
+      list.replaceChildren();
+      const q = search.value.trim().toLowerCase();
+      const rows = needs.map((x,i) => [i,[x.sku,x.title,x.unit].join(' ')])
+        .filter(([,label]) => label.toLowerCase().includes(q));
+      let cursor = 0;
+      more.onclick = () => {
+        for (const [i,label] of rows.slice(cursor,cursor+20)) {
+          const choice = select('op-pin',options,String(pins.get(i) ?? ''));
+          choice.onchange = () => {
+            if (choice.value === '') pins.delete(i);
+            else pins.set(i,Number(choice.value));
+            count(); clear();
+          };
+          list.append(field(label,choice));
+        }
+        cursor += 20; more.hidden = cursor >= rows.length;
+      };
+      more.onclick();
+    };
+    search.oninput = draw;
+    custom.replaceChildren(summary,h('p',null,t('opPinHelp')),field(t('opFind'),search),
+      button(t('opReset'),{ class:'btn btn-secondary',onclick:() => { pins.clear(); clear(); count(); draw(); } }),list,more);
+    count(); draw(); custom.hidden = false;
+  };
+  for (const row of terms) for (const control of [...row.controls,row.days]) control.oninput = clear;
   file.onchange = async () => {
-    clear(); needs = []; run.disabled = true;
+    clear(); needs = []; run.disabled = true; pins.clear(); custom.hidden = true; custom.replaceChildren();
     const current = ++version, chosen = file.files[0];
     if (!chosen) return;
     status.textContent = t('pxWait');
     try {
       const rows = demandRows(await readSheet(await chosen.arrayBuffer()));
       if (current !== version) return;
-      needs = rows; status.textContent = t('opLoaded',{ n:rows.length }); run.disabled = false;
+      needs = rows; manualEditor(); status.textContent = t('opLoaded',{ n:rows.length }); run.disabled = false;
     } catch { if (current === version) status.textContent = t('opFormat'); }
   };
   const columns = (keys) => keys.map((k) => ({ title:t(k),width:26 }));
@@ -439,11 +472,12 @@ function allocationPanel(entries, catalog) {
     clear();
     let suppliers;
     try {
-      suppliers = terms.map(({ supplier,controls }) => ({ name:supplier,
+      suppliers = terms.map(({ supplier,controls,days }) => ({ name:supplier,days:deliveryDays(days.value),
         ...supplierTerms(Object.fromEntries(fields.map((k,i) => [k,controls[i].value]))) }));
       if (suppliers.some((s) => !s.name) || new Set(suppliers.map((s) => s.name.trim().replace(/\s+/g,' ').toLowerCase())).size !== suppliers.length) throw new Error('opInvalid');
-    } catch { status.textContent = t('opInvalid'); return; }
-    const { best, single, missing, exact } = allocation(needs,entries,catalog.records,suppliers);
+    } catch (e) { status.textContent = t(e.message === 'opBadDays' ? 'opBadDays' : 'opInvalid'); return; }
+    const { best, single, missing, exact, few, fast, balance, manual } =
+      allocation(needs,entries,catalog.records,suppliers,pins);
     if (missing.length) {
       status.textContent = t('opMissing',{ n:missing.length,all:needs.length });
       output.append(h('p',null,missing.slice(0,12).map((x) => x.sku).join(', ')),
@@ -452,41 +486,72 @@ function allocationPanel(entries, catalog) {
       return;
     }
     if (!best) { status.textContent = t('opNone'); return; }
-    status.textContent = t(exact ? 'opExact' : 'opEstimate');
-    output.append(h('h3',{ 'data-plan-total':'' },t('total') + ' · ' + money(best.total)));
-    if (single !== null) output.append(h('p',null,t('opSaving',{ base:money(single),amount:money(single-best.total) })));
-    const caption = (k) => t(k).replace(/, ₸$/, '');
-    const summary = ['rdSupplier','opCount','opGross','opDiscount','opFee','total'];
-    const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile'];
-    const decimal = (n) => (BigInt(n)/100n).toString() + '.' + (BigInt(n)%100n).toString().padStart(2,'0');
-    const values = best.plan.map(({ need,offer,gross,net,i }) => {
-      const group = best.groups.find((g) => g.name === suppliers[i].name);
-      const amount = group.gross >= suppliers[i].threshold ? net : gross;
-      return [need.sku,offer.title,need.quantity,need.unit,offer.supplier,offer.sku,decimal(offer.amount),
-        decimal(gross),decimal(gross-amount),decimal(amount),offer.file];
-    });
-    const summaryRows = best.groups.map((g) => [g.name,String(g.count),...[g.gross,g.discount,g.fee,g.total].map(decimal)]);
-    output.append(button(t('opExport'),{ class:'btn btn-secondary',onclick:() =>
-      download('klick-allocation.xlsx',columns(summary).concat(lines.slice(summary.length).map(() => ({ title:'',width:26 }))),
-        [...summaryRows,[t('total'),String(needs.length),'','','',decimal(best.total)],[],lines.map((k) => t(k)),...values]) }));
-    for (const g of best.groups) {
-      const list = h('div'), more = button(t('showMore'),{ class:'btn btn-secondary' });
-      const rows = values.filter((v) => v[4] === g.name);
-      let cursor = 0;
-      const next = () => {
-        for (const v of rows.slice(cursor,cursor+20)) list.append(h('p',null,v[0] + ' / ' + v[5] + ' · ' + v[1],
-          h('br'),v[2] + ' ' + v[3] + ' × ' + v[6] + ' ₸ · ' + caption('opNet') + ' ' + v[9] + ' ₸'));
-        cursor += 20; more.hidden = cursor >= rows.length;
-      };
-      more.onclick = next; next();
-      output.append(h('details',{ class:'panel' },h('summary',null,g.name + ' · ' + g.count + ' · ' + money(g.total)),
-        h('p',null,caption('opGross') + ' ' + money(g.gross),h('br'),caption('opDiscount') + ' ' + money(g.discount),
-          h('br'),caption('opFee') + ' ' + money(g.fee)),list,more));
+    status.textContent = t(exact ? 'opExactPlan' : 'opEstimate');
+    const duration = (x) => x.days === null ? t('opUnknown') : t('opDuration',{ n:x.days });
+    const detail = h('div'), cards = h('div',{ class:'grid2' });
+    const show = (label,selected) => {
+      detail.replaceChildren(h('h3',{ 'data-plan-total':'' },t(label) + ' · ' + money(selected.total)));
+      if (single !== null && single >= selected.total) {
+        detail.append(h('p',null,t('opSaving',{ base:money(single),amount:money(single-selected.total) })));
+      }
+      const caption = (k) => t(k).replace(/, ₸$/, '');
+      const summary = ['rdSupplier','opCount','opGross','opDiscount','opFee','total','opDays'];
+      const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile'];
+      const decimal = (n) => (BigInt(n)/100n).toString() + '.' + (BigInt(n)%100n).toString().padStart(2,'0');
+      const values = selected.plan.map(({ need,offer,gross,net,i }) => {
+        const group = selected.groups.find((g) => g.name === suppliers[i].name);
+        const amount = group.gross >= suppliers[i].threshold ? net : gross;
+        return [need.sku,offer.title,need.quantity,need.unit,offer.supplier,offer.sku,decimal(offer.amount),
+          decimal(gross),decimal(gross-amount),decimal(amount),offer.file];
+      });
+      const summaryRows = selected.groups.map((g) => [g.name,String(g.count),...[g.gross,g.discount,g.fee,g.total].map(decimal),String(g.days ?? '')]);
+      detail.append(button(t('opExport'),{ class:'btn btn-secondary',onclick:() =>
+        download('klick-allocation.xlsx',columns(summary).concat(lines.slice(summary.length).map(() => ({ title:'',width:26 }))),
+          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values]) }));
+      for (const g of selected.groups) {
+        const list = h('div'), more = button(t('showMore'),{ class:'btn btn-secondary' });
+        const rows = values.filter((v) => v[4] === g.name);
+        let cursor = 0;
+        const next = () => {
+          for (const v of rows.slice(cursor,cursor+20)) list.append(h('p',null,v[0] + ' / ' + v[5] + ' · ' + v[1],
+            h('br'),v[2] + ' ' + v[3] + ' × ' + v[6] + ' ₸ · ' + caption('opNet') + ' ' + v[9] + ' ₸'));
+          cursor += 20; more.hidden = cursor >= rows.length;
+        };
+        more.onclick = next; next();
+        detail.append(h('details',{ class:'panel' },h('summary',null,g.name + ' · ' + g.count + ' · ' + money(g.total) + ' · ' + duration(g)),
+          h('p',null,caption('opGross') + ' ' + money(g.gross),h('br'),caption('opDiscount') + ' ' + money(g.discount),
+            h('br'),caption('opFee') + ' ' + money(g.fee)),list,more));
+      }
+    };
+    const scenarios = [['opCost',best],['opFew',few],['opFast',fast],['opBalance',balance],['opManual',manual]];
+    const buttons = [];
+    for (const [label,plan] of scenarios) {
+      const card = h('div',{ class:'panel','data-scenario':label });
+      const pick = button(t(label),{ class:'btn btn-secondary',disabled:!plan });
+      buttons.push(pick);
+      card.append(pick);
+      if (plan) {
+        const diff = plan.days === null || best.days === null ? null : plan.days-best.days;
+        const delta = diff === null ? '' : ' (' + (diff > 0 ? '+' : '') + diff + ')';
+        card.append(h('p',null,h('strong',null,money(plan.total)),' (+' + money(plan.total-best.total) + ')',
+          h('br'),duration(plan) + delta,' · ',t('opVendors',{ n:plan.groups.length })));
+        if (label === 'opManual' && !pins.size) card.append(h('small',null,t('opAuto')));
+        pick.onclick = () => {
+          for (const b of buttons) {
+            b.className = b === pick ? 'btn' : 'btn btn-secondary';
+            b.setAttribute('aria-pressed',String(b === pick));
+          }
+          show(label,plan);
+        };
+      } else card.append(h('p',null,t(label === 'opManual' ? 'opPinFail' : 'opNeedDays')));
+      cards.append(card);
     }
+    output.append(h('p',null,t('opCompare')),cards,detail);
+    buttons[0].click();
   };
   const panel = h('details',{ class:'panel',id:'op-panel' },h('summary',null,t('opTitle')),
     h('p',null,t('opIntro')),field(t('opFile'),file),sample,h('p',{ class:'hint' },t('opRules')),
-    terms.map((x) => x.box),run,status,output);
+    h('p',null,t('opDayHelp')),terms.map((x) => x.box),custom,run,status,output);
   return { panel,clear };
 }
 
