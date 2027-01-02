@@ -29,7 +29,7 @@ const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'));
 for (const [path, about] of Object.entries(packages)) {
   // Optional parts for other systems are listed too, but not installed.
   if (!path.startsWith('node_modules/') || about.dev || !existsSync(path)) continue;
-  if (/^node_modules\/(tesseract\.js|@tesseract\.js-data)/.test(path)) continue; // 60 MB that only the browser needs: files, below
+  if (/^node_modules\/(pdfjs-dist|tesseract\.js|@tesseract\.js-data)/.test(path)) continue; // 60 MB that only the browser needs: files, below
   cpSync(path, join(site, 'apps/api', path), { recursive: true, filter: (from) => !relative(path, from).split(/[\\/]/).includes('node_modules') });
 }
 writeFileSync(join(site, '.vc-config.json'), JSON.stringify({ runtime: 'nodejs24.x', handler: 'apps/api/dist/demo/handler.js', launcherType: 'Nodejs', shouldAddHelpers: false, supportsResponseStreaming: true, maxDuration: 30, regions: ['iad1'] }));
@@ -70,7 +70,7 @@ console.log('The demo is built');
 const probe = spawn(process.execPath, ['--no-experimental-require-module', 'demo/serve.mjs', '3079'], { stdio: ['ignore', 'pipe', 'inherit'] });
 try {
   await new Promise((done, fail) => { probe.stdout.once('data', done); probe.once('exit', () => fail(new Error('The built site stopped at once'))); });
-  for (const path of ['/', '/pricing', '/guides', '/demo', '/app/sw.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/offline.html', '/app/app.css', '/app/ocr/worker.js', '/app/ocr/rus.traineddata.gz', `/app/v/${webVersion}/app.js`, `/app/v/${webVersion}/textskk.js`]) {
+  for (const path of ['/', '/pricing', '/guides', '/demo', '/app/sw.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/offline.html', '/app/app.css', '/app/ocr/worker.js', '/app/ocr/pdf-5-4-624.js', '/app/ocr/pdf-worker-5-4-624.js', '/app/ocr/rus.traineddata.gz', `/app/v/${webVersion}/app.js`, `/app/v/${webVersion}/textskk.js`]) {
     const { status } = await fetch('http://127.0.0.1:3079' + path, { signal: AbortSignal.timeout(30000) });
     if (status !== 200) throw new Error(`The built site answers ${status} to ${path}`);
   }

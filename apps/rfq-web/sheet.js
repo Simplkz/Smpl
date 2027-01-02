@@ -5,6 +5,10 @@ import { headerWord, unitLookup } from './paste.js';
 import { readMinor, readQty, splitTable } from './prices.js';
 
 export const MAX_FILE = 2_000_000;
+// Other imports retain their original limits. A price list is processed one file at a time.
+export const PRICE_BYTES = 50_000_000;
+export const PRICE_ROWS = 50_000;
+const PRICE_OPEN = 120_000_000;
 const MAX_OPEN = 12_000_000; // a small file may unpack into a huge one
 const MAX_ROWS = 2000;
 const decoder = new TextDecoder();
@@ -13,7 +17,7 @@ export class SheetError extends Error {}
 
 // ---------- Reading ----------
 /** The parts of a zip by their names; only the named ones are unpacked. */
-function zipParts(bytes) {
+function zipParts(bytes,limit) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = bytes.length - 22;
   while (end >= 0 && end > bytes.length - 65_600 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
@@ -26,13 +30,17 @@ function zipParts(bytes) {
     parts.set(decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength)), { method: view.getUint16(at + 10, true), size: view.getUint32(at + 20, true), at: view.getUint32(at + 42, true) });
     at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
   }
-  let left = MAX_OPEN;
+  let left = limit;
   return async (name) => {
     const part = parts.get(name);
     if (!part) return null;
     const start = part.at + 30 + view.getUint16(part.at + 26, true) + view.getUint16(part.at + 28, true);
     const packed = bytes.subarray(start, start + part.size);
-    if (part.method === 0) return decoder.decode(packed);
+    if (part.method === 0) {
+      left -= packed.length;
+      if (left < 0) throw new SheetError('big');
+      return decoder.decode(packed);
+    }
     if (part.method !== 8) throw new SheetError('broken');
     if (typeof DecompressionStream === 'undefined') throw new SheetError('browser');
     const reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
@@ -60,13 +68,18 @@ const textOf = (xml) => [...tags(xml.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)
 /** Excel keeps 1400.0000000000002 where it shows 1400: fifteen digits, as it does itself. */
 const numberText = (text) => { const x = Number(text); return text.trim() && Number.isFinite(x) ? String(Number(x.toPrecision(15))) : text; };
 
-async function readXlsx(bytes) {
-  const open = zipParts(bytes);
+async function readXlsx(bytes,prices) {
+  const open = zipParts(bytes,prices ? PRICE_OPEN : MAX_OPEN);
+  let remaining = prices ? PRICE_ROWS : Infinity, cellsLeft = 1_000_000;
   const book = await open('xl/workbook.xml');
   const links = await open('xl/_rels/workbook.xml.rels');
   if (!book || !links) throw new SheetError('broken');
   const targets = new Map([...tags(links, 'Relationship')].map((x) => [attr(x[1], 'Id'), attr(x[1], 'Target')]));
-  const shared = [...tags((await open('xl/sharedStrings.xml')) ?? '', 'si')].map((x) => textOf(x[2] ?? ''));
+  const shared = [];
+  for (const x of tags((await open('xl/sharedStrings.xml')) ?? '', 'si')) {
+    if (shared.length >= 1_000_000) throw new SheetError('big');
+    shared.push(textOf(x[2] ?? ''));
+  }
   const tables = [];
   for (const [, about] of tags(book, 'sheet')) {
     if (tables.length >= 10) break;
@@ -88,27 +101,59 @@ async function readXlsx(bytes) {
       }
       positions.push(Number(attr(rowAttrs, 'r')) || rows.length + 1);
       rows.push(Array.from(row, (x) => x ?? ''));
-      if (rows.length > MAX_ROWS) throw new SheetError('big');
+      cellsLeft -= row.length;
+      if (--remaining < 0 || cellsLeft < 0 || (!prices && rows.length > MAX_ROWS)) throw new SheetError('big');
     }
     tables.push(rows);
   }
   return tables;
 }
 /** A file to tables of text cells. Throws SheetError: 'old' (.xls or a password), 'big', 'broken', 'browser'. */
-export async function readSheet(buffer) {
+export async function readSheet(buffer, { prices = false } = {}) {
   const bytes = new Uint8Array(buffer);
-  if (bytes.length > MAX_FILE) throw new SheetError('big');
+  if (bytes.length > (prices ? PRICE_BYTES : MAX_FILE)) throw new SheetError('big');
   if (bytes[0] === 0xd0 && bytes[1] === 0xcf) throw new SheetError('old');
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    try { return await readXlsx(bytes); } catch (error) { throw error instanceof SheetError ? error : new SheetError('broken'); }
+    try { return await readXlsx(bytes,prices); } catch (error) { throw error instanceof SheetError ? error : new SheetError('broken'); }
   }
   let text;
   if (bytes[0] === 0xff && bytes[1] === 0xfe) text = new TextDecoder('utf-16le').decode(bytes);
   else try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('windows-1251').decode(bytes); }
   if (text.includes('\0')) throw new SheetError('broken');
+  if (prices) return [priceCsv(text)];
   const rows = splitTable(text, true);
   if (rows.length > MAX_ROWS) throw new SheetError('big');
   return [rows];
+}
+
+// Slice runs instead of building a string object per character on large CSVs.
+function priceCsv(text) {
+  const sep = text.includes('\t') ? '\t' : text.includes(';') ? ';' : ',';
+  const rows = [];
+  let row = [], start = 0, quoted = false, escaped = false, left = 1_000_000;
+  for (let i = 0; i <= text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      if (i === start && !quoted) { quoted = true; continue; }
+      if (quoted && text[i+1] === '"') { escaped = true; i++; continue; }
+      if (quoted) { quoted = false; continue; }
+    }
+    if (i < text.length && (quoted || (c !== sep && c !== '\n' && c !== '\r'))) continue;
+    if (quoted) throw new SheetError('broken');
+    if (i === text.length && start === i && !row.length) break;
+    if (row.length >= 200 || --left < 0) throw new SheetError('big');
+    let value = text.slice(start,i).trim();
+    if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1,-1).trim();
+    row.push(escaped ? value.replace(/""/g,'"') : value);
+    escaped = false;
+    if (c !== sep) {
+      if (rows.length >= PRICE_ROWS) throw new SheetError('big');
+      rows.push(row); row = [];
+      if (c === '\r' && text[i+1] === '\n') i++;
+    }
+    start = i+1;
+  }
+  return rows;
 }
 
 // ---------- Writing ----------

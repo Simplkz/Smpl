@@ -7,6 +7,9 @@ import { dirname, join } from 'node:path';
 // a worker has a policy of its own, and the policy of the page stays as strict as it was.
 const at = (name: string) => dirname(require.resolve(`${name}/package.json`));
 const files: Record<string, () => string> = {
+  'pdf-5-4-624.js': () => join(at('pdfjs-dist'), 'legacy/build/pdf.min.mjs'),
+  'pdf-worker-5-4-624.js': () => join(at('pdfjs-dist'), 'legacy/build/pdf.worker.min.mjs'),
+  'pdf-license.txt': () => join(at('pdfjs-dist'), 'LICENSE'),
   'tesseract.js': () => join(at('tesseract.js'), 'dist/tesseract.esm.min.js'),
   'worker.js': () => join(at('tesseract.js'), 'dist/worker.min.js'),
   'core.js': () => join(at('tesseract.js-core'), 'tesseract-core-simd-lstm.wasm.js'),

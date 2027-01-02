@@ -273,3 +273,22 @@ assert.equal(testPair({ ...candidate('Гайковерт','a'), sku:'AIW-1300S' 
   assert.equal(run(1000,800,{},false,'1.125').saving,225n);
   console.log('PASS TAP-213: peer targets, tier exception, minimum, fractional quantities, freight and no double counting');
 }
+
+{
+  const prices = { prices:true };
+  const file = new Uint8Array(50_000_000).fill(32);
+  file.set(new TextEncoder().encode('SKU;Name;Unit;Price\r\nA;"Box; ""Pro""";pcs;200\r\n'));
+  const [list] = await readSheet(file.buffer,prices);
+  assert.equal(list[1][1],'Box; "Pro"');
+  assert.equal(parseList([list],'test.csv').lines[0].amount,'20000');
+  await assert.rejects(readSheet(file.buffer), /big/);
+  await assert.rejects(readSheet(new ArrayBuffer(50_000_001),prices),/big/);
+  const table = new TextEncoder().encode('A;B;C;D\n'.repeat(50000));
+  assert.equal((await readSheet(table,prices))[0].length,50000);
+  await assert.rejects(readSheet(table),/big/);
+  await assert.rejects(readSheet(new TextEncoder().encode('A;B\n'.repeat(50001)),prices),/big/);
+  const book = writeSheet('test',['SKU','Name','Unit','Price'].map(title => ({title,width:25})),
+    Array.from({length:2500},(_,i)=>[String(i+1),'Item','pcs','20']));
+  assert.equal((await readSheet(book,prices))[0].length,2501);
+  console.log('PASS TAP-214: 50 MB price files, quoted CSV, XLSX and independent import limits');
+}
