@@ -123,6 +123,23 @@ try {
     await owner.query('UPDATE deal_settings SET enabled = true');
   });
 
+  await check('TAP-200: offer expiry and comment share both edges on a phone', async () => {
+    for (const [width, lang] of [[320, 'ru'], [360, 'kk'], [390, 'ru'], [430, 'en']]) {
+      await open(`#/feed/${id}`, { width, lang });
+      await waitFor("document.querySelector('#main input[name=validUntil]')", 'offer expiry');
+      const bounds = await evaluate(`(() => {
+        const date = document.querySelector('#main input[name=validUntil]');
+        const comment = date.form.elements.namedItem('comment');
+        const a = date.getBoundingClientRect(), b = comment.getBoundingClientRect();
+        return { left: a.left, right: a.right, height: a.height, from: b.left, to: b.right, type: date.type };
+      })()`);
+      assert.equal(bounds.type, 'date');
+      assert.ok(bounds.height >= 44 && bounds.left >= 0 && bounds.right <= width + 1 &&
+        Math.abs(bounds.left - bounds.from) <= 1 && Math.abs(bounds.right - bounds.to) <= 1,
+        JSON.stringify({ width, lang, bounds }));
+    }
+  });
+
   await check('the offer form at 360 px: what the buyer asks for is said, nothing is chosen instead of the supplier', async () => {
     await open(`#/feed/${id}`, { width: 360 });
     await says('Покупатель просит: Отсрочка');
