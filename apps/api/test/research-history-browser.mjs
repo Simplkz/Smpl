@@ -207,6 +207,7 @@ try {
   });
 
   await check('a phone, three languages, axe', async () => {
+    await open('#/research/history');
     const goods = await evaluate("[...document.querySelectorAll('#main table a')].find((x) => x.textContent.startsWith('Кабель ВВГнг')).getAttribute('href')");
     for (const [hash, name] of [['#/research/history', 'history'], [goods, 'history-goods'], ['#/research/history/summary?from=2025-01-01', 'history-summary'], ['#/research/history/add', 'history-load']]) for (const [width, lang] of [[360, 'ru'], [320, 'kk'], [768, 'en']]) { await open(hash, { width, lang }); await look(`${name}-${width}-${lang}`); }
     assert.deepEqual(problems, []);
