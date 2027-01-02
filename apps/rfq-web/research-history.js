@@ -3,7 +3,7 @@
 import { act, api, ApiError, can, categoryName, company, dateText, go, loadReference, money, named, page, setFlash, state, submitting, unitName } from './app.js';
 import { badge, button, check, factList, field, h, input, metric, metrics, noteBox, select, showErrors, t, metricStrip } from './ui.js';
 import { closed, hasResearch, path, today } from './preparation.js';
-import { purchaseRisks, purchaseAdvice, deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
+import { negotiationPlan, purchaseRisks, purchaseAdvice, deliveryDays, allocation, demandRows, supplierTerms, quoteTrends, quoteRows, savingOptions, reviewPairs, catalogGroups, catalogItem, priceRows, parseList, compareLists, planSheet, readySheet, columnCode } from './price-lists.js';
 import { splitTable } from './prices.js';
 import { parsePurchases } from './purchases.js';
 import { fromMinor } from './shared.js';
@@ -446,6 +446,70 @@ function decisionNotes(scenarios,label,exact) {
   return notes;
 }
 
+// Only this supplier's own items and our targets enter the draft.
+function negotiationPanel(result,selected,suppliers,isDemo,options = { free:true }) {
+  const free = h('input',{ name:'ng-free',checked:options.free,type:'checkbox' });
+  const totals = h('div',{ role:'status' }), list = h('div');
+  const box = h('section',{ class:'panel','data-negotiation':'' },h('h4',null,t('ngTitle')),
+    h('p',{ class:'hint' },t('ngBasis')),check(t('ngFree'),free),totals,list);
+  const counters = new Map();
+  let lines;
+  const render = () => {
+    counters.clear();
+    const plan = negotiationPlan(result,selected,suppliers,free.checked);
+    const summary = t('ngSummary',{ goods:money(plan.goods), freight:money(plan.freight),
+      saving:money(plan.saving), target:money(plan.target) });
+    totals.replaceChildren(h('p',null,h('strong',null,summary)));
+    lines = [[t('ngTitle')],[t('ngBasis')],[summary]];
+    list.replaceChildren();
+    for (const [index,r] of plan.rows.entries()) {
+      const heading = (index+1) + '. ' + r.name + ' · ' + money(r.total);
+      const card = h('details',{ class:'panel',open:index === 0 },h('summary',null,heading));
+      const rate = comma(String(Number(r.rate)/100)) + '%';
+      const request = r.strategy === 'match' ? t('ngMatch') :
+        r.strategy === 'waiver' ? t('ngWaive',{ rate }) : t('ngAsk');
+      const notes = [request];
+      if (r.example) notes.push(t('ngGap',{ rate, gap:money(r.gap), sku:r.example.sku,
+        n:String(r.example.units), unit:r.example.unit }));
+      const charges = t('ngSplit',{ goods:money(r.saving), freight:money(r.freight) });
+      notes.push(charges);
+      const items = r.items.map((x) => {
+        const label = x.sku + ' · ' + x.qty + ' ' + x.unit;
+        if (r.strategy === 'match' && x.target < x.price) counters.set(x.line,x.target);
+        return r.strategy === 'match' && x.target < x.price ?
+          label + ' · ' + t('ngCounter',{ price:money(x.price),target:money(x.target) }) : label;
+      });
+      const body = [t('ngHello',{ gross:money(r.gross) }),request,...items];
+      if (r.saving) body.push(t('ngTarget',{ amount:money(r.goods) }));
+      if (r.freight) body.push(t('ngShip',{ fee:money(r.fee) }));
+      body.push(t('ngEnd'));
+      const format = select('ng-format',[['wa','WhatsApp'],['mail',t('ngMail')]],'wa');
+      const draft = h('textarea',{ name:'ng-message',rows:8 });
+      const feedback = h('div',{ role:'status' });
+      const edits = new Map();
+      const refresh = () => {
+        const prefix = isDemo ? [t('spExample')] : [];
+        if (format.value === 'mail') prefix.push(t('ngSubject'),'');
+        draft.value = edits.get(format.value) ?? [...prefix,...body].join('\n');
+        feedback.textContent = '';
+      };
+      format.onchange = refresh; refresh();
+      draft.oninput = () => { edits.set(format.value,draft.value); feedback.textContent = ''; };
+      const copy = button(t('ngCopy'),{ class:'btn btn-secondary',onclick:async () => {
+        try { await navigator.clipboard.writeText(draft.value); feedback.textContent = t('ngCopied'); }
+        catch { draft.focus(); draft.select(); feedback.textContent = t('adSelect'); }
+      } });
+      card.append(notes.map((x) => h('p',null,x)),field(t('ngChannel'),format),
+        field(t('ngMessage'),draft,{ hint:t('ngHint') }),copy,feedback);
+      list.append(card);
+      lines.push([heading],...notes.map((x) => [x]));
+    }
+  };
+  free.onchange = () => { options.free = free.checked; render(); };
+  render();
+  return { box,counters,exportRows:() => lines };
+}
+
 function riskPanel(result,selected,suppliers,limit) {
   const { risks,unpriced } = purchaseRisks(result,selected,suppliers,limit);
   const heading = t('prkTitle') + ' · ' + risks.length;
@@ -601,10 +665,12 @@ function allocationPanel(entries, catalog, example = null) {
     status.textContent = t(exact ? 'opExactPlan' : 'opEstimate');
     const duration = (x) => x.days === null ? t('opUnknown') : t('opDuration',{ n:x.days });
     const detail = h('div'), cards = h('div',{ class:'grid2' });
+    const negotiationOptions = { free:true };
     const show = (label,selected) => {
       detail.replaceChildren(h('h3',{ 'data-plan-total':'' },t(label) + ' · ' + money(selected.total)));
       const notes = decisionNotes(scenarios,label,exact);
       const title = [example ? t('spExample') + ' · ' + t(label) : t(label),money(selected.total),duration(selected),t('opVendors',{ n:selected.groups.length })].join(' · ');
+      const negotiation = negotiationPanel(result,selected,suppliers,!!example,negotiationOptions);
       const risk = riskPanel(result,selected,suppliers,limit);
       const report = [title,...notes,...risk.notes].join('\n');
       const feedback = h('div',{ role:'status' });
@@ -619,24 +685,24 @@ function allocationPanel(entries, catalog, example = null) {
         }
       } });
       detail.append(h('section',{ class:'panel','data-advice':'' },h('h4',null,t('adTitle')),
-        notes.map((line) => h('p',null,line)),copy,feedback),risk.box);
+        notes.map((line) => h('p',null,line)),copy,feedback),negotiation.box,risk.box);
       if (single !== null && single >= selected.total) {
         detail.append(h('p',null,t('opSaving',{ base:money(single),amount:money(single-selected.total) })));
       }
       const caption = (k) => t(k).replace(/, ₸$/, '');
       const summary = ['rdSupplier','opCount','opGross','opDiscount','opFee','total','opDays'];
-      const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile','prkTitle'];
+      const lines = ['pxSku','pxName','qty','unit','rdSupplier','opCode','pxPrice','opGross','opDiscount','opNet','pxFile','prkTitle','ngUnit'];
       const decimal = (n) => (BigInt(n)/100n).toString() + '.' + (BigInt(n)%100n).toString().padStart(2,'0');
       const values = selected.plan.map(({ need,offer,gross,net,i },j) => {
         const group = selected.groups.find((g) => g.name === suppliers[i].name);
         const amount = group.gross >= suppliers[i].threshold ? net : gross;
         return [need.sku,offer.title,need.quantity,need.unit,offer.supplier,offer.sku,decimal(offer.amount),
-          decimal(gross),decimal(gross-amount),decimal(amount),offer.file,risk.byLine.get(j) || ''];
+          decimal(gross),decimal(gross-amount),decimal(amount),offer.file,risk.byLine.get(j) || '',negotiation.counters.has(j) ? decimal(negotiation.counters.get(j)) : ''];
       });
       const summaryRows = selected.groups.map((g) => [g.name,String(g.count),...[g.gross,g.discount,g.fee,g.total].map(decimal),String(g.days ?? '')]);
       detail.append(button(t('opExport'),{ class:'btn btn-secondary',onclick:() =>
         download(example ? 'klick-demo-allocation.xlsx' : 'klick-allocation.xlsx',columns(summary).concat(lines.slice(summary.length).map(() => ({ title:'',width:26 }))),
-          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values,[],[t('adTitle')],[title],...notes.map((line) => [line]),[],...risk.notes.map((line) => [line])]) }));
+          [...summaryRows,[t('total'),String(needs.length),'','','',decimal(selected.total),String(selected.days ?? '')],[],[t(label),t(exact ? 'opExactPlan' : 'opEstimate')],[],lines.map((k) => t(k)),...values,[],[t('adTitle')],[title],...notes.map((line) => [line]),[],...risk.notes.map((line) => [line]),[],...negotiation.exportRows()]) }));
       for (const g of selected.groups) {
         const list = h('div'), more = button(t('showMore'),{ class:'btn btn-secondary' });
         const rows = values.filter((v) => v[4] === g.name);
@@ -685,6 +751,8 @@ function allocationPanel(entries, catalog, example = null) {
       days.value = String(example.demo[i][1]);
       controls[0].value = String(example.demo[i][2]);
     });
+    terms[0].controls[3].value = '210000';
+    terms[0].controls[4].value = '5';
     pins.set(2,2); pins.set(3,2);
     manualEditor();
     const prices = h('details',{ class:'panel' },h('summary',null,t('spSource')),

@@ -194,6 +194,20 @@ try {
     assert.equal(await evaluate("document.querySelectorAll('[data-scenario]').length"),5);
     assert.equal(await evaluate("!!document.querySelector('#main input[type=file]')"),false);
     assert.ok(await evaluate("!!document.querySelector('[data-risk=Late]') && !!document.querySelector('[data-advice]')"));
+    const draft = "document.querySelector('[name=ng-message]')";
+    const savings = "document.querySelector('[data-negotiation] [role=status]').textContent.replace(/[^0-9]/g,'')";
+    assert.equal(await evaluate(savings),'15000100005000350000');
+    assert.ok(await evaluate(draft + ".value.includes('5%')"));
+    await evaluate("document.querySelector('[name=ng-free]').click(); true");
+    assert.equal(await evaluate(savings),'10000100000355000');
+    await evaluate("document.querySelector('[data-scenario=opFast] button').click(); true");
+    assert.equal(await evaluate(savings),'75000750000371000');
+    await evaluate("document.querySelector('[name=ng-free]').click(); true");
+    assert.equal(await evaluate(savings),'860007500011000360000');
+    const wa = await evaluate(draft + '.value');
+    assert.ok(wa.includes('K-01') && !wa.includes('K-03') && !wa.includes('DEMO-A'));
+    await evaluate("const channel = document.querySelector('[name=ng-format]'); channel.value = 'mail'; channel.dispatchEvent(new Event('change')); true");
+    assert.ok(await evaluate(draft + ".value.includes('Тема:')"));
     const totals = await evaluate(`Array.from(document.querySelectorAll('[data-scenario] button'),(b) => {
       b.click(); return document.querySelector('[data-plan-total]').textContent.replace(/[^0-9]/g,'');
     })`);

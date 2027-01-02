@@ -629,3 +629,41 @@ export function purchaseRisks(result, selected, suppliers, deadline = null) {
   risks.sort((a,b) => Number(b.high)-Number(a.high) || (a.amount === b.amount ? 0 : a.amount > b.amount ? -1 : 1));
   return { risks,unpriced };
 }
+
+// TAP-213. Keep quantities and awards fixed. Price matching and a threshold
+// exception are alternative requests. Freight is a separate, optional concession.
+export function negotiationPlan(result,selected,suppliers,freeDelivery = true) {
+  const rows = selected.groups.map((group) => {
+    const i = suppliers.findIndex((s) => s.name === group.name);
+    const terms = suppliers[i], current = group.gross-group.discount;
+    const items = [];
+    let gross = 0n, discount = 0n, exception = 0n;
+    selected.plan.forEach((x,j) => {
+      if (x.i !== i) return;
+      const price = BigInt(x.offer.amount);
+      let target = price;
+      for (const other of result.choices[j]) {
+        if (other.i !== i && BigInt(other.offer.amount) < target) target = BigInt(other.offer.amount);
+      }
+      const amount = (target*x.need.milli+500n)/1000n;
+      gross += amount;
+      discount += (amount*terms.rate+5000n)/10000n;
+      exception += x.gross-x.net;
+      items.push({ line:j, sku:x.offer.sku, unit:x.need.unit, qty:x.need.quantity, price, target });
+    });
+    const gap = terms.rate && group.gross < terms.threshold ? terms.threshold-group.gross : 0n;
+    const match = gross >= terms.minimum ? current-gross+(gross >= terms.threshold ? discount : 0n) : 0n;
+    const waiver = gap ? exception : 0n;
+    const saving = match > waiver ? match : waiver;
+    const strategy = saving === 0n ? 'ask' : match > waiver ? 'match' : 'waiver';
+    const freight = freeDelivery ? group.fee : 0n;
+    const sample = items.reduce((a,b) => a.price >= b.price ? a : b);
+    return { name:group.name, items, strategy, saving, freight, fee:group.fee, gap,
+      rate:terms.rate, gross:group.gross, goods:current-saving, total:saving+freight,
+      example:gap ? { ...sample, units:(gap+sample.price-1n)/sample.price } : null };
+  });
+  rows.sort((a,b) => a.total === b.total ? 0 : a.total > b.total ? -1 : 1);
+  const goods = rows.reduce((sum,x) => sum+x.saving,0n);
+  const freight = rows.reduce((sum,x) => sum+x.freight,0n);
+  return { rows, goods, freight, saving:goods+freight, target:selected.total-goods-freight };
+}
